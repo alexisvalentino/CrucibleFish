@@ -5,6 +5,7 @@ import { renderSegments, renderFlow, renderNetwork, layoutNetwork, stageAt, stag
 import { renderTimeline, renderInspector, renderFeed, renderFeedFilters } from "./panels.mjs";
 import { lensTable } from "./tables.mjs";
 import { initSetup } from "./setup.mjs";
+import { renderPalette, runCommand, filterCommands } from "./palette.mjs";
 
 const $ = (selector) => document.querySelector(selector);
 
@@ -28,6 +29,7 @@ const state = {
   streaming: false,
   watchTimer: null,
   liveFollow: true,
+  palette: { open: false, query: "", selected: 0 },
 };
 
 // ── live watch ──────────────────────────────────────────────────────────────
@@ -406,9 +408,90 @@ async function askAnalyst(question) {
   renderAnalyst();
 }
 
+// ── command palette (D2) ────────────────────────────────────────────────────
+// Cmd/Ctrl+K anywhere, plus the commands the studio already has. The palette
+// adds reach, never a new capability.
+
+const paletteActions = {
+  setTick: (tick) => { pause(); setTick(tick); },
+  setLens: (lens) => { state.lens = lens; renderWorld(); },
+  setPresent: (present) => { state.present = present; renderWorld(); },
+  toggleAnalyst: () => {
+    const panel = $("#analyst");
+    panel.hidden = !panel.hidden;
+    $("#analystToggle").setAttribute("aria-expanded", String(!panel.hidden));
+    if (!panel.hidden) $("#analystInput")?.focus();
+  },
+  ask: (question) => { askAnalyst(question); },
+  openSetup: () => $("#setupOpen").click(),
+  openReport: () => $("#reportOpen").click(),
+  get tick() { return state.tick; },
+  get view() { return state.view; },
+};
+
+function renderPaletteList() {
+  const { node, commands } = renderPalette({ query: state.palette.query, selected: state.palette.selected, state });
+  state.palette.commands = commands;
+  state.palette.selected = Math.min(state.palette.selected, Math.max(0, commands.length - 1));
+  const host = $("#paletteList");
+  host.textContent = "";
+  host.append(node);
+}
+
+function openPalette() {
+  state.palette = { ...state.palette, open: true, query: "", selected: 0 };
+  $("#palette").hidden = false;
+  $("#paletteInput").value = "";
+  renderPaletteList();
+  $("#paletteInput").focus();
+}
+
+function closePalette() {
+  state.palette = { ...state.palette, open: false };
+  $("#palette").hidden = true;
+  $("#worldStage").focus();
+}
+
+function choosePalette(index) {
+  const command = state.palette.commands?.[index];
+  if (!command) return;
+  const outcome = runCommand(command.id, { state, actions: paletteActions });
+  closePalette();
+  if (!outcome.ok) showError(new Error(outcome.reason));
+}
+
+function wirePalette() {
+  document.addEventListener("keydown", (event) => {
+    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+      event.preventDefault();
+      if (state.palette.open) closePalette(); else openPalette();
+      return;
+    }
+    if (!state.palette.open) return;
+    if (event.key === "Escape") { event.preventDefault(); closePalette(); return; }
+    if (event.key === "ArrowDown") { event.preventDefault(); state.palette.selected = Math.min(state.palette.selected + 1, (state.palette.commands?.length || 1) - 1); renderPaletteList(); return; }
+    if (event.key === "ArrowUp") { event.preventDefault(); state.palette.selected = Math.max(0, state.palette.selected - 1); renderPaletteList(); return; }
+    if (event.key === "Enter") { event.preventDefault(); choosePalette(state.palette.selected); }
+  });
+  $("#paletteInput").addEventListener("input", (event) => {
+    state.palette.query = event.target.value;
+    state.palette.selected = 0;
+    renderPaletteList();
+  });
+  $("#paletteList").addEventListener("click", (event) => {
+    const item = event.target.closest("[data-command]");
+    if (!item) return;
+    choosePalette(Number(item.dataset.index) || 0);
+  });
+  $("#palette").addEventListener("keydown", (event) => {
+    if (event.key === "Tab") event.preventDefault();
+  });
+}
+
 // ── wiring ──────────────────────────────────────────────────────────────────
 
 function wire() {
+  wirePalette();
   for (const button of document.querySelectorAll("[data-view]")) {
     button.addEventListener("click", () => {
       for (const other of document.querySelectorAll("[data-view]")) other.classList.toggle("active", other === button);

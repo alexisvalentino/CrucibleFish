@@ -7,7 +7,7 @@
 | Depends on | Phase 0 |
 | Can run alongside | Phase 1 |
 | Milestone | **M2 · Knows the real world** |
-| Progress | 8 built, 2 partial, 6 remaining |
+| Progress | 8 built, 3 partial, 5 remaining |
 
 ## What exists now
 
@@ -63,8 +63,10 @@ Two endpoints use it: `POST /api/signals/plan` and `POST /api/signals/collect`.
   - **Not built:** theme labelling by batched model call. Items currently carry the themes a connector gave them, which for all three connectors is none, so the brief shows one `untagged` theme.
   - Done when: an injection fixture changes no output field except that item's own text. The fixture exists and the quote is withheld, but there is no model call downstream to prove the stronger claim.
 
-- [ ] **P2-10 · Credentialed sources** — S
-  - Not built. With no key configured the system behaves identically, which is the requirement that matters, but the adapter interface itself does not exist.
+- [~] **P2-10 · Credentialed sources** — S
+  - Built: `connectors/websearch.mjs` — one adapter interface, a **null implementation that is unavailable rather than broken**, and a connector that reports itself as tier B and needs a key. With no key the system behaves identically, which is the requirement that matters, and a test asserts the null path.
+  - **Not built:** the community-forum connector (Reddit needs the founder's own application) and the Settings screen that would collect the key.
+  - Done when: the app behaves identically with no credentials configured. **Met.**
 
 - [x] **P2-11 · Trend detection** — M
   - `trends.mjs`. Robust slope, a spike label that says "a spike, not a trend", a two-line change-point test, minimum length and coverage checks, and a confidence on every label.

@@ -29,7 +29,7 @@ Update the Status and Done columns here when a phase file changes.
 |---|---|---|---|---|---|---|
 | 0 | [Foundations and truth fixes](phases/phase-0-foundations.md) | Consistent numbers, v2 run store, validity baseline | M | — | **Done** | 11 / 11 |
 | 1 | [Simulator shell](phases/phase-1-simulator-shell.md) | World, timeline, inspector; chat becomes a dock | L | 0 | **Done** (1 open: browser pass) | 15 / 16 |
-| 2 | [Real-world signal layer](phases/phase-2-signal-layer.md) | Connectors, provenance, trend cards, signal brief | L | 0 | **In progress** (library built, views missing) | 8 built, 2 partial |
+| 2 | [Real-world signal layer](phases/phase-2-signal-layer.md) | Connectors, provenance, trend cards, signal brief | L | 0 | **In progress** (library built, views missing) | 8 built, 3 partial |
 | 3 | [Grounded world](phases/phase-3-grounded-world.md) | Segments, agents, graph and base rates from evidence | L | 2 | **In progress** | 4 / 12 |
 | 4 | [Tick engine](phases/phase-4-tick-engine.md) | Day-by-day simulation with event log and live playback | XL | 0, 3 | **Done** | 17 / 17 |
 | 5 | [Branches and ensembles](phases/phase-5-branches-ensembles.md) | Fork at any day; ranges instead of points | M | 4 | Not started | 0 / 9 |
@@ -37,7 +37,7 @@ Update the Status and Done columns here when a phase file changes.
 | 7 | [Watch mode and calibration](phases/phase-7-watch-calibration.md) | Refresh, drift, prediction scoring, fitting | L | 2, 4, 5 | Not started | 0 / 9 |
 | 8 | [Hardening and release](phases/phase-8-hardening.md) | v2.0.0 | M | all | Not started | 0 / 8 |
 
-Total: 107 tasks. Tests: 167 passing, none of which touch the network.
+Total: 107 tasks. Tests: 173 passing, none of which touch the network.
 
 ## Where the build is now
 
@@ -45,7 +45,7 @@ Total: 107 tasks. Tests: 167 passing, none of which touch the network.
 
 Phase 0 removed the invented findings: prompts carry no product category, the population mix is enforced per ID from a seed, thread authors are bound to real profiles, duplicate names are repaired, and telemetry uses one definition of "active". A v2 run store, an event log with validated causes, and a v1→v2 converter are built and tested. The validity harness runs six checks with a committed offline baseline showing V5 and V7 failing — the expected starting line.
 
-Phase 1 built the instrument and **deleted the chat application**. Open `/` and you get a 30-day run with a clock, three world lenses and their table equivalents, an inspector, an event feed, a docked analyst, a five-step setup page and a print-ready report.
+Phase 1 built the instrument and **deleted the chat application**. Open `/` and you get a 30-day run with a clock, three world lenses and their table equivalents, an inspector, an event feed, a docked analyst, a five-step setup page and a print-ready report. **Cmd/Ctrl+K opens a command palette** (the second half of D2), built as a pure module so it is tested rather than clicked through.
 
 Phase 4 is complete. The loop is a real tick engine with a transition table, seeded determinism and exposure that lands the day after the post that caused it. **Three interchangeable policies** — rules (free), model (batched judgement), hybrid (model on the influential core, rules on the crowd) — every one under a hard call ceiling that records when it bites. Day rates are **anchored to a reference class**, so a policy answering "everyone pays" cannot make everyone pay, and the refusal is visible in the log. Agents remember what happened and **reflect** on it after three memories. Signals can be **injected into a live run**, and are the only thing that can justify a lapsed customer returning. **Snapshots** are written every K days with the position of both random streams, so a run resumes as itself rather than as something similar. **The v1 pipeline is deleted**, not hidden: `/api/simulate`, `/api/chat`, `/api/demo` and the pivot route answer 404, and a test says so.
 

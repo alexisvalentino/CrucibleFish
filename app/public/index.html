@@ -212,6 +212,15 @@
     </form>
   </section>
 
+  <div class="palette" id="palette" hidden role="dialog" aria-modal="true" aria-label="Command palette">
+    <label class="palette-field">
+      <span class="palette-hint">Cmd/Ctrl+K</span>
+      <input type="text" id="paletteInput" placeholder="Type a command: start a run, go to a day, ask the analyst…" aria-controls="paletteList" autocomplete="off">
+    </label>
+    <div id="paletteList"></div>
+    <p class="palette-foot"><kbd>↑</kbd><kbd>↓</kbd> to move · <kbd>Enter</kbd> to run · <kbd>Esc</kbd> to close</p>
+  </div>
+
   <script type="module" src="/studio.mjs"></script>
 </body>
 </html>

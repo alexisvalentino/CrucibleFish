@@ -40,7 +40,7 @@ A fresh visitor gets:
 - [x] **P1-08 · Network lens scaffold** — canvas renderer, deterministic force layout, click hit-testing, honest empty state.
 - [x] **P1-09 · Inspector** — run summary, agent record, event detail.
 - [x] **P1-10 · Event feed** — newest first, capped at the current day, filterable, explicit empty state.
-- [x] **P1-11 · Analyst dock** — docked panel and composer, no avatar, bubbles or suggestion chips. 503 without a key, then a local answer that says it is local. **The command palette is not built.**
+- [x] **P1-11 · Analyst dock** — docked panel and composer, no avatar, bubbles or suggestion chips. 503 without a key, then a local answer that says it is local. **The command palette is built** (added after Phase 4, closing the D2 half this task left open): `app/public/palette.mjs` holds the command list, the filter and the render, all pure and tested; `Cmd/Ctrl+K` opens it, arrows move, Enter runs, Escape closes. A command the run cannot support is shown disabled with its reason rather than hidden — a network lens is not offered on a run with no graph.
 - [x] **P1-12 · Setup page** — five steps (idea, evidence, context, provider, run plan), website auto-fill, a visible cost estimate, submit, SSE progress and cancel.
 - [x] **P1-13 · Responsive and accessibility pass** — rail becomes a strip, inspector and analyst become bottom sheets; keyboard transport, arrows/space, `aria-pressed`, live readouts, a skip link, and **a table equivalent for every lens**.
 - [x] **P1-14 · Running and empty states** — empty world stage, empty feed, empty run list, and a live run strip with progress and cancel. **Note:** the strip counts model calls rather than days, because there is no tick engine yet; Phase 4 replaces it.
