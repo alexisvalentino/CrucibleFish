@@ -1,132 +1,217 @@
 <!doctype html>
-<html lang="en" data-type="software">
+<html lang="en">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="page-type" content="software"><meta name="site-kind" content="software"><meta name="theme-color" content="#f6f9fd">
-  <meta name="description" content="One AI guide, 100 synthetic customers, and three temporal floors for pressure-testing a startup idea.">
-  <title>CrucibleFish — Startup swarm simulator</title><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/styles.css">
+  <meta name="theme-color" content="#f5f8fc">
+  <meta name="description" content="A population, a clock, and an event log. CrucibleFish runs a market forward and shows you what happened and why.">
+  <title>CrucibleFish — Simulation studio</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/base.css">
+  <link rel="stylesheet" href="/studio.css">
 </head>
-<body>
-  <a class="skip-link" href="#chatInput">Skip to the guide conversation</a>
+<body class="studio">
+  <a class="skip-link" href="#world">Skip to the world view</a>
   <svg class="icon-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-    <symbol id="i-fish" viewBox="0 0 24 24"><path d="M6.5 12c.9-1.2 2.1-2.3 3.5-3 2.9-1.5 6.3-1.3 8.8.5.7.5 1.3 1.1 1.7 1.7.4.5.4 1.1 0 1.6-.4.6-1 1.2-1.7 1.7-2.5 1.8-5.9 2-8.8.5-1.4-.7-2.6-1.8-3.5-3Z"/><path d="M6.5 12 2 9v6l4.5-3Z"/><path d="M16 5.5c-.5-1.2-1.8-2-3.5-2-1 0-1.5.5-1.5 1.5M16 18.5c-.5 1.2-1.8 2-3.5 2-1 0-1.5-.5-1.5-1.5"/><circle cx="17.5" cy="10.5" r=".5"/></symbol>
-    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
-    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
-    <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 2 9 5-9 5-9-5 9-5Z"/><path d="m3 12 9 5 9-5M3 17l9 5 9-5"/></symbol>
-    <symbol id="i-chart" viewBox="0 0 24 24"><path d="M3 3v18h18M7 16v-5M12 16V7M17 16v-8"/></symbol>
-    <symbol id="i-map" viewBox="0 0 24 24"><path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3V6Z"/><path d="M9 3v15M15 6v15"/></symbol>
-    <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1-2.8 2.8-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.6v.2h-4V21a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1L4.2 17l.1-.1a1.7 1.7 0 0 0 .3-1.9A1.7 1.7 0 0 0 3 14H2.8v-4H3a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9L4.2 7 7 4.2l.1.1a1.7 1.7 0 0 0 1.9.3A1.7 1.7 0 0 0 10 3v-.2h4V3a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1L19.8 7l-.1.1a1.7 1.7 0 0 0-.3 1.9 1.7 1.7 0 0 0 1.6 1h.2v4H21a1.7 1.7 0 0 0-1.6 1Z"/></symbol>
-    <symbol id="i-edit" viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4L16.5 3.5Z"/></symbol>
-    <symbol id="i-send" viewBox="0 0 24 24"><path d="m22 2-7 20-4-9-9-4 20-7Z"/><path d="M22 2 11 13"/></symbol>
-    <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
-    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M19 6l-1 15H6L5 6M10 11v6M14 11v6"/></symbol>
-    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
-    <symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></symbol>
-    <symbol id="i-message" viewBox="0 0 24 24"><path d="M21 15a4 4 0 0 1-4 4H8l-5 3V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4v8Z"/></symbol>
-    <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4M17 3v4M3 10h18"/></symbol>
-    <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4"/></symbol>
-    <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9.6 9a2.5 2.5 0 1 1 3.5 2.3c-.8.4-1.1 1-1.1 1.9"/><path d="M12 17h.01"/></symbol>
-    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M7 17 17 7M7 7h10v10"/></symbol>
-    <symbol id="i-play" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m10 8 6 4-6 4V8Z"/></symbol>
+    <symbol id="s-layers" viewBox="0 0 24 24"><path d="m12 2 9 5-9 5-9-5 9-5Z"/><path d="m3 12 9 5 9-5M3 17l9 5 9-5"/></symbol>
+    <symbol id="s-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></symbol>
+    <symbol id="s-flow" viewBox="0 0 24 24"><path d="M4 4h4v16H4zM16 4h4v16h-4z"/><path d="M8 8h8M8 12h8M8 16h8"/></symbol>
+    <symbol id="s-net" viewBox="0 0 24 24"><circle cx="12" cy="5" r="2"/><circle cx="5" cy="18" r="2"/><circle cx="19" cy="18" r="2"/><path d="M12 7v4M10 12 6 16M14 12l4 4"/></symbol>
+    <symbol id="s-play" viewBox="0 0 24 24"><path d="M7 4v16l13-8-13-8Z"/></symbol>
+    <symbol id="s-pause" viewBox="0 0 24 24"><path d="M8 4v16M16 4v16"/></symbol>
+    <symbol id="s-step" viewBox="0 0 24 24"><path d="M5 4v16l10-8L5 4Z"/><path d="M19 4v16"/></symbol>
+    <symbol id="s-restart" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></symbol>
+    <symbol id="s-signal" viewBox="0 0 24 24"><path d="M3 17l5-6 4 3 5-8 4 4"/></symbol>
+    <symbol id="s-find" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+    <symbol id="s-list" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></symbol>
+    <symbol id="s-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+    <symbol id="s-send" viewBox="0 0 24 24"><path d="m22 2-7 20-4-9-9-4 20-7Z"/><path d="M22 2 11 13"/></symbol>
+    <symbol id="s-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
   </svg>
-  <header class="topbar">
-    <div class="brand-wrap"><button class="icon-button mobile-menu" id="menuBtn" type="button" aria-label="Open navigation" aria-controls="sidebar" aria-expanded="false" title="Open navigation"><svg><use href="#i-menu"/></svg></button><a class="brand" href="/" aria-label="CrucibleFish home"><span class="brand-mark"><svg><use href="#i-fish"/></svg></span><span>CrucibleFish</span></a></div>
-    <div class="run-identity" id="runIdentity"><strong>Loading simulation</strong><span>Preparing the workbench</span></div>
-    <div class="top-actions"><button class="button secondary demo-top" id="demoTopBtn" type="button" aria-label="Explore the PawsMatch demo" title="Explore the PawsMatch demo"><svg><use href="#i-play"/></svg><span>Explore demo</span></button><button class="icon-button onboarding-top" id="onboardingBtn" type="button" aria-label="Open onboarding guide" title="How it works"><svg><use href="#i-help"/></svg></button><button class="model-button" id="settingsBtn" type="button" aria-label="Open AI settings"><span id="activeModel">gpt-4o</span><svg><use href="#i-settings"/></svg></button></div>
-  </header>
-  <div class="disclaimer-bar" id="disclaimerBar" role="note" aria-label="Results disclaimer"><span class="disclaimer-mark" aria-hidden="true">i</span><span class="disclaimer-copy"><strong>Synthetic hypotheses, not customer research.</strong> <span class="disclaimer-full">No real customers were observed; retention, pricing, and revenue figures are model-generated, not measured.</span><span class="disclaimer-short">Figures are synthetic, not measured.</span> <button class="disclaimer-link" id="disclaimerDetailsBtn" type="button">Read the limits</button></span><button class="disclaimer-close" id="disclaimerCloseBtn" type="button" aria-label="Dismiss disclaimer" title="Dismiss disclaimer"><svg><use href="#i-x"/></svg></button></div>
-  <div class="mobile-pane-bar" role="group" aria-label="Workspace pane"><button type="button" data-mobile-pane="chat" class="active"><svg><use href="#i-message"/></svg>Conversation</button><button type="button" data-mobile-pane="workbench"><svg><use href="#i-layers"/></svg>Simulation</button></div>
-  <div class="app-shell" data-mobile-pane="chat">
-    <div class="sidebar-scrim" id="sidebarScrim" hidden></div>
-    <aside class="sidebar" id="sidebar" aria-label="Workspace navigation">
-      <button class="button primary new-run" id="newSimulationBtn" type="button"><svg><use href="#i-plus"/></svg>New simulation</button>
-      <nav class="workspace-nav" aria-label="Analysis views"><button type="button" data-view="simulation" class="active"><svg><use href="#i-layers"/></svg><span>Simulation</span></button><button type="button" data-view="critique"><svg><use href="#i-chart"/></svg><span>Venture critique</span></button><button type="button" data-view="market"><svg><use href="#i-map"/></svg><span>Market &amp; capital</span></button></nav>
-      <div class="run-history"><div class="section-label">Runs</div><button class="history-item demo-history active" id="demoHistoryBtn" type="button"><span class="history-dot"></span><span><strong>PawsMatch demo</strong><small>Illustrative dataset</small></span></button><div id="historyList"></div></div>
-      <div class="guide-card" id="guideCard"></div>
-    </aside>
-    <main class="chat-panel" id="chatPanel" aria-label="Conversation with your guide">
-      <header class="chat-header"><div class="chat-person" id="chatPerson"></div><button class="icon-button" id="clearChatBtn" type="button" aria-label="Clear conversation" title="Clear conversation"><svg><use href="#i-trash"/></svg></button></header>
-      <div class="chat-scroll" id="chatScroll" aria-live="polite"><div class="chat-inner" id="chatInner"></div><div class="typing-row" id="typingRow" hidden><span class="typing-avatar" id="typingAvatar"></span><span class="typing-dots" aria-label="Guide is responding"><i></i><i></i><i></i></span></div><div class="inline-error" id="chatError" role="alert" hidden></div></div>
-      <div class="chat-bottom"><div class="suggestions" id="chatSuggestions" aria-label="Suggested questions"></div><form class="chat-composer" id="chatForm"><label class="sr-only" for="chatInput">Message your guide</label><textarea id="chatInput" rows="1" maxlength="5000" placeholder="Ask Mara about the simulation…" required></textarea><button class="send-button" id="chatSend" type="submit" aria-label="Send message" title="Send message"><svg><use href="#i-send"/></svg></button></form><div class="composer-note"><span id="chatMode">Illustrative demo responses</span><button class="composer-note-link" id="composerLimitsBtn" type="button">Synthetic evidence — read the limits</button></div></div>
-    </main>
-    <section class="workbench" id="workbench" aria-label="Simulation workbench"><header class="workbench-header"><div><h2 id="viewTitle" tabindex="-1">Simulation</h2><p id="viewSubtitle">Three floors. One cumulative customer memory.</p></div><div class="workbench-header-actions"><button class="button secondary report-export-button" id="exportReportBtn" type="button" title="Open a PDF-ready report for this run" hidden><span class="report-button-wide">PDF report</span><span class="report-button-short">PDF</span></button><button class="icon-button mobile-chat-button" type="button" data-mobile-pane="chat" aria-label="Open conversation" title="Open conversation"><svg><use href="#i-message"/></svg></button></div></header><div class="run-progress" id="runProgress" hidden></div><div class="workbench-scroll" id="workbenchContent"></div></section>
-  </div>
-  <dialog class="app-dialog settings-dialog" id="settingsDialog" aria-labelledby="settingsTitle">
-    <form id="settingsForm">
-      <div class="dialog-head"><div><h2 id="settingsTitle">AI connections</h2><p>Choose where responses come from. Keys go only to your local server.</p></div><button class="icon-button" type="button" data-close="settingsDialog" aria-label="Close settings"><svg><use href="#i-x"/></svg></button></div>
-      <div class="dialog-body form-stack">
-        <label class="field"><span>OpenAI API key</span><input id="openaiKey" type="password" autocomplete="off" placeholder="sk-… or use the server key"><small>Required for live simulations and live guide chat.</small></label>
-        <div class="form-grid two"><label class="field"><span>Response model</span><select id="modelSelect"><option value="gpt-4o">gpt-4o</option><option value="gpt-4o-mini">gpt-4o-mini</option><option value="gpt-4.1">gpt-4.1</option><option value="gpt-4.1-mini">gpt-4.1-mini</option><option value="custom">Custom model</option></select></label><label class="field"><span>Fast swarm model <em>Optional</em></span><input id="fastModel" type="text" placeholder="gpt-4o-mini"></label></div>
-        <label class="field" id="customModelGroup" hidden><span>Custom model name</span><input id="customModel" type="text" placeholder="your-provider-model"></label>
-        <label class="field"><span>OpenAI-compatible base URL <em>Optional</em></span><input id="baseUrl" type="url" placeholder="https://api.openai.com/v1"><small>Chat Completions-compatible endpoints work. Structured Output fallback is automatic.</small></label>
-        <div class="field-row"><button class="button secondary" id="testConnectionBtn" type="button">Test connection</button><span class="form-status" id="connectionStatus" role="status"></span></div>
-        <label class="check-field"><input id="rememberKeys" type="checkbox"><span><strong>Remember keys in this browser</strong><small>Off keeps keys for this tab only. Keys are never saved into run files.</small></span></label>
-        <div class="inline-error" id="settingsError" role="alert" hidden></div>
-      </div>
-      <div class="dialog-actions"><button class="button secondary" type="button" data-close="settingsDialog">Cancel</button><button class="button primary" type="submit">Save connections</button></div>
-    </form>
-  </dialog>
 
-  <dialog class="app-dialog character-dialog" id="characterDialog" aria-labelledby="characterTitle">
-    <form id="characterForm">
-      <div class="dialog-head"><div><h2 id="characterTitle">Your simulation guide</h2><p>One persistent character across every run and conversation.</p></div><button class="icon-button" type="button" data-close="characterDialog" aria-label="Close character editor"><svg><use href="#i-x"/></svg></button></div>
-      <div class="dialog-body character-layout"><div class="guide-art-column"><div class="guide-art" id="characterPreview" aria-hidden="true"></div><span class="form-status">A simple initial stands in for your guide. No image service is used.</span></div><div class="form-stack"><label class="field"><span>Name</span><input id="characterName" maxlength="60" required></label><label class="field"><span>Role</span><input id="characterRole" maxlength="140" required></label><label class="field"><span>Personality</span><textarea id="characterPersonality" rows="3" maxlength="500" required></textarea></label><div class="inline-error" id="characterError" role="alert" hidden></div></div></div>
-      <div class="dialog-actions"><button class="button secondary" type="button" data-close="characterDialog">Cancel</button><button class="button primary" type="submit">Save guide</button></div>
-    </form>
-  </dialog>
-  <dialog class="app-dialog simulation-dialog" id="simulationDialog" aria-labelledby="simulationTitle">
-    <form id="simulationForm">
-      <div class="dialog-head"><div><h2 id="simulationTitle">Set the idea and its customer</h2><p>A name, a customer, and a one-line pitch are enough to start.</p></div><button class="icon-button" type="button" data-close="simulationDialog" aria-label="Close new simulation"><svg><use href="#i-x"/></svg></button></div>
-      <div class="preset-bar"><span>Want to see an example first?</span><button class="button secondary" id="loadPresetBtn" type="button">Fill with PawsMatch example</button></div>
-      <div class="dialog-body simulation-form-body">
-        <section class="intake-section core-intake" aria-labelledby="coreIntakeTitle"><h3 id="coreIntakeTitle">The idea</h3><label class="field"><span>Startup name</span><input id="startupName" maxlength="100" placeholder="A working name is fine" required></label><label class="field"><span>Who is the first customer?</span><input id="targetCustomer" maxlength="200" placeholder="A specific person or group, such as independent fitness coaches" required><small>Name the group most likely to try this first. You can refine it later.</small></label><label class="field"><span>What does the idea do?</span><textarea id="oneLinePitch" rows="3" minlength="20" maxlength="1200" placeholder="Describe the product and the problem it helps solve." required></textarea><small>One sentence is enough. At least 20 characters.</small></label></section>
-        <details class="optional-context" id="optionalContext">
-          <summary><span><strong>Add more context <em>Optional</em></strong><small>Website, features, pricing, research notes, and future plans.</small></span></summary>
-          <div class="optional-context-body">
-            <section class="intake-section"><h3>Website and business</h3><div class="form-grid two"><label class="field"><span>Website <em>Optional</em></span><input id="websiteUrl" type="url" placeholder="https://"><small>We only use visible information from this page.</small></label><div class="field optional-action"><span>Want help filling details?</span><button class="button secondary" id="discoverBtn" type="button">Auto-fill from website</button><span class="discover-status" id="discoverStatus" role="status" hidden><i></i>Reading the website…</span></div></div><label class="field"><span>Business model <em>Optional</em></span><textarea id="businessModel" rows="2" maxlength="800" placeholder="Who pays, and how might revenue work?"></textarea></label><div class="form-grid two"><label class="field"><span>Target geography <em>Optional</em></span><input id="targetGeography" placeholder="City, country, or leave broad"><small>Location can shape budgets and local alternatives.</small></label><label class="field"><span>Pricing and packaging <em>Optional</em></span><input id="proposedPricing" placeholder="Price, currency, billing, or TBD"></label></div><label class="field"><span>Current traction <em>Optional</em></span><textarea id="currentTraction" rows="2" placeholder="Share measured facts or leave blank."></textarea></label><label class="field"><span>Unfair advantages <em>Optional</em></span><textarea id="unfairAdvantages" rows="2" placeholder="What could make this hard to copy?"></textarea></label></section>
-            <section class="intake-section"><label class="field"><span>Research notes or source material <em>Optional</em></span><textarea id="seedMaterial" rows="4" maxlength="20000" placeholder="Interview notes, competitor details, or other context you already have."></textarea><small>Supplied notes help ground the simulation; they are not independently verified.</small></label></section>
-            <section class="intake-section"><div class="section-heading"><div><h3>Current features</h3><p>Add features you want the synthetic customers to evaluate.</p></div><button class="button text-button" id="addCurrentFeature" type="button"><svg><use href="#i-plus"/></svg>Add feature</button></div><div class="feature-editor" id="currentFeatures"></div></section>
-            <section class="intake-section"><div class="section-heading"><div><h3>Future plans <em>Optional</em></h3><p>Not included in the baseline. Test a change later if you want.</p></div><button class="button text-button" id="addPlannedFeature" type="button"><svg><use href="#i-plus"/></svg>Add future plan</button></div><div class="feature-editor" id="plannedFeatures"></div></section>
-          </div>
-        </details>
-        <div class="inline-error" id="simulationError" role="alert" hidden></div>
+  <header class="runbar">
+    <a class="brand" href="/" aria-label="CrucibleFish studio">
+      <span class="brand-mark">C</span><span class="brand-name">CrucibleFish</span>
+    </a>
+    <div class="run-identity" id="runIdentity" aria-live="polite">
+      <strong>Loading</strong><span>Preparing the studio</span>
+    </div>
+    <div class="transport" role="group" aria-label="Playback">
+      <button type="button" class="tbtn" id="tRestart" title="Back to day 0" aria-label="Back to day 0"><svg><use href="#s-restart"/></svg></button>
+      <button type="button" class="tbtn" id="tPrev" title="Previous day" aria-label="Previous day"><svg style="transform:rotate(180deg)"><use href="#s-step"/></svg></button>
+      <button type="button" class="tbtn primary" id="tPlay" title="Play" aria-label="Play" aria-pressed="false"><svg><use href="#s-play"/></svg></button>
+      <button type="button" class="tbtn" id="tNext" title="Next day" aria-label="Next day"><svg><use href="#s-step"/></svg></button>
+      <span class="clock" id="clock">Day 0 / 0</span>
+    </div>
+    <dl class="run-facts" id="runFacts"></dl>
+    <button type="button" class="tbtn" id="analystToggle" title="Analyst" aria-label="Toggle analyst" aria-expanded="true"><svg><use href="#s-send"/></svg></button>
+  </header>
+
+  <div class="shell">
+    <nav class="rail" aria-label="Studio sections">
+      <div class="rail-group">
+        <span class="rail-label">Run</span>
+        <button type="button" class="rail-item" id="setupOpen"><svg><use href="#s-plus"/></svg><span>New run</span></button>
+        <button type="button" class="rail-item active" data-view="world"><svg><use href="#s-layers"/></svg><span>World</span></button>
+        <button type="button" class="rail-item" data-view="signals"><svg><use href="#s-signal"/></svg><span>Signals</span></button>
+        <button type="button" class="rail-item" data-view="findings"><svg><use href="#s-find"/></svg><span>Findings</span></button>
+        <button type="button" class="rail-item" id="reportOpen"><svg><use href="#s-list"/></svg><span>Report</span></button>
       </div>
-      <div class="dialog-actions"><span class="cost-note">7 AI calls · 100 synthetic customer journeys</span><button class="button secondary" type="button" data-close="simulationDialog">Cancel</button><button class="button primary" id="startRunBtn" type="submit"><svg><use href="#i-play"/></svg>Run simulation</button></div>
-    </form>
-  </dialog>
-  <button class="intervention-dock" id="interventionToggle" type="button" aria-expanded="false" aria-controls="interventionPanel" title="Test an optional future change"><svg><use href="#i-target"/></svg><span>Test a change</span></button>
-  <aside class="intervention-panel" id="interventionPanel" aria-label="Optional future change" hidden>
-    <div class="intervention-head"><div><strong>Test a future change</strong><small id="interventionStatus">Run a baseline before testing a change</small></div><button class="icon-button" id="interventionClose" type="button" aria-label="Close change panel"><svg><use href="#i-x"/></svg></button></div>
-    <div class="intervention-body"><div class="intervention-current" id="interventionCurrent"></div>
-      <form class="pivot-form" id="pivotForm"><label for="pivotInput">What future change do you want to test?</label><textarea id="pivotInput" minlength="8" maxlength="3000" placeholder="Example: Remove daily manual entry and test whether customers still return." required></textarea><div class="pivot-footer"><small>Optional: the same 100 profiles and first two floors stay fixed while Day 30 is re-evaluated.</small><button class="button primary" type="submit">Test this change</button></div><div class="inline-error" id="pivotError" role="alert" hidden></div></form>
-      <div class="intervention-history" id="interventionHistory"></div>
-    </div>
-  </aside>
-  <dialog class="app-dialog onboarding-dialog" id="onboardingDialog" aria-labelledby="onboardingTitle">
-    <div class="dialog-head"><div><h2 id="onboardingTitle">Welcome to CrucibleFish</h2><p id="onboardingStepLabel">Step 1 of 6 · Start here</p></div><button class="icon-button" type="button" data-close="onboardingDialog" aria-label="Close onboarding"><svg><use href="#i-x"/></svg></button></div>
-    <div class="dialog-body onboarding-body">
-      <section class="onboarding-step" data-step="0"><h3>What this workbench does</h3><p>One AI guide, 100 synthetic customers, and three time floors — Day 1, Day 14, and Day 30. You describe a startup; the workbench pressure-tests it and puts the reasoning beside a conversation you can interrogate.</p><div class="onboarding-callout"><strong>Read this first:</strong> every number here is a synthetic hypothesis, not measured customer research, a revenue forecast, or verified market sizing. Use it to design sharper real-world tests — not to skip them. The banner at the top links to the full limits.</div></section>
-      <section class="onboarding-step" data-step="1" hidden><h3>Connect an AI provider for live runs</h3><p>Live simulations and guide replies use the provider configured under <strong>AI connections</strong> in the header.</p><ul><li><strong>OpenAI API key</strong> — paste it here, or configure a server key.</li><li><strong>Response model</strong> drives the critic and guide. <strong>Fast swarm model</strong> drives the five 20-person batches; a cheaper model keeps runs affordable.</li><li><strong>Custom base URL</strong> is optional, for an OpenAI-compatible endpoint.</li><li><strong>Remember keys in this browser</strong> is opt-in. Keys go only to the local server and are never written into run files.</li></ul><p>No key yet? <strong>Explore demo</strong> uses an illustrative example and makes no paid calls.</p></section>
-      <section class="onboarding-step" data-step="2" hidden><h3>Build a validation run</h3><p>Choose <strong>Start with an idea</strong> or open <strong>New simulation</strong> from the navigation.</p><ol><li>Start with a name, a first customer, and a one-line pitch. Those three details are enough.</li><li>Website, business model, geography, pricing, traction, research notes, and current features are optional. Add them when you have them.</li><li>The baseline simulates your idea as described. Future plans stay out of the baseline and can be tested later if you want.</li><li>Choose <strong>Run simulation</strong> to model 100 synthetic customer journeys across 30 days.</li></ol><p>Want to see a filled brief? Choose <strong>Fill with PawsMatch example</strong>.</p></section>
-      <section class="onboarding-step" data-step="3" hidden><h3>Find your way around</h3><ul><li><strong>Conversation</strong> — ask the guide about results, about a customer by number or name, or to challenge an assumption. It is a reasoning partner, not an oracle.</li><li><strong>Simulation</strong> — three floors and the 100-customer grid. The baseline keeps your idea unchanged; testing a future change is optional.</li><li><strong>Venture critique</strong> — feature triage, the four-stage data flywheel, and the 90-day plan.</li><li><strong>Market &amp; capital</strong> — market graph, sizing hypotheses, and an investor shortlist. Verify all of it externally.</li></ul></section>
-      <section class="onboarding-step" data-step="4" hidden><h3>Test changes when you want</h3><p>Simulations generate options; real people decide what is true.</p><ol><li>Run the unchanged baseline first. Test a future change only when you have one you want to explore.</li><li>Run a few variations and keep patterns that stay stable; ignore numbers that swing wildly.</li><li>Ask the guide to challenge your assumptions, not to predict revenue.</li><li>Validate important claims with interviews, product analytics, and primary sources before committing time or money.</li></ol><div class="onboarding-callout">This stays a local, inspectable workbench by design. <code>ROADMAP.md</code> describes the next experiments. One last thing before you start.</div></section>
-      <section class="onboarding-step" data-step="5" hidden><h3>Name your guide</h3><p>This is the only conversational persona in the workbench — one persistent guide across every run and conversation. Give them a name that feels like yours; you can change everything later from the guide card in the sidebar.</p><div class="onboarding-fields"><label class="field"><span>Guide name</span><input id="onboardingName" maxlength="60" placeholder="Mara" required></label><label class="field"><span>Role <em>Optional</em></span><input id="onboardingRole" maxlength="140" placeholder="Venture simulation guide"></label></div><div class="onboarding-callout">The guide fronts the simulation but is never one of the 100 customers, and never claims to be a real person, investor, or advisor.</div></section>
-    </div>
-    <div class="dialog-actions onboarding-actions"><button class="button secondary" id="onboardingSkip" type="button" data-close="onboardingDialog">Skip tour</button><div class="onboarding-nav"><button class="button secondary" id="onboardingBack" type="button">Back</button><button class="button primary" id="onboardingNext" type="button">Next</button></div></div>
-  </dialog>
-  <dialog class="app-dialog limits-dialog" id="limitsDialog" aria-labelledby="limitsTitle">
-    <div class="dialog-head"><div><h2 id="limitsTitle">What these results are — and are not</h2><p>An honest boundary for every figure on this screen.</p></div><button class="icon-button" type="button" data-close="limitsDialog" aria-label="Close disclaimer"><svg><use href="#i-x"/></svg></button></div>
-    <div class="dialog-body limits-body">
-      <section class="limit-section"><h3>Synthetic by construction</h3><p>CrucibleFish creates 100 synthetic customer profiles from your brief and a fixed archetype distribution. No real customer was observed or interviewed. The PawsMatch demo's retention and GMV figures are hardcoded illustrations.</p></section>
-      <section class="limit-section"><h3>Not a forecast</h3><p>Day 1, Day 14, and Day 30 are written in a single model pass. Retention, willingness to pay, GMV, market sizing, and investor matches are model-generated hypotheses — not measured outcomes, validated research, or investor interest.</p></section>
-      <section class="limit-section"><h3>What it is good for</h3><p>Surfacing friction, payer confusion, and scope traps early; stress-testing the idea as described; and turning vague assumptions into specific questions. You can optionally compare a future change. Treat every result as a prompt for a real test, not the answer.</p></section>
-      <section class="limit-section"><h3>Getting closer to the truth</h3><p>Add real evidence in the optional seed-material field, run several variations and look for stable patterns, then validate with real interviews, product analytics, and primary sources before committing time or money.</p></section>
-      <section class="limit-section"><h3>Data and keys</h3><p>Runs stay local. If you configure a provider, your brief is sent to that endpoint; keys go only to the local server and are never written into run files. No Zep or OASIS service is used.</p></section>
-    </div>
-    <div class="dialog-actions"><button class="button primary" type="button" data-close="limitsDialog">Got it</button></div>
-  </dialog>
-  <dialog class="app-dialog persona-dialog" id="personaDialog" aria-labelledby="personaTitle"><div class="dialog-head"><div><h2 id="personaTitle">Customer evidence</h2><p>Synthetic profile with cumulative temporal memory.</p></div><button class="icon-button" type="button" data-close="personaDialog" aria-label="Close customer evidence"><svg><use href="#i-x"/></svg></button></div><div class="dialog-body" id="personaBody"></div></dialog>
+      <div class="rail-group rail-runs">
+        <span class="rail-label">Runs</span>
+        <div id="runList" class="run-list"></div>
+      </div>
+      <div class="rail-foot">
+        <span class="synthetic-note">Synthetic population. Not customer research.</span>
+      </div>
+    </nav>
+
+    <main class="world" id="world" aria-label="World view">
+      <div class="run-strip" id="runStrip" hidden role="status" aria-live="polite">
+        <span id="runStripLabel">Starting the run</span>
+        <progress id="runStripBar" max="7" value="0"></progress>
+        <span id="runStripCount">0 / 7</span>
+        <button type="button" class="button secondary" id="runStripCancel">Cancel</button>
+      </div>
+      <div class="world-head">
+        <div class="lens-switch" role="group" aria-label="World lens">
+          <button type="button" class="lens-btn active" data-lens="segments"><svg><use href="#s-grid"/></svg>Segments</button>
+          <button type="button" class="lens-btn" data-lens="flow"><svg><use href="#s-flow"/></svg>Flow</button>
+          <button type="button" class="lens-btn" data-lens="network"><svg><use href="#s-net"/></svg>Network</button>
+        </div>
+        <div class="world-readout" id="worldReadout" aria-live="polite"></div>
+        <div class="view-toggle" role="group" aria-label="Presentation">
+          <button type="button" class="active" data-present="visual" aria-pressed="true">Visual</button>
+          <button type="button" data-present="table" aria-pressed="false">Table</button>
+        </div>
+      </div>
+      <div class="world-stage" id="worldStage" tabindex="-1"></div>
+      <div class="stage-legend" id="stageLegend"></div>
+    </main>
+
+    <aside class="inspector" id="inspector" aria-label="Inspector"></aside>
+
+    <section class="timeline-region" aria-label="Timeline">
+      <div class="timeline" id="timeline"></div>
+    </section>
+
+    <section class="feed-region" aria-label="Event feed">
+      <div class="feed-head">
+        <strong>Event feed</strong>
+        <div class="feed-filters" id="feedFilters" role="group" aria-label="Filter events"></div>
+      </div>
+      <ol class="feed" id="feed" tabindex="0" aria-label="Events up to the current day"></ol>
+    </section>
+
+    <aside class="analyst" id="analyst" aria-label="Analyst">
+      <div class="analyst-head">
+        <strong id="analystName">Analyst</strong>
+        <button type="button" class="tbtn" id="analystClose" aria-label="Close analyst" title="Close analyst"><svg><use href="#s-x"/></svg></button>
+      </div>
+      <div class="analyst-log" id="analystLog" aria-live="polite"></div>
+      <form class="analyst-form" id="analystForm">
+        <label class="sr-only" for="analystInput">Ask the analyst about this run</label>
+        <textarea id="analystInput" rows="1" maxlength="2000" placeholder="Why did the price-sensitive segment lapse on day 12?"></textarea>
+        <button type="submit" class="tbtn primary" id="analystSend" aria-label="Send question" title="Send question"><svg><use href="#s-send"/></svg></button>
+      </form>
+    </aside>
+  </div>
+
   <div class="toast" id="toast" role="status" hidden></div>
-  <script type="module" src="/app.js"></script>
+
+  <section class="page-setup" id="setupPage" hidden aria-labelledby="setupTitle">
+    <form class="setup-form" id="setupForm" novalidate>
+      <header class="setup-head">
+        <div>
+          <h1 id="setupTitle">New simulation</h1>
+          <p>Name, first customer and one line about the idea. Everything else is optional and can be added later.</p>
+        </div>
+        <button type="button" class="tbtn" id="setupClose" aria-label="Close setup" title="Close setup"><svg><use href="#s-x"/></svg></button>
+      </header>
+
+      <div class="setup-body">
+        <section class="setup-step" aria-labelledby="stepIdea">
+          <h2 id="stepIdea"><span>1</span> The idea</h2>
+          <label class="field"><span>Startup name</span>
+            <input id="startupName" maxlength="100" placeholder="A working name is fine" required></label>
+          <label class="field"><span>Who is the first customer?</span>
+            <input id="targetCustomer" maxlength="200" placeholder="A specific group, such as independent fitness coaches" required>
+            <small>Name the group most likely to try this first.</small></label>
+          <label class="field"><span>What does the idea do?</span>
+            <textarea id="oneLinePitch" rows="3" minlength="20" maxlength="1200" placeholder="Describe the product and the problem it solves." required></textarea>
+            <small>At least 20 characters.</small></label>
+        </section>
+
+        <section class="setup-step" aria-labelledby="stepEvidence">
+          <h2 id="stepEvidence"><span>2</span> Evidence</h2>
+          <div class="form-grid two">
+            <label class="field"><span>Website <em>Optional</em></span>
+              <input id="websiteUrl" type="url" placeholder="https://"></label>
+            <div class="field">
+              <span>Auto-fill</span>
+              <button class="button secondary" id="discoverBtn" type="button">Read the website</button>
+              <small id="discoverStatus">Reads public page text and fills only what is empty.</small>
+            </div>
+          </div>
+          <label class="field"><span>Research notes or source material <em>Optional</em></span>
+            <textarea id="seedMaterial" rows="3" maxlength="20000" placeholder="Interview notes, competitor details, or context you already have."></textarea>
+            <small>Supplied notes ground the run; they are not independently verified.</small></label>
+        </section>
+
+        <section class="setup-step" aria-labelledby="stepContext">
+          <h2 id="stepContext"><span>3</span> Context</h2>
+          <div class="form-grid two">
+            <label class="field"><span>Business model <em>Optional</em></span>
+              <textarea id="businessModel" rows="2" maxlength="800" placeholder="Who pays, and how?"></textarea></label>
+            <label class="field"><span>Pricing <em>Optional</em></span>
+              <input id="proposedPricing" maxlength="200" placeholder="Amount, currency, or TBD"></label>
+          </div>
+          <label class="field"><span>Target geography <em>Optional</em></span>
+            <input id="targetGeography" maxlength="120" placeholder="City, country, or leave broad">
+            <small>Location shapes budgets and local alternatives.</small></label>
+        </section>
+
+        <section class="setup-step" aria-labelledby="stepProvider">
+          <h2 id="stepProvider"><span>4</span> Provider</h2>
+          <p class="setup-note">Only needed for a live run. Without a key you can still open the fixture run and explore the instrument.</p>
+          <label class="field"><span>API key</span>
+            <input id="apiKey" type="password" autocomplete="off" placeholder="sk-… or use the server key"></label>
+          <div class="form-grid two">
+            <label class="field"><span>Response model</span>
+              <input id="model" placeholder="gpt-4o" autocomplete="off"></label>
+            <label class="field"><span>Fast model <em>Optional</em></span>
+              <input id="fastModel" placeholder="gpt-4o-mini" autocomplete="off"></label>
+          </div>
+          <label class="field"><span>OpenAI-compatible base URL <em>Optional</em></span>
+            <input id="baseUrl" type="url" placeholder="https://api.openai.com/v1"></label>
+        </section>
+
+        <section class="setup-step" aria-labelledby="stepPlan">
+          <h2 id="stepPlan"><span>5</span> Run plan</h2>
+          <div class="run-choice" role="radiogroup" aria-label="How to run">
+            <label class="check-field">
+              <input type="radio" name="runMode" value="rules" checked>
+              <span><strong>Rules — 30 days, instant, free</strong>
+                <small>Runs the day-by-day engine with a rule policy. Segments are placeholders until the signal layer lands, and the estimate below is zero.</small></span>
+            </label>
+            <label class="check-field">
+              <input type="radio" name="runMode" value="model">
+              <span><strong>Model — day by day, costs calls</strong>
+                <small>The same engine, but a model decides each day instead of a rule. Needs an API key and spends roughly 60–90 calls, capped. Rich per-customer judgement, slower.</small></span>
+            </label>
+          </div>
+          <dl class="plan-facts" id="planFacts"></dl>
+          <div class="inline-error" id="setupError" role="alert" hidden></div>
+        </section>
+      </div>
+
+      <footer class="setup-actions">
+        <span class="setup-cost" id="setupCost">7 model calls · 100 synthetic customers</span>
+        <button class="button secondary" type="button" id="setupCancel">Cancel</button>
+        <button class="button primary" type="submit" id="setupStart">Run simulation</button>
+      </footer>
+    </form>
+  </section>
+
+  <script type="module" src="/studio.mjs"></script>
 </body>
 </html>

@@ -47,8 +47,8 @@ export interface SimulatedSocialThread {
 }
 export interface FeatureTriageItem {
   featureName: string;
-  verdict: "CORE_WEDGE_KEEP" | "TRIM_SCOPE" | "KILL_MANUAL_UI" | "REPURPOSE" | "PHASE_1_AI_BUILD" | "PHASE_2_ODM_OR_MARKETPLACE";
-  humanEffortRating: "ZERO_PASSIVE" | "ONE_TIME_SETUP" | "HIGH_DAILY_MANUAL";
+  verdict: "CORE_WEDGE_KEEP" | "TRIM_SCOPE" | "REMOVE_LOW_VALUE_WORK" | "REPURPOSE" | "PHASE_1_BUILD" | "DEFER_TO_LATER_PHASE";
+  humanEffortRating: "ZERO_PASSIVE" | "ONE_TIME_SETUP" | "HIGH_RECURRING";
   predicted14DayRetentionPercent: number;
   strategicRationale: string;
   executionFix: string;
@@ -70,7 +70,7 @@ export interface MarketSegmentStat {
 }
 export interface VCTargetMatch {
   firmName: string;
-  tier: "LOCAL_REGIONAL_SEA_PH" | "GLOBAL_SPECIALIST";
+  tier: "LOCAL_REGIONAL" | "GLOBAL_SPECIALIST";
   stageAndCheckSize: string;
   notableComparablePortfolio: string;
   whyTheyFitAndPitchAngle: string;
@@ -128,15 +128,21 @@ export interface SwarmTelemetry {
   retentionLift: number;
   day14Paying: number;
   day30Paying: number;
-  day14MonthlyGmv: number;
-  day30MonthlyGmv: number;
+  day14StatedWtpMonthly: number;
+  day30StatedWtpMonthly: number;
+  /** Whether the run's own record is a clean funnel. */
+  cleanliness: { consistent: boolean; reactivatedCount: number; reactivatedIds: number[]; note: string };
+  topFrictions: Array<{ theme: string; count: number; share: number }>;
+  frictionCoverage: { distinct: number; usable: number; unusable: number };
+  topChurnTrigger: { feature: string; count: number; share: number; confident: boolean };
+  topViralHook: { feature: string; count: number; confident: boolean };
   /** Legacy metric aliases retained for runs saved by older versions. */
   rawPaying: number;
   pivotedPaying: number;
   rawMonthlyGmv: number;
   pivotedMonthlyGmv: number;
-  topChurnTrigger: { feature: string; count: number };
-  topViralHook: { feature: string; count: number };
+  day14MonthlyGmv: number;
+  day30MonthlyGmv: number;
   statusCounts: Record<LifecycleStatus, number>;
 }
 export interface CrucibleSimulationResult {

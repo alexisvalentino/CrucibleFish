@@ -5,15 +5,77 @@ import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { APP_ROOT, REPO_ROOT, env } from "./lib/env.mjs";
 import { normalizeOpenAIConfig, streamChat, listProviderModels, requestJson } from "./lib/openai.mjs";
-import { runCrucibleSimulation, reSimulateRound3, applyDemoPivot, createDemoSimulation, demoGuideReply, validateStartupInput } from "./lib/simulation.mjs";
-import { buildGuidePrompt, findMentionedPersona, DISCOVERY_SYSTEM_PROMPT, buildDiscoveryPrompt } from "./lib/prompts.mjs";
-import { DISCOVERY_SCHEMA } from "./lib/schemas.mjs";
-import { discoverIntake } from "./lib/discover.mjs";
+import { validateStartupInput } from "./lib/brief.mjs";
+import { discoverIntake, DISCOVERY_SYSTEM_PROMPT, buildDiscoveryPrompt, DISCOVERY_SCHEMA } from "./lib/discover.mjs";
+import { createRunStore } from "./lib/runstore.mjs";
+import { migrateSessionsDir } from "./lib/migrate/v1-to-v2.mjs";
+import { FIXTURE_ID, FIXTURE_VERSION, buildFixtureRun } from "./lib/fixture-run.mjs";
+import { createEngine, runTicks, seedLaunch, summariseSeries } from "./lib/engine/tick.mjs";
+import { createRulePolicy } from "./lib/engine/policies/rule.mjs";
+import { createModelPolicy } from "./lib/engine/policies/llm.mjs";
+import { createHybridPolicy } from "./lib/engine/policies/hybrid.mjs";
+import { normalizeSeed } from "./lib/engine/rng.mjs";
+import { buildPopulation, buildGraph } from "./lib/world/sample.mjs";
+import { neutralSegments, NEUTRAL_CHANNELS } from "./lib/world/segments.mjs";
+import { bandsFor } from "./lib/world/baserates.mjs";
+import { buildQueryPlan, editQueryPlan } from "./lib/signals/queryplan.mjs";
+import { createEvidenceStore } from "./lib/signals/store.mjs";
+import { collectForBrief } from "./lib/signals/collect.mjs";
+import { createGuardedFetch } from "./lib/signals/safety.mjs";
+import { createAnalyst, localAnswer } from "./lib/analyst/answer.mjs";
+import { runToView, sessionToView } from "./lib/viewmodel.mjs";
 
 const PUBLIC = path.join(APP_ROOT, "public");
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".webp": "image/webp", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".ico": "image/x-icon", ".json": "application/json", ".ttf": "font/ttf", ".txt": "text/plain; charset=utf-8" };
 const SECURITY = { "x-content-type-options": "nosniff", "referrer-policy": "no-referrer", "content-security-policy": "default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; font-src 'self'; script-src 'self'; connect-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'" };
 const clean = (value, max = 500) => String(value || "").trim().slice(0, max);
+
+/** Integer config with a real floor and ceiling. Zero is a value, not a missing one. */
+function boundedInt(value, fallback, min, max) {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return fallback;
+  return Math.min(max, Math.max(min, Math.trunc(number)));
+}
+
+// Presets. D8 fixes the Standard ceiling at 100 model calls.
+export const PRESETS = Object.freeze({
+  quick: { agents: 60, ticks: 7, decisionBatch: 30, ceiling: 25 },
+  standard: { agents: 100, ticks: 30, decisionBatch: 30, ceiling: 100 },
+  deep: { agents: 300, ticks: 60, decisionBatch: 40, ceiling: 300 },
+});
+
+const ACTIVATION_SHARE = 0.35;
+/** Share of the deciding agents that speak on a given day, for the cost estimate. */
+const POST_SHARE = 0.2;
+
+/** Resolves a requested config into a complete, bounded run plan. */
+export function resolvePlan({ preset = "standard", policy = "rule", agents, ticks, decisionBatch, ceiling } = {}) {
+  const base = PRESETS[preset] || PRESETS.standard;
+  const resolved = {
+    preset: PRESETS[preset] ? preset : "standard",
+    policy: ["rule", "llm", "hybrid"].includes(policy) ? policy : "rule",
+    agents: boundedInt(agents, base.agents, 10, 400),
+    ticks: boundedInt(ticks, base.ticks, 1, 180),
+    decisionBatch: boundedInt(decisionBatch, base.decisionBatch, 5, 60),
+    ceiling: boundedInt(ceiling, base.ceiling, 0, 2000),
+  };
+  return { ...resolved, ...estimateCalls(resolved) };
+}
+
+/**
+ * A rough call count, not a measurement: it assumes a share of agents activate
+ * each day, that about a third of the active ones speak, and the hybrid only
+ * sends its core to the model.
+ */
+export function estimateCalls({ policy, agents, ticks, decisionBatch, ceiling }) {
+  if (policy === "rule") return { estimatedCalls: 0, callsPerTick: 0, callsPerTickPosts: 0, capped: false };
+  const judging = policy === "hybrid" ? Math.max(8, Math.round(agents * 0.35)) : agents;
+  const perTick = Math.max(1, Math.ceil((judging * ACTIVATION_SHARE) / decisionBatch));
+  // Composed posts are a second, smaller call per day, and only the model policy makes it.
+  const postCalls = policy === "llm" ? Math.ceil((judging * ACTIVATION_SHARE * POST_SHARE) / decisionBatch) : 0;
+  const raw = (perTick + postCalls) * ticks;
+  return { estimatedCalls: Math.min(raw, ceiling), callsPerTick: perTick, callsPerTickPosts: postCalls, capped: raw > ceiling };
+}
 
 function send(res, status, body, type = "application/json; charset=utf-8") {
   const text = typeof body === "string" ? body : JSON.stringify(body);
@@ -25,12 +87,6 @@ function settingsFrom(body = {}) {
   return {
     apiKey: clean(body.settings?.apiKey, 500), model: clean(body.settings?.model, 120),
     fastModel: clean(body.settings?.fastModel, 120), baseUrl: clean(body.settings?.baseUrl, 600),
-  };
-}
-function characterFrom(body = {}) {
-  return {
-    name: clean(body.character?.name, 60) || "Mara", role: clean(body.character?.role, 140) || "Venture simulation guide",
-    personality: clean(body.character?.personality, 500),
   };
 }
 async function readJson(req) {
@@ -45,25 +101,66 @@ function validId(id) { return /^[a-zA-Z0-9-]{1,80}$/.test(id); }
 
 export function createAppServer(options = {}) {
   const sessionsDir = options.sessionsDir || path.join(REPO_ROOT, "data", "sessions");
+  const runsDir = options.runsDir || path.join(REPO_ROOT, "data", "runs");
   fs.mkdirSync(sessionsDir, { recursive: true });
-  const runSimulation = options.runSimulation || runCrucibleSimulation;
+  const store = options.store || createRunStore(runsDir);
+  const evidenceRoot = options.evidenceDir || path.join(REPO_ROOT, "data", "evidence");
+  const evidence = createEvidenceStore({ rootDir: evidenceRoot });
+  // Injected in tests so a collection pass never touches the network.
+  const signalFetch = options.signalFetch || createGuardedFetch();
   const chatCompletion = options.streamChat || streamChat;
   const intakeDiscovery = options.intakeDiscovery || discoverIntake;
+  // Injected so a policy can be exercised without a provider.
+  const policyRequest = options.requestJson || requestJson;
   const runs = new Map();
-  let demo = createDemoSimulation();
-  const persist = (result) => {
-    if (result.demo) return;
-    const file = path.join(sessionsDir, `${result.id}.json`);
-    fs.writeFileSync(file, JSON.stringify(result, null, 2));
-  };
-  const loadResult = (id) => {
-    if (id === "demo-pawsmatch") return demo;
+
+  const legacySessions = () => fs.readdirSync(sessionsDir)
+    .filter((file) => file.endsWith(".json") && !file.endsWith(".partial.json"))
+    .map((file) => {
+      try {
+        const session = JSON.parse(fs.readFileSync(path.join(sessionsDir, file), "utf8"));
+        return { id: session.id, startupName: session.input?.startupName || "Untitled simulation", createdAt: session.createdAt, status: "complete", legacy: true, seeded: session.seed ?? null };
+      } catch { return null; }
+    }).filter(Boolean);
+  const readLegacySession = (id) => {
     if (!validId(id)) return null;
-    if (runs.get(id)?.result) return runs.get(id).result;
     const file = path.join(sessionsDir, `${id}.json`);
     if (!fs.existsSync(file)) return null;
     try { return JSON.parse(fs.readFileSync(file, "utf8")); } catch { return null; }
   };
+
+  /**
+   * A stored run still marked "running" belongs to a process that is gone. It is
+   * settled on disk once, so the next reader sees "interrupted" rather than a
+   * run that pretends to be alive. (P0-11)
+   */
+  const settleStalled = async () => {
+    const rows = await store.listRuns().catch(() => []);
+    for (const row of rows) {
+      if (row.status !== "running" || runs.has(row.id)) continue;
+      await store.writeManifest(row.id, { status: "interrupted", error: "The server stopped before this run finished." }).catch(() => {});
+    }
+  };
+
+  // The demo is a real engine run: a deterministic rule-policy simulation of the
+  // PawsMatch brief, seeded once and labelled a fixture wherever it appears.
+  // (P4-15, D12)
+  let fixtureReady = null;
+  const ensureFixture = () => {
+    fixtureReady ||= (async () => {
+      const existing = await store.readManifest(FIXTURE_ID);
+      if (existing && existing.fixtureVersion === FIXTURE_VERSION) return;
+      if (existing) await store.deleteRun(FIXTURE_ID);
+      const run = await buildFixtureRun();
+      await store.createRun({ manifest: run.manifest, brief: run.brief });
+      await store.writePopulation(FIXTURE_ID, run.population);
+      await store.writeGraph(FIXTURE_ID, run.graph);
+      await store.writeMetrics(FIXTURE_ID, run.metrics);
+      await store.writeEvents(FIXTURE_ID, run.events);
+    })().catch((error) => { console.error(`Fixture seed failed: ${error.message}`); });
+    return fixtureReady;
+  };
+
   const emit = (run, data) => {
     const item = { ...data, at: data.at || new Date().toISOString() };
     run.events.push(item);
@@ -98,65 +195,273 @@ export function createAppServer(options = {}) {
         const result = await intakeDiscovery({ name: clean(body.name, 100), websiteUrl: clean(body.websiteUrl, 600) }, { enrich });
         return send(res, 200, result);
       }
-      if (route === "/api/demo/reset" && req.method === "POST") { demo = createDemoSimulation(); return send(res, 200, demo); }
-      if (route === "/api/demo" && req.method === "GET") {
-        if (url.searchParams.get("reset") === "1") demo = createDemoSimulation();
-        return send(res, 200, demo);
+      if (route === "/api/signals/plan" && req.method === "POST") {
+        const body = await readJson(req);
+        const brief = validateStartupInput(body.brief);
+        const plan = buildQueryPlan(brief);
+        return send(res, 200, { plan, note: "Nothing has been fetched. Edit the plan, then collect." });
       }
-      if (route === "/api/runs" && req.method === "GET") {
-        const saved = fs.readdirSync(sessionsDir).filter((file) => file.endsWith(".json")).map((file) => {
+      if (route === "/api/signals/collect" && req.method === "POST") {
+        const body = await readJson(req);
+        const brief = validateStartupInput(body.brief);
+        // A founder may correct the plan before it is used, and collection uses
+        // exactly what was shown.
+        const plan = body.plan ? editQueryPlan({ ...buildQueryPlan(brief), ...body.plan }, body.plan) : buildQueryPlan(brief);
+        try {
+          const outcome = await collectForBrief({ brief, plan, fetch: signalFetch, store: evidence });
+          return send(res, 200, {
+            plan: outcome.plan,
+            sources: outcome.sources,
+            stored: outcome.stored,
+            brief: outcome.brief,
+          });
+        } catch (error) {
+          return send(res, 502, { error: clean(error.message, 400) || "The signals could not be collected." });
+        }
+      }
+      if (route === "/api/runs/plan" && req.method === "GET") {
+        const plan = resolvePlan({
+          preset: clean(url.searchParams.get("preset"), 20) || "standard",
+          policy: clean(url.searchParams.get("policy"), 20) || "rule",
+          agents: url.searchParams.get("agents") ?? undefined,
+          ticks: url.searchParams.get("ticks") ?? undefined,
+        });
+        return send(res, 200, plan);
+      }
+      if (route === "/api/studio/runs" && req.method === "GET") {
+        await ensureFixture();
+        await settleStalled();
+        const stored = await store.listRuns();
+        const legacy = legacySessions().filter((entry) => !stored.some((run) => run.id === entry.id));
+        const rows = [
+          ...stored.map((run) => ({ ...run, seeded: null })),
+          ...legacy,
+        ].sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+        return send(res, 200, { runs: rows });
+      }
+      const viewMatch = route.match(/^\/api\/runs\/([^/]+)\/view$/);
+      if (viewMatch && req.method === "GET") {
+        const id = decodeURIComponent(viewMatch[1]);
+        if (!validId(id)) return send(res, 400, { error: "Invalid run id." });
+        if (id === FIXTURE_ID) await ensureFixture();
+        const stored = await store.readRun(id).catch(() => null);
+        if (stored) return send(res, 200, runToView(stored, { eventCount: stored.events.length }));
+        const legacy = readLegacySession(id);
+        if (legacy) {
+          try { return send(res, 200, sessionToView(legacy)); }
+          catch { return send(res, 500, { error: "That saved run could not be read." }); }
+        }
+        return send(res, 404, { error: "Run not found." });
+      }
+      const logMatch = route.match(/^\/api\/runs\/([^/]+)\/log$/);
+      if (logMatch && req.method === "GET") {
+        const id = decodeURIComponent(logMatch[1]);
+        if (!validId(id)) return send(res, 400, { error: "Invalid run id." });
+        if (id === FIXTURE_ID) await ensureFixture();
+        const events = await store.readEvents(id, {
+          from: url.searchParams.has("from") ? Number(url.searchParams.get("from")) : undefined,
+          to: url.searchParams.has("to") ? Number(url.searchParams.get("to")) : undefined,
+          type: clean(url.searchParams.get("type"), 60) || undefined,
+        });
+        const limit = Math.min(50000, Math.max(1, Number(url.searchParams.get("limit")) || 400));
+        const selected = events.length > limit ? events.slice(-limit) : events;
+        return send(res, 200, { id, total: events.length, returned: selected.length, truncated: events.length > limit, events: selected });
+      }
+      if (route === "/api/runs" && req.method === "POST") {
+        const body = await readJson(req);
+        const brief = validateStartupInput(body.brief);
+        const requestedPolicy = clean(body.config?.policy, 20) || "rule";
+        if (!["rule", "llm", "hybrid"].includes(requestedPolicy)) {
+          return send(res, 400, { error: `Unknown policy ${requestedPolicy}. Use rule, llm or hybrid.` });
+        }
+        const requested = resolvePlan({
+          preset: clean(body.config?.preset, 20) || "standard",
+          policy: requestedPolicy,
+          agents: body.config?.agents,
+          ticks: body.config?.ticks,
+          decisionBatch: body.config?.decisionBatch,
+          ceiling: body.config?.ceiling,
+        });
+        const ticks = requested.ticks;
+        const agentCount = requested.agents;
+        const policyName = requested.policy;
+        const providerSettings = settingsFrom(body);
+        const providerConfig = normalizeOpenAIConfig(providerSettings);
+        if (policyName !== "rule" && !providerConfig.apiKey) {
+          return send(res, 503, { error: "A model policy needs an API key. Use the rule policy to run without one." });
+        }
+        const ceiling = requested.ceiling;
+        const decisionBatch = requested.decisionBatch;
+        const id = randomUUID();
+        const createdAt = new Date().toISOString();
+        const seed = normalizeSeed(body.seed ?? Date.now());
+        const segments = neutralSegments();
+        const population = buildPopulation({ seed, count: agentCount, segments });
+        const graph = buildGraph({ seed, agents: population.agents, channels: [...NEUTRAL_CHANNELS] });
+        const reference = bandsFor(brief);
+        const manifest = {
+          schemaVersion: 2, id, startupName: brief.startupName, createdAt,
+          status: "running", demo: false, fixture: false, legacy: false,
+          parentRunId: null, forkTick: null, seed,
+          ticks: { completed: 0, planned: ticks },
+          config: { preset: requested.preset, policy: policyName, model: policyName === "rule" ? null : providerConfig.model, fastModel: providerConfig.fastModel, agentCount, decisionBatch, callCeiling: policyName === "rule" ? 0 : ceiling },
+          usage: { calls: 0, promptTokens: 0, completionTokens: 0, costUsd: null },
+          // The band every day's rates are anchored to, with its own honesty flag.
+          referenceClass: { id: reference.id, label: reference.label, assumptionOnly: reference.assumptionOnly },
+          evidenceDigest: null, scorecard: null,
+        };
+        const run = { id, status: "running", input: brief, createdAt, result: null, events: [], subscribers: new Set(), cancelled: false, providerSettings, engine: null, signals: [] };
+        runs.set(id, run);
+
+        // The run is readable the moment the id is returned; only the days are
+        // produced asynchronously, so a client can watch from the first second.
+        try {
+          await store.createRun({ manifest, brief });
+          await store.writePopulation(id, population);
+          await store.writeGraph(id, graph);
+          await store.writeMetrics(id, { ticks: [], summary: {} });
+        } catch (error) {
+          runs.delete(id);
+          return send(res, 500, { error: clean(error.message, 400) || "The run could not be created." });
+        }
+
+        setImmediate(async () => {
           try {
-            const result = JSON.parse(fs.readFileSync(path.join(sessionsDir, file), "utf8"));
-            return { id: result.id, startupName: result.input?.startupName || "Untitled simulation", createdAt: result.createdAt, demo: false, telemetry: result.telemetry };
-          } catch { return null; }
-        }).filter(Boolean);
-        const active = [...runs.values()].filter((run) => run.status === "running").map((run) => ({ id: run.id, startupName: run.input.startupName, createdAt: run.createdAt, status: run.status }));
-        return send(res, 200, { runs: [...active, ...saved].sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))) });
+            const engine = createEngine({ manifest, brief, population, graph, config: manifest.config, seed });
+            run.engine = engine;
+            // A signal submitted before the run reached this day is honoured now.
+            for (const queued of run.signals.splice(0, run.signals.length)) engine.injectSignal(queued);
+            seedLaunch(engine, { share: Math.min(0.9, Math.max(0, Number(body.config?.initialReach) || 0.14)) });
+            const policy = policyName === "rule"
+              ? createRulePolicy()
+              : policyName === "hybrid"
+                ? createHybridPolicy({ requestJson: policyRequest, settings: providerSettings, model: providerConfig.fastModel || providerConfig.model, batchSize: decisionBatch, ceiling })
+                : createModelPolicy({ requestJson: policyRequest, settings: providerSettings, model: providerConfig.fastModel || providerConfig.model, batchSize: decisionBatch, ceiling, composePosts: true });
+            const series = [];
+            let flushed = 0;
+            const snapshotEvery = boundedInt(body.config?.snapshotEvery, 10, 0, 180);
+            for (let tick = 0; tick < ticks; tick += 1) {
+              if (run.cancelled) break;
+              // Anything queued while the previous day was running lands now.
+              for (const queued of run.signals.splice(0, run.signals.length)) engine.injectSignal(queued);
+              const [entry] = await runTicks(engine, { fromTick: tick, toTick: tick, policy });
+              series.push(entry);
+              // Flush this day so the studio can watch the run rather than wait
+              // for the whole thing. Cost is one append and one small write.
+              const fresh = engine.events.slice(flushed);
+              flushed = engine.events.length;
+              if (fresh.length) await store.appendEvents(id, fresh);
+              await store.writeMetrics(id, { ticks: series, summary: summariseSeries(series, engine.events, agentCount) });
+              await store.writeManifest(id, { ticks: { completed: tick + 1, planned: ticks } });
+              // Every K days the world is written out, so a fork has a floor.
+              if (snapshotEvery && (tick + 1) % snapshotEvery === 0) await store.writeSnapshot(id, tick + 1, engine.snapshot(tick + 1));
+              emit(run, { phase: "tick", tick, completed: tick + 1, total: ticks, label: `Day ${tick} · ${Math.round(entry.activeShare * 100)}% active` });
+            }
+
+            const metrics = { ticks: series, summary: summariseSeries(series, engine.events, agentCount) };
+            await store.writeMetrics(id, metrics);
+            const calls = policy.calls ?? 0;
+            const degradedTicks = engine.events.filter((event) => event.type === "policy.degraded").length;
+            await store.writeManifest(id, { usage: { calls, promptTokens: 0, completionTokens: 0, costUsd: null }, degradedTicks });
+
+            if (run.cancelled) {
+              run.status = "cancelled";
+              await store.writeManifest(id, { status: "cancelled", ticks: { completed: series.length, planned: ticks } });
+              emit(run, { phase: "error", error: "Cancelled. The days already written stay readable." });
+              return;
+            }
+            run.status = "complete";
+            await store.writeManifest(id, { status: "complete", ticks: { completed: series.length, planned: ticks } });
+            emit(run, { phase: "complete", label: "Run complete", completed: ticks, total: ticks });
+            for (const subscriber of run.subscribers) subscriber.end();
+            run.subscribers.clear();
+          } catch (error) {
+            run.status = "error";
+            const message = clean(error.message, 800) || "The run could not finish.";
+            emit(run, { phase: "error", error: message });
+            // A stored run must never be left saying "running" after it stopped.
+            await store.writeManifest(id, { status: "error", error: message }).catch(() => {});
+            for (const subscriber of run.subscribers) subscriber.end();
+            run.subscribers.clear();
+          }
+        });
+
+        return send(res, 202, { id, status: "running", policy: policyName, ticks, agents: agentCount, calls: 0 });
+      }
+      if (route === "/api/legacy/migrate" && req.method === "POST") {
+        const result = await migrateSessionsDir(sessionsDir, store);
+        return send(res, 200, result);
+      }
+      if (route === "/api/runs/v2" && req.method === "GET") {
+        return send(res, 200, { runs: await store.listRuns() });
       }
       if (route === "/api/settings/test" && req.method === "POST") {
         const body = await readJson(req);
         const models = await (options.listProviderModels || listProviderModels)({ settings: settingsFrom(body) });
         return send(res, 200, { ok: true, models });
       }
-      if (route === "/api/simulate" && req.method === "POST") {
+      const signalMatch = route.match(/^\/api\/runs\/([^/]+)\/signal$/);
+      if (signalMatch && req.method === "POST") {
+        const id = decodeURIComponent(signalMatch[1]);
+        const run = runs.get(id);
+        if (!run) return send(res, 404, { error: "Run not found." });
+        if (run.status !== "running") return send(res, 409, { error: "This run has finished. Start a new run to try a signal." });
         const body = await readJson(req);
-        const input = validateStartupInput(body.input);
-        const settings = settingsFrom(body);
-        if (!normalizeOpenAIConfig(settings).apiKey) return send(res, 503, { error: "Add an OpenAI API key in Settings before running a live simulation." });
-        const id = randomUUID();
-        const run = { id, status: "running", input, character: characterFrom(body), settings, createdAt: new Date().toISOString(), result: null, events: [], subscribers: new Set() };
-        runs.set(id, run);
-        setImmediate(async () => {
-          try {
-            const result = await runSimulation(input, settings, { onProgress: (progress) => emit(run, progress) });
-            result.id = id;
-            result.demo = false;
-            run.result = result;
-            run.status = "complete";
-            persist(result);
-            if (run.events.at(-1)?.phase !== "complete") emit(run, { phase: "complete", label: "All 100 customers are ready", completed: 7, total: 7 });
-            else for (const subscriber of run.subscribers) subscriber.end();
-            run.subscribers.clear();
-          } catch (error) {
-            run.status = "error";
-            emit(run, { phase: "error", error: clean(error.message, 800) || "The simulation could not finish." });
-          }
-        });
-        return send(res, 202, { id, status: "running" });
+        const label = clean(body.label, 160);
+        if (label.length < 4) return send(res, 400, { error: "Describe the signal in at least 4 characters." });
+        const kind = clean(body.kind, 20) || "manual";
+        if (!["launch", "price", "competitor", "press", "outage", "manual"].includes(kind)) {
+          return send(res, 400, { error: `Unknown signal kind ${kind}.` });
+        }
+        const signal = {
+          label, kind,
+          text: clean(body.text, 400),
+          channel: clean(body.channel, 120) || null,
+          segmentIds: Array.isArray(body.segmentIds) ? body.segmentIds.map((value) => clean(value, 60)).filter(Boolean) : null,
+          share: Number(body.share ?? 0.5),
+          evidenceIds: Array.isArray(body.evidenceIds) ? body.evidenceIds.map((value) => clean(value, 60)).filter(Boolean) : [],
+        };
+        run.signals.push(signal);
+        emit(run, { phase: "signal", label: `Queued: ${signal.label}` });
+        return send(res, 202, { id, queued: run.signals.length, signal });
+      }
+      const snapshotMatch = route.match(/^\/api\/runs\/([^/]+)\/snapshots$/);
+      if (snapshotMatch && req.method === "GET") {
+        const id = decodeURIComponent(snapshotMatch[1]);
+        if (!validId(id)) return send(res, 400, { error: "Invalid run id." });
+        return send(res, 200, { id, ticks: await store.listSnapshots(id) });
+      }
+      const snapshotOneMatch = route.match(/^\/api\/runs\/([^/]+)\/snapshots\/(\d+)$/);
+      if (snapshotOneMatch && req.method === "GET") {
+        const id = decodeURIComponent(snapshotOneMatch[1]);
+        const tick = Number(snapshotOneMatch[2]);
+        if (!validId(id) || !Number.isInteger(tick)) return send(res, 400, { error: "Invalid snapshot request." });
+        const snapshot = await store.readSnapshot(id, tick);
+        return snapshot ? send(res, 200, snapshot) : send(res, 404, { error: "No snapshot at that day." });
+      }
+      const cancelMatch = route.match(/^\/api\/runs\/([^/]+)\/cancel$/);
+      if (cancelMatch && req.method === "POST") {
+        const id = decodeURIComponent(cancelMatch[1]);
+        const run = runs.get(id);
+        if (!run) return send(res, 404, { error: "Run not found." });
+        if (run.status !== "running") return send(res, 200, { id, status: run.status });
+        run.cancelled = true;
+        run.status = "cancelled";
+        emit(run, { phase: "error", error: "Cancelled. The days already written stay readable." });
+        return send(res, 200, { id, status: "cancelled", note: "The engine stops between days; finished days are kept." });
       }
       const runMatch = route.match(/^\/api\/runs\/([^/]+)$/);
       if (runMatch && req.method === "GET") {
         const id = decodeURIComponent(runMatch[1]);
         const run = runs.get(id);
-        if (run) return send(res, 200, { id, status: run.status, events: run.events, result: run.result, character: run.character });
-        const result = loadResult(id);
-        return result ? send(res, 200, { id, status: "complete", events: [], result }) : send(res, 404, { error: "Simulation not found." });
+        if (!run) return send(res, 404, { error: "Run not found." });
+        return send(res, 200, { id, status: run.status, events: run.events });
       }
       const eventsMatch = route.match(/^\/api\/runs\/([^/]+)\/events$/);
       if (eventsMatch && req.method === "GET") {
         const id = decodeURIComponent(eventsMatch[1]);
         const run = runs.get(id);
-        if (!run) return loadResult(id) ? send(res, 200, { status: "complete" }) : send(res, 404, { error: "Simulation not found." });
+        if (!run) return send(res, 404, { error: "Run not found." });
         res.writeHead(200, { ...SECURITY, "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-store", connection: "keep-alive" });
         res.write(": connected\n\n");
         for (const item of run.events) event(res, item);
@@ -165,56 +470,94 @@ export function createAppServer(options = {}) {
         res.on("close", () => run.subscribers.delete(res));
         return;
       }
+      if (route === "/api/analyst" && req.method === "POST") {
+        const body = await readJson(req);
+        const id = clean(body.runId, 80);
+        const tick = Math.max(0, Number(body.tick) || 0);
+        const messages = Array.isArray(body.messages) ? body.messages.slice(-12) : [];
+        if (messages.at(-1)?.role !== "user") return send(res, 400, { error: "Ask a question first." });
+        if (id === FIXTURE_ID) await ensureFixture();
 
-      const pivotMatch = route.match(/^\/api\/runs\/([^/]+)\/pivot$/);
-      if (pivotMatch && req.method === "POST") {
-        const id = decodeURIComponent(pivotMatch[1]);
-        const body = await readJson(req);
-        const pivot = clean(body.pivot, 3000);
-        if (pivot.length < 8) return send(res, 400, { error: "Describe the change in at least 8 characters." });
-        const current = loadResult(id);
-        if (!current) return send(res, 404, { error: "Load a completed simulation before testing a change." });
-        const settings = settingsFrom(body);
-        const hasKey = Boolean(normalizeOpenAIConfig(settings).apiKey);
-        if (!current.demo && !hasKey) return send(res, 503, { error: "Add an OpenAI API key to re-simulate this live run." });
-        const result = current.demo && !hasKey ? applyDemoPivot(current, pivot) : await reSimulateRound3(current, pivot, settings);
-        result.id = id;
-        if (result.demo) demo = result;
-        else {
-          if (runs.has(id)) runs.get(id).result = result;
-          persist(result);
+        const question = String(messages.at(-1)?.content || "").slice(0, 800);
+        const stored = id && validId(id) ? await store.readRun(id).catch(() => null) : null;
+        const evidenceItems = await evidence.items();
+        const config = normalizeOpenAIConfig(settingsFrom(body));
+
+        const stream = (write) => {
+          res.writeHead(200, { ...SECURITY, "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-store", connection: "keep-alive" });
+          res.write(": connected\n\n");
+          let closed = false;
+          res.on("close", () => { closed = true; });
+          write((payload) => { if (!closed) event(res, payload); });
+          if (!closed) res.end();
+        };
+
+        // The analyst answers from the run's own log, through its own tools.
+        if (stored) {
+          const run = { manifest: stored.manifest, brief: stored.brief, population: stored.population, graph: stored.graph, metrics: stored.metrics, events: stored.events };
+          if (!config.apiKey) {
+            const answer = localAnswer({ run, question, evidence: evidenceItems });
+            return stream((sendEvent) => {
+              sendEvent({ t: answer.sentences.map((sentence) => sentence.text).join(" ") });
+              sendEvent({ done: true, local: "Answered locally from this run's log (no model configured).", citations: answer.citations });
+            });
+          }
+          const analyst = createAnalyst({ requestJson: policyRequest, settings: settingsFrom(body), model: config.fastModel || config.model });
+          try {
+            const answer = await analyst.answer({ question, run, evidence: evidenceItems, tick });
+            return stream((sendEvent) => {
+              sendEvent({ t: answer.sentences.map((sentence) => sentence.text).join(" ") });
+              sendEvent({ done: true, citations: answer.citations, confidence: answer.confidence, dropped: answer.dropped, uncited: answer.uncited, looked: answer.looked });
+            });
+          } catch (error) {
+            return stream((sendEvent) => sendEvent({ error: clean(error.message, 400) || "The analyst could not answer." }));
+          }
         }
-        return send(res, 200, result);
-      }
-      if (route === "/api/chat" && req.method === "POST") {
-        const body = await readJson(req);
-        const messages = Array.isArray(body.messages) ? body.messages.slice(-18) : [];
-        if (messages.at(-1)?.role !== "user" || !clean(messages.at(-1)?.content, 5000)) return send(res, 400, { error: "Write a message before asking the guide." });
-        const runId = clean(body.runId, 80) || "demo-pawsmatch";
-        const result = loadResult(runId);
-        const character = characterFrom(body);
-        const selectedPersona = result?.personas?.find((persona) => persona.id === Number(body.selectedPersonaId)) || findMentionedPersona(result, messages.at(-1)?.content);
-        const settings = settingsFrom(body);
-        const config = normalizeOpenAIConfig(settings);
-        if (!config.apiKey && !result?.demo) return send(res, 503, { error: "Add an OpenAI API key in Settings to chat with your guide." });
+
+        // A converted legacy run has no event log to query, so it is explained
+        // from its three checkpoints instead — and says so.
+        let view = null;
+        if (id && validId(id)) {
+          const legacy = readLegacySession(id);
+          if (legacy) { try { view = sessionToView(legacy); } catch { view = null; } }
+        }
+        if (!view) return send(res, 404, { error: "Load a run before asking the analyst." });
+        if (!config.apiKey) return send(res, 503, { error: "No model key configured. The dock answers locally from the run's numbers." });
+
+        const counts = Object.fromEntries(["unaware", "aware", "trial", "active", "paying", "lapsed", "churned"].map((stage) => [stage, 0]));
+        for (const agent of view.agents) {
+          let stage = "unaware";
+          for (const change of agent.changes || []) { if (change.tick > tick) break; stage = change.stage; }
+          counts[stage] += 1;
+        }
+        const dayAt = view.series[Math.min(tick, view.series.length - 1)] || {};
+        const system = `You are the analyst in CrucibleFish. You explain one converted legacy run, which has three checkpoints and no event log. You are not one of the simulated people and must never claim to be a real person, investor or lawyer.
+Answer in first person, terse and specific. Cite numbers from the context below. Never invent a result, a market fact, or a customer quote. If the context cannot answer, say so. Keep answers under 150 words.
+RUN CONTEXT (JSON): ${JSON.stringify({
+          startup: view.brief.startupName,
+          pitch: view.brief.oneLinePitch,
+          customer: view.brief.targetCustomer,
+          geography: view.brief.targetGeography,
+          payer: view.brief.businessModel,
+          price: view.brief.proposedPricing,
+          legacy: true,
+          seed: view.seed,
+          totalDays: view.ticks?.planned,
+          currentDay: tick,
+          stagesToday: counts,
+          seriesToday: dayAt,
+          caveat: view.summary?.cleanliness?.consistent === false ? view.summary.cleanliness.note : "",
+        })}`;
+
         res.writeHead(200, { ...SECURITY, "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-store", connection: "keep-alive" });
         res.write(": connected\n\n");
         let closed = false;
         res.on("close", () => { closed = true; });
         try {
-          if (!config.apiKey && result?.demo) {
-            const answer = demoGuideReply(messages.at(-1).content, result, selectedPersona);
-            for (const piece of answer.match(/.{1,90}(?:\s|$)/g) || [answer]) if (!closed) event(res, { t: piece });
-            if (!closed) event(res, { done: true, demo: true });
-          } else {
-            const completion = await chatCompletion({
-              settings, system: buildGuidePrompt(character, result, selectedPersona), messages,
-              onText: (text) => { if (!closed) event(res, { t: text }); },
-            });
-            if (!closed) event(res, { done: true, truncated: completion.truncated, usage: completion.usage });
-          }
+          const completion = await chatCompletion({ settings: settingsFrom(body), system, messages, onText: (text) => { if (!closed) event(res, { t: text }); } });
+          if (!closed) event(res, { done: true, truncated: completion.truncated, usage: completion.usage, legacy: true });
         } catch (error) {
-          if (!closed) event(res, { error: clean(error.message, 800) || "The guide could not answer." });
+          if (!closed) event(res, { error: clean(error.message, 500) || "The analyst could not answer." });
         }
         if (!closed) res.end();
         return;

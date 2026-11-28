@@ -1,0 +1,165 @@
+import "./test-env.mjs";
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { createModelPolicy } from "../lib/engine/policies/llm.mjs";
+import { createHybridPolicy, selectCore } from "../lib/engine/policies/hybrid.mjs";
+import { createEngine, runTicks } from "../lib/engine/tick.mjs";
+import { neutralSegments } from "../lib/world/segments.mjs";
+import { buildPopulation, buildGraph } from "../lib/world/sample.mjs";
+import { canTransition } from "../lib/engine/state.mjs";
+
+function world({ count = 12, seed = 3 } = {}) {
+  const population = buildPopulation({ seed, count, segments: neutralSegments() });
+  const graph = buildGraph({ seed, agents: population.agents, channels: ["community:general"] });
+  const engine = createEngine({ brief: { oneLinePitch: "test", targetCustomer: "test" }, population, graph, seed, config: { ticks: 5 } });
+  for (const agent of population.agents) agent.state.stage = "aware";
+  return engine;
+}
+
+/** A provider stub that answers for every id it is given. */
+function stubProvider(answer = {}) {
+  const calls = [];
+  const requestJson = async (options) => {
+    calls.push(options);
+    const body = JSON.parse(options.prompt);
+    return {
+      decisions: body.customers.map((customer, index) => ({
+        id: customer.id,
+        action: answer.action ?? "ignore",
+        propensity: 0.5,
+        reason: answer.reason ?? `decided for ${customer.stage}`,
+        postKind: answer.postKind ?? "none",
+        postText: answer.postText ?? "",
+        index,
+      })),
+    };
+  };
+  return { requestJson, calls };
+}
+
+test("the model policy maps answers onto decisions and batches by size", async () => {
+  const engine = world({ count: 12 });
+  const { requestJson, calls } = stubProvider({ action: "trial" });
+  const policy = createModelPolicy({ requestJson, model: "test-model", batchSize: 5 });
+
+  const decisions = await policy.decide({ tick: 0, engine, agents: engine.agents, feed: new Map(), rng: engine.policyRng });
+  assert.equal(decisions.length, 12, "one decision per agent");
+  assert.equal(calls.length, 3, "12 agents at 5 per call is three calls");
+  assert.equal(policy.calls, 3);
+  assert.ok(decisions.every((decision) => decision.action === "trial"));
+  assert.ok(decisions.every((decision) => typeof decision.reason === "string" && decision.reason.length));
+  assert.ok(calls[0].prompt.includes("day_c_decisions") || calls[0].schemaName === "day_decisions");
+
+  // The prompt carries the market and the stage, which is what the model must respect.
+  const body = JSON.parse(calls[0].prompt);
+  assert.equal(body.day, 0);
+  assert.ok(body.market && "idea" in body.market);
+  assert.ok(body.customers.every((customer) => customer.stage === "aware"));
+});
+
+test("an illegal action from the model is refused by the engine, not obeyed", async () => {
+  const engine = world({ count: 4 });
+  for (const agent of engine.agents) agent.state.stage = "unaware";
+  const { requestJson } = stubProvider({ action: "pay" });
+  const policy = createModelPolicy({ requestJson, model: "test-model" });
+  await runTicks(engine, { fromTick: 0, toTick: 0, policy });
+
+  const changes = engine.events.filter((event) => event.type === "agent.state_changed");
+  assert.equal(changes.length, 0, "nobody jumps from unaware to paying");
+
+  const decided = engine.events.filter((event) => event.type === "agent.decided");
+  assert.ok(decided.length > 0, "the refused decision is still recorded and visible");
+  assert.equal(decided[0].payload.action, "pay");
+});
+
+test("an unknown action or a missing agent degrades to ignore rather than crashing", async () => {
+  const engine = world({ count: 6 });
+  const requestJson = async (options) => {
+    const body = JSON.parse(options.prompt);
+    return {
+      decisions: [
+        { id: body.customers[0].id, action: "teleport", propensity: 9, reason: "nonsense" },
+        { id: "a999", action: "trial", propensity: 0.4, reason: "invented id" },
+        // every other customer is deliberately omitted
+      ],
+    };
+  };
+  const policy = createModelPolicy({ requestJson, model: "test-model" });
+  const decisions = await policy.decide({ tick: 1, engine, agents: engine.agents, feed: new Map(), rng: engine.policyRng });
+  assert.equal(decisions.length, 6);
+  assert.equal(decisions[0].action, "ignore", "an unknown action becomes ignore");
+  assert.equal(decisions[0].propensity, 0, "propensity is clamped into range");
+  assert.ok(decisions.slice(1).every((decision) => decision.action === "ignore"), "omitted agents do nothing");
+  assert.ok(decisions.every((decision) => decision.agentId !== "a999"), "an invented id is dropped");
+});
+
+test("a post is only kept for an agent who could actually post", async () => {
+  const engine = world({ count: 4 });
+  engine.agents[0].state.stage = "active";
+  engine.agents[1].state.stage = "aware";
+  const requestJson = async (options) => {
+    const body = JSON.parse(options.prompt);
+    return { decisions: body.customers.map((customer) => ({ id: customer.id, action: "ignore", propensity: 0.2, reason: "r", postKind: "praise", postText: "this works" })) };
+  };
+  const policy = createModelPolicy({ requestJson, model: "test-model" });
+  const decisions = await policy.decide({ tick: 0, engine, agents: engine.agents, feed: new Map(), rng: engine.policyRng });
+  assert.ok(decisions[0].post, "an active customer may post");
+  assert.equal(decisions[1].post, null, "an aware customer may not");
+});
+
+test("the call ceiling is honoured and reported once per tick", async () => {
+  const engine = world({ count: 20 });
+  const { requestJson, calls } = stubProvider({ action: "ignore" });
+  const policy = createModelPolicy({ requestJson, model: "test-model", batchSize: 5, ceiling: 4 });
+  await runTicks(engine, { fromTick: 0, toTick: 2, policy });
+
+  assert.ok(calls.length <= 4, `ceiling must not be exceeded, saw ${calls.length}`);
+  const degraded = engine.events.filter((event) => event.type === "policy.degraded");
+  assert.ok(degraded.length >= 1, "the log says the budget ran out");
+  assert.equal(degraded[0].payload.reason, "call budget reached");
+  assert.equal(degraded[0].payload.ceiling, 4);
+});
+
+test("the hybrid policy spends its budget on the most connected agents", async () => {
+  const engine = world({ count: 40, seed: 6 });
+  const { requestJson, calls } = stubProvider({ action: "ignore" });
+  const policy = createHybridPolicy({ requestJson, model: "test-model", batchSize: 10, coreShare: 0.25 });
+
+  const decisions = await policy.decide({ tick: 0, engine, agents: engine.agents, feed: new Map(), rng: engine.policyRng });
+  assert.equal(decisions.length, 40, "every agent still gets a decision");
+  assert.ok(calls.length >= 1 && calls.length <= 2, `a quarter of 40 agents is about ten per call, saw ${calls.length}`);
+
+  // The agents sent to the model are the influential ones.
+  const sent = new Set(JSON.parse(calls[0].prompt).customers.map((customer) => customer.id));
+  const core = selectCore(engine.agents, 0.25);
+  assert.deepEqual([...sent].sort(), [...core].sort(), "the model sees exactly the core set");
+
+  const mean = (ids) => [...ids].reduce((sum, id) => sum + (engine.byId.get(id).traits.influence || 0), 0) / Math.max(1, ids.size);
+  const crowdIds = new Set(engine.agents.map((agent) => agent.id).filter((id) => !core.has(id)));
+  assert.ok(mean(sent) > mean(crowdIds), "the core is more influential than the crowd");
+});
+
+test("core selection is stable and bounded", () => {
+  const agents = Array.from({ length: 50 }, (_, index) => ({ id: `a${index}`, traits: { influence: (index % 10) / 10, activity: (index % 7) / 7 } }));
+  const first = selectCore(agents, 0.2);
+  const second = selectCore(agents, 0.2);
+  assert.deepEqual([...first].sort(), [...second].sort(), "same input, same core");
+  assert.equal(first.size, 10);
+  assert.ok(selectCore(agents, 0).size >= 8, "a minimum core is always judged");
+  assert.ok(selectCore(agents, 1).size <= 50);
+});
+
+test("a model-driven run reaches the same legal states as a rule-driven one", async () => {
+  const engine = world({ count: 15, seed: 8 });
+  const { requestJson } = stubProvider({ action: "ignore" });
+  const policy = createModelPolicy({ requestJson, model: "test-model", batchSize: 15 });
+  await runTicks(engine, { fromTick: 0, toTick: 3, policy });
+
+  for (const event of engine.events) {
+    if (event.type !== "agent.state_changed") continue;
+    const { from, to } = event.payload;
+    assert.ok(canTransition(from, to, { caused: true }), `illegal move recorded: ${from} -> ${to}`);
+  }
+  const decided = engine.events.filter((event) => event.type === "agent.decided");
+  assert.ok(decided.length > 0);
+});

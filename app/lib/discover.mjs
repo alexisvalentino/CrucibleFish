@@ -2,6 +2,18 @@ import dns from "node:dns/promises";
 import net from "node:net";
 import https from "node:https";
 
+const str = { type: "string" };
+const obj = (properties) => ({ type: "object", properties, required: Object.keys(properties), additionalProperties: false });
+
+export const DISCOVERY_SYSTEM_PROMPT = `You extract startup facts from a website's visible text for a founder intake form. Return only facts explicitly stated on the page. Never guess or infer. Use an empty string for anything not stated. Fields: startupName, oneLinePitch (one or two sentences), targetCustomer (who it is for), targetGeography, businessModel (who pays and how revenue is captured), proposedPricing (amounts and currency if shown), currentTraction, unfairAdvantages. Return JSON matching the schema.`;
+
+export const buildDiscoveryPrompt = (text) => `Website text:\n${String(text || "").slice(0, 20000)}`;
+
+export const DISCOVERY_SCHEMA = obj({
+  startupName: str, oneLinePitch: str, targetCustomer: str, targetGeography: str,
+  businessModel: str, proposedPricing: str, currentTraction: str, unfairAdvantages: str,
+});
+
 const TLS_FALLBACK_CODES = ["UNABLE_TO_VERIFY_LEAF_SIGNATURE", "CERT_HAS_EXPIRED", "DEPTH_ZERO_SELF_SIGNED_CERT", "SELF_SIGNED_CERT_IN_CHAIN"];
 
 async function relaxedFetch(url, options = {}) {

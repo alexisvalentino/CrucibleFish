@@ -1,0 +1,9 @@
+{
+  "items": [
+    { "project": "en.wikipedia", "article": "Mobile_payment", "granularity": "monthly", "timestamp": "2025080100", "access": "all-access", "agent": "user", "views": 121400 },
+    { "project": "en.wikipedia", "article": "Mobile_payment", "granularity": "monthly", "timestamp": "2025090100", "access": "all-access", "agent": "user", "views": 118900 },
+    { "project": "en.wikipedia", "article": "Mobile_payment", "granularity": "monthly", "timestamp": "2025100100", "access": "all-access", "agent": "user", "views": 124300 },
+    { "project": "en.wikipedia", "article": "Mobile_payment", "granularity": "monthly", "timestamp": "2025110100", "access": "all-access", "agent": "user", "views": 141200 },
+    { "project": "en.wikipedia", "article": "Mobile_payment", "granularity": "monthly", "timestamp": "2025120100", "access": "all-access", "agent": "user", "views": 158700 }
+  ]
+}

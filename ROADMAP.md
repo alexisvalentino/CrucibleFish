@@ -1,36 +1,38 @@
-# CrucibleFish roadmap — simulation-first startup validation
+# CrucibleFish roadmap
+
+The end-to-end build plan, with task IDs and progress, now lives in **[docs/](docs/)**. Start at [docs/README.md](docs/README.md).
+
+This file records direction only. Where it disagrees with `docs/`, the plan wins.
 
 ## Product direction
 
-Help founders pressure-test an idea before they commit time and money. The default run should work with a concise startup name, pitch, and target customer. It should show where simulated customers understand, adopt, reject, or struggle with the idea.
+Help founders pressure-test an idea before they commit time and money. The simulator builds a population from real-world evidence, runs it forward day by day through a social graph, and reports what happened, why, and how sure it is.
 
-Every baseline keeps the idea unchanged across Day 1, Day 14, and Day 30. Future plans and suggested changes are optional. A founder can test one as a separate Day-30 scenario and compare it with the saved baseline, or ignore scenarios entirely.
+Scope is deliberately narrow: **launching a product to a population**. A narrow domain is what makes calibration and backtesting possible. "Predict anything" is out of scope.
 
-## Current product
+## Where we are going
 
-- A 100-customer simulation with temporal reactions, customer profiles, social threads, and a persistent guide.
-- An unchanged baseline that does not depend on a roadmap, business model, pricing, or proposed pivot.
-- Optional venture critique and market research views, clearly labelled as model-generated hypotheses.
-- Optional Day-30 change scenarios that preserve the original baseline for comparison.
-- Optional seed material to ground a run in context the founder already has.
-- A local PDF report that summarizes a completed simulation without another model call.
+1. **A real simulation.** State, a clock, a social graph, an awareness funnel, and an event log where every outcome records its causes. Built in phases 0, 3 and 4 of the plan.
+2. **A grounded world.** Segments, agents, a graph and base rates derived from cited evidence instead of a fixed cast of archetypes. Phase 3.
+3. **A continuous signal layer.** Connectors with provenance, trend detection over time series, and a cited signal brief pinned per run. Phases 2 and 7.
+4. **An instrument, not a chat.** World view, timeline, inspector, docked analyst. Phase 1.
+5. **Uncertainty by default.** Branches, replicates and ranges, so no headline number is a single point. Phase 5.
+6. **Explanations that point at data.** Findings and analyst answers cite events, agents and sources. Phase 6.
+7. **A visible track record.** Predictions pinned per run and scored against later signals or the founder's own actuals. Phase 7.
 
-## Next improvements
+## What changes from the previous direction
 
-1. Make the baseline's assumptions and unknowns easy to inspect, especially when price, payer, geography, or feature details are absent.
-2. Improve the clarity of simulated customer paths and show why each customer changed or kept their behavior over time.
-3. Make optional scenario comparisons easy to understand without making a scenario feel required to finish a run.
-4. Keep the app focused on fast idea validation; revisit adjacent workflows only when they directly improve that job.
-
-## Parked
-
-- Evidence Log and Calibration were removed from the current product scope. Revisit them only if founders ask for a recurring real-world measurement workflow.
-- Sequential simulation passes may improve state continuity, but they add latency and provider cost; keep the current single-pass flow until that tradeoff is justified.
-- External memory engines and large-scale agent worlds remain out of scope. They add services and complexity without making synthetic results equivalent to observed customer behavior.
+- The conversation is no longer the primary surface. The guide becomes a docked analyst with citations.
+- The fixed five-archetype cast and the archetype plan are replaced by segments derived from evidence.
+- The Day-30-only scenario is replaced by forking at any tick, with ensembles for ranges.
+- Sequential simulation passes, previously parked for latency and cost, are now the engine. Presets, a pre-run estimate and a hard call ceiling manage the cost.
+- External memory services remain out of scope: the store is local. Large populations are supported locally through a hybrid policy.
+- The old Evidence Log and Calibration ideas return as founder-supplied data and cited base rates.
 
 ## Guardrails
 
 - Simulation output is a hypothesis, never real customer evidence, a revenue forecast, verified market sizing, or investor interest.
-- Clearly label model-generated market research and illustrative demo values.
-- Do not require a roadmap, change scenario, or real-world evidence log to validate an idea.
-- A user-authored scenario must preserve the unchanged baseline for side-by-side comparison.
+- Every real-world fact carries a source and a reliability tier; anything else is labelled an assumption.
+- Model-generated market figures are marked `model_inferred` and styled unlike evidence.
+- No paid provider calls and no network calls in automated tests.
+- A user-authored intervention must preserve the unchanged baseline for comparison.

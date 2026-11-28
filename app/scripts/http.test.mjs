@@ -5,68 +5,56 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { createAppServer } from "../server.mjs";
-import { createDemoSimulation } from "../lib/simulation.mjs";
+import { createRunStore } from "../lib/runstore.mjs";
+import { createEngine, runTicks, seedLaunch } from "../lib/engine/tick.mjs";
+import { createRulePolicy } from "../lib/engine/policies/rule.mjs";
+import { buildPopulation, buildGraph } from "../lib/world/sample.mjs";
+import { neutralSegments } from "../lib/world/segments.mjs";
 
 async function fixture(t, dependencies = {}) {
   const sessionsDir = fs.mkdtempSync(path.join(os.tmpdir(), "cruciblefish-http-"));
-  const server = createAppServer({ sessionsDir, ...dependencies });
+  const runsDir = fs.mkdtempSync(path.join(os.tmpdir(), "cruciblefish-runs-"));
+  const server = createAppServer({ sessionsDir, runsDir, ...dependencies });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   const base = `http://127.0.0.1:${server.address().port}`;
   t.after(async () => {
     await new Promise((resolve) => server.close(resolve));
     fs.rmSync(sessionsDir, { recursive: true, force: true });
+    fs.rmSync(runsDir, { recursive: true, force: true });
   });
-  return { server, base, sessionsDir };
+  return { server, base, sessionsDir, runsDir };
 }
 
-test("demo HTTP flow loads 100 customers, streams guide chat, and applies a local pivot", async (t) => {
-  const { base } = await fixture(t, { streamChat: async () => { throw new Error("Live chat must not be used for the demo"); } });
-  const demoResponse = await fetch(`${base}/api/demo`);
-  assert.equal(demoResponse.status, 200);
-  const demo = await demoResponse.json();
-  assert.equal(demo.personas.length, 100);
-  assert.equal(demo.telemetry.day14Active, 24);
-  const originalRoundTwo = demo.personas[41].round2SocialContagionNote;
-  const pivotResponse = await fetch(`${base}/api/runs/demo-pawsmatch/pivot`, {
-    method: "POST", headers: { "content-type": "application/json" },
-    body: JSON.stringify({ pivot: "Make accounts free and let clinics pay for structured intake." }),
-  });
-  assert.equal(pivotResponse.status, 200);
-  const pivoted = await pivotResponse.json();
-  assert.equal(pivoted.personas[41].round2SocialContagionNote, originalRoundTwo);
-  assert.equal(pivoted.pivotHistory.length, 1);
-  const chat = await fetch(`${base}/api/chat`, {
-    method: "POST", headers: { "content-type": "application/json" },
-    body: JSON.stringify({ runId: "demo-pawsmatch", character: { name: "Mara" }, messages: [{ role: "user", content: "What causes churn?" }] }),
-  });
-  assert.equal(chat.status, 200);
-  assert.match(chat.headers.get("content-type"), /text\/event-stream/);
-  const stream = await chat.text();
-  assert.match(stream, /Manual Health Analytics|manual/i);
-  assert.match(stream, /"done":true/);
-  const reset = await fetch(`${base}/api/demo/reset`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
-  assert.equal(reset.status, 200);
-  const restored = await reset.json();
-  assert.equal(restored.telemetry.day30Active, 71);
-  assert.equal(restored.pivotHistory.length, 0);
+test("the demo is a real engine run, labelled as a fixture", async (t) => {
+  const { base } = await fixture(t, { streamChat: async () => { throw new Error("the demo must not call a model"); } });
+  const list = await (await fetch(`${base}/api/studio/runs`)).json();
+  const demo = list.runs.find((run) => run.id === "fixture-pawsmatch");
+  assert.ok(demo, "the demo is seeded on first request");
+  assert.equal(demo.demo, true);
+
+  const view = await (await fetch(`${base}/api/runs/fixture-pawsmatch/view`)).json();
+  assert.equal(view.demo, true);
+  assert.equal(view.fixture, true, "the demo says it is generated, not measured");
+  assert.equal(view.agents.length, 100);
+  assert.equal(view.series.length, 30);
+  assert.ok(view.graph.edges.length > 0, "the demo has a real social graph");
+
+  const log = await (await fetch(`${base}/api/runs/fixture-pawsmatch/log?limit=200`)).json();
+  assert.ok(log.events.some((event) => event.type === "agent.state_changed"), "the demo was produced day by day");
 });
 
-test("paid endpoints reject missing credentials before work begins", async (t) => {
-  const { base } = await fixture(t);
-  const demo = createDemoSimulation();
-  const simulation = await fetch(`${base}/api/simulate`, {
-    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ input: demo.input, settings: { apiKey: "" } }),
-  });
-  assert.equal(simulation.status, 503);
-  assert.match((await simulation.json()).error, /API key/i);
-  const removedImageRoute = await fetch(`${base}/api/character/generate`, {
-    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ character: { name: "Mara" }, settings: {} }),
-  });
-  assert.equal(removedImageRoute.status, 404);
-  const badPivot = await fetch(`${base}/api/runs/demo-pawsmatch/pivot`, {
-    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ pivot: "tiny" }),
-  });
-  assert.equal(badPivot.status, 400);
+test("the retired single-pass routes are gone", async (t) => {
+  const { base } = await fixture(t, { streamChat: async () => { throw new Error("not used"); } });
+  const retired = [
+    ["POST", "/api/simulate"], ["POST", "/api/chat"], ["GET", "/api/demo"],
+    ["POST", "/api/demo/reset"], ["POST", "/api/runs/fixture-pawsmatch/pivot"], ["POST", "/api/character/generate"],
+  ];
+  for (const [method, route] of retired) {
+    const response = await fetch(`${base}${route}`, {
+      method, headers: { "content-type": "application/json" }, body: method === "GET" ? undefined : "{}",
+    });
+    assert.equal(response.status, 404, `${method} ${route} should be gone`);
+  }
 });
 
 test("website discovery fills only what the page provides and maps bad URLs to 400", async (t) => {
@@ -91,49 +79,526 @@ test("website discovery fills only what the page provides and maps bad URLs to 4
 
 test("browser modules and the app shell are served with executable MIME types", async (t) => {
   const { base } = await fixture(t);
-  for (const file of ["app.js", "client.mjs", "views.mjs"]) {
+  for (const file of ["studio.mjs", "lens.mjs", "panels.mjs", "tables.mjs", "setup.mjs", "report.mjs"]) {
     const response = await fetch(`${base}/${file}`);
-    assert.equal(response.status, 200);
+    assert.equal(response.status, 200, file);
     assert.match(response.headers.get("content-type"), /^text\/javascript/, file);
   }
   const shell = await fetch(`${base}/`);
   assert.equal(shell.status, 200);
   assert.match(shell.headers.get("content-type"), /^text\/html/);
   const shellHtml = await shell.text();
-  assert.match(shellHtml, /Synthetic hypotheses, not customer research/i);
-  assert.match(shellHtml, /id="limitsDialog"/);
-  assert.match(shellHtml, /id="onboardingDialog"/);
-  assert.doesNotMatch(shellHtml, /id="doodle"/);
-  assert.doesNotMatch(shellHtml, /id="kieKey"/);
+  assert.match(shellHtml, /Synthetic population/);
+  assert.match(shellHtml, /id="worldStage"/);
+  assert.match(shellHtml, /id="setupPage"/);
+  assert.doesNotMatch(shellHtml, /chat-panel|id="chatInput"|conversation/i);
 });
 
-test("live run lifecycle saves results and events but never the browser API key", async (t) => {
-  let receivedKey;
-  const runSimulation = async (_input, settings, { onProgress }) => {
-    receivedKey = settings.apiKey;
-    onProgress({ phase: "complete", label: "Mock run complete", completed: 7, total: 7 });
-    return { ...createDemoSimulation(), demo: false };
-  };
-  const { base, sessionsDir } = await fixture(t, { runSimulation });
-  const input = createDemoSimulation().input;
-  const started = await fetch(`${base}/api/simulate`, {
+test("a model run records its calls and never stores the browser key", async (t) => {
+  const providerCalls = [];
+  const { base, runsDir } = await fixture(t, {
+    requestJson: async (options) => {
+      providerCalls.push(options);
+      const body = JSON.parse(options.prompt);
+      return {
+        decisions: body.customers.map((customer) => ({
+          id: customer.id, action: "ignore", propensity: 0.1, reason: "nothing changed", postKind: "none", postText: "",
+        })),
+      };
+    },
+    streamChat: async () => { throw new Error("not used"); },
+  });
+  const started = await fetch(`${base}/api/runs`, {
     method: "POST", headers: { "content-type": "application/json" },
-    body: JSON.stringify({ input, settings: { apiKey: "browser-secret-key", model: "vendor-x" }, character: { name: "Mara" } }),
+    body: JSON.stringify({
+      brief: { startupName: "Secret Co", oneLinePitch: "A sufficiently long pitch for the validator.", targetCustomer: "Independent shops" },
+      settings: { apiKey: "browser-secret-key", model: "vendor-x" },
+      config: { ticks: 2, agents: 10, policy: "llm", decisionBatch: 10, ceiling: 8 }, seed: 3,
+    }),
   });
   assert.equal(started.status, 202);
   const { id } = await started.json();
-  await new Promise((resolve) => setTimeout(resolve, 30));
-  assert.equal(receivedKey, "browser-secret-key");
-  const runResponse = await fetch(`${base}/api/runs/${id}`);
-  const run = await runResponse.json();
+  const view = await waitForRun(base, id);
+  assert.equal(view.status, "complete");
+  assert.ok(providerCalls.length > 0, "the policy asked the provider");
+
+  for (const file of fs.readdirSync(path.join(runsDir, id))) {
+    const text = fs.readFileSync(path.join(runsDir, id, file), "utf8");
+    assert.equal(text.includes("browser-secret-key"), false, `${file} must not contain the key`);
+    assert.equal(text.includes("apiKey"), false, `${file} must not contain a key field`);
+  }
+
+  const run = await (await fetch(`${base}/api/runs/${id}`)).json();
   assert.equal(run.status, "complete");
-  assert.equal(run.result.personas.length, 100);
-  const saved = fs.readFileSync(path.join(sessionsDir, `${id}.json`), "utf8");
-  assert.equal(saved.includes("browser-secret-key"), false);
-  assert.equal(saved.includes("apiKey"), false);
-  const events = await (await fetch(`${base}/api/runs/${id}/events`)).text();
-  assert.match(events, /Mock run complete/);
-  const list = await (await fetch(`${base}/api/runs`)).json();
-  assert.equal(list.runs[0].id, id);
-  assert.equal(JSON.stringify(list).includes("browser-secret-key"), false);
+  assert.ok(run.events.some((item) => item.phase === "complete"), "the progress stream ends with a completion event");
 });
+
+// â”€â”€ P0-11 Â· run lifecycle â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+
+test("a run interrupted by a restart is reported as interrupted, not lost", async (t) => {
+  const runsDir = fs.mkdtempSync(path.join(os.tmpdir(), "cruciblefish-runs-"));
+  const store = createRunStore(runsDir);
+  await store.createRun({
+    manifest: { id: "stalled-run", startupName: "Stalled Co", status: "running", seed: 12, ticks: { completed: 4, planned: 30 } },
+    brief: { startupName: "Stalled Co", oneLinePitch: "A sufficiently long pitch for the validator.", targetCustomer: "shops" },
+  });
+  const { base } = await fixture(t, { runsDir, streamChat: async () => { throw new Error("not used"); } });
+
+  const list = await (await fetch(`${base}/api/studio/runs`)).json();
+  const row = list.runs.find((entry) => entry.id === "stalled-run");
+  assert.equal(row?.status, "interrupted");
+  assert.equal(row.startupName, "Stalled Co");
+
+  const marker = JSON.parse(fs.readFileSync(path.join(runsDir, "stalled-run", "manifest.json"), "utf8"));
+  assert.equal(marker.status, "interrupted", "the manifest is settled on disk so the next start is idempotent");
+  const again = await (await fetch(`${base}/api/studio/runs`)).json();
+  assert.equal(again.runs.find((entry) => entry.id === "stalled-run").status, "interrupted");
+});
+
+test("cancelling a run stops the engine between days and keeps the days written", async (t) => {
+  const { base } = await fixture(t, { streamChat: async () => { throw new Error("not used"); } });
+
+  const started = await fetch(`${base}/api/runs`, {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      brief: { startupName: "Cancel Co", oneLinePitch: "A sufficiently long pitch for the validator.", targetCustomer: "Independent shops" },
+      config: { ticks: 180, agents: 400, policy: "rule", initialReach: 0.2 }, seed: 8,
+    }),
+  });
+  assert.equal(started.status, 202);
+  const { id } = await started.json();
+
+  const cancelled = await fetch(`${base}/api/runs/${id}/cancel`, { method: "POST" });
+  assert.equal(cancelled.status, 200);
+  const cancelBody = await cancelled.json();
+  assert.equal(cancelBody.status, "cancelled");
+  assert.match(cancelBody.note, /days/i);
+
+  const view = await waitForRun(base, id);
+  assert.equal(view.status, "cancelled");
+  assert.ok(view.series.length < 180, "the run stopped early");
+  assert.ok(view.series.length > 0, "the days already written are kept");
+  assert.equal((await fetch(`${base}/api/runs/does-not-exist/cancel`, { method: "POST" })).status, 404);
+});
+
+test("the studio shell and its modules are served with the right types", async (t) => {
+  const { base } = await fixture(t, { streamChat: async () => { throw new Error("not used"); } });
+  const expectations = [
+    ["/", "text/html"],
+    ["/base.css", "text/css"],
+    ["/studio.css", "text/css"],
+    ["/report.css", "text/css"],
+    ["/report.html", "text/html"],
+  ];
+  for (const [route, type] of expectations) {
+    const response = await fetch(`${base}${route}`);
+    assert.equal(response.status, 200, `${route} should be served`);
+    assert.match(response.headers.get("content-type") || "", new RegExp(type));
+    const body = await response.text();
+    assert.ok(body.length > 200, `${route} should not be empty`);
+  }
+  const html = await (await fetch(`${base}/`)).text();
+  assert.match(html, /id="worldStage"/);
+  assert.match(html, /id="timeline"/);
+  assert.match(html, /id="inspector"/);
+  assert.match(html, /Synthetic population/);
+});
+
+test("the studio lists runs and serves a view and a log for the seeded fixture", async (t) => {
+  const { base } = await fixture(t, { streamChat: async () => { throw new Error("not used"); } });
+  const runs = await (await fetch(`${base}/api/studio/runs`)).json();
+  assert.ok(runs.runs.length >= 1);
+  const fixtureRow = runs.runs.find((run) => run.id === "fixture-pawsmatch");
+  assert.ok(fixtureRow, "the fixture is seeded on first request");
+
+  const view = await (await fetch(`${base}/api/runs/fixture-pawsmatch/view`)).json();
+  assert.equal(view.agents.length, 100);
+  assert.equal(view.series.length, 30);
+  assert.equal(view.capabilities.network, true);
+  assert.ok(view.agents.every((agent) => Array.isArray(agent.changes)));
+
+  const log = await (await fetch(`${base}/api/runs/fixture-pawsmatch/log?limit=20&type=post.created`)).json();
+  assert.ok(log.events.length > 0);
+  assert.ok(log.events.every((event) => event.type === "post.created"));
+
+  assert.equal((await fetch(`${base}/api/runs/nope/view`)).status, 404);
+  assert.equal((await fetch(`${base}/api/runs/..%2Fescape/view`)).status, 400);
+});
+
+test("without a key the analyst answers from the run's own log, with citations", async (t) => {
+  const { base } = await fixture(t, { streamChat: async () => { throw new Error("must not be called"); } });
+  const response = await fetch(`${base}/api/analyst`, {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ runId: "fixture-pawsmatch", tick: 9, messages: [{ role: "user", content: "Why did they churn?" }] }),
+  });
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get("content-type"), /text\/event-stream/);
+  const body = await response.text();
+  assert.match(body, /"local":"Answered locally/);
+
+  // The answer is built from the run, so its cited events exist in that run.
+  const frames = body.split("\n\n").map((chunk) => chunk.split("\n").find((line) => line.startsWith("data:"))).filter(Boolean).map((line) => JSON.parse(line.slice(5)));
+  const done = frames.find((frame) => frame.done);
+  assert.ok(done, "the stream ends with a completion frame");
+  const log = await (await fetch(`${base}/api/runs/fixture-pawsmatch/log?limit=50000`)).json();
+  const seqs = new Set(log.events.map((event) => event.seq));
+  for (const seq of done.citations.events) assert.ok(seqs.has(seq), `cited event ${seq} exists in the run`);
+});
+
+test("the analyst rejects an empty question and an unknown run", async (t) => {
+  const { base } = await fixture(t, { streamChat: async () => { throw new Error("must not be called"); } });
+  const empty = await fetch(`${base}/api/analyst`, {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ runId: "fixture-pawsmatch", messages: [] }),
+  });
+  assert.equal(empty.status, 400);
+  const unknown = await fetch(`${base}/api/analyst`, {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ runId: "does-not-exist", messages: [{ role: "user", content: "why?" }] }),
+  });
+  assert.equal(unknown.status, 404);
+});
+
+// â”€â”€ P4-11 Â· engine runs from the API â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+
+async function waitForRun(base, id, { tries = 60, delay = 50 } = {}) {
+  for (let attempt = 0; attempt < tries; attempt += 1) {
+    const view = await (await fetch(`${base}/api/runs/${encodeURIComponent(id)}/view`)).json();
+    if (view.status === "complete" || view.status === "error" || view.status === "cancelled") return view;
+    await new Promise((resolve) => setTimeout(resolve, delay));
+  }
+  throw new Error(`run ${id} did not settle`);
+}
+
+test("an engine run starts from a brief, completes with no model call, and is readable", async (t) => {
+  const { base, runsDir } = await fixture(t, { streamChat: async () => { throw new Error("engine runs must not call a model"); } });
+  const started = await fetch(`${base}/api/runs`, {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      brief: { startupName: "SplitBook", oneLinePitch: "Splits a shared restaurant bill without a calculator.", targetCustomer: "Diners in groups of four" },
+      config: { ticks: 6, agents: 20, policy: "rule" },
+      seed: 77,
+    }),
+  });
+  assert.equal(started.status, 202);
+  const { id, policy, ticks, agents } = await started.json();
+  assert.equal(policy, "rule");
+  assert.equal(ticks, 6);
+  assert.equal(agents, 20);
+
+  const view = await waitForRun(base, id);
+  assert.equal(view.status, "complete");
+  assert.equal(view.startupName, "SplitBook");
+  assert.equal(view.agents.length, 20);
+  assert.equal(view.series.length, 6);
+  assert.equal(view.fixture, false);
+  assert.ok(view.eventCount > 0);
+  assert.ok(view.capabilities.network, "an engine run has a graph");
+  assert.ok(view.agents.every((agent) => Array.isArray(agent.changes)));
+
+  // Stored on disk as a v2 run, not as a v1 session.
+  const stored = JSON.parse(fs.readFileSync(path.join(runsDir, id, "manifest.json"), "utf8"));
+  assert.equal(stored.schemaVersion, 2);
+  assert.equal(stored.status, "complete");
+  assert.equal(stored.seed, 77);
+
+  // The log is served and paged.
+  const log = await (await fetch(`${base}/api/runs/${id}/log?limit=5`)).json();
+  assert.ok(log.total > 5);
+  assert.equal(log.truncated, true);
+
+  // A second request with the same seed reproduces the same curve.
+  const again = await (await fetch(`${base}/api/runs`, {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      brief: { startupName: "SplitBook", oneLinePitch: "Splits a shared restaurant bill without a calculator.", targetCustomer: "Diners in groups of four" },
+      config: { ticks: 6, agents: 20, policy: "rule" }, seed: 77,
+    }),
+  })).json();
+  const second = await waitForRun(base, again.id);
+  assert.deepEqual(second.series.map((entry) => entry.activeShare), view.series.map((entry) => entry.activeShare));
+});
+
+test("an invalid brief or an unavailable policy is refused before anything is written", async (t) => {
+  const { base, runsDir } = await fixture(t, { streamChat: async () => { throw new Error("not used"); } });
+  const bad = await fetch(`${base}/api/runs`, {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ brief: { startupName: "X" }, config: { policy: "rule" } }),
+  });
+  assert.equal(bad.status, 400);
+  assert.match((await bad.json()).error, /pitch|Complete/i);
+
+  const noKey = await fetch(`${base}/api/runs`, {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ brief: { startupName: "Valid Co", oneLinePitch: "A sufficiently long pitch for the validator.", targetCustomer: "shops" }, config: { policy: "llm" } }),
+  });
+  assert.equal(noKey.status, 503);
+  assert.match((await noKey.json()).error, /API key/i);
+
+  const unknown = await fetch(`${base}/api/runs`, {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ brief: { startupName: "Valid Co", oneLinePitch: "A sufficiently long pitch for the validator.", targetCustomer: "shops" }, config: { policy: "telepathy" } }),
+  });
+  assert.equal(unknown.status, 400);
+  assert.match((await unknown.json()).error, /Unknown policy/i);
+  assert.deepEqual(fs.readdirSync(runsDir), [], "nothing is written for a refused request");
+});
+
+test("a model policy is accepted when a key is present, and the run records its policy", async (t) => {
+  const providerCalls = [];
+  const { base, runsDir } = await fixture(t, {
+    streamChat: async () => { throw new Error("not used"); },
+    requestJson: async (options) => {
+      providerCalls.push(options);
+      const body = JSON.parse(options.prompt);
+      return {
+        decisions: body.customers.map((customer) => ({
+          id: customer.id, action: "ignore", propensity: 0.2, reason: "quiet day", postKind: "none", postText: "",
+        })),
+      };
+    },
+  });
+  const started = await fetch(`${base}/api/runs`, {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      brief: { startupName: "Keyed Co", oneLinePitch: "A sufficiently long pitch for the validator.", targetCustomer: "shops" },
+      settings: { apiKey: "test-key" },
+      config: { ticks: 2, agents: 10, policy: "llm", decisionBatch: 10, ceiling: 6 },
+      seed: 5,
+    }),
+  });
+  assert.equal(started.status, 202);
+  const { id, policy } = await started.json();
+  assert.equal(policy, "llm");
+
+  const view = await waitForRun(base, id);
+  assert.equal(view.status, "complete", `run ended as ${view.status}: ${view.error || "no error recorded"}`);
+  assert.equal(view.config.policy, "llm");
+  assert.ok(providerCalls.length > 0, "the policy actually asked the provider");
+  assert.ok(providerCalls.every((call) => call.schemaName === "day_decisions"));
+
+  const manifest = JSON.parse(fs.readFileSync(path.join(runsDir, id, "manifest.json"), "utf8"));
+  assert.equal(manifest.config.policy, "llm");
+  assert.equal(manifest.usage.calls, providerCalls.length, "the manifest records the calls actually made");
+  assert.ok(manifest.usage.calls <= 6, "the ceiling was respected");
+});
+
+test("a zero ceiling means no provider call at all, and the run says it was degraded", async (t) => {
+  const providerCalls = [];
+  const { base, runsDir } = await fixture(t, {
+    streamChat: async () => { throw new Error("not used"); },
+    requestJson: async () => { providerCalls.push(1); throw new Error("must not be called"); },
+  });
+  const started = await fetch(`${base}/api/runs`, {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      brief: { startupName: "Keyed Co", oneLinePitch: "A sufficiently long pitch for the validator.", targetCustomer: "shops" },
+      settings: { apiKey: "test-key" },
+      config: { ticks: 1, agents: 10, policy: "llm", ceiling: 0 },
+      seed: 5,
+    }),
+  });
+  const { id } = await started.json();
+  const view = await waitForRun(base, id);
+  assert.equal(view.status, "complete");
+  assert.equal(providerCalls.length, 0, "a zero ceiling must not spend");
+  assert.ok(view.degradedTicks >= 1, "the run says it was degraded rather than pretending it thought");
+  const manifest = JSON.parse(fs.readFileSync(path.join(runsDir, id, "manifest.json"), "utf8"));
+  assert.equal(manifest.config.callCeiling, 0, "zero must survive the config round trip, not become a default");
+  assert.equal(manifest.usage.calls, 0);
+});
+
+
+
+// â”€â”€ P4-12 Â· a run in progress is readable, not just a finished one â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+
+test("a running run exposes the days it has completed so far", async (t) => {
+  const { base, runsDir } = await fixture(t, { streamChat: async () => { throw new Error("not used"); } });
+
+  // Build the partial state directly: a run that stopped after three days.
+  const id = "partial-run";
+  const store = createRunStore(runsDir);
+  await store.createRun({
+    manifest: { id, startupName: "Partial Co", status: "running", seed: 11, ticks: { completed: 0, planned: 30 } },
+    brief: { startupName: "Partial Co", oneLinePitch: "A sufficiently long pitch for the validator.", targetCustomer: "shops" },
+  });
+  const population = buildPopulation({ seed: 11, count: 12, segments: neutralSegments() });
+  await store.writePopulation(id, population);
+  const engine = createEngine({ population, graph: buildGraph({ seed: 11, agents: population.agents, channels: ["community:general"] }), seed: 11 });
+  seedLaunch(engine, { share: 0.4 });
+  const series = await runTicks(engine, { fromTick: 0, toTick: 2, policy: createRulePolicy() });
+  // Flush only the first two days, exactly as the server does mid-run.
+  const uptoTickOne = engine.events.filter((event) => event.tick <= 1);
+  await store.appendEvents(id, uptoTickOne);
+  await store.writeMetrics(id, { ticks: series.slice(0, 2), summary: {} });
+  await store.writeManifest(id, { ticks: { completed: 2, planned: 30 } });
+
+  const view = await (await fetch(`${base}/api/runs/${id}/view`)).json();
+  assert.equal(view.status, "running", "a mid-run view is served, not a 404");
+  assert.equal(view.series.length, 2, "only completed days are listed");
+  assert.equal(view.agents.length, 12);
+  assert.ok(view.agents.some((agent) => agent.changes.length > 0), "state changes from the flushed days are visible");
+
+  // The day-by-day log is readable while the run is still going.
+  const log = await (await fetch(`${base}/api/runs/${id}/log`)).json();
+  assert.equal(log.total, uptoTickOne.length);
+  assert.ok(log.events.every((event) => event.tick <= 1));
+});
+
+test("the plan endpoint resolves presets and estimates calls without spending", async (t) => {
+  const { base } = await fixture(t, { streamChat: async () => { throw new Error("not used"); } });
+
+  const rule = await (await fetch(`${base}/api/runs/plan?preset=standard&policy=rule`)).json();
+  assert.equal(rule.estimatedCalls, 0, "the rule policy costs nothing");
+  assert.equal(rule.agents, 100);
+  assert.equal(rule.ticks, 30);
+  assert.equal(rule.ceiling, 100);
+
+  const model = await (await fetch(`${base}/api/runs/plan?preset=standard&policy=llm`)).json();
+  assert.ok(model.estimatedCalls > 0);
+  assert.ok(model.estimatedCalls <= model.ceiling, "the estimate never exceeds its own cap");
+
+  const deep = await (await fetch(`${base}/api/runs/plan?preset=deep&policy=hybrid`)).json();
+  assert.equal(deep.agents, 300);
+  assert.equal(deep.ceiling, 300);
+  assert.ok(deep.estimatedCalls <= 300);
+
+  const unknown = await (await fetch(`${base}/api/runs/plan?preset=nonsense&policy=telepathy`)).json();
+  assert.equal(unknown.preset, "standard", "an unknown preset falls back rather than failing");
+  assert.equal(unknown.policy, "rule");
+
+  const tiny = await (await fetch(`${base}/api/runs/plan?preset=quick&policy=llm&agents=1000&ticks=9999`)).json();
+  assert.ok(tiny.agents <= 400 && tiny.ticks <= 180, "requested sizes are bounded");
+});
+
+// ── P2-08/P2-12 · the signal layer over the API ─────────────────────────────
+
+test("a plan is served before anything is fetched, and collection cites what it found", async (t) => {
+  const evidenceDir = fs.mkdtempSync(path.join(os.tmpdir(), "cruciblefish-evidence-"));
+  const asked = [];
+  const signalFetch = async (url) => {
+    asked.push(String(url));
+    const body = String(url).includes("pageviews/per-article")
+      ? { items: [{ timestamp: "2025080100", views: 100 }, { timestamp: "2025090100", views: 120 }, { timestamp: "2025100100", views: 150 }, { timestamp: "2025110100", views: 190 }, { timestamp: "2025120100", views: 240 }] }
+      : { results: [{ trackName: "TabTally", price: 249, currency: "PHP", trackViewUrl: "https://apps.apple.com/ph/app/tabtally/id1", averageUserRating: 3.9, userRatingCount: 240 }] };
+    return { status: 200, headers: {}, body: JSON.stringify(body) };
+  };
+  const { base } = await fixture(t, { signalFetch, evidenceDir, streamChat: async () => { throw new Error("not used"); } });
+
+  const brief = {
+    startupName: "SplitBook",
+    oneLinePitch: "Splits a shared restaurant bill without anyone opening a calculator.",
+    targetCustomer: "Diners in Metro Manila who eat out in groups.",
+    targetGeography: "Metro Manila, Philippines",
+    proposedPricing: "PHP 900 per month per branch",
+  };
+
+  const planResponse = await fetch(`${base}/api/signals/plan`, {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ brief }),
+  });
+  assert.equal(planResponse.status, 200);
+  const { plan } = await planResponse.json();
+  assert.ok(plan.terms.length > 0);
+  assert.equal(plan.storefront, "ph");
+  assert.equal(asked.length, 0, "planning never fetches");
+
+  const collected = await fetch(`${base}/api/signals/collect`, {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ brief, plan }),
+  });
+  assert.equal(collected.status, 200);
+  const outcome = await collected.json();
+  assert.ok(asked.length >= 2, "collection asked the sources");
+  assert.ok(outcome.brief.coverage.citable >= 1);
+  assert.equal(outcome.brief.assumptionOnly, false);
+  assert.ok(outcome.brief.trends.some((trend) => trend.label_short === "rising"));
+  assert.match(outcome.brief.markdown, /Evidence digest/);
+  assert.ok(fs.readdirSync(evidenceDir).length > 0, "the evidence is on disk for later citation");
+
+  const bad = await fetch(`${base}/api/signals/plan`, {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ brief: { startupName: "X" } }),
+  });
+  assert.equal(bad.status, 400);
+});
+
+
+// ── P4-09 · a signal can be injected into a live run ─────────────────────────
+
+test("a signal injected mid-run lands in the log of the day it reaches", async (t) => {
+  // The provider is slowed down so the run is genuinely in flight while the
+  // signal is submitted, instead of racing a run that already finished.
+  const { base } = await fixture(t, {
+    streamChat: async () => { throw new Error("not used"); },
+    requestJson: async (options) => {
+      await new Promise((resolve) => setTimeout(resolve, 12));
+      const body = JSON.parse(options.prompt);
+      return {
+        decisions: body.customers.map((customer) => ({
+          id: customer.id, action: "ignore", propensity: 0.1, reason: "quiet", postKind: "none", postText: "",
+        })),
+      };
+    },
+  });
+
+  const started = await fetch(`${base}/api/runs`, {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      brief: { startupName: "Signal Co", oneLinePitch: "A sufficiently long pitch for the validator.", targetCustomer: "shops" },
+      settings: { apiKey: "test-key" },
+      config: { ticks: 20, agents: 60, policy: "llm", decisionBatch: 30, ceiling: 400 }, seed: 17,
+    }),
+  });
+  assert.equal(started.status, 202);
+  const { id } = await started.json();
+
+  const injected = await fetch(`${base}/api/runs/${id}/signal`, {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ label: "A rival doubled its price", kind: "competitor", text: "Their plan is expensive now.", share: 0.6 }),
+  });
+  assert.equal(injected.status, 202);
+  const body = await injected.json();
+  assert.equal(body.signal.kind, "competitor");
+
+  const view = await waitForRun(base, id, { tries: 200, delay: 60 });
+  assert.equal(view.status, "complete");
+
+  const log = await (await fetch(`${base}/api/runs/${id}/log?limit=50000&type=signal.injected`)).json();
+  assert.ok(log.total >= 1, "the injected signal is in the run's own log");
+  assert.match(log.events[0].payload.label, /rival doubled/);
+  assert.ok(log.events[0].payload.targets > 0, "it reached part of the population");
+
+  // A finished run refuses a new signal rather than pretending to apply it.
+  const late = await fetch(`${base}/api/runs/${id}/signal`, {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ label: "too late" }),
+  });
+  assert.equal(late.status, 409);
+  assert.equal((await fetch(`${base}/api/runs/nope/signal`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" })).status, 404);
+  const badKind = await fetch(`${base}/api/runs/nope/signal`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ label: "valid label", kind: "astrology" }) });
+  assert.equal(badKind.status, 404, "an unknown run is refused before the payload is judged");
+});
+
+// ── P4-10 · snapshots are written and served ────────────────────────────────
+
+test("a run writes snapshots it can serve, and a snapshot names its own day", async (t) => {
+  const { base } = await fixture(t, { streamChat: async () => { throw new Error("not used"); } });
+  const started = await fetch(`${base}/api/runs`, {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      brief: { startupName: "Snapshot Co", oneLinePitch: "A sufficiently long pitch for the validator.", targetCustomer: "shops" },
+      config: { ticks: 12, agents: 20, policy: "rule", snapshotEvery: 5 }, seed: 4,
+    }),
+  });
+  const { id } = await started.json();
+  await waitForRun(base, id);
+
+  const list = await (await fetch(`${base}/api/runs/${id}/snapshots`)).json();
+  assert.deepEqual(list.ticks, [5, 10], "a snapshot every five days, and only where a day finished");
+
+  const snapshot = await (await fetch(`${base}/api/runs/${id}/snapshots/5`)).json();
+  assert.equal(snapshot.tick, 5);
+  assert.equal(snapshot.agents.length, 20);
+  assert.ok(Number.isInteger(snapshot.seq) && snapshot.seq > 0, "it knows where the log stopped");
+  assert.ok(snapshot.rng && Number.isInteger(snapshot.rng.engine), "it knows where the random streams stopped");
+
+  assert.equal((await fetch(`${base}/api/runs/${id}/snapshots/7`)).status, 404, "a day with no snapshot is not invented");
+});
+

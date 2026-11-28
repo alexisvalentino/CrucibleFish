@@ -1,6 +1,6 @@
 ---
 name: CrucibleFish
-description: A white-and-blue floor directory for one guide and 100 temporal customer states.
+description: A simulation studio — a grounded population, a clock, and an event log you can inspect.
 colors:
   primary: "#155eef"
   primary-deep: "#0e4fc4"
@@ -36,7 +36,7 @@ typography:
     letterSpacing: "0em"
 rounded:
   control: "6px"
-  panel: "12px"
+  panel: "10px"
   round: "50%"
 spacing:
   tight: "4px"
@@ -45,126 +45,122 @@ spacing:
   section: "24px"
   wide: "32px"
 components:
-  button-primary:
+  transport-button:
+    backgroundColor: "transparent"
+    textColor: "#41597a"
+    rounded: "{rounded.control}"
+    width: "30px"
+    height: "30px"
+  transport-play:
     backgroundColor: "{colors.primary}"
     textColor: "{colors.paper}"
-    typography: "{typography.label}"
     rounded: "{rounded.control}"
-    padding: "9px 14px"
-    height: "40px"
-  button-secondary:
+    width: "30px"
+    height: "30px"
+  lens-active:
     backgroundColor: "{colors.paper}"
-    textColor: "{colors.ink}"
-    typography: "{typography.label}"
-    rounded: "{rounded.control}"
-    padding: "9px 14px"
-    height: "40px"
-  input-default:
-    backgroundColor: "{colors.paper}"
-    textColor: "{colors.ink}"
-    typography: "{typography.label}"
-    rounded: "{rounded.control}"
-    padding: "10px 11px"
-    height: "42px"
-  floor-active:
-    backgroundColor: "{colors.primary}"
-    textColor: "{colors.paper}"
-    typography: "{typography.label}"
-    rounded: "{rounded.control}"
-    padding: "11px 10px"
-  status-node:
-    backgroundColor: "{colors.primary}"
-    textColor: "{colors.paper}"
+    textColor: "{colors.primary}"
+    rounded: "5px"
+    height: "28px"
+  agent-node:
     rounded: "{rounded.round}"
-    width: "44px"
-    height: "44px"
+    width: "15px"
+    height: "15px"
+  chip:
+    backgroundColor: "{colors.paper}"
+    textColor: "#4a6178"
+    rounded: "999px"
+    height: "20px"
+  inspector-caveat:
+    backgroundColor: "#fffaf0"
+    textColor: "#6b4c00"
+    rounded: "{rounded.control}"
+    padding: "8px 10px"
 ---
 
 ## Overview
 
-CrucibleFish uses an architectural floor directory to make temporal evidence readable beside a single persistent conversation. White working surfaces, a pale-blue canvas, navy text, and exact rules give it the density of a research instrument without imitating an elevator or a game controller. Blue identifies the active floor and primary action; customer colors are reserved for state.
+CrucibleFish is a simulation studio. The screen shows a population moving through time: a world stage, a transport with a real clock, a stacked timeline, an event feed, an inspector, and a docked analyst. White paper, pale canvas, navy ink and exact rules give it the density of a research instrument.
 
-**The Evidence-First Rule.** Density must come from actual customers, memories, scores, or state transitions, never decorative dashboard machinery.
+**The Evidence-First Rule.** Density must come from actual agents, ticks, events or state transitions, never decorative dashboard machinery.
+
+**The One-Definition Rule.** "Active" means the same thing in every region on screen. Where a run cannot honour that, the caveat is shown rather than smoothed over.
 
 ## Colors
 
-- **Action blue:** primary buttons, selected navigation, active floors, focus indicators, and linked evidence. Use the deeper blue on hover.
-- **Working neutrals:** paper for the conversation and forms, canvas for analysis, ink for primary reading, muted text for secondary reading, and two line weights for structure.
-- **State colors:** paying blue, saved teal, free-active amber, and churned gray-blue. Dots carry the hue; their labels use darker AA-compliant variants.
-- **Semantic colors:** success for positive deltas, danger for founder-trap and error text, and pale blue notices for verification boundaries.
+Action blue marks the active lens, the active rail item, the play button and the timeline cursor — nothing else. Stage colours are a separate, fixed scale: unaware grey, aware pale blue, trial teal, active blue, paying green, lapsed amber, churned grey-blue. Semantic colours mark caveats (amber) and errors (red).
 
-**The Active-Blue Rule.** Saturated blue always means an action or current state, not ambient decoration.
+**The Active-Blue Rule.** Saturated blue always means an action or the current state, never ambient decoration.
 
 ## Typography
 
-Montserrat is self-hosted in regular, semibold, and bold weights under its OFL license. Display text is compact and architectural; body copy favors comfortable line length and line height over visual density.
+Montserrat, self-hosted under its OFL licence. Functional labels never fall below 9.5px in the studio chrome and 10.5px in content. Numbers are tabular everywhere a count, day or percentage appears, so columns line up.
 
-- **Display:** guide-level conclusions and major transitions, semibold/bold with restrained negative tracking.
-- **Body:** conversation and explanatory content at 13–13.5px in the built workbench.
-- **Functional labels:** never below 11px. Tables, metadata, legends, and navigation share this floor.
-- **Small-screen inputs:** 16px at 900px and below to avoid mobile focus zoom.
-
-**The Readable-Density Rule.** Fit content through scrolling, wrapping, and pane changes rather than shrinking functional type.
+**The Readable-Density Rule.** Fit content through scrolling, wrapping and pane changes rather than shrinking functional type.
 
 ## Layout
 
-- **Wide desktop:** a 218px navigation rail, flexible conversation, and a minimum 490px simulation directory. The header is 64px.
-- **Intermediate desktop:** navigation contracts to 190px and then a 74px icon rail while both work areas remain visible.
-- **900px and below:** conversation and workbench become switchable full-width panes under a 60px header and 48px pane switch. Navigation opens as an inert-when-closed drawer.
-- **Customer field:** ten columns where space permits, five columns with 44px nodes in the single-pane layout. Only one node enters the sequential Tab order; arrows move through the grid.
-- **Vertical flow:** analysis panels own their scroll. Analysis/result changes reset to the top; floor and filter changes retain context and focus.
+The studio grid is `208px · flexible · 340px` across three rows — world, timeline, feed — with the inspector spanning the first two and the analyst in the third column of the last. The run bar is 56px.
+
+- **Wide desktop:** rail, world, inspector all visible; feed and analyst share the bottom band.
+- **1180px and below:** the rail contracts to 172px and the secondary run facts drop out of the bar.
+- **900px and below:** the rail becomes a 44px horizontal strip, the world takes the full width, and the inspector and analyst become bottom sheets over the world.
+- **Scroll ownership:** the world stage owns its scroll; the feed owns its own; the inspector owns its own. Nothing scrolls the page.
 
 ## Elevation & Depth
 
-Structure comes primarily from one-pixel rules and tonal surfaces. Most working components have no shadow. Dialogs use neutral elevation without a border; toasts use a softer neutral shadow. Focus uses a blue outline or pale-blue ring, not a decorative glow.
+Structure comes from one-pixel rules and tonal surfaces. The stage lenses are flat at rest; the only shadows are the bottom sheets and the active lens pill.
 
-**The Flat-at-Rest Rule.** Borders describe the workspace; elevation is reserved for temporary overlays and focus.
+**The Flat-at-Rest Rule.** Borders describe the workspace; elevation is reserved for temporary overlays and the active lens.
 
 ## Shapes
 
-Controls use gently curved 6px corners. Larger composer, preview, and dialog surfaces use 12–14px corners. Customer nodes are circular. Pills are limited to compact suggestions and status metadata. The floor directory uses rectangular sign-like controls, while the cohort uses exact circles rather than illustrative avatars.
+Controls use 6px corners. Segment cards and panels use 10px. Agent nodes are circles because they are units in a population, not UI affordances. Chips and status pills are the only fully round shapes.
 
 ## Components
 
-### Buttons
+### Run bar
 
-Primary buttons use action blue with white text and a 40px desktop height. Secondary buttons use paper, a defined border, and navy text. Hover moves a button up by at most 1px; active returns it to rest. Small-screen workflow actions reach 44px where space allows. Icon-only controls always retain accessible names and tooltips.
+Brand, run identity with a fixture/legacy/live badge, transport, clock, and run facts (active, paying, seed, events). The clock reads `Day n / max` and is the anchor for every other region.
 
-### Inputs / Fields
+### Transport
 
-Fields use a white ground, strong neutral border, visible label, and helper text when recovery or provider behavior needs explanation. Focus changes the border to blue and adds a pale ring. Errors appear beside the affected form in pale red with a specific recovery action. Disabled controls remain legible and expose reduced opacity.
+Restart, previous, play/pause, next, then the clock. Play is the only filled button in the bar. Selected state uses `aria-pressed`. Arrow keys and space work when focus is not in a field.
 
-### Navigation
+### World stage and lens switch
 
-The selected analysis view uses a pale-blue ground and blue text. At 900px the drawer is inert and hidden from accessibility navigation while closed; its trigger exposes expanded state and controls. Dialogs restore focus to their invoker or its newly rendered equivalent.
+Segments, Flow and Network are three views of one population, chosen by a segmented control. A lens that a run cannot support is disabled with a reason, never faked.
 
-### Temporal Floor Directory
+- **Segments** — one card per segment, a stage-mix bar, and a dot per agent. Dot colour and glyph both encode stage.
+- **Flow** — stacked stage bands across the whole run with a dashed cursor at the current day.
+- **Network** — canvas graph, deterministic force layout, click to inspect. Only drawn when the run has edges.
 
-Three floor buttons expose Day 1, Day 14, and Day 30 with retention values. The active floor is solid blue with full-opacity white secondary text. Floor transitions use a short clip-and-vertical movement; reduced-motion users receive a static change.
+### Timeline
 
-### Customer Grid
+One column per day, stacked by stage, above a scrubber. Days after the cursor are dimmed. Clicking a column or moving the scrubber sets the day for every region at once.
 
-Every node is a real customer button with an accessible ID, name, and current-floor status. Roving tabindex and arrow/Home/End navigation provide one grid entry point. Enter opens cumulative evidence, and closing restores focus to the corresponding node.
+### Inspector
 
-### Conversation
+Three states: run summary, agent record, event detail. It replaces the old modal dialog so the world stays visible behind the selection. Caveats appear here as an amber note, at the point of reading.
 
-Assistant messages use a small guide avatar and unboxed reading measure; user messages use a pale-blue bubble. The composer remains bounded at the bottom. Streaming indicators appear only during an actual response, and errors preserve the user's message history.
+### Event feed
 
-### Analysis Views
+A log, newest first, capped at the current day. Filters by type. Selecting an event shows it in the inspector. An empty filter says so rather than showing nothing.
 
-Feature triage and market data use ruled tables and expandable rationale rather than repeated metric cards. The data flywheel uses connected numbered stages because sequence carries meaning. Demo values and generated hypotheses are labelled beside the evidence.
+### Analyst dock
+
+A named character, a log of questions and answers, and a composer. No avatar, no bubbles, no suggestion chips. Answers are short and cite the run's own numbers; when no model is configured the dock answers locally and says so.
 
 ## Do's and Don'ts
 
 ### Do:
-- **Do** keep one guide, three meaningful temporal states, and a fixed customer-status legend across views.
-- **Do** reset analysis scroll on view/result changes and preserve focus during floor/filter updates.
-- **Do** use 44px customer targets in the single-pane layout and 16px small-screen input text.
-- **Do** label synthetic evidence, illustrative demo values, and unverified market hypotheses at the point of reading.
+- **Do** keep one definition of "active" and one "current day" across every region.
+- **Do** pair every stage colour with a glyph or label.
+- **Do** show a caveat where the claim is made, not in a separate dialog.
+- **Do** disable a lens a run cannot support and say why.
 
 ### Don't:
-- **Don't** shrink functional text below 11px or compress the two-pane layout below 900px.
-- **Don't** add decorative card grids, gradient text, glyph icons, animated liveness, or elevator/game control costumes.
-- **Don't** put all 100 customers in sequential keyboard navigation or leave a closed drawer focusable.
-- **Don't** present simulated customers, market sizes, or investor matches as verified real-world proof.
-
+- **Don't** ship a conversation column, composer-first layout, or a chat history rail.
+- **Don't** draw a graph for a run that has no edges.
+- **Don't** present a fixture or an illustrative run without its badge.
+- **Don't** let a page-level scroll appear; each region owns its own.

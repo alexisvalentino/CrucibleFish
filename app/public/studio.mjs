@@ -1,0 +1,521 @@
+// Simulation studio: one run at a time, a clock you can move, and a world you can
+// inspect. All state lives here; lenses and panels are pure renderers.
+
+import { renderSegments, renderFlow, renderNetwork, layoutNetwork, stageAt, stageCountsAt, STAGE_LABELS, el } from "./lens.mjs";
+import { renderTimeline, renderInspector, renderFeed, renderFeedFilters } from "./panels.mjs";
+import { lensTable } from "./tables.mjs";
+import { initSetup } from "./setup.mjs";
+
+const $ = (selector) => document.querySelector(selector);
+
+const state = {
+  runs: [],
+  view: null,
+  events: [],
+  tick: 0,
+  lens: "segments",
+  selectedAgentId: null,
+  selectedSegmentId: null,
+  selectedEvent: null,
+  feedType: "all",
+  playing: false,
+  timer: null,
+  netLayout: null,
+  netRedraw: null,
+  gridFocusId: null,
+  present: "visual",
+  messages: [],
+  streaming: false,
+  watchTimer: null,
+  liveFollow: true,
+};
+
+// ── live watch ──────────────────────────────────────────────────────────────
+// A run in progress is watched, not waited for: the server flushes each day, so
+// polling the view every second and a bit shows the population moving.
+
+function stopLiveWatch() {
+  if (state.watchTimer) clearInterval(state.watchTimer);
+  state.watchTimer = null;
+}
+
+function startLiveWatch(id) {
+  stopLiveWatch();
+  let polls = 0;
+  state.watchTimer = setInterval(async () => {
+    if (state.view?.id !== id) return stopLiveWatch();
+    try {
+      const view = await getJson(`/api/runs/${encodeURIComponent(id)}/view`);
+      if (view.status !== "running") stopLiveWatch();
+      const wasFollowing = state.liveFollow;
+      const previousTick = state.tick;
+      state.view = view;
+      if (wasFollowing) {
+        const latest = Math.max(0, (view.ticks?.completed || view.series.length || 1) - 1);
+        state.tick = latest;
+      } else {
+        state.tick = Math.min(previousTick, Math.max(0, (view.ticks?.completed || 1) - 1));
+      }
+      polls += 1;
+      if (polls % 3 === 0) {
+        try {
+          const log = await getJson(`/api/runs/${encodeURIComponent(id)}/log?limit=50000`);
+          state.events = log.events || [];
+        } catch { /* the feed keeps its last state */ }
+      }
+      renderAll();
+    } catch {
+      stopLiveWatch();
+    }
+  }, 1200);
+}
+
+// ── data ────────────────────────────────────────────────────────────────────
+
+async function getJson(url) {
+  const response = await fetch(url, { headers: { accept: "application/json" } });
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({}));
+    throw new Error(body.error || `Request failed (${response.status}).`);
+  }
+  return response.json();
+}
+
+async function loadRuns() {
+  const { runs } = await getJson("/api/studio/runs");
+  state.runs = runs;
+  renderRunList();
+  return runs;
+}
+
+async function loadView(id) {
+  const view = await getJson(`/api/runs/${encodeURIComponent(id)}/view`);
+  state.view = view;
+  state.tick = Math.max(0, Math.min(maxTick(), (view.ticks?.completed || 1) - 1));
+  state.selectedAgentId = null;
+  state.selectedSegmentId = null;
+  state.selectedEvent = null;
+  state.netLayout = null;
+  state.netRedraw = null;
+  state.events = [];
+  state.liveFollow = true;
+  try {
+    const log = await getJson(`/api/runs/${encodeURIComponent(id)}/log?limit=50000`);
+    state.events = log.events || [];
+  } catch { state.events = []; }
+  state.messages = [];
+  if (view.status === "running") startLiveWatch(id);
+  else stopLiveWatch();
+  renderAll();
+}
+
+const maxTick = () => Math.max(0, (state.view?.ticks?.completed || state.view?.series?.length || 1) - 1);
+
+// ── run bar and rail ────────────────────────────────────────────────────────
+
+function renderRunList() {
+  const list = $("#runList");
+  list.textContent = "";
+  for (const run of state.runs) {
+    const button = el("button", `run-item${state.view?.id === run.id ? " active" : ""}`);
+    button.type = "button";
+    button.dataset.run = run.id;
+    const name = el("strong", null, run.startupName);
+    const meta = el("small", null, run.fixture ? "Fixture run" : run.legacy ? "Converted legacy run" : run.demo ? "Demo" : `${run.status}`);
+    button.append(name, meta);
+    button.addEventListener("click", () => loadView(run.id).catch(showError));
+    list.append(button);
+  }
+  if (!state.runs.length) list.append(el("p", "synthetic-note", "No runs yet."));
+}
+
+function renderRunBar() {
+  const view = state.view;
+  const identity = $("#runIdentity");
+  identity.textContent = "";
+  if (!view) {
+    identity.append(el("strong", null, "No run loaded"), el("span", null, "Pick a run"));
+    return;
+  }
+  identity.append(el("strong", null, view.startupName), el("span", null,
+    view.status === "running"
+      ? (state.liveFollow ? "Live · following" : "Live · paused scrub")
+      : view.fixture ? "Fixture" : view.legacy ? "Legacy" : view.demo ? "Demo" : view.status === "error" ? "Stopped" : "Live"));
+
+  const facts = $("#runFacts");
+  facts.textContent = "";
+  const add = (label, value) => {
+    const box = el("div");
+    box.append(el("dt", null, label), el("dd", null, String(value)));
+    facts.append(box);
+  };
+  const counts = stageCountsAt(view, state.tick);
+  add("Active", counts.active + counts.paying);
+  add("Paying", counts.paying);
+  add("Seed", view.seed ?? "—");
+  add("Events", view.eventCount || state.events.length);
+
+  $("#clock").textContent = `Day ${state.tick} / ${maxTick()}`;
+  $("#tPlay").setAttribute("aria-pressed", String(state.playing));
+  $("#tPlay").innerHTML = `<svg><use href="#${state.playing ? "s-pause" : "s-play"}"/></svg>`;
+  $("#tPlay").setAttribute("aria-label", state.playing ? "Pause" : "Play");
+  $("#tPlay").disabled = view.status === "running";
+  $("#tPlay").title = view.status === "running" ? "The engine is running this day by day" : "Play";
+}
+
+// ── world ───────────────────────────────────────────────────────────────────
+
+function renderWorld() {
+  const view = state.view;
+  const stage = $("#worldStage");
+  const legendBox = $("#stageLegend");
+  const readout = $("#worldReadout");
+  stage.textContent = "";
+  legendBox.textContent = "";
+  readout.textContent = "";
+  if (!view) return;
+
+  let result;
+  if (state.present === "table") {
+    stage.append(lensTable(view, state));
+    result = { legend: [] };
+  } else if (state.lens === "segments") result = renderSegments(view, state);
+  else if (state.lens === "flow") result = renderFlow(view, state);
+  else {
+    if (!state.netLayout) state.netLayout = layoutNetwork(view);
+    result = renderNetwork(view, state, state.netLayout);
+    state.netRedraw = result.redraw || null;
+  }
+
+  stage.append(result.node);
+  if (typeof result.redraw === "function") {
+    state.netRedraw = result.redraw;
+    requestAnimationFrame(result.redraw);
+  } else {
+    state.netRedraw = null;
+  }
+  for (const entry of result.legend || []) {
+    const item = el("span", "legend-item");
+    const swatch = el("i", "legend-swatch");
+    swatch.style.background = entry.color;
+    item.append(swatch, document.createTextNode(`${entry.mark} ${STAGE_LABELS[entry.stage]}`));
+    legendBox.append(item);
+  }
+
+  const counts = stageCountsAt(view, state.tick);
+  const active = counts.active + counts.paying;
+  readout.innerHTML = `<strong>${active}</strong> active · <strong>${counts.paying}</strong> paying · <strong>${counts.churned}</strong> churned · day ${state.tick}`;
+
+  for (const button of document.querySelectorAll("[data-lens]")) {
+    const activeLens = button.dataset.lens === state.lens;
+    button.classList.toggle("active", activeLens);
+    button.setAttribute("aria-pressed", String(activeLens));
+  }
+  for (const button of document.querySelectorAll("[data-present]")) {
+    const activePresent = button.dataset.present === state.present;
+    button.classList.toggle("active", activePresent);
+    button.setAttribute("aria-pressed", String(activePresent));
+  }
+}
+
+// ── panels ──────────────────────────────────────────────────────────────────
+
+function renderPanels() {
+  const view = state.view;
+  const inspector = $("#inspector");
+  const timeline = $("#timeline");
+  const feed = $("#feed");
+  const filters = $("#feedFilters");
+  inspector.textContent = "";
+  timeline.textContent = "";
+  feed.textContent = "";
+  filters.textContent = "";
+  if (!view) return;
+
+  timeline.append(renderTimeline(view, state, { onTick: setTick }));
+  inspector.append(renderInspector(view, state, { onClearSelection: clearSelection }));
+  filters.append(renderFeedFilters(state, { onFeedType: (id) => { state.feedType = id; renderPanels(); } }));
+  feed.append(renderFeed(state.events, state, { onSelectEvent: selectEvent }));
+}
+
+function renderAll() {
+  renderRunBar();
+  renderRunList();
+  renderWorld();
+  renderPanels();
+}
+
+// ── interaction ─────────────────────────────────────────────────────────────
+
+function setTick(tick) {
+  const next = Math.max(0, Math.min(maxTick(), Math.round(tick)));
+  // Scrubbing by hand during a live run stops the clock following the engine.
+  if (state.view?.status === "running" && next !== state.tick) state.liveFollow = false;
+  if (next === state.tick) return;
+  state.tick = next;
+  renderRunBar();
+  renderWorld();
+  renderPanels();
+}
+
+function selectAgent(id) {
+  state.selectedEvent = null;
+  state.selectedAgentId = state.selectedAgentId === id ? null : id;
+  renderPanels();
+  const dot = document.querySelector(`[data-agent="${CSS.escape(id)}"]`);
+  if (dot) dot.focus({ preventScroll: true });
+}
+
+function selectEvent(event) {
+  state.selectedEvent = state.selectedEvent?.seq === event.seq ? null : event;
+  state.selectedAgentId = null;
+  renderPanels();
+}
+
+function clearSelection() {
+  state.selectedAgentId = null;
+  state.selectedEvent = null;
+  renderPanels();
+}
+
+function play() {
+  if (state.playing) return pause();
+  if (state.tick >= maxTick()) setTick(0);
+  state.playing = true;
+  state.timer = setInterval(() => {
+    if (state.tick >= maxTick()) return pause();
+    setTick(state.tick + 1);
+    if (state.netRedraw) state.netRedraw();
+  }, 420);
+  renderRunBar();
+}
+
+function pause() {
+  state.playing = false;
+  clearInterval(state.timer);
+  state.timer = null;
+  renderRunBar();
+}
+
+function showError(error) {
+  const toast = $("#toast");
+  toast.textContent = error?.message || String(error);
+  toast.hidden = false;
+  clearTimeout(showError.timer);
+  showError.timer = setTimeout(() => { toast.hidden = true; }, 4200);
+}
+
+// ── analyst ─────────────────────────────────────────────────────────────────
+
+function renderAnalyst() {
+  const log = $("#analystLog");
+  log.textContent = "";
+  if (!state.messages.length) {
+    log.append(el("p", "msg", "Ask about a day, a segment or a customer. Answers cite this run's own numbers."));
+  }
+  for (const message of state.messages) {
+    const node = el("p", `msg ${message.role === "user" ? "user" : ""}`);
+    node.textContent = message.content;
+    log.append(node);
+    if (message.cite) log.append(el("p", "msg cite", message.cite));
+  }
+  log.scrollTop = log.scrollHeight;
+}
+
+/** Deterministic answer from the run's own numbers, used when no model key is set. */
+function localAnswer(question, view) {
+  if (!view) return "Load a run first.";
+  const text = String(question || "").toLowerCase();
+  const counts = stageCountsAt(view, state.tick);
+  const active = counts.active + counts.paying;
+  const series = view.series || [];
+  const day14 = series[Math.min(13, series.length - 1)];
+  if (/price|pay|revenue|convert/.test(text)) {
+    return `At day ${state.tick}, ${counts.paying} of ${view.agents.length} are paying. The run never reached a payment decision before it existed, so treat this as a shape, not a forecast.`;
+  }
+  if (/churn|lapse|left|drop/.test(text)) {
+    const lapsed = counts.lapsed;
+    return `${counts.churned} customers have churned and ${lapsed} have lapsed by day ${state.tick}. Churn is concentrated after day ${Math.max(0, Math.round(series.length * 0.6))}, where lapsed customers continue to drain.`;
+  }
+  if (/segment|who|which group/.test(text)) {
+    const rows = view.segments.map((segment) => {
+      const members = view.agents.filter((agent) => agent.segmentId === segment.id);
+      const alive = members.filter((agent) => ["active", "paying"].includes(stageAt(agent, state.tick))).length;
+      return `${segment.name} ${alive}/${members.length}`;
+    });
+    return `Active by segment at day ${state.tick}: ${rows.join(", ")}.`;
+  }
+  if (/best|peak|when/.test(text)) {
+    const peak = series.reduce((best, entry) => (entry.activeShare > (best?.activeShare ?? -1) ? entry : best), null);
+    return peak ? `Activity peaks at day ${peak.tick} with ${Math.round(peak.activeShare * 100)}% active, then settles at ${Math.round((active / Math.max(1, view.agents.length)) * 100)}% by day ${state.tick}.` : "This run has no series to compare.";
+  }
+  if (day14) {
+    return `At day ${state.tick}: ${active} of ${view.agents.length} active, ${counts.paying} paying, ${counts.churned} churned. Day 14 activity was ${Math.round(day14.activeShare * 100)}%.`;
+  }
+  return "This run has no ticks to summarise.";
+}
+
+async function askAnalyst(question) {
+  if (!question.trim() || state.streaming) return;
+  if (!state.view) { showError(new Error("Load a run before asking the analyst.")); return; }
+  state.messages.push({ role: "user", content: question });
+  const answer = { role: "assistant", content: "", cite: "" };
+  state.messages.push(answer);
+  state.streaming = true;
+  renderAnalyst();
+  try {
+    const response = await fetch("/api/analyst", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ runId: state.view?.id, tick: state.tick, messages: state.messages.filter((m) => m.role).map(({ role, content }) => ({ role, content })) }),
+    });
+    if (!response.ok || !response.body) throw new Error(`Analyst unavailable (${response.status}).`);
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    let local = "";
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      let index;
+      while ((index = buffer.indexOf("\n\n")) >= 0) {
+        const chunk = buffer.slice(0, index);
+        buffer = buffer.slice(index + 2);
+        const line = chunk.split("\n").find((entry) => entry.startsWith("data:"));
+        if (!line) continue;
+        try {
+          const payload = JSON.parse(line.slice(5));
+          if (payload.t) { answer.content += payload.t; renderAnalyst(); }
+          if (payload.local) local = payload.local;
+          if (payload.error) answer.content += `\n\n${payload.error}`;
+          if (payload.done) { if (local) answer.cite = local; }
+        } catch { /* ignore malformed frames */ }
+      }
+    }
+  } catch (error) {
+    answer.content = localAnswer(question, state.view);
+    answer.cite = "Answered locally from this run's numbers (no model configured).";
+    void error;
+  }
+  if (!answer.content) {
+    answer.content = localAnswer(question, state.view);
+    answer.cite = "Answered locally from this run's numbers.";
+  }
+  state.streaming = false;
+  renderAnalyst();
+}
+
+// ── wiring ──────────────────────────────────────────────────────────────────
+
+function wire() {
+  for (const button of document.querySelectorAll("[data-view]")) {
+    button.addEventListener("click", () => {
+      for (const other of document.querySelectorAll("[data-view]")) other.classList.toggle("active", other === button);
+      const view = button.dataset.view;
+      if (view === "world") return;
+      showError(new Error(`${view === "signals" ? "Signals" : "Findings"} arrives in phase ${view === "signals" ? "2" : "6"}. The world view is live now.`));
+    });
+  }
+
+  for (const button of document.querySelectorAll("[data-lens]")) {
+    button.addEventListener("click", () => {
+      state.lens = button.dataset.lens;
+      renderWorld();
+    });
+  }
+
+  for (const button of document.querySelectorAll("[data-present]")) {
+    button.addEventListener("click", () => {
+      state.present = button.dataset.present;
+      renderWorld();
+    });
+  }
+
+  $("#reportOpen").addEventListener("click", () => {
+    if (!state.view) return showError(new Error("Load a run before opening the report."));
+    window.open(`/report.html?run=${encodeURIComponent(state.view.id)}&tick=${state.tick}`, "_blank", "noopener");
+  });
+
+  $("#worldStage").addEventListener("focus-agent", (event) => {
+    state.gridFocusId = event.detail;
+  });
+
+  $("#worldStage").addEventListener("click", (event) => {
+    const target = event.target.closest("[data-agent]");
+    if (target) selectAgent(target.dataset.agent);
+    const segment = event.target.closest("[data-segment]");
+    if (segment && !target) {
+      state.selectedSegmentId = state.selectedSegmentId === segment.dataset.segment ? null : segment.dataset.segment;
+      renderWorld();
+    }
+  });
+  $("#worldStage").addEventListener("pick-agent", (event) => selectAgent(event.detail));
+
+  $("#tPlay").addEventListener("click", play);
+  $("#tNext").addEventListener("click", () => { pause(); setTick(state.tick + 1); });
+  $("#tPrev").addEventListener("click", () => { pause(); setTick(state.tick - 1); });
+  $("#tRestart").addEventListener("click", () => { pause(); setTick(0); });
+
+  document.addEventListener("keydown", (event) => {
+    if (event.metaKey || event.ctrlKey) return;
+    const tag = document.activeElement?.tagName;
+    if (["INPUT", "TEXTAREA"].includes(tag)) return;
+    if (event.key === "ArrowRight") { pause(); setTick(state.tick + 1); }
+    if (event.key === "ArrowLeft") { pause(); setTick(state.tick - 1); }
+    if (event.key === " ") { event.preventDefault(); play(); }
+    if (event.key === "Escape") clearSelection();
+  });
+
+  $("#analystToggle").addEventListener("click", () => {
+    const panel = $("#analyst");
+    panel.hidden = !panel.hidden;
+    $("#analystToggle").setAttribute("aria-expanded", String(!panel.hidden));
+  });
+  $("#analystClose").addEventListener("click", () => {
+    $("#analyst").hidden = true;
+    $("#analystToggle").setAttribute("aria-expanded", "false");
+  });
+  $("#analystForm").addEventListener("submit", (event) => {
+    event.preventDefault();
+    const input = $("#analystInput");
+    const question = input.value;
+    input.value = "";
+    input.style.height = "auto";
+    askAnalyst(question);
+  });
+  $("#analystInput").addEventListener("input", (event) => {
+    const input = event.target;
+    input.style.height = "auto";
+    input.style.height = `${Math.min(input.scrollHeight, 90)}px`;
+  });
+
+  window.addEventListener("resize", () => {
+    if (state.lens === "network" && state.netRedraw) state.netRedraw();
+  });
+}
+
+async function boot() {
+  wire();
+  renderAnalyst();
+  initSetup({
+    onStarted: async (id) => {
+      try {
+        await loadRuns();
+        await loadView(id);
+        showError(new Error("Run finished. It is a three-checkpoint run: the day-by-day engine arrives in phase 4."));
+      } catch (error) { showError(error); }
+    },
+    onError: showError,
+  });
+  try {
+    const runs = await loadRuns();
+    const preferred = runs.find((run) => run.fixture) || runs[0];
+    if (preferred) await loadView(preferred.id);
+    else $("#worldStage").append(el("div", "empty-stage", "No runs yet. Start one from the setup page."));
+  } catch (error) {
+    showError(error);
+  }
+}
+
+boot();

@@ -44,6 +44,10 @@ pnpm-debug.log*
 
 # Runtime session data and local QA artifacts
 data/sessions/*.json
+data/sessions/*.partial.json
+!data/sessions/.gitkeep
+data/runs/
+data/evidence/
 qa/*.webm
 qa/*.png
 qa/**/*.webm

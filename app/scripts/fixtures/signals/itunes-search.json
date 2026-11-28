@@ -1,0 +1,43 @@
+{
+  "resultCount": 4,
+  "results": [
+    {
+      "trackName": "Splitly — bill splitting",
+      "sellerName": "Splitly Labs",
+      "trackViewUrl": "https://apps.apple.com/ph/app/splitly/id1000000001",
+      "price": 0,
+      "currency": "PHP",
+      "averageUserRating": 4.6,
+      "userRatingCount": 1820,
+      "releaseDate": "2019-04-02T07:00:00Z",
+      "currentVersionReleaseDate": "2026-10-14T07:00:00Z"
+    },
+    {
+      "trackName": "TabTally",
+      "sellerName": "Tally Works",
+      "trackViewUrl": "https://apps.apple.com/ph/app/tabtally/id1000000002",
+      "price": 249,
+      "currency": "PHP",
+      "averageUserRating": 3.9,
+      "userRatingCount": 240,
+      "releaseDate": "2022-08-11T07:00:00Z",
+      "currentVersionReleaseDate": "2026-06-01T07:00:00Z"
+    },
+    {
+      "trackName": "DinnerDivide",
+      "sellerName": "Divide Studio",
+      "trackViewUrl": "https://apps.apple.com/ph/app/dinnerdivide/id1000000003",
+      "price": 0,
+      "currency": "PHP",
+      "averageUserRating": 4.1,
+      "userRatingCount": 96,
+      "releaseDate": "2024-01-20T07:00:00Z",
+      "currentVersionReleaseDate": "2026-09-30T07:00:00Z"
+    },
+    {
+      "trackName": "",
+      "sellerName": "Nameless",
+      "price": 0
+    }
+  ]
+}

@@ -1,0 +1,86 @@
+// Collection. Contract: P2-04 and the pipeline in docs/01-target-design.md §5.
+//
+// One pass: take a plan, run the connectors that can run, store what came back,
+// and build the brief. A connector that fails is reported in the brief's coverage
+// statement — it never fails the pass. Nothing here needs a model.
+
+import { buildQueryPlan } from "./queryplan.mjs";
+import { runConnector } from "./connectors/contract.mjs";
+import { buildSignalBrief } from "./brief.mjs";
+import { digestOf } from "./store.mjs";
+import * as wikimedia from "./connectors/wikimedia.mjs";
+import * as itunes from "./connectors/itunes-search.mjs";
+import * as hackernews from "./connectors/hackernews.mjs";
+
+export const CONNECTORS = Object.freeze([wikimedia, itunes, hackernews]);
+
+/**
+ * What each connector is asked. Keeping this in one place means a plan is the
+ * only thing collection reads, and a connector never has to know about briefs.
+ */
+export function connectorQuery(id, plan = {}) {
+  const now = plan.at || new Date().toISOString().slice(0, 10).replaceAll("-", "");
+  if (id === "wikimedia") {
+    return {
+      article: plan.articles?.[0] || "Mobile_payment",
+      project: plan.project || "en.wikipedia",
+      start: plan.start || `${now.slice(0, 4)}0101`,
+      end: plan.end || now,
+    };
+  }
+  if (id === "itunes-search") return { term: plan.search || plan.terms?.[0] || "", country: plan.storefront || "us" };
+  if (id === "hackernews") return { terms: plan.terms || [] };
+  return plan;
+}
+
+/**
+ * Runs one plan against a set of connectors.
+ *
+ * @param {object} options
+ * @param {object} options.plan
+ * @param {Array}  [options.connectors]  modules; default is the shipped set
+ * @param {Function} options.fetch       the guarded fetch
+ * @param {object} options.store         an evidence store
+ * @param {Function} [options.now]
+ */
+export async function collectSignals({ plan, connectors = CONNECTORS, fetch, store, now = Date.now } = {}) {
+  if (!plan) throw new Error("collectSignals needs a query plan.");
+  if (typeof fetch !== "function") throw new Error("collectSignals needs a guarded fetch.");
+
+  const sources = [];
+  const items = [];
+  const series = [];
+
+  for (const module of connectors) {
+    const id = module?.meta?.id || "unknown";
+    const query = connectorQuery(id, plan);
+    if (plan.edited && plan.query) Object.assign(query, plan.query);
+    const result = await runConnector(module, query, { fetch, now });
+    sources.push({ id, ok: result.status.ok, fetched: result.status.fetched, skipped: result.status.skipped, note: result.status.note });
+    items.push(...result.items);
+    series.push(...result.series);
+  }
+
+  let stored = { added: 0, duplicates: [] };
+  if (store) {
+    stored = await store.addItems(items);
+    await store.addSeries(series);
+  }
+
+  const brief = buildSignalBrief({ brief: plan.brief || {}, items: [...items].map(withId), series, sources, plan });
+  return { plan, sources, items, series, stored, brief };
+}
+
+/** The same digest the store would assign, computed before storing. */
+function withId(item) {
+  return { ...item, id: item.id || digestOf(item.tier, item.url, item.title, item.text) };
+}
+
+/**
+ * The whole feature, from a brief: plan, collect, brief. Used by the server so
+ * there is one path and the tests exercise it.
+ */
+export async function collectForBrief({ brief, fetch, store, now = Date.now, connectors = CONNECTORS, plan = null } = {}) {
+  const resolved = plan ? { ...plan, brief } : { ...buildQueryPlan(brief), brief };
+  return collectSignals({ plan: resolved, connectors, fetch, store, now });
+}
