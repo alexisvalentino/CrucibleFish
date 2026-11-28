@@ -52,8 +52,8 @@
         <span class="rail-label">Run</span>
         <button type="button" class="rail-item" id="setupOpen"><svg><use href="#s-plus"/></svg><span>New run</span></button>
         <button type="button" class="rail-item active" data-view="world"><svg><use href="#s-layers"/></svg><span>World</span></button>
-        <button type="button" class="rail-item" data-view="signals"><svg><use href="#s-signal"/></svg><span>Signals</span></button>
-        <button type="button" class="rail-item" data-view="findings"><svg><use href="#s-find"/></svg><span>Findings</span></button>
+        <button type="button" class="rail-item" data-view="signals" aria-disabled="true" title="Not built yet"><svg><use href="#s-signal"/></svg><span>Signals</span></button>
+        <button type="button" class="rail-item" data-view="findings" aria-disabled="true" title="Not built yet"><svg><use href="#s-find"/></svg><span>Findings</span></button>
         <button type="button" class="rail-item" id="reportOpen"><svg><use href="#s-list"/></svg><span>Report</span></button>
       </div>
       <div class="rail-group rail-runs">
@@ -68,8 +68,8 @@
     <main class="world" id="world" aria-label="World view">
       <div class="run-strip" id="runStrip" hidden role="status" aria-live="polite">
         <span id="runStripLabel">Starting the run</span>
-        <progress id="runStripBar" max="7" value="0"></progress>
-        <span id="runStripCount">0 / 7</span>
+        <progress id="runStripBar" max="30" value="0"></progress>
+        <span id="runStripCount">0 / 30 days</span>
         <button type="button" class="button secondary" id="runStripCancel">Cancel</button>
       </div>
       <div class="world-head">
@@ -191,12 +191,12 @@
             <label class="check-field">
               <input type="radio" name="runMode" value="rules" checked>
               <span><strong>Rules — 30 days, instant, free</strong>
-                <small>Runs the day-by-day engine with a rule policy. Segments are placeholders until the signal layer lands, and the estimate below is zero.</small></span>
+                <small>Runs the day-by-day engine with a rule policy. Segments are neutral placeholders, not yet built from evidence, and the estimate below is zero.</small></span>
             </label>
             <label class="check-field">
               <input type="radio" name="runMode" value="model">
               <span><strong>Model — day by day, costs calls</strong>
-                <small>The same engine, but a model decides each day instead of a rule. Needs an API key and spends roughly 60–90 calls, capped. Rich per-customer judgement, slower.</small></span>
+                <small>The same engine, but a model decides each day instead of a rule. Needs an API key and spends up to about 90 calls, never more than the cap of 100. Rich per-customer judgement, slower.</small></span>
             </label>
           </div>
           <dl class="plan-facts" id="planFacts"></dl>
@@ -205,7 +205,7 @@
       </div>
 
       <footer class="setup-actions">
-        <span class="setup-cost" id="setupCost">7 model calls · 100 synthetic customers</span>
+        <span class="setup-cost" id="setupCost">No model calls · 30 days · free</span>
         <button class="button secondary" type="button" id="setupCancel">Cancel</button>
         <button class="button primary" type="submit" id="setupStart">Run simulation</button>
       </footer>

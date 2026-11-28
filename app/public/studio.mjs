@@ -494,10 +494,13 @@ function wire() {
   wirePalette();
   for (const button of document.querySelectorAll("[data-view]")) {
     button.addEventListener("click", () => {
-      for (const other of document.querySelectorAll("[data-view]")) other.classList.toggle("active", other === button);
       const view = button.dataset.view;
+      // Only the world view exists. The others say so, and do not pretend to
+      // switch by lighting up a tab that shows the same screen.
       if (view === "world") return;
-      showError(new Error(`${view === "signals" ? "Signals" : "Findings"} arrives in phase ${view === "signals" ? "2" : "6"}. The world view is live now.`));
+      showError(new Error(view === "signals"
+        ? "The Signals screen is not built yet. Evidence collection works behind it, and the analyst can already cite it."
+        : "The Findings screen is not built yet. Ask the analyst instead: it answers from the same findings, with citations."));
     });
   }
 
@@ -586,7 +589,7 @@ async function boot() {
       try {
         await loadRuns();
         await loadView(id);
-        showError(new Error("Run finished. It is a three-checkpoint run: the day-by-day engine arrives in phase 4."));
+        showError(new Error("Run complete. Scrub the timeline to replay it day by day."));
       } catch (error) { showError(error); }
     },
     onError: showError,

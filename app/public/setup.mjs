@@ -68,7 +68,7 @@ async function renderPlan() {
     add("Population", "100 synthetic customers on a 30-day clock");
     add("Engine", "Day by day, rule policy, no model call");
     add("Cost", "Free. Nothing leaves this machine.");
-    add("Caveat", "Segments are a neutral placeholder until the signal layer lands");
+    add("Caveat", "Segments are a neutral placeholder, not yet built from evidence");
     $("#setupCost").textContent = "No model calls · 30 days · free";
   }
   add("Output", "Synthetic hypotheses, never customer research");
@@ -95,13 +95,13 @@ export function initSetup({ onStarted, onError }) {
     strip.hidden = true;
   };
 
-  function watch(runId, mode = "rules") {
-    const total = mode === "model" ? 100 : 30;
+  function watch(runId, mode = "rules", total = 30) {
+    // Both modes run the same day-by-day engine, so progress is counted in days.
     strip.hidden = false;
     $("#runStripLabel").textContent = mode === "model" ? "Starting the model run" : "Starting day 0";
     $("#runStripBar").value = 0;
     $("#runStripBar").max = total;
-    $("#runStripCount").textContent = mode === "model" ? `0 / ~100 calls` : `0 / ${total}`;
+    $("#runStripCount").textContent = `0 / ${total} days`;
     source = new EventSource(`/api/runs/${encodeURIComponent(runId)}/events`);
     source.onmessage = (message) => {
       let payload;
@@ -114,9 +114,10 @@ export function initSetup({ onStarted, onError }) {
         return;
       }
       if (payload.completed !== undefined) {
-        $("#runStripBar").max = payload.total || CALLS_PER_RUN;
+        const days = payload.total || total;
+        $("#runStripBar").max = days;
         $("#runStripBar").value = payload.completed || 0;
-        $("#runStripCount").textContent = `${payload.completed || 0} / ${payload.total || CALLS_PER_RUN}`;
+        $("#runStripCount").textContent = `${payload.completed || 0} / ${days} days`;
       }
       if (payload.label) $("#runStripLabel").textContent = payload.label;
       if (payload.phase === "complete") {
@@ -139,7 +140,7 @@ export function initSetup({ onStarted, onError }) {
     if (!id) return;
     try {
       await fetch(`/api/runs/${encodeURIComponent(id)}/cancel`, { method: "POST" });
-      $("#runStripLabel").textContent = "Cancelled. Provider calls already in flight cannot be interrupted.";
+      $("#runStripLabel").textContent = "Cancelled. The engine stops after the current day; the days already run are kept.";
     } catch { /* the marker is best-effort */ }
   });
 
@@ -201,7 +202,7 @@ export function initSetup({ onStarted, onError }) {
       page.hidden = true;
       strip.dataset.runId = body.id;
       strip.dataset.mode = mode;
-      watch(body.id, mode);
+      watch(body.id, mode, body.ticks || 30);
     } catch (error) {
       showError(error.message);
     } finally {
