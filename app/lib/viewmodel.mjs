@@ -45,7 +45,7 @@ function capabilitiesFor({ graph, ticks, events }) {
   };
 }
 
-function build({ manifest, brief, population, graph, metrics, findings, threads, critique, eventCount, events }) {
+function build({ manifest, brief, population, graph, metrics, findings, threads, critique, eventCount, events, ensemble }) {
   const histories = new Map();
   for (const event of events || []) {
     if (event.type !== "agent.state_changed" || !event.actor) continue;
@@ -107,6 +107,13 @@ function build({ manifest, brief, population, graph, metrics, findings, threads,
     series: stageSeries(metrics),
     summary: metrics?.summary || {},
     findings: findings || null,
+    // A branch names its parent; a run with an ensemble carries its range.
+    branch: manifest.parentRunId
+      ? { parentRunId: manifest.parentRunId, forkTick: manifest.forkTick ?? null, label: manifest.branch?.label || "", interventions: manifest.branch?.interventions || [] }
+      : null,
+    ensemble: ensemble
+      ? { count: ensemble.count, horizon: ensemble.horizon, createdAt: ensemble.createdAt, headline: ensemble.headline || {}, ticks: ensemble.ticks || [] }
+      : null,
     threads: threads || [],
     critique: critique || null,
     eventCount: eventCount ?? 0,

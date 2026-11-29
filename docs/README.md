@@ -32,12 +32,12 @@ Update the Status and Done columns here when a phase file changes.
 | 2 | [Real-world signal layer](phases/phase-2-signal-layer.md) | Connectors, provenance, trend cards, signal brief | L | 0 | **In progress** (library built, views missing) | 8 built, 3 partial |
 | 3 | [Grounded world](phases/phase-3-grounded-world.md) | Segments, agents, graph and base rates from evidence | L | 2 | **In progress** | 4 / 12 |
 | 4 | [Tick engine](phases/phase-4-tick-engine.md) | Day-by-day simulation with event log and live playback | XL | 0, 3 | **Done** | 17 / 17 |
-| 5 | [Branches and ensembles](phases/phase-5-branches-ensembles.md) | Fork at any day; ranges instead of points | M | 4 | Not started | 0 / 9 |
+| 5 | [Branches and ensembles](phases/phase-5-branches-ensembles.md) | Fork at any day; ranges instead of points | M | 4 | **In progress** (fork, interventions, ranges built; views partial) | 5 built, 1 partial |
 | 6 | [Analyst and findings](phases/phase-6-analyst-findings.md) | Cited explanations, findings, report | L | 4, 5 | **In progress** (analyst built, views missing) | 3 built, 1 partial |
 | 7 | [Watch mode and calibration](phases/phase-7-watch-calibration.md) | Refresh, drift, prediction scoring, fitting | L | 2, 4, 5 | Not started | 0 / 9 |
 | 8 | [Hardening and release](phases/phase-8-hardening.md) | v2.0.0 | M | all | Not started | 0 / 8 |
 
-Total: 107 tasks. Tests: 173 passing, none of which touch the network.
+Total: 107 tasks. Tests: 191 passing, none of which touch the network.
 
 ## Where the build is now
 
@@ -52,6 +52,8 @@ Phase 4 is complete. The loop is a real tick engine with a transition table, see
 Phase 2's library is built and tested without a network: a **guarded fetch** that pins the resolved address, an **evidence store** that refuses an unsourced claim, three **connectors** driven by recorded fixtures, a **query plan** shown before anything is fetched, **scrubbing** that removes people and withholds injected instructions, **trend detection** with a confidence on every label, and a **cited brief** with a coverage statement and a size budget. What is missing is the screen that shows it, the remaining two connectors, and founder-file import — the last of which is the one thing that replaces a guessed band with a measurement.
 
 Phase 6 answers questions from the log rather than from a summary. **Seven query tools** run over a loaded run; **four finding detectors** return only patterns they can point at event sequence numbers for, and return nothing on a flat log; and the analyst **plans, looks, then answers in sentences that each carry the IDs behind them**. A citation that does not resolve is dropped, not footnoted, and without a key the same detectors answer locally instead of refusing. What is missing is the screen: no findings cards, no citation chips, no report on findings.
+
+﻿Phase 5 is open. **A run can be forked at any day**: the child is the parent's world at that day with one recorded change, and the random streams resume where the parent stopped, so a difference is the change and not the dice. **A no-op fork reproduces its parent exactly**, and a test says so day by day. Five kinds of change are understood — price, feature, channel push, message, shock — each with bounded parameters, each recorded as `intervention.applied` and cited by every later decision. **Five replicates of a run report every headline number as a median with a p10–p90 range and its replicate count**, and a change that lands inside that spread is reported as no effect. A message change has **no numeric effect** under the rule policy, and says so rather than pretending. The branch tree, the timeline overlay and the branch diff lens are not built; the range is shown under the Flow lens on its own axis and in the inspector.
 
 **A run is watchable from its first second.** The server writes the world before returning the id, then flushes one day at a time; the studio follows the latest day and labels itself *Live · following*.
 

@@ -117,3 +117,70 @@ test("with a key the adapter searches, and still reports a status when the provi
   assert.equal(failed.ok, false);
   assert.match(failed.note, /quota/);
 });
+
+// ── P5-06 · the flow lens shows a range without a second scale ──────────────
+
+/** The smallest SVG-capable DOM the flow lens needs. */
+function svgNode(tag) {
+  const node = {
+    tagName: String(tag).toUpperCase(),
+    className: "",
+    textContent: "",
+    children: [],
+    attributes: {},
+    append(...items) { node.children.push(...items); },
+    setAttribute(name, value) { node.attributes[name] = String(value); },
+  };
+  return node;
+}
+
+function installSvgDom() {
+  const previous = globalThis.document;
+  globalThis.document = {
+    createElement: (tag) => svgNode(tag),
+    createElementNS: (_ns, tag) => svgNode(tag),
+  };
+  return () => { globalThis.document = previous; };
+}
+
+function walk(node, out = []) {
+  out.push(node);
+  for (const child of node.children || []) walk(child, out);
+  return out;
+}
+
+test("the flow lens draws an ensemble on its own labelled axis, not over the stack", async () => {
+  const { renderFlow } = await import("../public/lens.mjs");
+  const restore = installSvgDom();
+  try {
+    const view = {
+      agents: [
+        { id: "a1", changes: [{ tick: 0, stage: "active" }] },
+        { id: "a2", changes: [] },
+      ],
+      series: [{ tick: 0, counts: {} }, { tick: 1, counts: {} }],
+      ensemble: {
+        count: 5,
+        ticks: [
+          { tick: 0, activeShare: { n: 5, median: 0.1, low: 0.05, high: 0.2 }, payingShare: { n: 5, median: 0, low: 0, high: 0.05 } },
+          { tick: 1, activeShare: { n: 5, median: 0.3, low: 0.2, high: 0.4 }, payingShare: { n: 5, median: 0.05, low: 0, high: 0.1 } },
+        ],
+      },
+    };
+    const node = renderFlow(view, { tick: 1 }).node;
+    const nodes = walk(node);
+    const classes = nodes.map((child) => child.attributes?.class).filter(Boolean);
+    assert.ok(classes.includes("flow-range"), "the 10th to 90th percentile is drawn");
+    assert.ok(classes.includes("flow-median"), "the median is drawn");
+    const captions = nodes.filter((child) => child.tagName === "TEXT").map((child) => child.textContent);
+    assert.ok(captions.some((text) => /5 runs/.test(text)), "the band names how many runs it rests on");
+    assert.ok(captions.some((text) => /p10/.test(text)), "the band says what its edges are");
+    assert.equal(node.attributes.viewBox, "0 0 1000 330", "the range gets its own strip, so the stack keeps its scale");
+
+    // Without an ensemble the chart is exactly as tall as it was.
+    const plain = renderFlow({ ...view, ensemble: null }, { tick: 1 }).node;
+    assert.equal(plain.attributes.viewBox, "0 0 1000 260");
+  } finally {
+    restore();
+  }
+});

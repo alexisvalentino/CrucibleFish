@@ -11,6 +11,8 @@ import { createRunStore } from "./lib/runstore.mjs";
 import { migrateSessionsDir } from "./lib/migrate/v1-to-v2.mjs";
 import { FIXTURE_ID, FIXTURE_VERSION, buildFixtureRun } from "./lib/fixture-run.mjs";
 import { createEngine, runTicks, seedLaunch, summariseSeries } from "./lib/engine/tick.mjs";
+import { forkRun, createForkEngine } from "./lib/engine/branch.mjs";
+import { runEnsemble, DEFAULT_REPLICATES, MIN_REPLICATES, MAX_REPLICATES } from "./lib/engine/ensemble.mjs";
 import { createRulePolicy } from "./lib/engine/policies/rule.mjs";
 import { createModelPolicy } from "./lib/engine/policies/llm.mjs";
 import { createHybridPolicy } from "./lib/engine/policies/hybrid.mjs";
@@ -171,6 +173,74 @@ export function createAppServer(options = {}) {
     }
   };
 
+  /** One policy factory, so a new run and a fork cannot drift apart. */
+  const policyFor = (policyName, { providerSettings, providerConfig, decisionBatch, ceiling }) => {
+    const model = providerConfig?.fastModel || providerConfig?.model;
+    if (policyName === "hybrid") {
+      return createHybridPolicy({ requestJson: policyRequest, settings: providerSettings, model, batchSize: decisionBatch, ceiling });
+    }
+    if (policyName === "llm") {
+      return createModelPolicy({ requestJson: policyRequest, settings: providerSettings, model, batchSize: decisionBatch, ceiling, composePosts: true });
+    }
+    return createRulePolicy();
+  };
+
+  /** Ends a run that threw, leaving what was already written readable. */
+  const failRun = async (run, id, error) => {
+    run.status = "error";
+    const message = clean(error.message, 800) || "The run could not finish.";
+    emit(run, { phase: "error", error: message });
+    await store.writeManifest(id, { status: "error", error: message }).catch(() => {});
+    for (const subscriber of run.subscribers) subscriber.end();
+    run.subscribers.clear();
+  };
+
+  /**
+   * The one run loop. A new run starts at day 0 with a fresh world; a fork
+   * starts at its fork day with its parent's world. Nothing else differs, so
+   * there is one place where a day is written, flushed and snapshotted.
+   */
+  const driveRun = async ({ run, engine, policy, id, ticks, startTick = 0, series = [], agentCount, flushed = 0, snapshotEvery = 1 }) => {
+    for (let tick = startTick; tick < ticks; tick += 1) {
+      if (run.cancelled) break;
+      // Anything queued while the previous day was running lands now.
+      for (const queued of run.signals.splice(0, run.signals.length)) engine.injectSignal(queued);
+      const [entry] = await runTicks(engine, { fromTick: tick, toTick: tick, policy });
+      series.push(entry);
+      // Flush this day so the studio can watch the run rather than wait for the
+      // whole thing. Cost is one append and one small write.
+      const fresh = engine.events.slice(flushed);
+      flushed = engine.events.length;
+      if (fresh.length) await store.appendEvents(id, fresh);
+      await store.writeMetrics(id, { ticks: series, summary: summariseSeries(series, engine.events, agentCount) });
+      await store.writeManifest(id, { ticks: { completed: tick + 1, planned: ticks } });
+      // By default every day is snapshotted, so any day is a day you can fork
+      // at. A run may ask for a coarser grid, and then a fork is refused rather
+      // than approximated.
+      if (snapshotEvery > 0 && (tick + 1) % snapshotEvery === 0) await store.writeSnapshot(id, tick + 1, engine.snapshot(tick + 1));
+      emit(run, { phase: "tick", tick, completed: tick + 1, total: ticks, label: `Day ${tick} · ${Math.round(entry.activeShare * 100)}% active` });
+    }
+
+    const metrics = { ticks: series, summary: summariseSeries(series, engine.events, agentCount) };
+    await store.writeMetrics(id, metrics);
+    const calls = policy.calls ?? 0;
+    const degradedTicks = engine.events.filter((event) => event.type === "policy.degraded").length;
+    await store.writeManifest(id, { usage: { calls, promptTokens: 0, completionTokens: 0, costUsd: null }, degradedTicks });
+
+    if (run.cancelled) {
+      run.status = "cancelled";
+      await store.writeManifest(id, { status: "cancelled", ticks: { completed: series.length, planned: ticks } });
+      emit(run, { phase: "error", error: "Cancelled. The days already written stay readable." });
+      return { cancelled: true, series };
+    }
+    run.status = "complete";
+    await store.writeManifest(id, { status: "complete", ticks: { completed: series.length, planned: ticks } });
+    emit(run, { phase: "complete", label: "Run complete", completed: ticks, total: ticks });
+    for (const subscriber of run.subscribers) subscriber.end();
+    run.subscribers.clear();
+    return { cancelled: false, series };
+  };
+
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, `http://${req.headers.host || "localhost"}`);
     const route = url.pathname;
@@ -295,6 +365,9 @@ export function createAppServer(options = {}) {
         const id = randomUUID();
         const createdAt = new Date().toISOString();
         const seed = normalizeSeed(body.seed ?? Date.now());
+        // Recorded on the manifest, because a fork at day zero must launch the
+        // world the same way the parent did.
+        const initialReach = Math.min(0.9, Math.max(0, Number(body.config?.initialReach) || 0.14));
         const segments = neutralSegments();
         const population = buildPopulation({ seed, count: agentCount, segments });
         const graph = buildGraph({ seed, agents: population.agents, channels: [...NEUTRAL_CHANNELS] });
@@ -304,7 +377,7 @@ export function createAppServer(options = {}) {
           status: "running", demo: false, fixture: false, legacy: false,
           parentRunId: null, forkTick: null, seed,
           ticks: { completed: 0, planned: ticks },
-          config: { preset: requested.preset, policy: policyName, model: policyName === "rule" ? null : providerConfig.model, fastModel: providerConfig.fastModel, agentCount, decisionBatch, callCeiling: policyName === "rule" ? 0 : ceiling },
+          config: { preset: requested.preset, policy: policyName, model: policyName === "rule" ? null : providerConfig.model, fastModel: providerConfig.fastModel, agentCount, decisionBatch, callCeiling: policyName === "rule" ? 0 : ceiling, initialReach },
           usage: { calls: 0, promptTokens: 0, completionTokens: 0, costUsd: null },
           // The band every day's rates are anchored to, with its own honesty flag.
           referenceClass: { id: reference.id, label: reference.label, assumptionOnly: reference.assumptionOnly },
@@ -331,63 +404,120 @@ export function createAppServer(options = {}) {
             run.engine = engine;
             // A signal submitted before the run reached this day is honoured now.
             for (const queued of run.signals.splice(0, run.signals.length)) engine.injectSignal(queued);
-            seedLaunch(engine, { share: Math.min(0.9, Math.max(0, Number(body.config?.initialReach) || 0.14)) });
-            const policy = policyName === "rule"
-              ? createRulePolicy()
-              : policyName === "hybrid"
-                ? createHybridPolicy({ requestJson: policyRequest, settings: providerSettings, model: providerConfig.fastModel || providerConfig.model, batchSize: decisionBatch, ceiling })
-                : createModelPolicy({ requestJson: policyRequest, settings: providerSettings, model: providerConfig.fastModel || providerConfig.model, batchSize: decisionBatch, ceiling, composePosts: true });
-            const series = [];
-            let flushed = 0;
-            const snapshotEvery = boundedInt(body.config?.snapshotEvery, 10, 0, 180);
-            for (let tick = 0; tick < ticks; tick += 1) {
-              if (run.cancelled) break;
-              // Anything queued while the previous day was running lands now.
-              for (const queued of run.signals.splice(0, run.signals.length)) engine.injectSignal(queued);
-              const [entry] = await runTicks(engine, { fromTick: tick, toTick: tick, policy });
-              series.push(entry);
-              // Flush this day so the studio can watch the run rather than wait
-              // for the whole thing. Cost is one append and one small write.
-              const fresh = engine.events.slice(flushed);
-              flushed = engine.events.length;
-              if (fresh.length) await store.appendEvents(id, fresh);
-              await store.writeMetrics(id, { ticks: series, summary: summariseSeries(series, engine.events, agentCount) });
-              await store.writeManifest(id, { ticks: { completed: tick + 1, planned: ticks } });
-              // Every K days the world is written out, so a fork has a floor.
-              if (snapshotEvery && (tick + 1) % snapshotEvery === 0) await store.writeSnapshot(id, tick + 1, engine.snapshot(tick + 1));
-              emit(run, { phase: "tick", tick, completed: tick + 1, total: ticks, label: `Day ${tick} · ${Math.round(entry.activeShare * 100)}% active` });
-            }
-
-            const metrics = { ticks: series, summary: summariseSeries(series, engine.events, agentCount) };
-            await store.writeMetrics(id, metrics);
-            const calls = policy.calls ?? 0;
-            const degradedTicks = engine.events.filter((event) => event.type === "policy.degraded").length;
-            await store.writeManifest(id, { usage: { calls, promptTokens: 0, completionTokens: 0, costUsd: null }, degradedTicks });
-
-            if (run.cancelled) {
-              run.status = "cancelled";
-              await store.writeManifest(id, { status: "cancelled", ticks: { completed: series.length, planned: ticks } });
-              emit(run, { phase: "error", error: "Cancelled. The days already written stay readable." });
-              return;
-            }
-            run.status = "complete";
-            await store.writeManifest(id, { status: "complete", ticks: { completed: series.length, planned: ticks } });
-            emit(run, { phase: "complete", label: "Run complete", completed: ticks, total: ticks });
-            for (const subscriber of run.subscribers) subscriber.end();
-            run.subscribers.clear();
+            seedLaunch(engine, { share: initialReach });
+            const policy = policyFor(policyName, { providerSettings, providerConfig, decisionBatch, ceiling });
+            const snapshotEvery = boundedInt(body.config?.snapshotEvery, 1, 0, 60);
+            await driveRun({ run, engine, policy, id, ticks, startTick: 0, series: [], agentCount, flushed: 0, snapshotEvery });
           } catch (error) {
-            run.status = "error";
-            const message = clean(error.message, 800) || "The run could not finish.";
-            emit(run, { phase: "error", error: message });
-            // A stored run must never be left saying "running" after it stopped.
-            await store.writeManifest(id, { status: "error", error: message }).catch(() => {});
-            for (const subscriber of run.subscribers) subscriber.end();
-            run.subscribers.clear();
+            await failRun(run, id, error);
           }
         });
 
         return send(res, 202, { id, status: "running", policy: policyName, ticks, agents: agentCount, calls: 0 });
       }
+
+      // ── Phase 5 · branches and ensembles ──────────────────────────────────
+      const branchesMatch = route.match(/^\/api\/runs\/([^/]+)\/branches$/);
+      if (branchesMatch && req.method === "GET") {
+        const parentId = decodeURIComponent(branchesMatch[1]);
+        if (!validId(parentId)) return send(res, 400, { error: "Invalid run id." });
+        const rows = (await store.listRuns()).filter((row) => row.parentRunId === parentId);
+        return send(res, 200, { parentRunId: parentId, branches: rows });
+      }
+
+      const forkMatch = route.match(/^\/api\/runs\/([^/]+)\/fork$/);
+      if (forkMatch && req.method === "POST") {
+        const parentId = decodeURIComponent(forkMatch[1]);
+        if (!validId(parentId)) return send(res, 400, { error: "Invalid run id." });
+        const body = await readJson(req);
+        const parent = await store.readManifest(parentId);
+        if (!parent) return send(res, 404, { error: "Run not found." });
+        const policyName = ["rule", "llm", "hybrid"].includes(parent.config?.policy) ? parent.config.policy : "rule";
+        const providerSettings = settingsFrom(body);
+        const providerConfig = normalizeOpenAIConfig(providerSettings);
+        if (policyName !== "rule" && !providerConfig.apiKey) {
+          return send(res, 503, { error: "This run was judged by a model. Forking it needs a key, or fork with the rule policy." });
+        }
+
+        let fork;
+        try {
+          fork = await forkRun({
+            store,
+            parentId,
+            tick: Number(body.tick),
+            interventions: Array.isArray(body.interventions) ? body.interventions : [],
+            label: clean(body.label, 120),
+          });
+        } catch (error) {
+          return send(res, 400, { error: clean(error.message, 400) || "That fork is not possible." });
+        }
+
+        const run = { id: fork.id, status: "running", input: fork.brief, createdAt: fork.manifest.createdAt, result: null, events: [], subscribers: new Set(), cancelled: false, providerSettings, engine: null, signals: [] };
+        runs.set(fork.id, run);
+        const ticks = fork.manifest.ticks?.planned ?? fork.manifest.ticks?.completed ?? 0;
+
+        setImmediate(async () => {
+          try {
+            const engine = createForkEngine(fork);
+            run.engine = engine;
+            const policy = policyFor(policyName, { providerSettings, providerConfig, decisionBatch: parent.config?.decisionBatch, ceiling: parent.config?.callCeiling });
+            await driveRun({
+              run, engine, policy, id: fork.id, ticks,
+              startTick: fork.manifest.forkTick,
+              series: [...fork.prefixSeries],
+              agentCount: fork.agentCount,
+              // The prefix is already on disk; only the branch's own days are flushed.
+              flushed: fork.prefixEvents.length,
+              snapshotEvery: 1,
+            });
+          } catch (error) {
+            await failRun(run, fork.id, error);
+          }
+        });
+
+        return send(res, 202, {
+          id: fork.id, parentRunId: parentId, forkTick: fork.manifest.forkTick,
+          status: "running", policy: policyName, ticks, agents: fork.agentCount,
+          interventions: fork.interventions,
+        });
+      }
+
+      const ensembleMatch = route.match(/^\/api\/runs\/([^/]+)\/ensemble$/);
+      if (ensembleMatch && req.method === "POST") {
+        const id = decodeURIComponent(ensembleMatch[1]);
+        if (!validId(id)) return send(res, 400, { error: "Invalid run id." });
+        const body = await readJson(req);
+        const parent = await store.readRun(id).catch(() => null);
+        if (!parent?.manifest) return send(res, 404, { error: "Run not found." });
+        const parentPolicy = parent.manifest.config?.policy || "rule";
+        if (parentPolicy !== "rule") {
+          return send(res, 503, { error: "Ensembles run free on the rule policy. A model-policy ensemble needs a cost estimate and a key first." });
+        }
+        const ticks = parent.manifest.ticks?.planned ?? parent.manifest.ticks?.completed ?? 0;
+        const replicates = boundedInt(body.replicates, DEFAULT_REPLICATES, MIN_REPLICATES, MAX_REPLICATES);
+        const ensemble = await runEnsemble({
+          brief: parent.brief || {},
+          population: parent.population,
+          graph: parent.graph,
+          config: parent.manifest.config || {},
+          seed: parent.manifest.seed,
+          ticks,
+          replicates,
+          launchShare: parent.manifest.config?.initialReach ?? 0.14,
+          makePolicy: () => createRulePolicy(),
+        });
+        const stored = {
+          createdAt: new Date().toISOString(),
+          horizon: ticks,
+          count: ensemble.count,
+          seeds: ensemble.seeds,
+          headline: ensemble.aggregate.headline,
+          ticks: ensemble.aggregate.ticks,
+        };
+        await store.writeEnsemble(id, stored);
+        return send(res, 200, { id, ...stored });
+      }
+
       if (route === "/api/legacy/migrate" && req.method === "POST") {
         const result = await migrateSessionsDir(sessionsDir, store);
         return send(res, 200, result);

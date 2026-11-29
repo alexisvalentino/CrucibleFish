@@ -71,6 +71,20 @@ components:
     textColor: "#4a6178"
     rounded: "999px"
     height: "20px"
+  branch-badge:
+    backgroundColor: "#eaf1ff"
+    textColor: "#0e4fc4"
+    rounded: "999px"
+    height: "20px"
+  fork-panel:
+    backgroundColor: "{colors.paper}"
+    textColor: "{colors.ink}"
+    rounded: "0px"
+    padding: "12px 16px"
+  flow-range:
+    backgroundColor: "#dbe7ff"
+    rounded: "0px"
+    height: "30px"
   inspector-caveat:
     backgroundColor: "#fffaf0"
     textColor: "#6b4c00"
@@ -151,6 +165,16 @@ A log, newest first, capped at the current day. Filters by type. Selecting an ev
 
 A named character, a log of questions and answers, and a composer. No avatar, no bubbles, no suggestion chips. Answers are short and cite the run's own numbers; when no model is configured the dock answers locally and says so.
 
+﻿### Fork control and branch badge
+
+A `Fork` button sits with the lens actions, not in the transport: it starts a new run, it does not move the clock. Open, it is one inline row — day, the one change, a size slider, a note, then Fork or Cancel — under the world head, above the stage. The parent stays exactly as it was. A branch names its fork day in the run bar as a soft-blue badge, never as a warning colour: a branch is a legitimate run, not a problem.
+
+### Range strip
+
+When a run has replicates, the Flow lens grows a second, shorter strip under the stacked chart with its own caption — `5 runs · active share, median with p10–p90`. It is drawn there rather than over the stack because the stack already owns one scale.
+
+**The One-Scale Rule.** A band and the chart it annotates share an axis or they do not share an area. Two scales in one rectangle is how a chart starts lying.
+
 ## Do's and Don'ts
 
 ### Do:
@@ -164,3 +188,5 @@ A named character, a log of questions and answers, and a composer. No avatar, no
 - **Don't** draw a graph for a run that has no edges.
 - **Don't** present a fixture or an illustrative run without its badge.
 - **Don't** let a page-level scroll appear; each region owns its own.
+- **Don't** draw a replicate band on top of the stacked stage chart; give it its own strip and its own caption.
+- **Don't** change the parent when forking. A branch is a new run, and the comparison only holds because the parent did not move.

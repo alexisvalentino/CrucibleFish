@@ -2,11 +2,11 @@
 
 | | |
 |---|---|
-| Status | Not started |
+| Status | In progress (library and routes done, views partial) |
 | Size | M |
 | Depends on | Phase 4 |
 | Milestone | **M4 · Has error bars** |
-| Progress | 0 / 9 |
+| Progress | 5 built, 1 partial, 3 not started |
 
 ## Goal
 
@@ -14,31 +14,37 @@ Turn "test a change" into forking the world at any day, and turn single runs int
 
 ## Tasks
 
-- [ ] **P5-01 · Fork at a tick** — M
+- [x] **P5-01 · Fork at a tick** — M
   - New: `app/lib/engine/branch.mjs`. Copy the snapshot at tick T into a new run directory with `parentRunId` and `forkTick`. Events before T are referenced, not duplicated.
   - Done when: a fork with no intervention reproduces the parent exactly from T onward.
+  - Built: `app/lib/engine/branch.mjs`. The prefix log is **copied**, not referenced: every reader in this codebase treats a run's log as self-contained, and a cross-run reference would make metrics and cause chains depend on a second file being present. The manifest carries the lineage (`parentRunId`, `forkTick`, `branch`). Test: `branch.test.mjs` compares days 10–13 of a no-op fork with its parent, field by field.
 
-- [ ] **P5-02 · Interventions** — M
+- [x] **P5-02 · Interventions** — M
   - Structured types: price, feature added or removed, channel push, message change, external shock. Free text is parsed by one model call into these types and shown for confirmation. Recorded as `intervention.applied`.
   - Done when: every intervention is visible as a marker and as a cause in affected agents' chains.
+  - Built: `app/lib/engine/interventions.mjs` with five kinds (`price`, `feature`, `channel`, `message`, `shock`), bounded parameters and an explicit window. Applied interventions are recorded as `intervention.applied` and appear in every later decision's `cause`, so `unjustifiedReturns` stays at zero. **A message change has no numeric effect under the rule policy and says so in its own recorded detail** rather than inventing one. Free-text parsing into these types is not built; the interface asks for the kind and one size directly.
 
-- [ ] **P5-03 · Common random numbers** — S
+- [x] **P5-03 · Common random numbers** — S
   - A branch reuses the parent's random streams, so differences come from the intervention and not from luck.
   - Done when: the no-op fork test in P5-01 passes with the model policy and cached responses.
 
-- [ ] **P5-04 · Ensemble runner** — M
+- [x] **P5-04 · Ensemble runner** — M
   - New: `app/lib/engine/ensemble.mjs`. N replicates with different seeds, queued, sharing one cost ceiling. Replicates reuse the world and vary activation, sampling and calibration draws.
   - Done when: five replicates of Standard complete within the stated budget.
+  - Built: `app/lib/engine/ensemble.mjs` (`runEnsemble`), in memory, rule policy, no disk per replicate. Each replicate gets its **own deep copy of the population**: the engine writes stage, memory and reflection onto the agents it is given, and without the copy replicate two starts where replicate one stopped — and cites events that never existed. Found by a test.
 
-- [ ] **P5-05 · Aggregation** — S
+- [x] **P5-05 · Aggregation** — S
   - Median and interval per metric per tick. Per-agent outcome frequency across replicates.
   - Done when: aggregation is a pure tested function over run directories.
+  - Built: `aggregateRuns`, `band`, `quantile`, `compareEffect`, all pure over finished runs. Every aggregate carries `n`. `compareEffect` reports a delta inside the replicate band as **no effect**, with the sentence saying so. Persisted as `ensemble.json` per run and exposed in the view model.
 
-- [ ] **P5-06 · Branch and band UI** — L
+- [ ] **P5-06 · Branch and band UI** — L (partial)
   - Branch selector and tree in the run bar. Timeline overlays branches with bands. Fork button at the scrubber. Diff lens: agents whose outcome differs between two branches.
   - Done when: baseline and a branch are comparable on one screen without leaving the world view.
+  - Built: a Fork control in the world head (day, one change, a size slider, a note), a branch badge in the run bar, a Branch section and a Range-across-N-runs table in the inspector, and an ensemble strip under the Flow lens **on its own labelled axis** rather than over the stacked chart.
+  - Missing: the branch tree in the run bar, branch overlays on the timeline, and the diff lens of agents whose outcome differs between two branches.
 
-- [ ] **P5-07 · Sensitivity sweep** — M
+- [ ] **P5-07 · Sensitivity sweep** — M (the rule policy already accepts weight overrides)
   - Vary one parameter (price, reach, graph density) across values with the rule or hybrid policy; show the response curve.
   - Done when: a sweep of five values runs from one action and reports its cost first.
 
@@ -71,4 +77,6 @@ Explaining why branches differ in language (Phase 6).
 
 ## Progress log
 
-_Add dated notes here as tasks close._
+- **2026-11-28** · Fork, interventions, common random numbers, ensemble and aggregation built and tested (191 tests, no network). Two decisions worth recording: the prefix log is copied rather than referenced, for the reason given under P5-01; and snapshots are now written **every day by default**, so "fork at any day" is literal. A run may still ask for a coarser grid with `snapshotEvery`, and then a fork at a day with no snapshot is refused with the reason instead of being approximated from the nearest one.
+- **2026-11-28** · Riding along: `driveRun` is now the one run loop, shared by a new run and a fork; the fork and ensemble routes reuse it, so a day is written, flushed and snapshotted in one place.
+- **2026-11-28** · Deferred: P5-07, P5-08 and P5-09. The old pivot route was deleted in P4-16, so P5-09 has nothing left to remove except the intervention dock, which no longer exists.

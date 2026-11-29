@@ -36,6 +36,7 @@ data/runs/<runId>/
   legacy: false,                       // true when converted from v1
   parentRunId: null | "id",
   forkTick: null | 0,
+  branch: null | { of: "id", tick: 0, label: "", interventions: [] },
   seed: 4471,
   ticks: { completed: 9, planned: 30 },
   config: {
@@ -314,7 +315,9 @@ Every tool returns items carrying `seq` or `id` so the UI can select them. No to
 | POST | `/api/runs` | Start a run |
 | POST | `/api/runs/:id/cancel` | Cancel; the days already written are kept |
 | POST | `/api/runs/:id/pause` | Pause (Phase 4) |
-| POST | `/api/runs/:id/fork` | Fork at a tick (Phase 5, not built) |
+| POST | `/api/runs/:id/fork` | Fork at a tick: `{ tick, interventions[], label }` → 202 with the child id. 400 when that day has no snapshot, with the reason |
+| GET | `/api/runs/:id/branches` | Children of this run, from the index |
+| POST | `/api/runs/:id/ensemble` | `{ replicates }` → median and p10–p90 per metric per tick, persisted as `ensemble.json`. Rule policy only |
 
 `/api/simulate`, `/api/runs/:id/pivot`, `/api/chat`, `/api/demo` and `/api/demo/reset` were removed in P4-16. They answer 404, and a test asserts it. Legacy sessions on disk are still readable: they are converted on read and never rewritten.
 

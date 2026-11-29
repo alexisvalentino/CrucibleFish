@@ -37,6 +37,7 @@ export function createRunStore(rootDir) {
       events: path.join(dir, "events.jsonl"),
       metrics: path.join(dir, "metrics.json"),
       findings: path.join(dir, "findings.json"),
+      ensemble: path.join(dir, "ensemble.json"),
       snapshots: path.join(dir, "snapshots"),
     };
   };
@@ -50,6 +51,10 @@ export function createRunStore(rootDir) {
     status: manifest.status || "complete",
     demo: Boolean(manifest.demo),
     legacy: Boolean(manifest.legacy),
+    // Lineage travels with the index, so a branch list costs one small read.
+    parentRunId: manifest.parentRunId || null,
+    forkTick: manifest.forkTick ?? null,
+    branchLabel: manifest.branch?.label || null,
   });
 
   async function rebuildIndex() {
@@ -125,6 +130,7 @@ export function createRunStore(rootDir) {
       metrics: (await readJson(target.metrics, { ticks: [], summary: {} })) || { ticks: [], summary: {} },
       events: await readEvents(runId),
       findings: await readJson(target.findings),
+      ensemble: await readJson(target.ensemble),
     };
   }
 
@@ -173,6 +179,7 @@ export function createRunStore(rootDir) {
   const writePopulation = (runId, population) => writeJson(paths(runId).population, population);
   const writeGraph = (runId, graph) => writeJson(paths(runId).graph, graph);
   const writeFindings = (runId, findings) => writeJson(paths(runId).findings, findings, { indent: 2 });
+  const writeEnsemble = (runId, ensemble) => writeJson(paths(runId).ensemble, ensemble, { indent: 0 });
 
   /**
    * A snapshot is the state at the end of one tick, small enough to write often
@@ -213,7 +220,7 @@ export function createRunStore(rootDir) {
   return {
     rootDir, indexFile, paths, validId,
     createRun, readManifest, writeManifest, readRun, appendEvent, writeEvents, appendEvents, readEvents,
-    writeMetrics, writePopulation, writeGraph, writeFindings,
+    writeMetrics, writePopulation, writeGraph, writeFindings, writeEnsemble,
     writeSnapshot, readSnapshot, listSnapshots,
     listRuns, rebuildIndex, deleteRun,
   };

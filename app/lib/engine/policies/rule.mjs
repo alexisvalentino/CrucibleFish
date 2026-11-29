@@ -58,6 +58,10 @@ export function createRulePolicy(weights = {}) {
     weights: W,
     async decide({ agents, feed, rng, engine }) {
       const priceFit = engine?.priceFit ?? 1;
+      // Interventions move rates by a factor the engine computed and recorded.
+      // The policy does not know what a shock is; it only knows the number.
+      const mods = engine?.mods || {};
+      const factor = (key) => Number.isFinite(mods[key]) ? mods[key] : 1;
       const decisions = [];
       for (const agent of agents) {
         const stage = agent.state.stage;
@@ -77,38 +81,38 @@ export function createRulePolicy(weights = {}) {
           if (roll < odds) { action = "engage"; reason = "Heard about it through a tie or a community."; }
           else reason = "Not reached yet.";
         } else if (stage === "aware") {
-          const odds = W.trialBase + W.trialSkill * (1 - skepticism) * activity;
+          const odds = (W.trialBase + W.trialSkill * (1 - skepticism) * activity) * factor("trial");
           propensity = clamp01(odds);
           if (roll < odds) { action = "trial"; reason = "Trying it because the first step was cheap."; }
           else reason = "Interested but not ready to sign up.";
         } else if (stage === "trial") {
-          const adopt = W.adoptRate * (1 - skepticism * W.adoptSkill);
-          const abandon = W.trialLapse;
+          const adopt = Math.min(1, W.adoptRate * (1 - skepticism * W.adoptSkill) * factor("adopt"));
+          const abandon = Math.min(1, W.trialLapse * factor("lapse"));
           propensity = clamp01(adopt);
           if (roll < adopt) { action = "adopt"; reason = "It returned something useful before the effort piled up."; }
           else if (roll > 1 - abandon) { action = "lapse"; reason = "The trial never produced a payoff I could point at."; }
           else reason = "Still evaluating.";
         } else if (stage === "active") {
           const pay = W.payRate * (1 - priceSensitivity) * priceFit;
-          const lapse = (W.lapseBase + skepticism * W.lapseSkill) * (1 - habit * W.habitRelief);
+          const lapse = Math.min(1, (W.lapseBase + skepticism * W.lapseSkill) * (1 - habit * W.habitRelief) * factor("lapse"));
           propensity = clamp01(pay);
           if (roll < pay) { action = "pay"; reason = "Paying because the record is worth keeping."; }
           else if (roll > 1 - lapse) { action = "lapse"; reason = "Stopped using it once the novelty wore off."; }
           else reason = "Active and not asked to pay yet.";
         } else if (stage === "paying") {
-          const churn = W.churnPayBase + skepticism * W.churnPaySkill + (1 - priceFit) * W.churnPrice;
+          const churn = Math.min(1, (W.churnPayBase + skepticism * W.churnPaySkill + (1 - priceFit) * W.churnPrice) * factor("lapse"));
           propensity = clamp01(churn);
           if (roll < churn) { action = "churn"; reason = "Cancelled: the value did not survive another month."; }
           else reason = "Renewing.";
         } else if (stage === "lapsed") {
-          propensity = W.lapseChurn;
-          if (roll < W.lapseChurn) { action = "churn"; reason = "Gone for good; nothing brought me back."; }
+          propensity = Math.min(1, W.lapseChurn * factor("lapse"));
+          if (roll < propensity) { action = "churn"; reason = "Gone for good; nothing brought me back."; }
           else reason = "Lapsed, not yet decided.";
         } else {
           reason = "Churned.";
         }
 
-        const post = ["active", "paying"].includes(stage) && rng.next() < W.postRate * activity
+        const post = ["active", "paying"].includes(stage) && rng.next() < Math.min(1, W.postRate * activity * factor("post"))
           ? (skepticism > 0.66
             ? { kind: "complaint", text: rng.pick(COMPLAINT) }
             : { kind: "praise", text: rng.pick(PRAISE) })

@@ -79,11 +79,44 @@
           <button type="button" class="lens-btn" data-lens="network"><svg><use href="#s-net"/></svg>Network</button>
         </div>
         <div class="world-readout" id="worldReadout" aria-live="polite"></div>
+        <div class="world-actions">
+          <button type="button" class="lens-btn" id="forkOpen" aria-expanded="false" title="Continue this run from a day with one recorded change">Fork</button>
+          <button type="button" class="lens-btn" id="ensembleRun" title="Run this world five more times and report every number as a range">Replicates</button>
+        </div>
         <div class="view-toggle" role="group" aria-label="Presentation">
           <button type="button" class="active" data-present="visual" aria-pressed="true">Visual</button>
           <button type="button" data-present="table" aria-pressed="false">Table</button>
         </div>
       </div>
+      <form class="fork-panel" id="forkForm" hidden>
+        <div class="fork-field">
+          <label for="forkDay">Continue from day</label>
+          <input type="number" id="forkDay" min="0" step="1" value="0" required>
+        </div>
+        <div class="fork-field">
+          <label for="forkKind">The one change</label>
+          <select id="forkKind">
+            <option value="">None — an exact copy</option>
+            <option value="price">Price</option>
+            <option value="feature">Feature added or removed</option>
+            <option value="channel">Paid channel push</option>
+            <option value="shock">External shock</option>
+          </select>
+        </div>
+        <div class="fork-field">
+          <label for="forkAmount">Size <output id="forkAmountValue">0%</output></label>
+          <input type="range" id="forkAmount" min="-60" max="60" step="5" value="0" disabled>
+        </div>
+        <div class="fork-field fork-field-wide">
+          <label for="forkNote">In your words</label>
+          <input type="text" id="forkNote" maxlength="160" placeholder="What changed, and why">
+        </div>
+        <div class="fork-actions">
+          <button type="submit" class="button primary" id="forkSubmit">Fork run</button>
+          <button type="button" class="button secondary" id="forkCancel">Cancel</button>
+        </div>
+        <p class="fork-hint" id="forkHint">The parent run stays exactly as it is. The branch continues from the chosen day with the same world and the same random streams.</p>
+      </form>
       <div class="world-stage" id="worldStage" tabindex="-1"></div>
       <div class="stage-legend" id="stageLegend"></div>
     </main>

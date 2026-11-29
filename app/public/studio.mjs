@@ -144,6 +144,13 @@ function renderRunBar() {
       ? (state.liveFollow ? "Live · following" : "Live · paused scrub")
       : view.fixture ? "Fixture" : view.legacy ? "Legacy" : view.demo ? "Demo" : view.status === "error" ? "Stopped" : "Live"));
 
+  // A branch says so in the bar, not only somewhere further in.
+  if (view.branch) {
+    const badge = el("span", "branch-badge", "Branch · day " + view.branch.forkTick);
+    badge.title = (view.branch.label || "No change") + " · forked from " + view.branch.parentRunId;
+    identity.append(badge);
+  }
+
   const facts = $("#runFacts");
   facts.textContent = "";
   const add = (label, value) => {
@@ -156,6 +163,9 @@ function renderRunBar() {
   add("Paying", counts.paying);
   add("Seed", view.seed ?? "—");
   add("Events", view.eventCount || state.events.length);
+  if (view.branch) add("Fork day", view.branch.forkTick);
+  // The replicate count travels with every range, so a band is never anonymous.
+  if (view.ensemble?.count) add("Runs", view.ensemble.count);
 
   $("#clock").textContent = `Day ${state.tick} / ${maxTick()}`;
   $("#tPlay").setAttribute("aria-pressed", String(state.playing));
@@ -166,6 +176,106 @@ function renderRunBar() {
 }
 
 // ── world ───────────────────────────────────────────────────────────────────
+
+﻿// ── fork and replicates ──────────────────────────────────────────────────────
+// A fork is the parent's world at a day, continued with one recorded change.
+// Nothing about the parent changes, so the two can be read side by side.
+
+const FORK_DEFAULTS = { price: -20, feature: 40, channel: 20, shock: -30 };
+
+function openFork() {
+  if (!state.view) return showError(new Error("Load a run before forking it."));
+  const panel = $("#forkForm");
+  panel.hidden = !panel.hidden;
+  $("#forkOpen").setAttribute("aria-expanded", String(!panel.hidden));
+  if (panel.hidden) return;
+  const day = $("#forkDay");
+  day.max = String(maxTick() + 1);
+  day.value = String(Math.min(maxTick(), state.tick));
+  $("#forkNote").value = "";
+  $("#forkKind").value = "";
+  $("#forkAmount").value = "0";
+  $("#forkAmount").disabled = true;
+  $("#forkAmountValue").textContent = "0%";
+  $("#forkHint").textContent = "The parent run stays exactly as it is. The branch continues from the chosen day with the same world and the same random streams.";
+  $("#forkHint").classList.remove("error");
+  $("#forkDay").focus();
+}
+
+function closeFork() {
+  $("#forkForm").hidden = true;
+  $("#forkOpen").setAttribute("aria-expanded", "false");
+}
+
+/** Turns the one slider into the parameters of the chosen kind. */
+function forkParams(kind, amount) {
+  const value = Number(amount) / 100;
+  if (kind === "price") return { change: value };
+  if (kind === "feature") return { strength: Math.abs(value), removed: value < 0 };
+  if (kind === "channel") return { share: Math.max(0, value) };
+  if (kind === "shock") return { impact: value };
+  return {};
+}
+
+async function submitFork(event) {
+  event.preventDefault();
+  if (!state.view) return;
+  const button = $("#forkSubmit");
+  const hint = $("#forkHint");
+  const kind = $("#forkKind").value;
+  const day = Number($("#forkDay").value);
+  const note = $("#forkNote").value.trim();
+  const interventions = kind
+    ? [{ kind, params: forkParams(kind, $("#forkAmount").value), ...(note ? { detail: note } : {}) }]
+    : [];
+  button.disabled = true;
+  hint.classList.remove("error");
+  hint.textContent = "Copying the world at that day…";
+  try {
+    const response = await fetch(`/api/runs/${encodeURIComponent(state.view.id)}/fork`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ tick: day, interventions, label: note || (kind ? "One change" : "No change") }),
+    });
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(body.error || `The fork was refused (${response.status}).`);
+    closeFork();
+    await loadRuns();
+    await loadView(body.id);
+  } catch (error) {
+    hint.classList.add("error");
+    hint.textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function runReplicates() {
+  if (!state.view) return showError(new Error("Load a run before running replicates."));
+  const button = $("#ensembleRun");
+  if (button.disabled) return;
+  button.disabled = true;
+  const label = button.textContent;
+  button.textContent = "Running…";
+  try {
+    const response = await fetch(`/api/runs/${encodeURIComponent(state.view.id)}/ensemble`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ replicates: 5 }),
+    });
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(body.error || `The replicates were refused (${response.status}).`);
+    const id = state.view.id;
+    await loadView(id);
+    state.lens = "flow";
+    renderWorld();
+  } catch (error) {
+    showError(error);
+  } finally {
+    button.disabled = false;
+    button.textContent = label;
+  }
+}
 
 function renderWorld() {
   const view = state.view;
@@ -537,6 +647,21 @@ function wire() {
     }
   });
   $("#worldStage").addEventListener("pick-agent", (event) => selectAgent(event.detail));
+
+  $("#forkOpen").addEventListener("click", openFork);
+  $("#forkCancel").addEventListener("click", closeFork);
+  $("#forkForm").addEventListener("submit", submitFork);
+  $("#forkKind").addEventListener("change", (event) => {
+    const kind = event.target.value;
+    const amount = $("#forkAmount");
+    amount.disabled = !kind;
+    amount.value = String(kind ? FORK_DEFAULTS[kind] ?? 0 : 0);
+    $("#forkAmountValue").textContent = `${amount.value}%`;
+  });
+  $("#forkAmount").addEventListener("input", (event) => {
+    $("#forkAmountValue").textContent = `${event.target.value}%`;
+  });
+  $("#ensembleRun").addEventListener("click", runReplicates);
 
   $("#tPlay").addEventListener("click", play);
   $("#tNext").addEventListener("click", () => { pause(); setTick(state.tick + 1); });

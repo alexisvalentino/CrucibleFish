@@ -1,4 +1,4 @@
-import "./test-env.mjs";
+﻿import "./test-env.mjs";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
@@ -122,8 +122,11 @@ test("a model run records its calls and never stores the browser key", async (t)
   assert.equal(view.status, "complete");
   assert.ok(providerCalls.length > 0, "the policy asked the provider");
 
-  for (const file of fs.readdirSync(path.join(runsDir, id))) {
-    const text = fs.readFileSync(path.join(runsDir, id, file), "utf8");
+  // Every file the run wrote, including its snapshots, not just the top level.
+  for (const file of fs.readdirSync(path.join(runsDir, id), { recursive: true })) {
+    const full = path.join(runsDir, id, String(file));
+    if (!fs.statSync(full).isFile()) continue;
+    const text = fs.readFileSync(full, "utf8");
     assert.equal(text.includes("browser-secret-key"), false, `${file} must not contain the key`);
     assert.equal(text.includes("apiKey"), false, `${file} must not contain a key field`);
   }
@@ -133,7 +136,7 @@ test("a model run records its calls and never stores the browser key", async (t)
   assert.ok(run.events.some((item) => item.phase === "complete"), "the progress stream ends with a completion event");
 });
 
-// â”€â”€ P0-11 Â· run lifecycle â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// Ã¢â€â‚¬Ã¢â€â‚¬ P0-11 Ã‚Â· run lifecycle Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
 
 test("a run interrupted by a restart is reported as interrupted, not lost", async (t) => {
   const runsDir = fs.mkdtempSync(path.join(os.tmpdir(), "cruciblefish-runs-"));
@@ -259,7 +262,7 @@ test("the analyst rejects an empty question and an unknown run", async (t) => {
   assert.equal(unknown.status, 404);
 });
 
-// â”€â”€ P4-11 Â· engine runs from the API â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// Ã¢â€â‚¬Ã¢â€â‚¬ P4-11 Ã‚Â· engine runs from the API Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
 
 async function waitForRun(base, id, { tries = 60, delay = 50 } = {}) {
   for (let attempt = 0; attempt < tries; attempt += 1) {
@@ -410,7 +413,7 @@ test("a zero ceiling means no provider call at all, and the run says it was degr
 
 
 
-// â”€â”€ P4-12 Â· a run in progress is readable, not just a finished one â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// Ã¢â€â‚¬Ã¢â€â‚¬ P4-12 Ã‚Â· a run in progress is readable, not just a finished one Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
 
 test("a running run exposes the days it has completed so far", async (t) => {
   const { base, runsDir } = await fixture(t, { streamChat: async () => { throw new Error("not used"); } });
@@ -471,7 +474,7 @@ test("the plan endpoint resolves presets and estimates calls without spending", 
   assert.ok(tiny.agents <= 400 && tiny.ticks <= 180, "requested sizes are bounded");
 });
 
-// ── P2-08/P2-12 · the signal layer over the API ─────────────────────────────
+// â”€â”€ P2-08/P2-12 Â· the signal layer over the API â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 test("a plan is served before anything is fetched, and collection cites what it found", async (t) => {
   const evidenceDir = fs.mkdtempSync(path.join(os.tmpdir(), "cruciblefish-evidence-"));
@@ -521,7 +524,7 @@ test("a plan is served before anything is fetched, and collection cites what it 
 });
 
 
-// ── P4-09 · a signal can be injected into a live run ─────────────────────────
+// â”€â”€ P4-09 Â· a signal can be injected into a live run â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 test("a signal injected mid-run lands in the log of the day it reaches", async (t) => {
   // The provider is slowed down so the run is genuinely in flight while the
@@ -576,7 +579,7 @@ test("a signal injected mid-run lands in the log of the day it reaches", async (
   assert.equal(badKind.status, 404, "an unknown run is refused before the payload is judged");
 });
 
-// ── P4-10 · snapshots are written and served ────────────────────────────────
+// â”€â”€ P4-10 Â· snapshots are written and served â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 test("a run writes snapshots it can serve, and a snapshot names its own day", async (t) => {
   const { base } = await fixture(t, { streamChat: async () => { throw new Error("not used"); } });
@@ -602,3 +605,103 @@ test("a run writes snapshots it can serve, and a snapshot names its own day", as
   assert.equal((await fetch(`${base}/api/runs/${id}/snapshots/7`)).status, 404, "a day with no snapshot is not invented");
 });
 
+
+// â”€â”€ Phase 5 Â· branches and ranges over HTTP â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+
+async function startRuleRun(base, { ticks = 6, agents = 20, seed = 4 } = {}) {
+  const started = await fetch(`${base}/api/runs`, {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      brief: { startupName: "Branch Co", oneLinePitch: "A tool that keeps one record and shows it back.", targetCustomer: "small shops" },
+      config: { ticks, agents, policy: "rule" }, seed,
+    }),
+  });
+  assert.equal(started.status, 202);
+  const { id } = await started.json();
+  const view = await waitForRun(base, id);
+  assert.equal(view.status, "complete");
+  return { id, view };
+}
+
+test("a fork continues its parent from the day it was taken", async (t) => {
+  const { base } = await fixture(t, { streamChat: async () => { throw new Error("not used"); } });
+  const { id: parentId, view: parent } = await startRuleRun(base);
+
+  const forked = await fetch(`${base}/api/runs/${parentId}/fork`, {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ tick: 3, label: "No change" }),
+  });
+  assert.equal(forked.status, 202);
+  const child = await forked.json();
+  assert.equal(child.parentRunId, parentId);
+  assert.equal(child.forkTick, 3);
+
+  const view = await waitForRun(base, child.id);
+  assert.equal(view.status, "complete");
+  assert.equal(view.branch.parentRunId, parentId);
+  assert.equal(view.branch.forkTick, 3);
+  assert.equal(view.series.length, parent.series.length, "the prefix and the branch's own days add up to the parent's horizon");
+
+  // Same world, same seed, no change: the branch must agree with its parent.
+  const tail = view.series.filter((entry) => entry.tick >= 3).map((entry) => [entry.tick, entry.activeShare, entry.payingShare]);
+  const parentTail = parent.series.filter((entry) => entry.tick >= 3).map((entry) => [entry.tick, entry.activeShare, entry.payingShare]);
+  assert.deepEqual(tail, parentTail, "an unchanged fork is the parent, continued");
+
+  const branches = await (await fetch(`${base}/api/runs/${parentId}/branches`)).json();
+  assert.deepEqual(branches.branches.map((row) => row.id), [child.id]);
+
+  const log = await (await fetch(`${base}/api/runs/${child.id}/log?limit=5000`)).json();
+  assert.ok(log.events.some((event) => event.type === "run.forked"), "the branch's log says where it came from");
+  assert.ok(log.events.every((event) => event.seq > 0));
+});
+
+test("a fork with a price change records the change before the first day is judged", async (t) => {
+  const { base } = await fixture(t, { streamChat: async () => { throw new Error("not used"); } });
+  const { id: parentId } = await startRuleRun(base);
+
+  const response = await fetch(`${base}/api/runs/${parentId}/fork`, {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ tick: 2, interventions: [{ kind: "price", params: { change: -0.4 }, detail: "Forty percent off." }] }),
+  });
+  assert.equal(response.status, 202);
+  const child = await response.json();
+  await waitForRun(base, child.id);
+
+  const log = await (await fetch(`${base}/api/runs/${child.id}/log?limit=5000`)).json();
+  const applied = log.events.filter((event) => event.type === "intervention.applied");
+  assert.equal(applied.length, 1);
+  assert.equal(applied[0].tick, 2);
+  assert.equal(applied[0].payload.kind, "price");
+  const decided = log.events.filter((event) => event.type === "agent.decided" && event.tick >= 2);
+  assert.ok(decided.length > 0);
+  assert.ok(decided.every((event) => event.cause.includes(applied[0].seq)), "every later decision can be read back to the change");
+});
+
+test("a fork at a day the parent never wrote is a 400 with the reason", async (t) => {
+  const { base } = await fixture(t, { streamChat: async () => { throw new Error("not used"); } });
+  const { id } = await startRuleRun(base);
+  const response = await fetch(`${base}/api/runs/${id}/fork`, {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ tick: 99 }),
+  });
+  assert.equal(response.status, 400);
+  const body = await response.json();
+  assert.match(body.error, /cannot be forked|finished/i);
+});
+
+test("an ensemble reports a range with the number of runs behind it", async (t) => {
+  const { base } = await fixture(t, { streamChat: async () => { throw new Error("not used"); } });
+  const { id } = await startRuleRun(base);
+
+  const response = await fetch(`${base}/api/runs/${id}/ensemble`, {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ replicates: 3 }),
+  });
+  assert.equal(response.status, 200);
+  const ensemble = await response.json();
+  assert.equal(ensemble.count, 3);
+  assert.equal(ensemble.headline.day30Active.n, 3);
+  assert.ok(ensemble.headline.day30Active.low <= ensemble.headline.day30Active.high);
+  assert.ok(ensemble.ticks.every((entry) => entry.activeShare.n === 3), "every day says how many runs it rests on");
+
+  const view = await (await fetch(`${base}/api/runs/${id}/view`)).json();
+  assert.equal(view.ensemble.count, 3, "the range travels with the run");
+});

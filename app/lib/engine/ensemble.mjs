@@ -1,0 +1,186 @@
+﻿// Ensembles: the same world, several times, reported as a range.
+//
+// One run is an anecdote with a seed attached. A range needs replicates, and a
+// range only means something if the replicates differ in luck and not in the
+// world: the population and the graph are identical, the random streams are not.
+//
+// Everything that decides what a number means is a pure function here, so the
+// aggregate can be tested without running an engine.
+
+import { createEngine, runTicks, seedLaunch, summariseRun, summariseSeries } from "./tick.mjs";
+import { normalizeSeed } from "./rng.mjs";
+
+export const MIN_REPLICATES = 2;
+export const MAX_REPLICATES = 12;
+export const DEFAULT_REPLICATES = 5;
+export const DEFAULT_LAUNCH_SHARE = 0.14;
+
+/** Distinct, deterministic seeds for `count` replicates of one base seed. */
+export function replicateSeeds(seed, count) {
+  const total = Math.max(0, Math.round(Number(count) || 0));
+  const base = normalizeSeed(seed);
+  const seen = new Set();
+  const seeds = [];
+  for (let index = 0; index < total; index += 1) {
+    // The golden-ratio step spreads consecutive replicates across the space
+    // instead of climbing by one, so replicate 2 is not a near-copy of replicate 1.
+    let candidate = (base + Math.imul(index + 1, 0x9e3779b1)) >>> 0;
+    while (seen.has(candidate)) candidate = (candidate + 1) >>> 0;
+    seen.add(candidate);
+    seeds.push(candidate || 1);
+  }
+  return seeds;
+}
+
+const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
+
+/** Linear-interpolated quantile over an ascending-free list. Sorts a copy. */
+export function quantile(values, q) {
+  const list = (values || []).map(Number).filter(Number.isFinite).sort((a, b) => a - b);
+  if (!list.length) return null;
+  if (list.length === 1) return list[0];
+  const position = clamp(q, 0, 1) * (list.length - 1);
+  const low = Math.floor(position);
+  const high = Math.ceil(position);
+  if (low === high) return list[low];
+  return list[low] + (list[high] - list[low]) * (position - low);
+}
+
+/** Median, low and high for one sample. `n` travels with it so a range can be trusted. */
+export function band(values, { low = 0.1, high = 0.9 } = {}) {
+  const list = (values || []).filter((value) => Number.isFinite(Number(value))).map(Number);
+  if (!list.length) return { n: 0, median: null, low: null, high: null };
+  return {
+    n: list.length,
+    median: quantile(list, 0.5),
+    low: quantile(list, low),
+    high: quantile(list, high),
+  };
+}
+
+const HEADLINE_METRICS = ["day1Adoption", "day14Active", "day30Active", "day30Paying"];
+
+/**
+ * Aggregates already-finished replicates.
+ *
+ * @param {Array<{ seed:number, series:Array, summary:object, stages?:object }>} runs
+ */
+export function aggregateRuns(runs, options = {}) {
+  const list = (runs || []).filter((run) => run && Array.isArray(run.series));
+  if (!list.length) return { count: 0, ticks: [], headline: {}, stages: {} };
+
+  const length = Math.max(...list.map((run) => run.series.length));
+  const ticks = [];
+  for (let index = 0; index < length; index += 1) {
+    const at = (metric) => list.map((run) => run.series[index]?.[metric]).filter((value) => Number.isFinite(Number(value)));
+    const active = at("activeShare");
+    const paying = at("payingShare");
+    ticks.push({
+      tick: list.find((run) => run.series[index])?.series[index]?.tick ?? index,
+      replicates: list.filter((run) => run.series[index]).length,
+      activeShare: band(active, options),
+      payingShare: band(paying, options),
+    });
+  }
+
+  const headline = {};
+  for (const metric of HEADLINE_METRICS) {
+    headline[metric] = band(list.map((run) => run.summary?.[metric]), options);
+  }
+
+  // How often each agent ended somewhere. A stage that is 5/5 is the run's
+  // structure; a stage that is 3/5 is the dice.
+  const stages = {};
+  for (const run of list) {
+    for (const [agentId, stage] of Object.entries(run.stages || {})) {
+      stages[agentId] ||= {};
+      stages[agentId][stage] = (stages[agentId][stage] || 0) + 1;
+    }
+  }
+
+  return { count: list.length, seeds: list.map((run) => run.seed), ticks, headline, stages };
+}
+
+/**
+ * Whether a change's effect is bigger than the replicate spread of the baseline.
+ * A delta inside the band is not an effect; saying otherwise is how a simulator
+ * lies politely.
+ */
+export function compareEffect(baselineHeadline, variantHeadline, metric) {
+  const base = baselineHeadline?.[metric] || {};
+  const variant = variantHeadline?.[metric] || {};
+  if (!Number.isFinite(base.median) || !Number.isFinite(variant.median)) {
+    return { metric, baseline: base, variant, delta: null, spread: null, exceedsSpread: null, note: "Not enough replicates to compare." };
+  }
+  const delta = variant.median - base.median;
+  const spread = (base.high ?? base.median) - (base.low ?? base.median);
+  return {
+    metric,
+    baseline: base,
+    variant,
+    delta,
+    spread,
+    exceedsSpread: spread > 0 ? Math.abs(delta) > spread : Math.abs(delta) > 0,
+    note: spread > 0 && Math.abs(delta) <= spread ? "The change is inside the spread of the replicates." : "",
+  };
+}
+
+/**
+ * Runs `replicates` worlds in memory and aggregates them. No disk, no provider:
+ * the caller supplies the policy factory, so an ensemble test is free.
+ */
+export async function runEnsemble({
+  brief = {}, population, graph = null, config = {}, seed = 1, ticks = 30,
+  replicates = DEFAULT_REPLICATES, makePolicy, launchShare = DEFAULT_LAUNCH_SHARE, onReplicate = null,
+} = {}) {
+  if (!population?.agents?.length) throw new Error("runEnsemble needs a population.");
+  if (typeof makePolicy !== "function") throw new Error("runEnsemble needs a makePolicy function.");
+  const seeds = replicateSeeds(seed, Math.min(MAX_REPLICATES, Math.max(MIN_REPLICATES, Math.round(replicates))));
+  const runs = [];
+  let calls = 0;
+
+  for (const replicateSeed of seeds) {
+    // The engine writes stage, memory and reflection onto the agents it is given.
+    // Each replicate therefore gets its own copy of the world, or replicate two
+    // would start where replicate one stopped and cite events that never existed.
+    const world = clonePopulation(population);
+    const engine = createEngine({ brief, population: world, graph, config, seed: replicateSeed });
+    seedLaunch(engine, { share: launchShare });
+    const policy = makePolicy({ seed: replicateSeed });
+    const series = await runTicks(engine, { fromTick: 0, toTick: Math.max(0, ticks - 1), policy });
+    calls += policy.calls ?? 0;
+    const summary = summariseSeries(series, engine.events, world.agents.length);
+    const stages = {};
+    for (const agent of engine.agents) stages[agent.id] = agent.state.stage;
+    const run = { seed: replicateSeed, series, summary, stages };
+    runs.push(run);
+    if (onReplicate) onReplicate(run);
+  }
+
+  return { count: runs.length, seeds, ticks: runs[0]?.series?.length ?? 0, runs, aggregate: aggregateRuns(runs), calls };
+}
+
+/** A deep copy of a population, so one replicate cannot move another's agents. */
+export function clonePopulation(population) {
+  return {
+    ...population,
+    segments: (population?.segments || []).map((segment) => ({ ...segment })),
+    agents: (population?.agents || []).map((agent) => ({
+      ...agent,
+      attrs: { ...(agent.attrs || {}) },
+      traits: { ...(agent.traits || {}) },
+      state: { ...(agent.state || {}) },
+      memory: (agent.memory || []).map((entry) => ({ ...entry })),
+      reflection: agent.reflection ? { ...agent.reflection } : null,
+    })),
+  };
+}
+
+/** A finished run's own end state, in the shape `aggregateRuns` reads. */
+export function runRecord({ seed, series, summary, agents = [] }) {
+  const stages = {};
+  for (const agent of agents) if (agent?.id) stages[agent.id] = agent.state?.stage ?? "unaware";
+  return { seed, series: series || [], summary: summary || {}, stages };
+}
+
+export { summariseRun };

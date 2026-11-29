@@ -137,9 +137,11 @@ export function renderSegments(view, state) {
 export function renderFlow(view, state) {
   const ticks = view.series.length ? view.series.map((entry) => entry.tick) : [0];
   const width = 1000;
-  const height = 260;
+  // A run with an ensemble needs room for a second, separately labelled axis.
+  const hasRange = Array.isArray(view.ensemble?.ticks) && view.ensemble.ticks.length > 0;
+  const height = hasRange ? 330 : 260;
   const pad = { top: 8, bottom: 22, left: 8, right: 8 };
-  const plotH = height - pad.top - pad.bottom;
+  const plotH = 260 - pad.top - pad.bottom;
   const columnW = (width - pad.left - pad.right) / Math.max(1, ticks.length - 1);
 
   const ns = "http://www.w3.org/2000/svg";
@@ -188,6 +190,42 @@ export function renderFlow(view, state) {
     label.setAttribute("text-anchor", index === 0 ? "start" : "end");
     label.textContent = value;
     svg.append(label);
+  }
+
+﻿  // An ensemble is drawn as its own strip under the stack, on its own axis.
+  // Overlaying a share-of-population band on a stacked chart would be two scales
+  // in one area, which is how a chart starts lying.
+  const ensemble = Array.isArray(view.ensemble?.ticks) && view.ensemble.ticks.length ? view.ensemble : null;
+  if (ensemble) {
+    const stripTop = 276;
+    const stripH = 30;
+    const bandTicks = ensemble.ticks;
+    const bandW = (width - pad.left - pad.right) / Math.max(1, bandTicks.length - 1);
+    const share = (value) => stripTop + stripH * (1 - Math.min(1, Math.max(0, Number(value) || 0)));
+    const at = (index, value) => `${pad.left + index * bandW},${share(value)}`;
+
+    const ribbon = document.createElementNS(ns, "polygon");
+    ribbon.setAttribute("points", [
+      ...bandTicks.map((entry, index) => at(index, entry.activeShare.high)),
+      ...bandTicks.map((entry, index) => at(index, entry.activeShare.low)).reverse(),
+    ].join(" "));
+    ribbon.setAttribute("class", "flow-range");
+    ribbon.append(Object.assign(document.createElementNS(ns, "title"), {
+      textContent: `Active share across ${ensemble.count} runs, 10th to 90th percentile`,
+    }));
+    svg.append(ribbon);
+
+    const median = document.createElementNS(ns, "polyline");
+    median.setAttribute("points", bandTicks.map((entry, index) => at(index, entry.activeShare.median)).join(" "));
+    median.setAttribute("class", "flow-median");
+    svg.append(median);
+
+    const caption = document.createElementNS(ns, "text");
+    caption.setAttribute("class", "flow-label");
+    caption.setAttribute("x", pad.left);
+    caption.setAttribute("y", stripTop + stripH + 14);
+    caption.textContent = `${ensemble.count} runs · active share, median with p10–p90`;
+    svg.append(caption);
   }
 
   return { node: svg, legend: legend() };

@@ -237,3 +237,34 @@
 .studio .palette-note{font-size:10.5px;color:var(--muted);font-weight:400}
 .studio .palette-foot{width:min(620px,100%);margin:8px 0 0;font-size:10.5px;color:#dbe7f6;text-align:center}
 .studio .palette-foot kbd{border:1px solid rgba(219,231,246,.4);border-radius:3px;padding:0 4px;margin:0 1px}
+
+/* ── Phase 5 · branches and ranges ─────────────────────────────────────────── */
+
+.studio .world-actions{display:inline-flex;gap:4px;margin-left:6px}
+.studio .world-actions .lens-btn:disabled{color:var(--muted);opacity:.55}
+
+.studio .branch-badge{font-size:10.5px;color:var(--blue);border:1px solid var(--blue-soft);background:var(--blue-soft);border-radius:999px;padding:2px 8px;white-space:nowrap}
+
+.studio .fork-panel{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;align-items:end;border-bottom:1px solid var(--line);background:var(--paper);padding:12px 16px}
+.studio .fork-panel[hidden]{display:none}
+.studio .fork-field{display:flex;flex-direction:column;gap:4px;min-width:0}
+.studio .fork-field-wide{grid-column:span 2}
+.studio .fork-field label{font-size:10.5px;font-weight:600;color:var(--muted);letter-spacing:.01em}
+.studio .fork-field output{font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}
+.studio .fork-field input[type="number"],.studio .fork-field input[type="text"],.studio .fork-field select{height:30px;border:1px solid var(--line);border-radius:6px;padding:0 8px;background:#fff;color:var(--ink);font-size:11.5px;min-width:0}
+.studio .fork-field input[type="range"]{height:30px;accent-color:var(--blue)}
+.studio .fork-actions{display:flex;gap:6px;grid-column:span 2;justify-content:flex-end}
+.studio .fork-actions .button{min-height:30px;font-size:11.5px;padding:4px 12px}
+.studio .fork-hint{grid-column:1 / -1;font-size:10.5px;line-height:1.55;color:var(--muted);margin:0}
+.studio .fork-hint.error{color:var(--danger)}
+
+.studio .range-value{font-variant-numeric:tabular-nums}
+
+@media (max-width:900px){
+  .studio .fork-panel{grid-template-columns:1fr 1fr}
+  .studio .fork-field-wide{grid-column:span 2}
+  .studio .fork-actions{grid-column:span 2}
+}
+
+.studio .flow-range{fill:rgba(21,94,239,.16);stroke:none}
+.studio .flow-median{fill:none;stroke:var(--blue);stroke-width:1.4}

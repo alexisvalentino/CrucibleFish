@@ -13,6 +13,7 @@ import { bandsFor } from "../world/baserates.mjs";
 import { calibrationAllows, CALIBRATED_ACTIONS } from "./calibrate.mjs";
 import { drainSignals, queueSignal } from "./signals.mjs";
 import { remember, refreshReflection } from "./memory.mjs";
+import { applyInterventions, refreshModifiers, NEUTRAL_MODIFIERS } from "./interventions.mjs";
 
 /** Policy actions and the stage each one moves an agent to. */
 export const ACTION_TARGET = Object.freeze({
@@ -49,6 +50,9 @@ export function createEngine({ manifest = {}, brief = {}, population, graph = nu
   const events = [];
   const pendingExposure = new Map();
   let seq = 0;
+  // The brief's own price sets the odds of paying. An intervention moves them by
+  // a recorded factor, so the two are never confused in the log.
+  const basePriceFit = briefPriceFit(brief);
 
   const engine = {
     manifest,
@@ -64,7 +68,12 @@ export function createEngine({ manifest = {}, brief = {}, population, graph = nu
     // What the brief's own price means for the odds of paying. 1 when the brief
     // has no readable price; the policies multiply by it and nothing guesses.
     price: parsePrice(brief?.proposedPricing),
-    priceFit: briefPriceFit(brief),
+    priceFit: basePriceFit,
+    basePriceFit,
+    // Interventions, and the multipliers they produce for the current day.
+    interventions: [],
+    mods: { ...NEUTRAL_MODIFIERS },
+    causeSeqs: [],
     // The reference class the day's propensities are anchored to. Assumptions
     // until evidence says otherwise, and the bands carry that flag.
     bands: calibrate ? bandsFor(brief) : null,
@@ -112,7 +121,8 @@ export function createEngine({ manifest = {}, brief = {}, population, graph = nu
         seed,
         seq,
         bands: engine.bands,
-        priceFit: engine.priceFit,
+        priceFit: engine.basePriceFit,
+        interventions: engine.interventions.map((intervention) => ({ ...intervention, params: { ...intervention.params } })),
         // The random streams are part of the world: without them the next day
         // draws different numbers and a resumed run is not the same run.
         rng: { engine: engine.rng.position(), policy: engine.policyRng.position() },
@@ -130,6 +140,9 @@ export function createEngine({ manifest = {}, brief = {}, population, graph = nu
 
     /** Queues something that happens to the population rather than by it. */
     injectSignal(signal) { return queueSignal(engine, signal); },
+
+    /** Applies a structured change to the world and records it as a cause. */
+    applyInterventions(list, options = {}) { return applyInterventions(engine, list, options); },
   };
   return engine;
 }
@@ -162,6 +175,13 @@ export function restoreEngine({ manifest, brief, population, graph, config = {},
     engine.rng.seek(snapshot.rng.engine);
     engine.policyRng.seek(snapshot.rng.policy);
   }
+  // A restored run keeps the interventions it was forked with, but does not
+  // write their events a second time: the prefix log already holds them.
+  engine.basePriceFit = Number.isFinite(snapshot.priceFit) ? snapshot.priceFit : engine.basePriceFit;
+  engine.priceFit = engine.basePriceFit;
+  if (Array.isArray(snapshot.interventions) && snapshot.interventions.length) {
+    engine.interventions = snapshot.interventions.map((intervention) => ({ ...intervention, params: { ...(intervention.params || {}) } }));
+  }
   engine.restoreSeq(snapshot.seq);
   for (const entry of snapshot.pendingExposure || []) engine.pendingExposure.set(entry.id, entry.arrivals.map((arrival) => ({ ...arrival })));
   return engine;
@@ -178,7 +198,17 @@ export async function runTicks(engine, { fromTick = 0, toTick, policy, onTick = 
 
   for (let tick = fromTick; tick <= last; tick += 1) {
     if (signal?.aborted) break;
-    engine.record({ tick, type: "tick.started", payload: { plannedTicks: last + 1, policy: policy.name || "policy" } });
+    // 0a · The day's multipliers, and the causes they justify. Done before the
+    // day opens, so the log's first event already describes the world it ran in.
+    refreshModifiers(engine, tick);
+    engine.record({
+      tick, type: "tick.started",
+      payload: {
+        plannedTicks: last + 1,
+        policy: policy.name || "policy",
+        ...(engine.interventions.length ? { interventions: engine.interventions.length } : {}),
+      },
+    });
 
     // 0 · World update. A queued signal happens before anyone reacts to it, and
     // its sequence number becomes a cause that justifies a return to activity.
@@ -188,6 +218,9 @@ export async function runTicks(engine, { fromTick = 0, toTick, policy, onTick = 
     // 1 · Exposure. Only agents who have not heard of it can be newly reached,
     // but a signal reaches people who already know it too.
     const feed = new Map();
+    // A paid push reaches a share of the people who have not heard of it. The
+    // draw only happens when a push is running, so runs without one are unchanged.
+    const pushShare = engine.mods?.channelReach || 0;
     for (const agent of engine.agents) {
       const arrivals = engine.pendingExposure.get(agent.id) || [];
       const signalCause = engine.signalReach?.get(agent.id) || [];
@@ -196,14 +229,22 @@ export async function runTicks(engine, { fromTick = 0, toTick, policy, onTick = 
         if (signalCause.length) feed.set(agent.id, { arrivals, channel, exposedSeq: null, causes: signalCause });
         continue;
       }
-      if (!arrivals.length && !channel && !signalCause.length) continue;
+      const pushed = pushShare > 0 && engine.rng.next() < pushShare;
+      if (!arrivals.length && !channel && !signalCause.length && !pushed) continue;
+      const paidCause = pushed ? (engine.causeSeqs || []) : [];
       const exposed = engine.record({
         tick, type: "agent.exposed", actor: agent.id,
-        channel: arrivals.length ? (engine.channelOf.get(arrivals[0].from) || null) : channel,
-        payload: { sourceSeq: arrivals[0]?.seq ?? signalCause[0] ?? null, channel, arrivals: arrivals.length, signal: signalCause.length },
-        cause: [...arrivals.map((entry) => entry.seq), ...signalCause],
+        channel: arrivals.length ? (engine.channelOf.get(arrivals[0].from) || null) : (pushed ? "paid" : channel),
+        payload: {
+          sourceSeq: arrivals[0]?.seq ?? signalCause[0] ?? null,
+          channel: pushed && !arrivals.length && !channel ? "paid" : channel,
+          arrivals: arrivals.length,
+          signal: signalCause.length,
+          ...(pushed ? { push: true } : {}),
+        },
+        cause: [...arrivals.map((entry) => entry.seq), ...signalCause, ...paidCause],
       });
-      feed.set(agent.id, { arrivals, channel, exposedSeq: exposed.seq, causes: signalCause });
+      feed.set(agent.id, { arrivals, channel, exposedSeq: exposed.seq, causes: [...signalCause, ...paidCause] });
     }
     engine.pendingExposure.clear();
     engine.signalReach = new Map();
@@ -247,7 +288,10 @@ export async function runTicks(engine, { fromTick = 0, toTick, policy, onTick = 
     for (const agent of activated) {
       const decision = decidedBy.get(agent.id);
       if (!decision) continue;
-      const causes = feed.get(agent.id)?.causes || [];
+      // Causes include any intervention in force today, so a return to activity
+      // can be read back to the change that justified it.
+      const causes = [...(feed.get(agent.id)?.causes || [])];
+      for (const seq of engine.causeSeqs || []) if (!causes.includes(seq)) causes.push(seq);
       const exposedSeq = feed.get(agent.id)?.exposedSeq;
       const index = indexOf.get(agent.id);
       // Only the calibrated actions can be refused by the rate; lapse and churn

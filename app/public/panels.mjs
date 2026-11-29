@@ -13,6 +13,14 @@ function pct(value) {
   return `${Math.round((Number(value) || 0) * 100)}%`;
 }
 
+const oneDecimal = (value) => (Number.isFinite(Number(value)) ? Math.round(Number(value) * 10) / 10 : "—");
+
+/** A median with its own spread, in the form a reader can check against the count. */
+function rangeValue(entry) {
+  if (!entry || !entry.n || !Number.isFinite(entry.median)) return "—";
+  return `${oneDecimal(entry.median)} [${oneDecimal(entry.low)}–${oneDecimal(entry.high)}]`;
+}
+
 // ── Timeline ────────────────────────────────────────────────────────────────
 
 export function renderTimeline(view, state, handlers = {}) {
@@ -119,6 +127,39 @@ function runSummary(view, state) {
   );
   facts.append(el("div", "insp-head"), list);
   wrap.append(facts);
+
+﻿  if (view.branch) {
+    const branch = el("section", "insp-section");
+    branch.append(el("h3", null, "Branch"));
+    const lineage = el("dl", "fact-list");
+    lineage.append(
+      fact("Continues from", `Day ${view.branch.forkTick}`),
+      fact("Parent run", view.branch.parentRunId),
+      fact("Change", view.branch.label || "None"),
+    );
+    for (const intervention of view.branch.interventions || []) {
+      lineage.append(fact(intervention.kind, intervention.detail || intervention.label));
+    }
+    branch.append(lineage);
+    branch.append(el("p", "insp-hint", "Everything before the fork day is the parent's record. Everything after it is this branch's own, so a difference is the change and not the dice."));
+    wrap.append(branch);
+  }
+
+  if (view.ensemble?.count) {
+    const range = el("section", "insp-section");
+    range.append(el("h3", null, `Range across ${view.ensemble.count} runs`));
+    const headline = view.ensemble.headline || {};
+    const table = el("dl", "fact-list");
+    table.append(
+      fact("Active, day 1", rangeValue(headline.day1Adoption)),
+      fact("Active, day 14", rangeValue(headline.day14Active)),
+      fact("Active, last day", rangeValue(headline.day30Active)),
+      fact("Paying, last day", rangeValue(headline.day30Paying)),
+    );
+    range.append(table);
+    range.append(el("p", "insp-hint", `Median, with the 10th to 90th percentile across ${view.ensemble.count} runs of the same world. A move inside that spread is not an effect.`));
+    wrap.append(range);
+  }
 
   if (view.segments.length) {
     const segments = el("section", "insp-section");
