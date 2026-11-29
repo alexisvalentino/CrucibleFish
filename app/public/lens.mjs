@@ -15,14 +15,17 @@ export const STAGE_LABELS = {
 
 /** Colour is never the only cue: each stage also carries a glyph. */
 export const STAGE_STYLE = {
-  unaware: { color: "#c3cfdd", mark: "·" },
-  aware: { color: "#9dc0f5", mark: "a" },
-  trial: { color: "#16879b", mark: "t" },
-  active: { color: "#155eef", mark: "A" },
-  paying: { color: "#19734f", mark: "$" },
-  lapsed: { color: "#c8891a", mark: "l" },
-  churned: { color: "#9aa6b5", mark: "×" },
+  unaware: { color: "#3d4d60", mark: "·" },
+  aware: { color: "#5f9dff", mark: "a" },
+  trial: { color: "#4ed6e3", mark: "t" },
+  active: { color: "#ffb02e", mark: "A" },
+  paying: { color: "#3ad29b", mark: "$" },
+  lapsed: { color: "#c9a227", mark: "l" },
+  churned: { color: "#6b7887", mark: "×" },
 };
+
+/** The accent the timeline and cursors draw with. One value, in one place. */
+export const ACCENT = "#ffb02e";
 
 /** The stage an agent was in at the end of a given tick. */
 export function stageAt(agent, tick) {
@@ -133,13 +136,29 @@ export function renderSegments(view, state) {
 
 // ── Flow lens ───────────────────────────────────────────────────────────────
 
+/** A strip label, so both strips speak in the same voice. */
+function flowLabel(ns, x, y, text, anchor = "start") {
+  const node = document.createElementNS(ns, "text");
+  node.setAttribute("class", "flow-label");
+  node.setAttribute("x", String(x));
+  node.setAttribute("y", String(y));
+  node.setAttribute("text-anchor", anchor);
+  node.textContent = text;
+  return node;
+}
+
 /** Stacked stage bands across the whole run, with the current tick marked. */
 export function renderFlow(view, state) {
   const ticks = view.series.length ? view.series.map((entry) => entry.tick) : [0];
   const width = 1000;
-  // A run with an ensemble needs room for a second, separately labelled axis.
-  const hasRange = Array.isArray(view.ensemble?.ticks) && view.ensemble.ticks.length > 0;
-  const height = hasRange ? 330 : 260;
+  // Anything below the stack gets its own labelled strip and its own axis.
+  // Two scales sharing one area is how a chart starts lying.
+  const ensemble = Array.isArray(view.ensemble?.ticks) && view.ensemble.ticks.length ? view.ensemble : null;
+  const comparison = state?.compare?.on && Array.isArray(state.compare.data?.series) && state.compare.data.series.length
+    ? state.compare.data
+    : null;
+  const strips = (ensemble ? 1 : 0) + (comparison ? 1 : 0);
+  const height = 260 + strips * 70;
   const pad = { top: 8, bottom: 22, left: 8, right: 8 };
   const plotH = 260 - pad.top - pad.bottom;
   const columnW = (width - pad.left - pad.right) / Math.max(1, ticks.length - 1);
@@ -177,32 +196,52 @@ export function renderFlow(view, state) {
   cursor.setAttribute("x2", cursorX);
   cursor.setAttribute("y1", pad.top);
   cursor.setAttribute("y2", pad.top + plotH);
-  cursor.setAttribute("stroke", "#12233d");
+  cursor.setAttribute("stroke", ACCENT);
   cursor.setAttribute("stroke-width", "1.5");
   cursor.setAttribute("stroke-dasharray", "3 3");
   svg.append(cursor);
 
   for (const [index, value] of ["day 0", `day ${ticks.length - 1}`].entries()) {
-    const label = document.createElementNS(ns, "text");
-    label.setAttribute("class", "flow-label");
-    label.setAttribute("x", index === 0 ? pad.left : width - pad.right);
-    label.setAttribute("y", height - 6);
-    label.setAttribute("text-anchor", index === 0 ? "start" : "end");
-    label.textContent = value;
-    svg.append(label);
+    svg.append(flowLabel(ns, index === 0 ? pad.left : width - pad.right, 254, value, index === 0 ? "start" : "end"));
   }
 
-﻿  // An ensemble is drawn as its own strip under the stack, on its own axis.
-  // Overlaying a share-of-population band on a stacked chart would be two scales
-  // in one area, which is how a chart starts lying.
-  const ensemble = Array.isArray(view.ensemble?.ticks) && view.ensemble.ticks.length ? view.ensemble : null;
+﻿  let strip = 0;
+  const pct = (value) => `${Math.round(value * 100)}%`;
+
+  /**
+   * A strip's axis, computed from its own data and then declared in its caption.
+   * A tight band on a 0–100% axis is a hairline; a zoomed axis that does not say
+   * where it starts is a lie. This does the first and says so.
+   */
+  const stripAxis = (values) => {
+    const list = (values || []).map(Number).filter(Number.isFinite);
+    const min = list.length ? Math.min(...list) : 0;
+    const max = list.length ? Math.max(...list) : 1;
+    const span = max - min || 0.02;
+    const low = Math.max(0, min - span * 0.2);
+    const high = Math.min(1, max + span * 0.2);
+    return { low, high: high - low < 0.005 ? Math.min(1, low + 0.005) : high };
+  };
+
+  const stripGuide = (y) => {
+    const line = document.createElementNS(ns, "line");
+    line.setAttribute("x1", String(pad.left));
+    line.setAttribute("x2", String(width - pad.right));
+    line.setAttribute("y1", String(y));
+    line.setAttribute("y2", String(y));
+    line.setAttribute("class", "flow-guide");
+    return line;
+  };
+
   if (ensemble) {
-    const stripTop = 276;
-    const stripH = 30;
+    const top = 276 + strip * 70;
+    const stripH = 40;
+    strip += 1;
     const bandTicks = ensemble.ticks;
     const bandW = (width - pad.left - pad.right) / Math.max(1, bandTicks.length - 1);
-    const share = (value) => stripTop + stripH * (1 - Math.min(1, Math.max(0, Number(value) || 0)));
-    const at = (index, value) => `${pad.left + index * bandW},${share(value)}`;
+    const axis = stripAxis(bandTicks.flatMap((entry) => [entry.activeShare.low, entry.activeShare.high]));
+    const place = (value) => top + stripH * (1 - (Math.min(axis.high, Math.max(axis.low, Number(value) || 0)) - axis.low) / (axis.high - axis.low));
+    const at = (index, value) => `${pad.left + index * bandW},${place(value)}`;
 
     const ribbon = document.createElementNS(ns, "polygon");
     ribbon.setAttribute("points", [
@@ -213,25 +252,70 @@ export function renderFlow(view, state) {
     ribbon.append(Object.assign(document.createElementNS(ns, "title"), {
       textContent: `Active share across ${ensemble.count} runs, 10th to 90th percentile`,
     }));
-    svg.append(ribbon);
+    svg.append(stripGuide(top), stripGuide(top + stripH), ribbon);
 
     const median = document.createElementNS(ns, "polyline");
     median.setAttribute("points", bandTicks.map((entry, index) => at(index, entry.activeShare.median)).join(" "));
     median.setAttribute("class", "flow-median");
     svg.append(median);
 
-    const caption = document.createElementNS(ns, "text");
-    caption.setAttribute("class", "flow-label");
-    caption.setAttribute("x", pad.left);
-    caption.setAttribute("y", stripTop + stripH + 14);
-    caption.textContent = `${ensemble.count} runs · active share, median with p10–p90`;
-    svg.append(caption);
+    svg.append(flowLabel(ns, pad.left, top + stripH + 12, `${ensemble.count} runs · active share p10–p90 · axis ${pct(axis.low)}–${pct(axis.high)}`));
+  }
+
+  if (comparison) {
+    const top = 276 + strip * 70;
+    const stripH = 40;
+    const rows = comparison.series;
+    const step = (width - pad.left - pad.right) / Math.max(1, rows.length - 1);
+    // The two levels are near-identical by construction, so plotting both says
+    // nothing. What a desk wants is the spread: branch minus baseline, in points.
+    const deltas = rows
+      .map((row) => (Number.isFinite(row.base) && Number.isFinite(row.variant) ? row.variant - row.base : null));
+    const axis = stripAxis([0, ...deltas.map((value) => value ?? 0)]);
+    const place = (value) => top + stripH * (1 - (Math.min(axis.high, Math.max(axis.low, value)) - axis.low) / (axis.high - axis.low));
+    const points = deltas.map((value, index) => (value === null ? null : { x: pad.left + index * step, y: place(value) })).filter(Boolean);
+
+    svg.append(stripGuide(top), stripGuide(top + stripH));
+    const zero = document.createElementNS(ns, "line");
+    zero.setAttribute("x1", String(pad.left));
+    zero.setAttribute("x2", String(width - pad.right));
+    zero.setAttribute("y1", String(place(0)));
+    zero.setAttribute("y2", String(place(0)));
+    zero.setAttribute("class", "flow-zero");
+    svg.append(zero);
+
+    if (points.length > 1) {
+      const area = document.createElementNS(ns, "polygon");
+      area.setAttribute("points", [
+        ...points.map((point) => `${point.x},${place(0)}`),
+        ...points.map((point) => `${point.x},${point.y}`).reverse(),
+      ].join(" "));
+      area.setAttribute("class", "flow-delta-area");
+      svg.append(area);
+
+      const line = document.createElementNS(ns, "polyline");
+      line.setAttribute("points", points.map((point) => `${point.x},${point.y}`).join(" "));
+      line.setAttribute("class", "flow-delta");
+      line.append(Object.assign(document.createElementNS(ns, "title"), {
+        textContent: `${comparison.variant.startupName} minus ${comparison.base.startupName}, active share in points`,
+      }));
+      svg.append(line);
+    }
+
+    const finish = deltas.filter((value) => value !== null).at(-1) ?? 0;
+    const sign = finish > 0 ? "+" : "";
+    svg.append(flowLabel(ns, pad.left, top + stripH + 12,
+      `${comparison.variant.startupName} minus ${comparison.base.startupName} · active share in points · axis ${pct(axis.low)}–${pct(axis.high)} · last day ${sign}${(finish * 100).toFixed(1)} pp`));
   }
 
   return { node: svg, legend: legend() };
 }
 
-// ── Network lens ────────────────────────────────────────────────────────────
+// ── Network lens ─────────────────────────────────────────────────────────────
+
+/**
+ * Deterministic force layout, run once per render. Positions are seeded from the
+ * agent order so the graph does not jump between renders.
 
 /**
  * Deterministic force layout, run once per render. Positions are seeded from the
@@ -323,7 +407,7 @@ export function renderNetwork(view, state, layout) {
     const scaleY = height / layout.height;
     const position = new Map(layout.nodes.map((node) => [node.id, { x: node.x * scaleX, y: node.y * scaleY }]));
 
-    context.strokeStyle = "rgba(148,170,196,.5)";
+    context.strokeStyle = "rgba(122,148,178,.45)";
     context.lineWidth = 0.6;
     context.beginPath();
     for (const edge of layout.edges) {
@@ -345,7 +429,7 @@ export function renderNetwork(view, state, layout) {
       context.fillStyle = STAGE_STYLE[stage].color;
       context.fill();
       if (selected) {
-        context.strokeStyle = "#12233d";
+        context.strokeStyle = "#ffb02e";
         context.lineWidth = 1.6;
         context.stroke();
       }

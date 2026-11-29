@@ -128,16 +128,19 @@ function runSummary(view, state) {
   facts.append(el("div", "insp-head"), list);
   wrap.append(facts);
 
-﻿  if (view.branch) {
+  if (view.branch) {
     const branch = el("section", "insp-section");
     branch.append(el("h3", null, "Branch"));
     const lineage = el("dl", "fact-list");
+    const interventions = view.branch.interventions || [];
     lineage.append(
       fact("Continues from", `Day ${view.branch.forkTick}`),
       fact("Parent run", view.branch.parentRunId),
-      fact("Change", view.branch.label || "None"),
+      // With no recorded change, the label is the whole story. With one, the
+      // change itself is listed below and repeating it here would say it twice.
+      ...(interventions.length ? [] : [fact("Change", view.branch.label || "None")]),
     );
-    for (const intervention of view.branch.interventions || []) {
+    for (const intervention of interventions) {
       lineage.append(fact(intervention.kind, intervention.detail || intervention.label));
     }
     branch.append(lineage);
@@ -159,6 +162,52 @@ function runSummary(view, state) {
     range.append(table);
     range.append(el("p", "insp-hint", `Median, with the 10th to 90th percentile across ${view.ensemble.count} runs of the same world. A move inside that spread is not an effect.`));
     wrap.append(range);
+  }
+
+  if (state.compare?.on) {
+    const section = el("section", "insp-section");
+    section.append(el("h3", null, "Compare"));
+    const data = state.compare.data;
+    if (!data) {
+      section.append(el("p", "insp-hint", "Loading the other run's numbers…"));
+    } else {
+      const LABELS = {
+        day1Adoption: "Active, day 1",
+        day14Active: "Active, day 14",
+        day30Active: "Active, last day",
+        day30Paying: "Paying, last day",
+      };
+      const table = el("dl", "fact-list");
+      for (const row of data.metrics) {
+        const sign = row.delta > 0 ? "+" : "";
+        const tone = row.delta === 0 ? "" : row.delta > 0 ? " delta-up" : " delta-down";
+        const line = el("div", "fact");
+        const value = el("dd", null);
+        value.append(el("span", `delta${tone}`, `${row.variant} (${sign}${row.delta})`));
+        line.append(el("dt", null, LABELS[row.metric] || row.metric), value);
+        table.append(line);
+      }
+      section.append(table);
+      section.append(el("p", "insp-hint", `${data.variant.startupName} against ${data.base.startupName}. Everything before day ${data.forkTick} is identical by construction, so a difference from there is the change.`));
+
+      const differing = data.differingAgents || [];
+      const head = el("h3", null, `Who ended somewhere else · ${data.differingCount}`);
+      section.append(head);
+      if (!differing.length) {
+        section.append(el("p", "insp-hint", "No agent finished in a different stage. The change moved the rates, not the roster."));
+      } else {
+        for (const row of differing.slice(0, 10)) {
+          const item = el("div", "memory-item");
+          item.append(el("b", null, row.name));
+          item.append(el("p", null, `${data.base.startupName}: ${STAGE_LABELS[row.baseStage]} → ${data.variant.startupName}: ${STAGE_LABELS[row.variantStage]}`));
+          section.append(item);
+        }
+        if (data.differingCount > 10) {
+          section.append(el("p", "insp-hint", `${data.differingCount - 10} more are in the log.`));
+        }
+      }
+    }
+    wrap.append(section);
   }
 
   if (view.segments.length) {

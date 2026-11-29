@@ -30,6 +30,7 @@ const state = {
   watchTimer: null,
   liveFollow: true,
   palette: { open: false, query: "", selected: 0 },
+  compare: { on: false, data: null, loading: false },
 };
 
 // ── live watch ──────────────────────────────────────────────────────────────
@@ -99,6 +100,7 @@ async function loadView(id) {
   state.selectedEvent = null;
   state.netLayout = null;
   state.netRedraw = null;
+  state.compare = { on: false, data: null, loading: false };
   state.events = [];
   state.liveFollow = true;
   try {
@@ -123,12 +125,59 @@ function renderRunList() {
     button.type = "button";
     button.dataset.run = run.id;
     const name = el("strong", null, run.startupName);
-    const meta = el("small", null, run.fixture ? "Fixture run" : run.legacy ? "Converted legacy run" : run.demo ? "Demo" : `${run.status}`);
+    // A branch says which day it came from, in the list as well as in the bar.
+    const meta = el("small", null, run.parentRunId
+      ? `branch · day ${run.forkTick}${run.branchLabel ? ` · ${run.branchLabel}` : ""} · ${run.status}`
+      : run.fixture
+        ? "Fixture run"
+        : run.legacy
+          ? "Converted legacy run"
+          : run.demo
+            ? "Demo"
+            : run.status);
     button.append(name, meta);
     button.addEventListener("click", () => loadView(run.id).catch(showError));
     list.append(button);
   }
   if (!state.runs.length) list.append(el("p", "synthetic-note", "No runs yet."));
+}
+
+// ── the tape ────────────────────────────────────────────────────────────────
+// One line of figures at the current day, in the order a desk would read them.
+// Every number is counted from the population or the log; nothing is simulated
+// for effect.
+
+function renderTape() {
+  const tape = $("#tape");
+  const view = state.view;
+  tape.textContent = "";
+  if (!view) return;
+  const counts = stageCountsAt(view, state.tick);
+  const before = stageCountsAt(view, Math.max(0, state.tick - 1));
+  const active = counts.active + counts.paying;
+  const priorActive = before.active + before.paying;
+  const entry = view.series.find((row) => row.tick === state.tick) || {};
+
+  const item = (label, value, extra = "") => {
+    const node = el("span", `tape-item${extra ? ` ${extra}` : ""}`);
+    node.append(el("b", null, label), el("i", null, String(value)));
+    tape.append(node);
+  };
+
+  item("day", `${state.tick}/${maxTick()}`);
+  const delta = active - priorActive;
+  const tone = state.tick === 0 || delta === 0 ? "" : delta > 0 ? "up" : "down";
+  const arrow = tone ? (delta > 0 ? ` +${delta}` : ` ${delta}`) : "";
+  item("active", `${active}${arrow}`, tone);
+  item("paying", counts.paying);
+  item("trial", counts.trial);
+  item("lapsed", counts.lapsed);
+  item("churned", counts.churned);
+  item("posts", entry.posts ?? 0);
+  item("exposure", entry.exposures ?? 0);
+  item("calls", entry.calls ?? 0);
+  item("seed", view.seed ?? "—");
+  if (view.ensemble?.count) item("runs", view.ensemble.count, "live");
 }
 
 function renderRunBar() {
@@ -142,12 +191,14 @@ function renderRunBar() {
   identity.append(el("strong", null, view.startupName), el("span", null,
     view.status === "running"
       ? (state.liveFollow ? "Live · following" : "Live · paused scrub")
-      : view.fixture ? "Fixture" : view.legacy ? "Legacy" : view.demo ? "Demo" : view.status === "error" ? "Stopped" : "Live"));
+      : view.fixture ? "Fixture" : view.legacy ? "Legacy" : view.demo ? "Demo" : view.status === "error" ? "Stopped" : view.status === "cancelled" ? "Cancelled" : view.status === "complete" ? "Complete" : "Live"));
 
-  // A branch says so in the bar, not only somewhere further in.
+  // A branch says so in the bar, and the badge goes back to the run it came from.
   if (view.branch) {
-    const badge = el("span", "branch-badge", "Branch · day " + view.branch.forkTick);
-    badge.title = (view.branch.label || "No change") + " · forked from " + view.branch.parentRunId;
+    const badge = el("button", "branch-badge", `branch · day ${view.branch.forkTick} ▸`);
+    badge.type = "button";
+    badge.title = `${view.branch.label || "No change"}. Open the run this branch came from.`;
+    badge.addEventListener("click", () => loadView(view.branch.parentRunId).catch(showError));
     identity.append(badge);
   }
 
@@ -158,9 +209,7 @@ function renderRunBar() {
     box.append(el("dt", null, label), el("dd", null, String(value)));
     facts.append(box);
   };
-  const counts = stageCountsAt(view, state.tick);
-  add("Active", counts.active + counts.paying);
-  add("Paying", counts.paying);
+  // Active and paying live on the tape; the bar carries what the tape does not.
   add("Seed", view.seed ?? "—");
   add("Events", view.eventCount || state.events.length);
   if (view.branch) add("Fork day", view.branch.forkTick);
@@ -168,7 +217,12 @@ function renderRunBar() {
   if (view.ensemble?.count) add("Runs", view.ensemble.count);
 
   $("#clock").textContent = `Day ${state.tick} / ${maxTick()}`;
+  renderTape();
   $("#tPlay").setAttribute("aria-pressed", String(state.playing));
+  if (!view.branch) { state.compare.on = false; state.compare.data = null; }
+  $("#compareRun").hidden = !view.branch;
+  $("#compareRun").setAttribute("aria-pressed", String(state.compare.on));
+  $("#compareRun").textContent = state.compare.loading ? "Comparing…" : "Compare";
   $("#tPlay").innerHTML = `<svg><use href="#${state.playing ? "s-pause" : "s-play"}"/></svg>`;
   $("#tPlay").setAttribute("aria-label", state.playing ? "Pause" : "Play");
   $("#tPlay").disabled = view.status === "running";
@@ -177,7 +231,7 @@ function renderRunBar() {
 
 // ── world ───────────────────────────────────────────────────────────────────
 
-﻿// ── fork and replicates ──────────────────────────────────────────────────────
+// ── fork and replicates ──────────────────────────────────────────────────────
 // A fork is the parent's world at a day, continued with one recorded change.
 // Nothing about the parent changes, so the two can be read side by side.
 
@@ -250,6 +304,27 @@ async function submitFork(event) {
   }
 }
 
+/** Two runs on one screen: what moved, and who ended up somewhere else. */
+async function toggleCompare() {
+  if (state.compare.on) {
+    state.compare = { on: false, data: null, loading: false };
+    renderAll();
+    return;
+  }
+  if (!state.view?.branch) return;
+  state.compare = { on: true, data: null, loading: true };
+  renderAll();
+  try {
+    const data = await getJson(`/api/runs/${encodeURIComponent(state.view.id)}/compare`);
+    state.compare = { on: true, data, loading: false };
+    renderAll();
+  } catch (error) {
+    state.compare = { on: false, data: null, loading: false };
+    renderAll();
+    showError(error);
+  }
+}
+
 async function runReplicates() {
   if (!state.view) return showError(new Error("Load a run before running replicates."));
   const button = $("#ensembleRun");
@@ -283,6 +358,8 @@ function renderWorld() {
   const legendBox = $("#stageLegend");
   const readout = $("#worldReadout");
   stage.textContent = "";
+  // The stage styles itself per lens: a chart is centred, a grid starts at the top.
+  stage.dataset.lens = state.present === "table" ? "table" : state.lens;
   legendBox.textContent = "";
   readout.textContent = "";
   if (!view) return;
@@ -662,6 +739,7 @@ function wire() {
     $("#forkAmountValue").textContent = `${event.target.value}%`;
   });
   $("#ensembleRun").addEventListener("click", runReplicates);
+  $("#compareRun").addEventListener("click", toggleCompare);
 
   $("#tPlay").addEventListener("click", play);
   $("#tNext").addEventListener("click", () => { pause(); setTick(state.tick + 1); });
@@ -721,8 +799,12 @@ async function boot() {
   });
   try {
     const runs = await loadRuns();
-    const preferred = runs.find((run) => run.fixture) || runs[0];
-    if (preferred) await loadView(preferred.id);
+    // A run can be linked to directly, the same way the report takes ?run=.
+    const requested = new URLSearchParams(location.search).get("run");
+    const preferred = (requested && runs.some((run) => run.id === requested) ? requested : null)
+      || runs.find((run) => run.fixture)?.id
+      || runs[0]?.id;
+    if (preferred) await loadView(preferred);
     else $("#worldStage").append(el("div", "empty-stage", "No runs yet. Start one from the setup page."));
   } catch (error) {
     showError(error);

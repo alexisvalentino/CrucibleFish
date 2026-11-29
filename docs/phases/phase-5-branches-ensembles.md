@@ -2,11 +2,11 @@
 
 | | |
 |---|---|
-| Status | In progress (library and routes done, views partial) |
+| Status | In progress (fork, changes, ranges and compare built; sweep and harness scoring open) |
 | Size | M |
 | Depends on | Phase 4 |
 | Milestone | **M4 · Has error bars** |
-| Progress | 5 built, 1 partial, 3 not started |
+| Progress | 6 built, 3 not started |
 
 ## Goal
 
@@ -38,11 +38,13 @@ Turn "test a change" into forking the world at any day, and turn single runs int
   - Done when: aggregation is a pure tested function over run directories.
   - Built: `aggregateRuns`, `band`, `quantile`, `compareEffect`, all pure over finished runs. Every aggregate carries `n`. `compareEffect` reports a delta inside the replicate band as **no effect**, with the sentence saying so. Persisted as `ensemble.json` per run and exposed in the view model.
 
-- [ ] **P5-06 · Branch and band UI** — L (partial)
+- [x] **P5-06 · Branch and band UI** — L
   - Branch selector and tree in the run bar. Timeline overlays branches with bands. Fork button at the scrubber. Diff lens: agents whose outcome differs between two branches.
   - Done when: baseline and a branch are comparable on one screen without leaving the world view.
   - Built: a Fork control in the world head (day, one change, a size slider, a note), a branch badge in the run bar, a Branch section and a Range-across-N-runs table in the inspector, and an ensemble strip under the Flow lens **on its own labelled axis** rather than over the stacked chart.
-  - Missing: the branch tree in the run bar, branch overlays on the timeline, and the diff lens of agents whose outcome differs between two branches.
+  - Also built: a **Compare** toggle that fetches `/api/runs/:id/compare` and shows the four headline metrics with their deltas, then the agents whose final stage differs, each naming both runs' stages. The branch badge is a button back to the parent, and the run list marks a child as `branch · day N`.
+  - Decision: the branch overlay lives in **the Flow lens as its own strip** rather than on the timeline — and the strip plots **the difference from the baseline in points**, filled against a marked zero, with its axis range printed in the caption. Two near-identical levels on one axis showed nothing; the spread is the finding. The timeline stacks stages on a share-of-population axis; a second series over it would be two scales in one rectangle. Recorded here and in DESIGN.md's One-Scale Rule.
+  - Not built: a drawn branch tree. Lineage is a badge, a run-list label and a compare panel, which is what the screen actually needs.
 
 - [ ] **P5-07 · Sensitivity sweep** — M (the rule policy already accepts weight overrides)
   - Vary one parameter (price, reach, graph density) across values with the rule or hybrid policy; show the response curve.
@@ -79,4 +81,5 @@ Explaining why branches differ in language (Phase 6).
 
 - **2026-11-28** · Fork, interventions, common random numbers, ensemble and aggregation built and tested (191 tests, no network). Two decisions worth recording: the prefix log is copied rather than referenced, for the reason given under P5-01; and snapshots are now written **every day by default**, so "fork at any day" is literal. A run may still ask for a coarser grid with `snapshotEvery`, and then a fork at a day with no snapshot is refused with the reason instead of being approximated from the nearest one.
 - **2026-11-28** · Riding along: `driveRun` is now the one run loop, shared by a new run and a fork; the fork and ensemble routes reuse it, so a day is written, flushed and snapshotted in one place.
+- **2026-11-28** · Compare shipped with the engine work: `/api/runs/:id/compare` returns aligned active share, four metric deltas and the agents whose outcome differs. Days before the fork are asserted identical, which is the property that makes the comparison worth reading.
 - **2026-11-28** · Deferred: P5-07, P5-08 and P5-09. The old pivot route was deleted in P4-16, so P5-09 has nothing left to remove except the intervention dock, which no longer exists.

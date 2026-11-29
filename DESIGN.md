@@ -1,152 +1,157 @@
----
+﻿---
 name: CrucibleFish
-description: A simulation studio — a grounded population, a clock, and an event log you can inspect.
+description: A simulation desk — a grounded population, a clock, and a tape of counts you can inspect.
 colors:
-  primary: "#155eef"
-  primary-deep: "#0e4fc4"
-  canvas: "#f5f8fc"
-  paper: "#ffffff"
-  ink: "#12233d"
-  muted: "#596d85"
-  line: "#d9e3ef"
-  line-strong: "#b9cbe0"
-  blue-soft: "#eaf1ff"
-  success: "#19734f"
-  caution: "#805500"
-  danger: "#b13c46"
-  info: "#0f6572"
+  canvas: "#070a0f"
+  paper: "#0b1017"
+  paper-2: "#0f151e"
+  ink: "#dbe4ef"
+  muted: "#8b9cb1"
+  faint: "#74879d"
+  line: "#1a2330"
+  line-strong: "#2a3646"
+  accent: "#ffb02e"
+  accent-dim: "#c9861a"
+  accent-soft: "#241a08"
+  cyan: "#4ed6e3"
+  green: "#3ad29b"
+  red: "#ff6b6b"
+  amber: "#c9a227"
 typography:
   display:
     fontFamily: "Montserrat, Arial, sans-serif"
-    fontSize: "25px"
+    fontSize: "15px"
     fontWeight: 700
-    lineHeight: 1.28
-    letterSpacing: "-0.03em"
+    lineHeight: 1.3
+    letterSpacing: "0.06em"
   body:
     fontFamily: "Montserrat, Arial, sans-serif"
-    fontSize: "13.5px"
+    fontSize: "12px"
     fontWeight: 400
-    lineHeight: 1.55
+    lineHeight: 1.5
     letterSpacing: "0em"
   label:
     fontFamily: "Montserrat, Arial, sans-serif"
+    fontSize: "9px"
+    fontWeight: 600
+    lineHeight: 1.4
+    letterSpacing: "0.12em"
+  figure:
+    fontFamily: "ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace"
     fontSize: "11px"
     fontWeight: 600
-    lineHeight: 1.5
-    letterSpacing: "0em"
+    lineHeight: 1.2
+    letterSpacing: "0.02em"
 rounded:
-  control: "6px"
-  panel: "10px"
+  control: "2px"
+  panel: "2px"
   round: "50%"
 spacing:
   tight: "4px"
-  control: "8px"
-  group: "16px"
-  section: "24px"
-  wide: "32px"
+  control: "7px"
+  group: "12px"
+  section: "16px"
 components:
-  transport-button:
-    backgroundColor: "transparent"
-    textColor: "#41597a"
-    rounded: "{rounded.control}"
-    width: "30px"
-    height: "30px"
+  tape-item:
+    height: "26px"
+    textColor: "#dbe4ef"
+    borderColor: "#1a2330"
   transport-play:
-    backgroundColor: "{colors.primary}"
-    textColor: "{colors.paper}"
+    backgroundColor: "{colors.accent}"
+    textColor: "#120c02"
     rounded: "{rounded.control}"
-    width: "30px"
-    height: "30px"
-  lens-active:
-    backgroundColor: "{colors.paper}"
-    textColor: "{colors.primary}"
-    rounded: "5px"
-    height: "28px"
+    width: "28px"
+    height: "26px"
+  branch-badge:
+    backgroundColor: "{colors.accent-soft}"
+    textColor: "{colors.accent}"
+    rounded: "{rounded.control}"
+    height: "20px"
   agent-node:
     rounded: "{rounded.round}"
-    width: "15px"
-    height: "15px"
+    width: "13px"
+    height: "13px"
   chip:
-    backgroundColor: "{colors.paper}"
-    textColor: "#4a6178"
-    rounded: "999px"
-    height: "20px"
-  branch-badge:
-    backgroundColor: "#eaf1ff"
-    textColor: "#0e4fc4"
-    rounded: "999px"
-    height: "20px"
-  fork-panel:
-    backgroundColor: "{colors.paper}"
-    textColor: "{colors.ink}"
-    rounded: "0px"
-    padding: "12px 16px"
-  flow-range:
-    backgroundColor: "#dbe7ff"
-    rounded: "0px"
-    height: "30px"
-  inspector-caveat:
-    backgroundColor: "#fffaf0"
-    textColor: "#6b4c00"
+    backgroundColor: "transparent"
+    textColor: "#8b9cb1"
     rounded: "{rounded.control}"
-    padding: "8px 10px"
+    height: "20px"
+  inspector-caveat:
+    backgroundColor: "#171207"
+    textColor: "#e8c88a"
+    rounded: "{rounded.control}"
+    padding: "7px 9px"
 ---
 
 ## Overview
 
-CrucibleFish is a simulation studio. The screen shows a population moving through time: a world stage, a transport with a real clock, a stacked timeline, an event feed, an inspector, and a docked analyst. White paper, pale canvas, navy ink and exact rules give it the density of a research instrument.
+CrucibleFish is a simulation desk. The screen shows a population moving through time: a world stage, a transport with a real clock, a strip of live counts, a stacked timeline, an event log, an inspector, a docked analyst, and the controls to fork or replicate the run.
 
-**The Evidence-First Rule.** Density must come from actual agents, ticks, events or state transitions, never decorative dashboard machinery.
+The ground is ink, not paper. A trading desk reads all day in low light and the studio is the same kind of instrument: one dark ground, hairline rules, monospace figures, and colour used sparingly enough that it means something. The print report stays a light document, because a report is read on paper and the studio is read on a screen.
+
+**The Evidence-First Rule.** Density must come from actual agents, ticks, events or state transitions, never decorative dashboard machinery. The tape carries counts and nothing else.
 
 **The One-Definition Rule.** "Active" means the same thing in every region on screen. Where a run cannot honour that, the caveat is shown rather than smoothed over.
 
+**The One-Scale Rule.** A band, a range or a comparison gets its own strip and its own caption. Two scales in one rectangle is how a chart starts lying.
+
 ## Colors
 
-Action blue marks the active lens, the active rail item, the play button and the timeline cursor — nothing else. Stage colours are a separate, fixed scale: unaware grey, aware pale blue, trial teal, active blue, paying green, lapsed amber, churned grey-blue. Semantic colours mark caveats (amber) and errors (red).
+Amber is the only saturated colour in the chrome, and it means one of two things: the current state, or an action you can take. It is not decoration, not a hover tint, and not a series colour.
 
-**The Active-Blue Rule.** Saturated blue always means an action or the current state, never ambient decoration.
+The stage scale is separate and fixed, tuned for a dark ground: unaware slate, aware blue, trial cyan, active amber, paying green, lapsed ochre, churned grey-blue. Every stage colour is paired with a glyph, because colour alone fails both in low light and for a third of readers.
+
+Semantics are conventional and never borrowed for anything else: green a rise, red a fall, amber a caveat, cyan an identity (a comparison line, an event type, a replicate count).
+
+**The Active-Amber Rule.** Saturated amber always means an action or the current state, never ambient decoration.
 
 ## Typography
 
-Montserrat, self-hosted under its OFL licence. Functional labels never fall below 9.5px in the studio chrome and 10.5px in content. Numbers are tabular everywhere a count, day or percentage appears, so columns line up.
+Two families with two jobs. Montserrat carries words: names, labels, sentences. The monospace stack carries figures: counts, days, percentages, ids, deltas. Nothing that is a number is set in the sans, and nothing that is a sentence is set in the mono.
 
-**The Readable-Density Rule.** Fit content through scrolling, wrapping and pane changes rather than shrinking functional type.
+Micro-labels are 9px uppercase with 0.12em tracking in chrome and 10px in content. Body copy sits at 11–12px. The headline metric in the inspector is 19px mono. Figures are tabular everywhere, so a column of counts lines up and can be read down.
+
+**The Tabular Rule.** Numbers use tabular figures and a monospace face, so alignment is a property of the type and not of a spacer.
+
+**The Readable-Density Rule.** Fit content through scrolling, wrapping and pane changes rather than shrinking functional type. Nothing functional goes below 9px in the chrome or 10.5px in content.
 
 ## Layout
 
-The studio grid is `208px · flexible · 340px` across three rows — world, timeline, feed — with the inspector spanning the first two and the analyst in the third column of the last. The run bar is 56px.
+The shell is `188px · flexible · 348px` across three rows — world, timeline, feed — with a 46px run bar and a 26px tape above it, and the inspector spanning the first two rows of the right column.
 
-- **Wide desktop:** rail, world, inspector all visible; feed and analyst share the bottom band.
-- **1180px and below:** the rail contracts to 172px and the secondary run facts drop out of the bar.
-- **900px and below:** the rail becomes a 44px horizontal strip, the world takes the full width, and the inspector and analyst become bottom sheets over the world.
+- **Wide desktop:** rail, world, tape and inspector all visible; feed and analyst share the bottom band.
+- **1180px and below:** the rail contracts to 164px and the run facts drop out of the bar; the tape keeps them.
+- **900px and below:** the rail becomes a horizontal strip, the world takes the full width, and the inspector becomes a sheet below the world. The tape scrolls sideways rather than dropping figures.
 - **Scroll ownership:** the world stage owns its scroll; the feed owns its own; the inspector owns its own. Nothing scrolls the page.
 
 ## Elevation & Depth
 
-Structure comes from one-pixel rules and tonal surfaces. The stage lenses are flat at rest; the only shadows are the bottom sheets and the active lens pill.
+There is no elevation. Structure comes from one-pixel rules, a slightly raised panel tone, and a two-pixel amber edge on the selected row. The only shadow in the product belongs to the command palette and the toast, which are temporary overlays.
 
-**The Flat-at-Rest Rule.** Borders describe the workspace; elevation is reserved for temporary overlays and the active lens.
+**The Flat-at-Rest Rule.** Borders and tone describe the workspace; elevation is reserved for temporary overlays.
 
 ## Shapes
 
-Controls use 6px corners. Segment cards and panels use 10px. Agent nodes are circles because they are units in a population, not UI affordances. Chips and status pills are the only fully round shapes.
+Controls, panels, chips and badges use 2px corners. Agent nodes are circles because they are units in a population, not UI affordances. Nothing is a pill; a rounded pill reads as a marketing tag and this is an instrument.
 
 ## Components
 
-### Run bar
+### Run bar and tape
 
-Brand, run identity with a fixture/legacy/live badge, transport, clock, and run facts (active, paying, seed, events). The clock reads `Day n / max` and is the anchor for every other region.
+The bar carries brand, run identity with its fixture/legacy/branch badge, the transport and the clock. The tape under it carries the day's counts — day, active with its day-on-day delta, paying, trial, lapsed, churned, posts, exposures, calls, seed — separated by hairlines, every figure monospace.
+
+The tape does not animate, scroll itself, or invent a figure. If a number is not known it says so.
 
 ### Transport
 
-Restart, previous, play/pause, next, then the clock. Play is the only filled button in the bar. Selected state uses `aria-pressed`. Arrow keys and space work when focus is not in a field.
+Restart, previous, play/pause, next, then the clock. Play is the only filled amber control in the bar. Selected state uses `aria-pressed`. Arrow keys and space work when focus is not in a field.
 
 ### World stage and lens switch
 
-Segments, Flow and Network are three views of one population, chosen by a segmented control. A lens that a run cannot support is disabled with a reason, never faked.
+Segments, Flow and Network are three views of one population. A lens a run cannot support is disabled with a reason, never faked.
 
 - **Segments** — one card per segment, a stage-mix bar, and a dot per agent. Dot colour and glyph both encode stage.
-- **Flow** — stacked stage bands across the whole run with a dashed cursor at the current day.
+- **Flow** — stacked stage bands across the whole run with a dashed amber cursor at the current day. Strips below the stack, each with its own caption and its own declared axis: replicates as a p10–p90 ribbon with a median line, and a branch as **its difference from the baseline in points**, filled against a marked zero. Two near-identical levels on one axis say nothing; the spread is the finding.
 - **Network** — canvas graph, deterministic force layout, click to inspect. Only drawn when the run has edges.
 
 ### Timeline
@@ -155,25 +160,19 @@ One column per day, stacked by stage, above a scrubber. Days after the cursor ar
 
 ### Inspector
 
-Three states: run summary, agent record, event detail. It replaces the old modal dialog so the world stays visible behind the selection. Caveats appear here as an amber note, at the point of reading.
+Three states: run summary, agent record, event detail. It carries the caveats at the point of reading, the branch's lineage and range, and — when Compare is on — the metric deltas and then the agents whose final stage differs, each with both runs' stages named.
 
 ### Event feed
 
-A log, newest first, capped at the current day. Filters by type. Selecting an event shows it in the inspector. An empty filter says so rather than showing nothing.
+A log, newest first, capped at the current day, in mono with the event type in cyan. Filters by type. Selecting an event shows it in the inspector. An empty filter says so rather than showing nothing.
+
+### Fork panel
+
+A `Fork` button sits with the lens actions, not in the transport: it starts a new run, it does not move the clock. Open, it is one inline row — day, the one change, a size slider, a note, then Fork or Cancel — under the world head. The parent stays exactly as it was. A branch names its fork day in the run bar, and the badge is a button back to the parent.
 
 ### Analyst dock
 
 A named character, a log of questions and answers, and a composer. No avatar, no bubbles, no suggestion chips. Answers are short and cite the run's own numbers; when no model is configured the dock answers locally and says so.
-
-﻿### Fork control and branch badge
-
-A `Fork` button sits with the lens actions, not in the transport: it starts a new run, it does not move the clock. Open, it is one inline row — day, the one change, a size slider, a note, then Fork or Cancel — under the world head, above the stage. The parent stays exactly as it was. A branch names its fork day in the run bar as a soft-blue badge, never as a warning colour: a branch is a legitimate run, not a problem.
-
-### Range strip
-
-When a run has replicates, the Flow lens grows a second, shorter strip under the stacked chart with its own caption — `5 runs · active share, median with p10–p90`. It is drawn there rather than over the stack because the stack already owns one scale.
-
-**The One-Scale Rule.** A band and the chart it annotates share an axis or they do not share an area. Two scales in one rectangle is how a chart starts lying.
 
 ## Do's and Don'ts
 
@@ -182,11 +181,14 @@ When a run has replicates, the Flow lens grows a second, shorter strip under the
 - **Do** pair every stage colour with a glyph or label.
 - **Do** show a caveat where the claim is made, not in a separate dialog.
 - **Do** disable a lens a run cannot support and say why.
+- **Do** set every figure in the monospace face with tabular figures.
+- **Do** give a band or a comparison its own strip and its own caption.
 
 ### Don't:
 - **Don't** ship a conversation column, composer-first layout, or a chat history rail.
 - **Don't** draw a graph for a run that has no edges.
 - **Don't** present a fixture or an illustrative run without its badge.
 - **Don't** let a page-level scroll appear; each region owns its own.
-- **Don't** draw a replicate band on top of the stacked stage chart; give it its own strip and its own caption.
+- **Don't** draw a replicate band or a baseline on top of the stacked stage chart.
 - **Don't** change the parent when forking. A branch is a new run, and the comparison only holds because the parent did not move.
+- **Don't** animate the tape, or any figure that is a measurement rather than an event.

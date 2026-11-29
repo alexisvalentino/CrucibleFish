@@ -184,3 +184,42 @@ test("the flow lens draws an ensemble on its own labelled axis, not over the sta
     restore();
   }
 });
+
+test("the compare strip plots the difference from the baseline and declares its axis", async () => {
+  const { renderFlow } = await import("../public/lens.mjs");
+  const restore = installSvgDom();
+  try {
+    const view = {
+      agents: [{ id: "a1", changes: [] }, { id: "a2", changes: [] }],
+      series: [{ tick: 0, counts: {} }, { tick: 1, counts: {} }, { tick: 2, counts: {} }],
+    };
+    const comparison = {
+      base: { id: "parent", startupName: "Parent Co" },
+      variant: { id: "child", startupName: "Child Co" },
+      series: [
+        { tick: 0, base: 0.1, variant: 0.1 },
+        { tick: 1, base: 0.2, variant: 0.26 },
+        { tick: 2, base: 0.3, variant: 0.38 },
+      ],
+    };
+    const node = renderFlow(view, { tick: 2, compare: { on: true, data: comparison } }).node;
+    const nodes = walk(node);
+    const classes = nodes.map((child) => child.attributes?.class).filter(Boolean);
+    assert.ok(classes.includes("flow-delta"), "the difference is drawn");
+    assert.ok(classes.includes("flow-delta-area"), "and filled against zero");
+    assert.ok(classes.includes("flow-zero"), "zero is marked, because the sign is the finding");
+
+    const line = nodes.find((child) => child.attributes?.class === "flow-delta");
+    const points = line.attributes.points.split(" ").map((pair) => pair.split(",").map(Number));
+    const ys = points.map(([, y]) => y);
+    assert.ok(ys[0] > ys[1] && ys[1] > ys[2], "a widening effect must rise on screen");
+    assert.equal(points[0][1], points[0][1], "the first day has no difference and sits on zero");
+
+    const caption = nodes.filter((child) => child.tagName === "TEXT").map((child) => child.textContent).join(" | ");
+    assert.match(caption, /minus Parent Co/);
+    assert.match(caption, /axis /, "a zoomed axis must say where it starts");
+    assert.match(caption, /\+8\.0 pp/, "the last day's effect is stated in points");
+  } finally {
+    restore();
+  }
+});

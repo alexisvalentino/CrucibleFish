@@ -1,4 +1,4 @@
-﻿// Interventions: a structured change to the world, applied at a tick.
+// Interventions: a structured change to the world, applied at a tick.
 // Contract: docs/interfaces.md I2 (`intervention.applied`) and Phase 5.
 //
 // An intervention is not free text with a vibe. It is one of five kinds with

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#f5f8fc">
+  <meta name="theme-color" content="#070a0f">
   <meta name="description" content="A population, a clock, and an event log. CrucibleFish runs a market forward and shows you what happened and why.">
   <title>CrucibleFish — Simulation studio</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
@@ -46,6 +46,8 @@
     <button type="button" class="tbtn" id="analystToggle" title="Analyst" aria-label="Toggle analyst" aria-expanded="true"><svg><use href="#s-send"/></svg></button>
   </header>
 
+  <div class="tape" id="tape" role="status" aria-live="off" aria-label="Run figures at the current day"></div>
+
   <div class="shell">
     <nav class="rail" aria-label="Studio sections">
       <div class="rail-group">
@@ -82,6 +84,7 @@
         <div class="world-actions">
           <button type="button" class="lens-btn" id="forkOpen" aria-expanded="false" title="Continue this run from a day with one recorded change">Fork</button>
           <button type="button" class="lens-btn" id="ensembleRun" title="Run this world five more times and report every number as a range">Replicates</button>
+          <button type="button" class="lens-btn" id="compareRun" aria-pressed="false" hidden title="Compare this branch with the run it came from">Compare</button>
         </div>
         <div class="view-toggle" role="group" aria-label="Presentation">
           <button type="button" class="active" data-present="visual" aria-pressed="true">Visual</button>
@@ -90,7 +93,7 @@
       </div>
       <form class="fork-panel" id="forkForm" hidden>
         <div class="fork-field">
-          <label for="forkDay">Continue from day</label>
+          <label for="forkDay">From day</label>
           <input type="number" id="forkDay" min="0" step="1" value="0" required>
         </div>
         <div class="fork-field">

@@ -15,7 +15,7 @@ export { buildPopulation, buildGraph };
 
 export const FIXTURE_ID = "fixture-pawsmatch";
 /** Bump whenever the generator changes, so a stored fixture is rebuilt rather than shown stale. */
-export const FIXTURE_VERSION = 3;
+export const FIXTURE_VERSION = 4;
 
 const SEGMENTS = [
   { id: "seg_power_user", name: "Power users", share: 0.15, pains: ["loses the paper booklet", "wants the clinic to already know the history"], incumbents: ["Paper vet booklet"], channels: ["community:pet-owners-metro"], budgetBand: "mid", assumption: true, traits: { activity: 0.78, influence: 0.55, priceSensitivity: 0.45, skepticism: 0.3 } },
@@ -69,16 +69,30 @@ export async function buildFixtureRun({ seed = 20260101, ticks = 30, count = 100
     scorecard: null,
   };
 
+  // The stored population must be the world as it was launched. The engine writes
+  // stage, memory and reflection onto the agents it is given, and a saved file of
+  // that is not a population — it is the aftermath, and every replicate and fork
+  // built from it would inherit another run's memories and cite its sequences.
+  const launched = structuredClone(population);
   const engine = createEngine({ manifest, brief: fixtureBrief(), population, graph, config: manifest.config, seed });
   seedLaunch(engine, { share: 0.14 });
-  const series = await runTicks(engine, { fromTick: 0, toTick: ticks - 1, policy: createRulePolicy(weights) });
+
+  // Day by day, so the fixture has the same fork points as a live run.
+  const series = [];
+  const snapshots = [];
+  for (let tick = 0; tick < ticks; tick += 1) {
+    const [entry] = await runTicks(engine, { fromTick: tick, toTick: tick, policy: createRulePolicy(weights) });
+    series.push(entry);
+    snapshots.push({ tick: tick + 1, state: engine.snapshot(tick + 1) });
+  }
 
   return {
     manifest,
     brief: fixtureBrief(),
-    population,
+    population: launched,
     graph,
     metrics: { ticks: series, summary: summariseSeries(series, engine.events, count) },
     events: engine.events,
+    snapshots,
   };
 }

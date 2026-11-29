@@ -11,7 +11,7 @@ import { createRunStore } from "./lib/runstore.mjs";
 import { migrateSessionsDir } from "./lib/migrate/v1-to-v2.mjs";
 import { FIXTURE_ID, FIXTURE_VERSION, buildFixtureRun } from "./lib/fixture-run.mjs";
 import { createEngine, runTicks, seedLaunch, summariseSeries } from "./lib/engine/tick.mjs";
-import { forkRun, createForkEngine } from "./lib/engine/branch.mjs";
+import { forkRun, createForkEngine, diffSummaries, differingAgents, alignedSeries } from "./lib/engine/branch.mjs";
 import { runEnsemble, DEFAULT_REPLICATES, MIN_REPLICATES, MAX_REPLICATES } from "./lib/engine/ensemble.mjs";
 import { createRulePolicy } from "./lib/engine/policies/rule.mjs";
 import { createModelPolicy } from "./lib/engine/policies/llm.mjs";
@@ -159,6 +159,7 @@ export function createAppServer(options = {}) {
       await store.writeGraph(FIXTURE_ID, run.graph);
       await store.writeMetrics(FIXTURE_ID, run.metrics);
       await store.writeEvents(FIXTURE_ID, run.events);
+      for (const snapshot of run.snapshots || []) await store.writeSnapshot(FIXTURE_ID, snapshot.tick, snapshot.state);
     })().catch((error) => { console.error(`Fixture seed failed: ${error.message}`); });
     return fixtureReady;
   };
@@ -423,6 +424,32 @@ export function createAppServer(options = {}) {
         if (!validId(parentId)) return send(res, 400, { error: "Invalid run id." });
         const rows = (await store.listRuns()).filter((row) => row.parentRunId === parentId);
         return send(res, 200, { parentRunId: parentId, branches: rows });
+      }
+
+      // Two runs on one screen: the metrics that differ, and who ended up
+      // somewhere else. Defaults to this run's parent, because that is the
+      // comparison a branch exists to make.
+      const compareMatch = route.match(/^\/api\/runs\/([^/]+)\/compare$/);
+      if (compareMatch && req.method === "GET") {
+        const variantId = decodeURIComponent(compareMatch[1]);
+        if (!validId(variantId)) return send(res, 400, { error: "Invalid run id." });
+        const variant = await store.readRun(variantId).catch(() => null);
+        if (!variant?.manifest) return send(res, 404, { error: "Run not found." });
+        const baseId = clean(url.searchParams.get("with"), 80) || variant.manifest.parentRunId;
+        if (!baseId) return send(res, 400, { error: "This run has no parent to compare against. Name one with ?with=run-id." });
+        if (!validId(baseId)) return send(res, 400, { error: "Invalid comparison run id." });
+        const base = await store.readRun(baseId).catch(() => null);
+        if (!base?.manifest) return send(res, 404, { error: "The comparison run was not found." });
+        const rows = differingAgents(base, variant);
+        return send(res, 200, {
+          base: { id: base.manifest.id, startupName: base.manifest.startupName, summary: base.metrics?.summary || {}, ticks: base.manifest.ticks || {} },
+          variant: { id: variant.manifest.id, startupName: variant.manifest.startupName, summary: variant.metrics?.summary || {}, ticks: variant.manifest.ticks || {} },
+          forkTick: variant.manifest.forkTick ?? null,
+          metrics: diffSummaries(base.metrics?.summary, variant.metrics?.summary),
+          series: alignedSeries({ series: base.metrics?.ticks }, { series: variant.metrics?.ticks }),
+          differingAgents: rows.slice(0, 40),
+          differingCount: rows.length,
+        });
       }
 
       const forkMatch = route.match(/^\/api\/runs\/([^/]+)\/fork$/);

@@ -1,4 +1,4 @@
-﻿import "./test-env.mjs";
+import "./test-env.mjs";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
@@ -704,4 +704,35 @@ test("an ensemble reports a range with the number of runs behind it", async (t) 
 
   const view = await (await fetch(`${base}/api/runs/${id}/view`)).json();
   assert.equal(view.ensemble.count, 3, "the range travels with the run");
+});
+
+test("a branch can be compared with its parent on one screen's worth of numbers", async (t) => {
+  const { base: url } = await fixture(t, { streamChat: async () => { throw new Error("not used"); } });
+  const { id: parentId } = await startRuleRun(url, { ticks: 8, agents: 24 });
+
+  const started = await fetch(`${url}/api/runs/${parentId}/fork`, {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ tick: 3, interventions: [{ kind: "price", params: { change: -0.5 }, detail: "Half price." }], label: "Half price" }),
+  });
+  const child = await started.json();
+  await waitForRun(url, child.id);
+
+  const compare = await (await fetch(`${url}/api/runs/${child.id}/compare`)).json();
+  assert.equal(compare.base.id, parentId, "the default comparison is the parent");
+  assert.equal(compare.variant.id, child.id);
+  assert.equal(compare.forkTick, 3);
+  assert.deepEqual(compare.metrics.map((row) => row.metric), ["day1Adoption", "day14Active", "day30Active", "day30Paying"]);
+  assert.ok(compare.metrics.every((row) => typeof row.delta === "number"));
+  assert.equal(compare.series.length, 8, "every day is aligned, including the parent's prefix");
+  assert.ok(compare.series.every((row) => row.base === row.variant), "days before the fork are identical by construction");
+  assert.ok(Array.isArray(compare.differingAgents));
+  assert.equal(compare.differingCount, compare.differingAgents.length);
+  for (const row of compare.differingAgents) {
+    assert.ok(row.id && row.name && row.baseStage && row.variantStage);
+    assert.notEqual(row.baseStage, row.variantStage, "only agents who actually differ are listed");
+  }
+
+  const orphan = await (await fetch(`${url}/api/runs/${parentId}/compare`)).json();
+  assert.match(orphan.error, /no parent/i);
+  assert.equal((await fetch(`${url}/api/runs/${child.id}/compare?with=nope`)).status, 404);
 });

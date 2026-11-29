@@ -1,4 +1,4 @@
-﻿// Ensembles: the same world, several times, reported as a range.
+// Ensembles: the same world, several times, reported as a range.
 //
 // One run is an anecdote with a seed attached. A range needs replicates, and a
 // range only means something if the replicates differ in luck and not in the
@@ -160,7 +160,15 @@ export async function runEnsemble({
   return { count: runs.length, seeds, ticks: runs[0]?.series?.length ?? 0, runs, aggregate: aggregateRuns(runs), calls };
 }
 
-/** A deep copy of a population, so one replicate cannot move another's agents. */
+/**
+ * A clean copy of a population for one replicate.
+ *
+ * Two things are deliberately dropped. Stage, memory and reflection belong to
+ * the run that produced the file, not to the world: a replicate starts at day
+ * zero. And a memory entry carries a sequence number from that run's log, so
+ * carrying it forward makes the new log cite events that never happened in it —
+ * which the event validator catches, loudly, as it did the first time.
+ */
 export function clonePopulation(population) {
   return {
     ...population,
@@ -169,9 +177,9 @@ export function clonePopulation(population) {
       ...agent,
       attrs: { ...(agent.attrs || {}) },
       traits: { ...(agent.traits || {}) },
-      state: { ...(agent.state || {}) },
-      memory: (agent.memory || []).map((entry) => ({ ...entry })),
-      reflection: agent.reflection ? { ...agent.reflection } : null,
+      state: { stage: "unaware" },
+      memory: [],
+      reflection: null,
     })),
   };
 }

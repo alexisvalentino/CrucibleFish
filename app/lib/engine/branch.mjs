@@ -1,4 +1,4 @@
-﻿// Branching. Contract: docs/interfaces.md I1 (`parentRunId`, `forkTick`) and Phase 5.
+// Branching. Contract: docs/interfaces.md I1 (`parentRunId`, `forkTick`) and Phase 5.
 //
 // A branch is not a second guess at the brief. It is the parent's world at a
 // tick, with one recorded change, continued from exactly that point. That is why
@@ -66,6 +66,12 @@ export async function forkRun({
     createdAt,
     status: "running",
     error: null,
+    // A branch is a run of its own. It inherits the parent's world and policy,
+    // not its labels: calling a child of the demo a demo would be a lie, and the
+    // fixture version would make it look replaceable.
+    demo: false,
+    fixture: false,
+    fixtureVersion: undefined,
     parentRunId: parentId,
     forkTick: tick,
     seed: parent.manifest.seed,
@@ -161,4 +167,49 @@ export function diffSummaries(baseline = {}, variant = {}) {
     const b = Number(variant?.[metric] ?? 0);
     return { metric, baseline: a, variant: b, delta: b - a };
   });
+}
+
+/**
+ * Every agent's stage at the end of a run, from its own log.
+ * The same replay rule as `summary`, so two runs are compared on one definition.
+ */
+export function finalStages(events) {
+  const stages = {};
+  for (const event of events || []) {
+    if (event.type !== "agent.state_changed" || !event.actor) continue;
+    stages[event.actor] = event.payload?.to || "aware";
+  }
+  return stages;
+}
+
+/**
+ * The agents whose outcome differs between two runs, with names where the
+ * population provides them. An agent missing from one log was never recorded
+ * moving, which the contract defines as unaware.
+ */
+export function differingAgents(baseRun, variantRun) {
+  const base = finalStages(baseRun.events);
+  const variant = finalStages(variantRun.events);
+  const names = new Map((variantRun.population?.agents || []).map((agent) => [agent.id, agent.attrs?.name || agent.id]));
+  const ids = new Set([...Object.keys(base), ...Object.keys(variant)]);
+  const rows = [];
+  for (const id of ids) {
+    const from = base[id] || "unaware";
+    const to = variant[id] || "unaware";
+    if (from === to) continue;
+    rows.push({ id, name: names.get(id) || id, baseStage: from, variantStage: to });
+  }
+  return rows.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** Two runs' active share, tick by tick, so one screen can draw both. */
+export function alignedSeries(baseRun, variantRun) {
+  const base = new Map((baseRun.series || []).map((entry) => [entry.tick, entry]));
+  const variant = new Map((variantRun.series || []).map((entry) => [entry.tick, entry]));
+  const ticks = [...new Set([...base.keys(), ...variant.keys()])].sort((a, b) => a - b);
+  return ticks.map((tick) => ({
+    tick,
+    base: base.get(tick)?.activeShare ?? null,
+    variant: variant.get(tick)?.activeShare ?? null,
+  }));
 }
