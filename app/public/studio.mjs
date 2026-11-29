@@ -126,15 +126,19 @@ function renderRunList() {
     button.dataset.run = run.id;
     const name = el("strong", null, run.startupName);
     // A branch says which day it came from, in the list as well as in the bar.
+    // Two runs of one idea are legitimate, so the list says when each was made.
+    const when = run.createdAt
+      ? new Date(run.createdAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })
+      : "—";
     const meta = el("small", null, run.parentRunId
       ? `branch · day ${run.forkTick}${run.branchLabel ? ` · ${run.branchLabel}` : ""} · ${run.status}`
       : run.fixture
-        ? "Fixture run"
+        ? `fixture · ${when}`
         : run.legacy
-          ? "Converted legacy run"
+          ? `legacy · ${when}`
           : run.demo
-            ? "Demo"
-            : run.status);
+            ? `demo · ${when}`
+            : `${run.status} · ${when}`);
     button.append(name, meta);
     button.addEventListener("click", () => loadView(run.id).catch(showError));
     list.append(button);
@@ -801,8 +805,13 @@ async function boot() {
     const runs = await loadRuns();
     // A run can be linked to directly, the same way the report takes ?run=.
     const requested = new URLSearchParams(location.search).get("run");
+    // The fixture first, then the newest run that actually produced days. Opening
+    // a run that was interrupted on day zero is a blank screen with a rule on it.
+    const usable = runs.filter((run) => run.status !== "interrupted" && run.status !== "error");
     const preferred = (requested && runs.some((run) => run.id === requested) ? requested : null)
       || runs.find((run) => run.fixture)?.id
+      || usable.find((run) => !run.legacy)?.id
+      || usable[0]?.id
       || runs[0]?.id;
     if (preferred) await loadView(preferred);
     else $("#worldStage").append(el("div", "empty-stage", "No runs yet. Start one from the setup page."));

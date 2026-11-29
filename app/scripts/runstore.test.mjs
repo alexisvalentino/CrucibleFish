@@ -111,6 +111,12 @@ test("a run round-trips through the store and the index is used for listing", as
   const rebuilt = await store.listRuns();
   assert.deepEqual(rebuilt.map((run) => run.id), ["run-1"], "a missing index is rebuilt from manifests");
 
+  // An index from before a field existed is rebuilt rather than trusted.
+  await fs.writeFile(store.indexFile, JSON.stringify([{ id: "run-1", startupName: "SplitBook", status: "running" }]), "utf8");
+  const upgraded = await store.listRuns();
+  assert.equal("fixture" in upgraded[0], true, "a stale index is upgraded from the manifests");
+  assert.equal(upgraded[0].startupName, "SplitBook");
+
   assert.equal(await store.readRun("../../etc"), null, "an invalid id never resolves a path");
   await assert.rejects(() => store.createRun({ manifest: { id: "run-1" } }), /already exists/);
   await store.deleteRun("run-1");
