@@ -48,14 +48,14 @@
 
   <div class="tape" id="tape" role="status" aria-live="off" aria-label="Run figures at the current day"></div>
 
-  <div class="shell">
+  <div class="shell" id="shell" data-view="world">
     <nav class="rail" aria-label="Studio sections">
       <div class="rail-group">
         <span class="rail-label">Run</span>
         <button type="button" class="rail-item" id="setupOpen"><svg><use href="#s-plus"/></svg><span>New run</span></button>
-        <button type="button" class="rail-item active" data-view="world"><svg><use href="#s-layers"/></svg><span>World</span></button>
-        <button type="button" class="rail-item" data-view="signals" aria-disabled="true" title="Not built yet"><svg><use href="#s-signal"/></svg><span>Signals</span></button>
-        <button type="button" class="rail-item" data-view="findings" aria-disabled="true" title="Not built yet"><svg><use href="#s-find"/></svg><span>Findings</span></button>
+        <button type="button" class="rail-item active" data-view="world" aria-pressed="true" title="The population, the clock and the log"><svg><use href="#s-layers"/></svg><span>World</span></button>
+        <button type="button" class="rail-item" data-view="signals" aria-pressed="false" title="Evidence, trends and the cited brief"><svg><use href="#s-signal"/></svg><span>Signals</span></button>
+        <button type="button" class="rail-item" data-view="findings" aria-pressed="false" title="Patterns in this run's log"><svg><use href="#s-find"/></svg><span>Findings</span></button>
         <button type="button" class="rail-item" id="reportOpen"><svg><use href="#s-list"/></svg><span>Report</span></button>
       </div>
       <div class="rail-group rail-runs">
@@ -125,6 +125,8 @@
     </main>
 
     <aside class="inspector" id="inspector" aria-label="Inspector"></aside>
+
+    <section class="alt-view" id="altView" aria-label="Signals and findings"></section>
 
     <section class="timeline-region" aria-label="Timeline">
       <div class="timeline" id="timeline"></div>

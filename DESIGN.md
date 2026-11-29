@@ -76,6 +76,16 @@ components:
     textColor: "#8b9cb1"
     rounded: "{rounded.control}"
     height: "20px"
+  tier-badge:
+    backgroundColor: "transparent"
+    textColor: "#8b9cb1"
+    rounded: "{rounded.control}"
+    height: "16px"
+  finding-card:
+    backgroundColor: "{colors.paper}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.control}"
+    padding: "10px 12px"
   inspector-caveat:
     backgroundColor: "#171207"
     textColor: "#e8c88a"
@@ -166,6 +176,26 @@ Three states: run summary, agent record, event detail. It carries the caveats at
 
 A log, newest first, capped at the current day, in mono with the event type in cyan. Filters by type. Selecting an event shows it in the inspector. An empty filter says so rather than showing nothing.
 
+### Signals view
+
+The rail's second place. Its order is the pipeline's order and may not be rearranged: the plan before anything is fetched, then what each source did, then the coverage statement, then the trends, then the evidence, then the brief. A reader who stops after the coverage line has still learned the most important thing on the screen.
+
+- **The plan** is shown and edited before a fetch, because a wrong term is cheap to fix there and expensive to discover in a brief.
+- **Sources** report per connector: what it returned, or that it was unavailable and why. A failed source degrades the brief; it never fails the screen.
+- **Coverage** is the brief's own sentences, verbatim, not a summary of them.
+- **Every evidence row carries its tier.** `model_inferred` is dashed and red, and `founder_supplied` is visually distinct from anything observed.
+- **A demonstration is marked twice**: a dark banner above, and the brief's own coverage line below, so the caveat survives being copied out of the screen.
+
+### Findings view
+
+Cards, not a narrative. Each card is one detector's output: the kind, the title with its numbers, the detail, the event sequence numbers as selectable chips, the agents, the day, and what would settle it.
+
+**The No-Story Rule.** A detector that cannot point at sequence numbers says nothing. An empty log shows an empty state that says why, never a plausible explanation.
+
+### Rail
+
+World, Signals and Findings are three places in one instrument, not three pages. Switching keeps the run bar, the tape and the inspector: selecting an event sequence from a finding opens it in the inspector without leaving the card behind. The world, its timeline and its feed are hidden while another place is open, and the inspector stays, because it is where a claim is checked.
+
 ### Fork panel
 
 A `Fork` button sits with the lens actions, not in the transport: it starts a new run, it does not move the clock. Open, it is one inline row — day, the one change, a size slider, a note, then Fork or Cancel — under the world head. The parent stays exactly as it was. A branch names its fork day in the run bar, and the badge is a button back to the parent.
@@ -192,3 +222,4 @@ A named character, a log of questions and answers, and a composer. No avatar, no
 - **Don't** draw a replicate band or a baseline on top of the stacked stage chart.
 - **Don't** change the parent when forking. A branch is a new run, and the comparison only holds because the parent did not move.
 - **Don't** animate the tape, or any figure that is a measurement rather than an event.
+- **Don't** show a claim from the signal layer without its tier beside it, or a demonstration without saying so in the text.

@@ -9,7 +9,7 @@ import { validateStartupInput } from "./lib/brief.mjs";
 import { discoverIntake, DISCOVERY_SYSTEM_PROMPT, buildDiscoveryPrompt, DISCOVERY_SCHEMA } from "./lib/discover.mjs";
 import { createRunStore } from "./lib/runstore.mjs";
 import { migrateSessionsDir } from "./lib/migrate/v1-to-v2.mjs";
-import { FIXTURE_ID, FIXTURE_VERSION, buildFixtureRun } from "./lib/fixture-run.mjs";
+import { EXAMPLE_KEYS, EXAMPLE_IDS, EXAMPLES, EXAMPLE_VERSION, buildExampleRun, exampleBrief, exampleFor } from "./lib/fixture-run.mjs";
 import { createEngine, runTicks, seedLaunch, summariseSeries } from "./lib/engine/tick.mjs";
 import { forkRun, createForkEngine, diffSummaries, differingAgents, alignedSeries } from "./lib/engine/branch.mjs";
 import { runEnsemble, DEFAULT_REPLICATES, MIN_REPLICATES, MAX_REPLICATES } from "./lib/engine/ensemble.mjs";
@@ -23,6 +23,8 @@ import { bandsFor } from "./lib/world/baserates.mjs";
 import { buildQueryPlan, editQueryPlan } from "./lib/signals/queryplan.mjs";
 import { createEvidenceStore } from "./lib/signals/store.mjs";
 import { collectForBrief } from "./lib/signals/collect.mjs";
+import { createTapeFetch, tapeFor, tapes, DEMO_TAPE_NOTE } from "./lib/signals/demo.mjs";
+import { detectFindings, nextTestFor } from "./lib/analyst/findings.mjs";
 import { createGuardedFetch } from "./lib/signals/safety.mjs";
 import { createAnalyst, localAnswer } from "./lib/analyst/answer.mjs";
 import { runToView, sessionToView } from "./lib/viewmodel.mjs";
@@ -144,24 +146,30 @@ export function createAppServer(options = {}) {
     }
   };
 
-  // The demo is a real engine run: a deterministic rule-policy simulation of the
-  // PawsMatch brief, seeded once and labelled a fixture wherever it appears.
-  // (P4-15, D12)
-  let fixtureReady = null;
-  const ensureFixture = () => {
-    fixtureReady ||= (async () => {
-      const existing = await store.readManifest(FIXTURE_ID);
-      if (existing && existing.fixtureVersion === FIXTURE_VERSION) return;
-      if (existing) await store.deleteRun(FIXTURE_ID);
-      const run = await buildFixtureRun();
-      await store.createRun({ manifest: run.manifest, brief: run.brief });
-      await store.writePopulation(FIXTURE_ID, run.population);
-      await store.writeGraph(FIXTURE_ID, run.graph);
-      await store.writeMetrics(FIXTURE_ID, run.metrics);
-      await store.writeEvents(FIXTURE_ID, run.events);
-      for (const snapshot of run.snapshots || []) await store.writeSnapshot(FIXTURE_ID, snapshot.tick, snapshot.state);
-    })().catch((error) => { console.error(`Fixture seed failed: ${error.message}`); });
-    return fixtureReady;
+  // Two examples and nothing else. Each is a real engine run: a deterministic
+  // rule-policy simulation, seeded once and labelled a demo wherever it appears.
+  // They are the only runs the studio ships, and both say what they are.
+  let examplesReady = null;
+  const ensureExamples = () => {
+    examplesReady ||= (async () => {
+      for (const key of EXAMPLE_KEYS) {
+        const example = EXAMPLES[key];
+        const existing = await store.readManifest(example.id);
+        if (existing && existing.exampleVersion === EXAMPLE_VERSION) continue;
+        if (existing) await store.deleteRun(example.id);
+        const run = await buildExampleRun(key);
+        await store.createRun({ manifest: run.manifest, brief: run.brief });
+        await store.writePopulation(example.id, run.population);
+        await store.writeGraph(example.id, run.graph);
+        await store.writeMetrics(example.id, run.metrics);
+        await store.writeEvents(example.id, run.events);
+        // Findings are computed once here, so the screen opens on real cards.
+        const findings = detectFindings(run).map((finding) => ({ ...finding, nextTest: nextTestFor(finding) }));
+        await store.writeFindings(example.id, { computedAt: new Date().toISOString(), count: findings.length, findings });
+        for (const snapshot of run.snapshots || []) await store.writeSnapshot(example.id, snapshot.tick, snapshot.state);
+      }
+    })().catch((error) => { console.error(`Example seed failed: ${error.message}`); });
+    return examplesReady;
   };
 
   const emit = (run, data) => {
@@ -290,6 +298,41 @@ export function createAppServer(options = {}) {
           return send(res, 502, { error: clean(error.message, 400) || "The signals could not be collected." });
         }
       }
+      if (route === "/api/signals/tapes" && req.method === "GET") {
+        return send(res, 200, { tapes: tapes(), note: DEMO_TAPE_NOTE, examples: EXAMPLE_KEYS.map((key) => ({ key, id: EXAMPLES[key].id, label: EXAMPLES[key].brief.startupName })) });
+      }
+      if (route === "/api/signals/demo" && req.method === "POST") {
+        const body = await readJson(req);
+        const key = clean(body.example, 40) || "pawsmatch";
+        const tape = tapeFor(key);
+        if (!tape) return send(res, 400, { error: `Unknown demonstration tape ${key}. Use ${tapes().map((entry) => entry.key).join(", ")}.` });
+        const brief = exampleBrief(key);
+        // The real pipeline, with the socket replaced by a tape. Nothing is
+        // stored: a demonstration must not become an entry in the evidence file.
+        try {
+          const outcome = await collectForBrief({
+            brief,
+            plan: buildQueryPlan(brief),
+            fetch: createTapeFetch(tape),
+            store: null,
+            demo: true,
+          });
+          return send(res, 200, {
+            demo: true,
+            example: key,
+            label: tape.label,
+            note: DEMO_TAPE_NOTE,
+            plan: outcome.plan,
+            sources: outcome.sources,
+            stored: { added: 0, duplicates: [] },
+            items: outcome.items,
+            series: outcome.series,
+            brief: outcome.brief,
+          });
+        } catch (error) {
+          return send(res, 500, { error: clean(error.message, 400) || "The demonstration could not be built." });
+        }
+      }
       if (route === "/api/runs/plan" && req.method === "GET") {
         const plan = resolvePlan({
           preset: clean(url.searchParams.get("preset"), 20) || "standard",
@@ -300,7 +343,7 @@ export function createAppServer(options = {}) {
         return send(res, 200, plan);
       }
       if (route === "/api/studio/runs" && req.method === "GET") {
-        await ensureFixture();
+        await ensureExamples();
         await settleStalled();
         const stored = await store.listRuns();
         const legacy = legacySessions().filter((entry) => !stored.some((run) => run.id === entry.id));
@@ -314,7 +357,7 @@ export function createAppServer(options = {}) {
       if (viewMatch && req.method === "GET") {
         const id = decodeURIComponent(viewMatch[1]);
         if (!validId(id)) return send(res, 400, { error: "Invalid run id." });
-        if (id === FIXTURE_ID) await ensureFixture();
+        if (EXAMPLE_IDS.includes(id)) await ensureExamples();
         const stored = await store.readRun(id).catch(() => null);
         if (stored) return send(res, 200, runToView(stored, { eventCount: stored.events.length }));
         const legacy = readLegacySession(id);
@@ -328,7 +371,7 @@ export function createAppServer(options = {}) {
       if (logMatch && req.method === "GET") {
         const id = decodeURIComponent(logMatch[1]);
         if (!validId(id)) return send(res, 400, { error: "Invalid run id." });
-        if (id === FIXTURE_ID) await ensureFixture();
+        if (EXAMPLE_IDS.includes(id)) await ensureExamples();
         const events = await store.readEvents(id, {
           from: url.searchParams.has("from") ? Number(url.searchParams.get("from")) : undefined,
           to: url.searchParams.has("to") ? Number(url.searchParams.get("to")) : undefined,
@@ -627,13 +670,42 @@ export function createAppServer(options = {}) {
         res.on("close", () => run.subscribers.delete(res));
         return;
       }
+      const findingsMatch = route.match(/^\/api\/runs\/([^/]+)\/findings$/);
+      if (findingsMatch && req.method === "GET") {
+        const id = decodeURIComponent(findingsMatch[1]);
+        if (!validId(id)) return send(res, 400, { error: "Invalid run id." });
+        if (EXAMPLE_IDS.includes(id)) await ensureExamples();
+        const run = await store.readRun(id).catch(() => null);
+        if (!run?.manifest) return send(res, 404, { error: "Run not found." });
+
+        const stored = run.findings;
+        const fresh = url.searchParams.get("recompute") === "1";
+        if (stored?.findings && !fresh) {
+          return send(res, 200, {
+            id,
+            computedAt: stored.computedAt || null,
+            count: stored.count ?? stored.findings.length,
+            findings: stored.findings,
+            eventCount: run.events.length,
+            cached: true,
+          });
+        }
+
+        // Detectors over the log, and nothing else: a run whose log is flat
+        // returns an empty list rather than a plausible story.
+        const findings = detectFindings(run).map((finding) => ({ ...finding, nextTest: nextTestFor(finding) }));
+        const record = { computedAt: new Date().toISOString(), count: findings.length, findings };
+        await store.writeFindings(id, record).catch(() => {});
+        return send(res, 200, { id, ...record, eventCount: run.events.length, cached: false });
+      }
+
       if (route === "/api/analyst" && req.method === "POST") {
         const body = await readJson(req);
         const id = clean(body.runId, 80);
         const tick = Math.max(0, Number(body.tick) || 0);
         const messages = Array.isArray(body.messages) ? body.messages.slice(-12) : [];
         if (messages.at(-1)?.role !== "user") return send(res, 400, { error: "Ask a question first." });
-        if (id === FIXTURE_ID) await ensureFixture();
+        if (EXAMPLE_IDS.includes(id)) await ensureExamples();
 
         const question = String(messages.at(-1)?.content || "").slice(0, 800);
         const stored = id && validId(id) ? await store.readRun(id).catch(() => null) : null;

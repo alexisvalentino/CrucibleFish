@@ -35,7 +35,7 @@ export function itemFromResult(result, { country }) {
     source: "itunes-search",
     proof: { incumbent: result.trackName || "", price: Number.isFinite(price) ? price : null, currency: result.currency || "", country, rating: result.averageUserRating ?? null, ratings: result.userRatingCount ?? null },
     at: result.currentVersionReleaseDate || result.releaseDate || new Date().toISOString(),
-    themes: [],
+    themes: [result.primaryGenreName, result.genres?.[1]].filter(Boolean).slice(0, 2),
   };
 }
 

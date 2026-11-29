@@ -48,7 +48,9 @@ export function themesFrom(items) {
 export function incumbentsFrom(items) {
   const byName = new Map();
   for (const item of items.filter(citable)) {
-    const name = String(item.proof?.incumbent || item.title || "").trim();
+    // Only an item that names a competitor is one. Falling back to the headline
+    // put discussion threads in the incumbent list, which is a different claim.
+    const name = String(item.proof?.incumbent || "").trim();
     if (!name) continue;
     const key = name.toLowerCase();
     if (!byName.has(key)) byName.set(key, { name, evidenceIds: [], prices: [], tier: item.tier });
@@ -80,7 +82,7 @@ export function trendCards(series) {
   });
 }
 
-function coverage(items, series, sourcesTried) {
+function coverage(items, series, sourcesTried, demo = false) {
   const counts = {};
   for (const item of items) counts[item.tier] = (counts[item.tier] || 0) + 1;
   const distinctSources = new Set(items.map((item) => item.source || item.url).filter(Boolean));
@@ -91,6 +93,11 @@ function coverage(items, series, sourcesTried) {
     statements.push(`${usable} cited items from ${distinctSources.size} source${distinctSources.size === 1 ? "" : "s"}, and ${series?.length || 0} series.`);
     if (!counts.primary) statements.push("No founder-supplied data: awareness, trial and retention are reference-class assumptions, not measurements.");
     if (usable < 5) statements.push("Coverage is thin (fewer than five items), so themes are indicative only.");
+  }
+  // A demonstration set must not be readable as a collection. The caveat is in
+  // the brief's own text, so it travels with the brief and not only with a screen.
+  if (demo) {
+    statements.unshift("Demonstration tape: the queries below are real, the responses are not captured from live sources, and every link points at example.com by design. Run a collection with a network to replace them.");
   }
   if (sourcesTried?.length) {
     const failed = sourcesTried.filter((source) => !source.ok);
@@ -109,11 +116,11 @@ function coverage(items, series, sourcesTried) {
  * @param {Array}  [options.sources]    source status rows
  * @param {object} [options.plan]       the query plan that produced them
  */
-export function buildSignalBrief({ brief = {}, items = [], series = [], sources = [], plan = null } = {}) {
+export function buildSignalBrief({ brief = {}, items = [], series = [], sources = [], plan = null, demo = false } = {}) {
   const themes = themesFrom(items);
   const incumbents = incumbentsFrom(items);
   const trends = trendCards(series);
-  const cov = coverage(items, series, sources);
+  const cov = coverage(items, series, sources, demo);
 
   const quotes = items
     .filter((item) => citable(item) && item.tier === "community")
@@ -134,6 +141,7 @@ export function buildSignalBrief({ brief = {}, items = [], series = [], sources 
     quotes,
     coverage: cov,
     evidenceDigest: evidenceDigest(items, series),
+    demo: Boolean(demo),
     assumptionOnly: cov.citable === 0 && (series?.length || 0) === 0,
   };
   const markdown = renderBrief(result);
@@ -170,7 +178,7 @@ export function renderBrief(brief) {
     lines.push("");
   }
   if (brief.quotes.length) {
-    lines.push("## What people said (synthetic-free quotes from evidence)");
+    lines.push("## What people said, quoted from evidence");
     for (const quote of brief.quotes) lines.push(`- “${quote.text}” [${quote.tier}] — ${quote.evidenceIds.join(", ")}`);
     lines.push("");
   }

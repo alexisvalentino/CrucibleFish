@@ -54,6 +54,7 @@ export function createRunStore(rootDir) {
     legacy: Boolean(manifest.legacy),
     // Lineage travels with the index, so a branch list costs one small read.
     parentRunId: manifest.parentRunId || null,
+    demoKind: manifest.demoKind || null,
     forkTick: manifest.forkTick ?? null,
     branchLabel: manifest.branch?.label || null,
   });
@@ -76,7 +77,7 @@ export function createRunStore(rootDir) {
     const index = await readJson(indexFile);
     // An index written before a field existed is re-read from the manifests once,
     // rather than answering with a shape the caller cannot trust.
-    if (Array.isArray(index) && index.every((row) => "fixture" in row && "parentRunId" in row)) return index;
+    if (Array.isArray(index) && index.every((row) => "fixture" in row && "parentRunId" in row && "demoKind" in row)) return index;
     return rebuildIndex();
   }
 

@@ -31,7 +31,7 @@ export function isRelevant(hit, terms) {
   return wanted.some((term) => haystack.includes(term));
 }
 
-export function itemFromHit(hit) {
+export function itemFromHit(hit, terms = []) {
   const raw = hit.comment_text || hit.story_text || hit.title || "";
   const { text } = scrubText(String(raw).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim(), { maxLength: 400 });
   return {
@@ -42,7 +42,10 @@ export function itemFromHit(hit) {
     source: "hackernews",
     at: hit.created_at || new Date().toISOString(),
     proof: { points: hit.points ?? null, comments: hit.num_comments ?? null },
-    themes: [],
+    // The terms this hit actually contains, so a theme is a match and not a guess.
+    themes: terms
+      .filter((term) => String(term).length > 2 && `${hit.title || ""} ${hit.story_text || ""} ${hit.comment_text || ""}`.toLowerCase().includes(String(term).toLowerCase()))
+      .slice(0, 3),
   };
 }
 
@@ -60,7 +63,7 @@ export async function collect(query = {}, { fetch } = {}) {
 
   const hits = Array.isArray(body?.hits) ? body.hits : [];
   const relevant = hits.filter((hit) => isRelevant(hit, terms));
-  const items = relevant.map(itemFromHit).filter((item) => item.title || item.text);
+  const items = relevant.map((hit) => itemFromHit(hit, terms)).filter((item) => item.title || item.text);
   const skipped = hits.length - relevant.length;
 
   return {

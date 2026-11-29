@@ -2,11 +2,11 @@
 
 | | |
 |---|---|
-| Status | **In progress** (the analyst answers; the views are not built) |
+| Status | **Built** (analyst, findings and the findings screen) |
 | Size | L |
 | Depends on | Phase 4 (event log); Phase 5 for branch comparisons |
 | Milestone | **M5 · Explains itself** |
-| Progress | 4 built, 1 partial, 4 remaining |
+| Progress | 5 built, 1 partial |
 
 ## What exists now
 
@@ -54,3 +54,12 @@ Scheduled monitoring and scoring against reality (Phase 7).
 - **2026-11-28** — The analyst landed before the views, in the same order as Phase 2. The citation contract is the part that has to be true before anything is displayed, because a view that renders an invented citation is worse than no view: it looks like evidence.
 - **2026-11-28 — a fabricated citation is dropped, not flagged.** The first version kept the sentence and marked it uncited, which put a claim on screen with a warning beside it. Now an answer that cites an event that does not exist is not shown: the claim was invented, not merely under-referenced.
 - **2026-11-28 — the analyst answers without a key.** It used to return 503 and let the client invent a local reply. Now the server runs the same detectors and the same citation check, so the keyless answer is built from the log by the same rules as the paid one.
+
+
+## Progress log
+
+- **2026-11-30** · The findings screen exists (`app/public/findings.mjs`). Cards grouped by detector, each with the **event sequence numbers** behind it as chips that open that event in the inspector, the agents involved, a **Show day N** button that moves the world, and the sentence from `nextTestFor` describing what would settle it. A run whose log is flat says **No findings** and explains why that is the honest answer.
+
+- **2026-11-30** · Findings are served by `GET /api/runs/:id/findings`, computed once and stored, with `?recompute=1` to walk the log again. Recomputing the same log returns the same findings, and a test asserts it. The two examples are seeded with their findings so the screen opens on real cards.
+
+- **2026-11-30** · Still open: findings are not yet drawn on the timeline as markers, and the report does not include them.

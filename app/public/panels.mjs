@@ -109,7 +109,7 @@ function runSummary(view, state) {
     section.append(el("div", "insp-caveat", "Segments are a neutral placeholder, not evidence. The signal layer replaces them with segments derived from real sources."));
   }
   if (view.fixture) {
-    section.append(el("div", "insp-caveat", "This is a generated fixture: simple rules, no model call. It exists so the instrument has real ticks to show."));
+    section.append(el("div", "insp-caveat", "This is a generated example: simple rules, no model call. It shows the instrument working on a world you can fork, not a finding about the market."));
   }
   wrap.append(section);
 

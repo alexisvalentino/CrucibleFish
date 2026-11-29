@@ -6,6 +6,8 @@ import { renderTimeline, renderInspector, renderFeed, renderFeedFilters } from "
 import { lensTable } from "./tables.mjs";
 import { initSetup } from "./setup.mjs";
 import { renderPalette, runCommand, filterCommands } from "./palette.mjs";
+import { renderSignals } from "./signals.mjs";
+import { renderFindings } from "./findings.mjs";
 
 const $ = (selector) => document.querySelector(selector);
 
@@ -31,6 +33,9 @@ const state = {
   liveFollow: true,
   palette: { open: false, query: "", selected: 0 },
   compare: { on: false, data: null, loading: false },
+  rail: "world",
+  signals: { plan: null, result: null, loading: false, error: null, selected: null, tapes: [], examples: [] },
+  findings: { data: null, loading: false, error: null },
 };
 
 // ── live watch ──────────────────────────────────────────────────────────────
@@ -101,6 +106,9 @@ async function loadView(id) {
   state.netLayout = null;
   state.netRedraw = null;
   state.compare = { on: false, data: null, loading: false };
+  // Signals and findings belong to a run; opening another one clears them.
+  state.signals = { plan: null, result: null, loading: false, error: null, selected: null, tapes: state.signals.tapes, examples: state.signals.examples };
+  state.findings = { data: null, loading: false, error: null };
   state.events = [];
   state.liveFollow = true;
   try {
@@ -108,6 +116,7 @@ async function loadView(id) {
     state.events = log.events || [];
   } catch { state.events = []; }
   state.messages = [];
+  if (state.rail !== "world") renderAlt();
   if (view.status === "running") startLiveWatch(id);
   else stopLiveWatch();
   renderAll();
@@ -133,7 +142,7 @@ function renderRunList() {
     const meta = el("small", null, run.parentRunId
       ? `branch · day ${run.forkTick}${run.branchLabel ? ` · ${run.branchLabel}` : ""} · ${run.status}`
       : run.fixture
-        ? `fixture · ${when}`
+        ? `${run.demoKind === "worked" ? "worked example" : "real-world example"} · ${when}`
         : run.legacy
           ? `legacy · ${when}`
           : run.demo
@@ -195,7 +204,7 @@ function renderRunBar() {
   identity.append(el("strong", null, view.startupName), el("span", null,
     view.status === "running"
       ? (state.liveFollow ? "Live · following" : "Live · paused scrub")
-      : view.fixture ? "Fixture" : view.legacy ? "Legacy" : view.demo ? "Demo" : view.status === "error" ? "Stopped" : view.status === "cancelled" ? "Cancelled" : view.status === "complete" ? "Complete" : "Live"));
+      : view.fixture ? "Example" : view.legacy ? "Legacy" : view.demo ? "Demo" : view.status === "error" ? "Stopped" : view.status === "cancelled" ? "Cancelled" : view.status === "complete" ? "Complete" : "Live"));
 
   // A branch says so in the bar, and the badge goes back to the run it came from.
   if (view.branch) {
@@ -684,15 +693,7 @@ function wirePalette() {
 function wire() {
   wirePalette();
   for (const button of document.querySelectorAll("[data-view]")) {
-    button.addEventListener("click", () => {
-      const view = button.dataset.view;
-      // Only the world view exists. The others say so, and do not pretend to
-      // switch by lighting up a tab that shows the same screen.
-      if (view === "world") return;
-      showError(new Error(view === "signals"
-        ? "The Signals screen is not built yet. Evidence collection works behind it, and the analyst can already cite it."
-        : "The Findings screen is not built yet. Ask the analyst instead: it answers from the same findings, with citations."));
-    });
+    button.addEventListener("click", () => openRail(button.dataset.view));
   }
 
   for (const button of document.querySelectorAll("[data-lens]")) {
@@ -786,6 +787,151 @@ function wire() {
   window.addEventListener("resize", () => {
     if (state.lens === "network" && state.netRedraw) state.netRedraw();
   });
+}
+
+// ── signals and findings ─────────────────────────────────────────────────────
+// Two screens behind the rail. Both read from the run that is open, and neither
+// invents a number: signals come from the evidence store or a demonstration
+// tape, findings from the run's own log.
+
+async function loadTapes() {
+  if (state.signals.tapes.length) return state.signals.tapes;
+  try {
+    const body = await getJson("/api/signals/tapes");
+    state.signals.tapes = body.tapes || [];
+    state.signals.examples = body.examples || [];
+  } catch { state.signals.tapes = []; }
+  return state.signals.tapes;
+}
+
+/** The plan for the open run's brief, shown before anything is fetched. */
+async function loadSignalPlan() {
+  if (!state.view) return null;
+  if (state.signals.plan) return state.signals.plan;
+  const response = await fetch("/api/signals/plan", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ brief: state.view.brief }),
+  });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(body.error || `The plan could not be built (${response.status}).`);
+  state.signals.plan = body.plan;
+  return body.plan;
+}
+
+async function collectSignals() {
+  if (!state.view || state.signals.loading) return;
+  state.signals.loading = true;
+  state.signals.error = null;
+  renderAlt();
+  try {
+    const plan = await loadSignalPlan();
+    const response = await fetch("/api/signals/collect", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ brief: state.view.brief, plan }),
+    });
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(body.error || `Collection failed (${response.status}).`);
+    state.signals.result = { ...body, demo: false };
+  } catch (error) {
+    state.signals.error = error.message;
+  } finally {
+    state.signals.loading = false;
+    renderAlt();
+  }
+}
+
+/** The same pipeline, against a recorded tape. Nothing is stored. */
+async function loadDemoSignals(key) {
+  if (state.signals.loading) return;
+  state.signals.loading = true;
+  state.signals.error = null;
+  state.signals.selected = null;
+  renderAlt();
+  try {
+    const response = await fetch("/api/signals/demo", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ example: key }),
+    });
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(body.error || `The demonstration failed (${response.status}).`);
+    state.signals.result = body;
+  } catch (error) {
+    state.signals.error = error.message;
+  } finally {
+    state.signals.loading = false;
+    renderAlt();
+  }
+}
+
+async function loadFindings({ recompute = false } = {}) {
+  if (!state.view || state.findings.loading) return;
+  state.findings.loading = true;
+  state.findings.error = null;
+  renderAlt();
+  try {
+    const suffix = recompute ? "?recompute=1" : "";
+    state.findings.data = await getJson(`/api/runs/${encodeURIComponent(state.view.id)}/findings${suffix}`);
+  } catch (error) {
+    state.findings.error = error.message;
+  } finally {
+    state.findings.loading = false;
+    renderAlt();
+  }
+}
+
+function renderAlt() {
+  const host = $("#altView");
+  host.textContent = "";
+  if (state.rail === "signals") {
+    host.append(renderSignals(state, {
+      tapes: (() => {
+        const match = state.signals.examples.find((entry) => entry.id === state.view?.id);
+        return match ? state.signals.tapes.filter((tape) => tape.key === match.key) : state.signals.tapes;
+      })(),
+      onCollect: collectSignals,
+      onDemo: loadDemoSignals,
+      onSelectEvidence: (item) => { state.signals.selected = item; renderAlt(); },
+    }));
+  } else if (state.rail === "findings") {
+    host.append(renderFindings(state, {
+      onSelectSeq: (seq) => {
+        const event = state.events.find((entry) => entry.seq === seq);
+        if (event) selectEvent(event);
+      },
+      onSelectAgent: (id) => selectAgent(id),
+      onJump: (tick) => { openRail("world"); setTick(tick); },
+      onRecompute: () => loadFindings({ recompute: true }),
+    }));
+  }
+}
+
+/** Switching rail item. Loading is lazy: nothing is fetched until it is shown. */
+function openRail(name) {
+  state.rail = name;
+  const shell = $("#shell");
+  if (shell) shell.dataset.view = name;
+  for (const button of document.querySelectorAll("[data-view]")) {
+    const active = button.dataset.view === name;
+    button.classList.toggle("active", active);
+    button.setAttribute("aria-pressed", String(active));
+  }
+  if (name === "signals") {
+    loadTapes().then(() => {
+      if (state.signals.plan || state.signals.result) { renderAlt(); return; }
+      return loadSignalPlan().catch((error) => { state.signals.error = error.message; });
+    }).then(() => renderAlt()).catch(() => renderAlt());
+    renderAlt();
+    return;
+  }
+  if (name === "findings") {
+    if (!state.findings.data) loadFindings();
+    else renderAlt();
+    return;
+  }
+  renderAlt();
 }
 
 async function boot() {

@@ -2,12 +2,12 @@
 
 | | |
 |---|---|
-| Status | **In progress** (the library is built; the views are not) |
+| Status | **Built** (library and screen; founder-file import still open) |
 | Size | L |
 | Depends on | Phase 0 |
 | Can run alongside | Phase 1 |
 | Milestone | **M2 · Knows the real world** |
-| Progress | 8 built, 3 partial, 5 remaining |
+| Progress | 10 built, 1 partial, 1 remaining |
 
 ## What exists now
 
@@ -114,3 +114,14 @@ Deriving the population from evidence (Phase 3), injecting signals during a run 
 - **2026-11-28** — The library landed before any view. That order is deliberate: the parts that decide what a run may believe should be testable without a screen, and they are, in 22 tests across `safety`, `trends` and `signals`.
 - **2026-11-28 — the change-point test was wrong twice.** The first version compared the two halves' medians, which labels every steady climb a break. The second compared detrended halves with a t-test, which was sensitive enough to fire on a noisy flat series. The working version fits a line to each side and measures whether they *meet at the seam*, which is the question a founder is asking.
 - **2026-11-28 — the store refuses an item without a source.** It would have been easier to store first and label later; the schema rejects that, so an unsourced claim cannot become evidence by being persisted.
+
+
+## Progress log
+
+- **2026-11-30** · The screen exists. `app/public/signals.mjs` renders the pipeline in its own order: the **plan** before anything is fetched, a row per **source** with what it returned or why it was unavailable, the brief's **coverage statements** verbatim, **trend cards** with a sparkline and a confidence, **themes and incumbents** with their tiers, the **evidence list** with a tier badge per row, and the **brief's own text**.
+
+- **2026-11-30** · A **demonstration tape** (`app/lib/signals/demo.mjs`) lets the screen be read without a network: the real plan, the real connectors, the real scrubbing, the real trend detection and the real brief run against recorded responses. Two rules keep it honest and both are enforced in code: every item carries `demo: true` and points at **example.com**, a reserved domain; and the brief's own coverage line says it is a demonstration, so the caveat travels with the text and not only with the screen. A demonstration is **never written to the evidence store** — a test asserts the file does not appear.
+
+- **2026-11-30** · Two defects found by building the screen, both in the library:
+  - `incumbentsFrom` fell back to the item's headline, so a Hacker News discussion thread appeared in the brief's incumbent list. Only an item that names a competitor is now an incumbent.
+  - No connector ever set `themes`, so every theme in every brief was `untagged` — a feature that could not fire. iTunes results are now themed by their store genre, and a Hacker News hit by the plan terms it actually contains.
