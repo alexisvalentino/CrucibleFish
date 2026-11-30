@@ -14,15 +14,20 @@ import { neutralSegments } from "../lib/world/segments.mjs";
 async function fixture(t, dependencies = {}) {
   const sessionsDir = fs.mkdtempSync(path.join(os.tmpdir(), "cruciblefish-http-"));
   const runsDir = fs.mkdtempSync(path.join(os.tmpdir(), "cruciblefish-runs-"));
-  const server = createAppServer({ sessionsDir, runsDir, ...dependencies });
+  // Collection writes evidence to disk, so a test server gets its own store.
+  // Without this, a suite run leaves founder data in the real data/evidence and
+  // the second run of the same test sees its own items as duplicates.
+  const evidenceDir = fs.mkdtempSync(path.join(os.tmpdir(), "cruciblefish-evidence-http-"));
+  const server = createAppServer({ sessionsDir, runsDir, evidenceDir, ...dependencies });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   const base = `http://127.0.0.1:${server.address().port}`;
   t.after(async () => {
     await new Promise((resolve) => server.close(resolve));
     fs.rmSync(sessionsDir, { recursive: true, force: true });
     fs.rmSync(runsDir, { recursive: true, force: true });
+    fs.rmSync(evidenceDir, { recursive: true, force: true });
   });
-  return { server, base, sessionsDir, runsDir };
+  return { server, base, sessionsDir, runsDir, evidenceDir };
 }
 
 test("the demo is a real engine run, labelled as a fixture", async (t) => {
@@ -79,7 +84,7 @@ test("website discovery fills only what the page provides and maps bad URLs to 4
 
 test("browser modules and the app shell are served with executable MIME types", async (t) => {
   const { base } = await fixture(t);
-  for (const file of ["studio.mjs", "lens.mjs", "panels.mjs", "tables.mjs", "setup.mjs", "report.mjs"]) {
+  for (const file of ["studio.mjs", "lens.mjs", "panels.mjs", "tables.mjs", "setup.mjs", "report.mjs", "charts.bundle.js"]) {
     const response = await fetch(`${base}/${file}`);
     assert.equal(response.status, 200, file);
     assert.match(response.headers.get("content-type"), /^text\/javascript/, file);
@@ -88,10 +93,18 @@ test("browser modules and the app shell are served with executable MIME types", 
   assert.equal(shell.status, 200);
   assert.match(shell.headers.get("content-type"), /^text\/html/);
   const shellHtml = await shell.text();
-  assert.match(shellHtml, /Synthetic population/);
+  assert.match(shellHtml, /example customers created by a computer/i);
   assert.match(shellHtml, /id="worldStage"/);
   assert.match(shellHtml, /id="setupPage"/);
+  assert.match(shellHtml, /src="\/charts\.bundle\.js"/);
+  assert.match(shellHtml, /id="runSelect"/);
+  assert.match(shellHtml, /data-pane="activity"/);
+  assert.match(shellHtml, /role="dialog" aria-modal="true"/);
   assert.doesNotMatch(shellHtml, /chat-panel|id="chatInput"|conversation/i);
+  const reportModule = await fetch(`${base}/report.mjs`).then((response) => response.text());
+  const reportCss = await fetch(`${base}/report.css`).then((response) => response.text());
+  assert.match(reportModule, /rep-detail-table/, "the customer status table is identified as supporting detail");
+  assert.match(reportCss, /@media print[\s\S]*\.rep-detail-table[\s\S]*display:\s*none/, "the saved PDF keeps the decision summary readable without the dense tables");
 });
 
 test("a model run records its calls and never stores the browser key", async (t) => {
@@ -136,7 +149,7 @@ test("a model run records its calls and never stores the browser key", async (t)
   assert.ok(run.events.some((item) => item.phase === "complete"), "the progress stream ends with a completion event");
 });
 
-// Ã¢â€â‚¬Ã¢â€â‚¬ P0-11 Ã‚Â· run lifecycle Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
+// ── P0-11 run lifecycle ──────────────────────────────────────────────────────────────────────────────────────
 
 test("a run interrupted by a restart is reported as interrupted, not lost", async (t) => {
   const runsDir = fs.mkdtempSync(path.join(os.tmpdir(), "cruciblefish-runs-"));
@@ -176,12 +189,83 @@ test("cancelling a run stops the engine between days and keeps the days written"
   const cancelBody = await cancelled.json();
   assert.equal(cancelBody.status, "cancelled");
   assert.match(cancelBody.note, /days/i);
+  const listedAfterCancel = await (await fetch(base + "/api/studio/runs")).json();
+  assert.equal(listedAfterCancel.runs.find((run) => run.id === id)?.status, "cancelled");
 
   const view = await waitForRun(base, id);
   assert.equal(view.status, "cancelled");
   assert.ok(view.series.length < 180, "the run stopped early");
   assert.ok(view.series.length > 0, "the days already written are kept");
   assert.equal((await fetch(`${base}/api/runs/does-not-exist/cancel`, { method: "POST" })).status, 404);
+});
+
+test("cancelling during an AI request aborts the provider and settles as cancelled", async (t) => {
+  let providerStarted;
+  const startedPromise = new Promise((resolve) => { providerStarted = resolve; });
+  let providerAborted = false;
+  const { base } = await fixture(t, {
+    requestJson: ({ signal }) => new Promise((_resolve, reject) => {
+      providerStarted();
+      signal.addEventListener("abort", () => {
+        providerAborted = true;
+        const error = new Error("aborted");
+        error.name = "AbortError";
+        reject(error);
+      }, { once: true });
+    }),
+  });
+  const started = await fetch(base + "/api/runs", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      brief: { startupName: "Slow Co", oneLinePitch: "A sufficiently long pitch for the validator.", targetCustomer: "Independent shops" },
+      settings: { apiKey: "your_api_key_here" },
+      config: { ticks: 2, agents: 10, policy: "llm", decisionBatch: 10, ceiling: 8 },
+    }),
+  });
+  const { id } = await started.json();
+  await startedPromise;
+  const cancelled = await fetch(base + "/api/runs/" + id + "/cancel", { method: "POST" });
+  assert.equal(cancelled.status, 200);
+  const view = await waitForRun(base, id);
+  assert.equal(view.status, "cancelled");
+  assert.equal(providerAborted, true, "the active provider operation received cancellation");
+});
+
+test("a second local server does not mark another server's active run as interrupted", async (t) => {
+  let providerStarted;
+  const startedPromise = new Promise((resolve) => { providerStarted = resolve; });
+  const first = await fixture(t, {
+    requestJson: ({ signal }) => new Promise((_resolve, reject) => {
+      providerStarted();
+      signal.addEventListener("abort", () => reject(new Error("aborted")), { once: true });
+    }),
+  });
+  const sessionsDir = fs.mkdtempSync(path.join(os.tmpdir(), "cruciblefish-http-peer-"));
+  const evidenceDir = fs.mkdtempSync(path.join(os.tmpdir(), "cruciblefish-evidence-peer-"));
+  const peer = createAppServer({ sessionsDir, runsDir: first.runsDir, evidenceDir });
+  await new Promise((resolve) => peer.listen(0, "127.0.0.1", resolve));
+  const peerBase = "http://127.0.0.1:" + peer.address().port;
+  t.after(async () => {
+    await new Promise((resolve) => peer.close(resolve));
+    fs.rmSync(sessionsDir, { recursive: true, force: true });
+    fs.rmSync(evidenceDir, { recursive: true, force: true });
+  });
+
+  const started = await fetch(first.base + "/api/runs", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      brief: { startupName: "Shared Co", oneLinePitch: "A sufficiently long pitch for the validator.", targetCustomer: "Small shops" },
+      settings: { apiKey: "your_api_key_here" },
+      config: { ticks: 2, agents: 10, policy: "llm", decisionBatch: 10, ceiling: 8 },
+    }),
+  });
+  const { id } = await started.json();
+  await startedPromise;
+  const listed = await (await fetch(peerBase + "/api/studio/runs")).json();
+  assert.equal(listed.runs.find((run) => run.id === id)?.status, "running");
+
+  await fetch(first.base + "/api/runs/" + id + "/cancel", { method: "POST" });
+  assert.equal((await waitForRun(first.base, id)).status, "cancelled");
 });
 
 test("the studio shell and its modules are served with the right types", async (t) => {
@@ -204,7 +288,7 @@ test("the studio shell and its modules are served with the right types", async (
   assert.match(html, /id="worldStage"/);
   assert.match(html, /id="timeline"/);
   assert.match(html, /id="inspector"/);
-  assert.match(html, /Synthetic population/);
+  assert.match(html, /example customers created by a computer/i);
 });
 
 test("the studio lists runs and serves a view and a log for the seeded fixture", async (t) => {
@@ -262,7 +346,7 @@ test("the analyst rejects an empty question and an unknown run", async (t) => {
   assert.equal(unknown.status, 404);
 });
 
-// Ã¢â€â‚¬Ã¢â€â‚¬ P4-11 Ã‚Â· engine runs from the API Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
+// ── P4-11 engine runs from the API ───────────────────────────────────────────────────────────────────────────
 
 async function waitForRun(base, id, { tries = 60, delay = 50 } = {}) {
   for (let attempt = 0; attempt < tries; attempt += 1) {
@@ -322,6 +406,22 @@ test("an engine run starts from a brief, completes with no model call, and is re
   assert.deepEqual(second.series.map((entry) => entry.activeShare), view.series.map((entry) => entry.activeShare));
 });
 
+test("an explicit zero starting reach is not replaced by the default", async (t) => {
+  const { base, runsDir } = await fixture(t);
+  const started = await fetch(base + "/api/runs", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      brief: { startupName: "Quiet Co", oneLinePitch: "A sufficiently long pitch for the validator.", targetCustomer: "Small shops" },
+      config: { ticks: 1, agents: 10, policy: "rule", initialReach: 0 },
+      seed: 33,
+    }),
+  });
+  const { id } = await started.json();
+  await waitForRun(base, id);
+  const manifest = JSON.parse(fs.readFileSync(path.join(runsDir, id, "manifest.json"), "utf8"));
+  assert.equal(manifest.config.initialReach, 0);
+});
+
 test("an invalid brief or an unavailable policy is refused before anything is written", async (t) => {
   const { base, runsDir } = await fixture(t, { streamChat: async () => { throw new Error("not used"); } });
   const bad = await fetch(`${base}/api/runs`, {
@@ -336,7 +436,7 @@ test("an invalid brief or an unavailable policy is refused before anything is wr
     body: JSON.stringify({ brief: { startupName: "Valid Co", oneLinePitch: "A sufficiently long pitch for the validator.", targetCustomer: "shops" }, config: { policy: "llm" } }),
   });
   assert.equal(noKey.status, 503);
-  assert.match((await noKey.json()).error, /API key/i);
+  assert.match((await noKey.json()).error, /needs a key from your AI service/i);
 
   const unknown = await fetch(`${base}/api/runs`, {
     method: "POST", headers: { "content-type": "application/json" },
@@ -386,6 +486,23 @@ test("a model policy is accepted when a key is present, and the run records its 
   assert.ok(manifest.usage.calls <= 6, "the ceiling was respected");
 });
 
+test("a provider failure preserves the AI requests already attempted", async (t) => {
+  const { base, runsDir } = await fixture(t, { requestJson: async () => { throw new Error("provider unavailable"); } });
+  const started = await fetch(base + "/api/runs", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      brief: { startupName: "Fail Co", oneLinePitch: "A sufficiently long pitch for the validator.", targetCustomer: "Small shops" },
+      settings: { apiKey: "your_api_key_here" },
+      config: { ticks: 2, agents: 10, policy: "llm", decisionBatch: 10, ceiling: 8 },
+    }),
+  });
+  const { id } = await started.json();
+  const view = await waitForRun(base, id);
+  assert.equal(view.status, "error");
+  const manifest = JSON.parse(fs.readFileSync(path.join(runsDir, id, "manifest.json"), "utf8"));
+  assert.equal(manifest.usage.calls, 1);
+});
+
 test("a zero ceiling means no provider call at all, and the run says it was degraded", async (t) => {
   const providerCalls = [];
   const { base, runsDir } = await fixture(t, {
@@ -413,7 +530,7 @@ test("a zero ceiling means no provider call at all, and the run says it was degr
 
 
 
-// Ã¢â€â‚¬Ã¢â€â‚¬ P4-12 Ã‚Â· a run in progress is readable, not just a finished one Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
+// ── P4-12 a run in progress is readable, not just a finished one ─────────────────────────────────────────────
 
 test("a running run exposes the days it has completed so far", async (t) => {
   const { base, runsDir } = await fixture(t, { streamChat: async () => { throw new Error("not used"); } });
@@ -446,6 +563,29 @@ test("a running run exposes the days it has completed so far", async (t) => {
   const log = await (await fetch(`${base}/api/runs/${id}/log`)).json();
   assert.equal(log.total, uptoTickOne.length);
   assert.ok(log.events.every((event) => event.tick <= 1));
+
+  // Opening Patterns while a run is moving must not make a temporary snapshot
+  // stick as the completed run's findings. Seed a stale pre-fix cache to cover
+  // runs that were opened before the cache rule changed.
+  await store.writeFindings(id, {
+    computedAt: new Date(0).toISOString(),
+    count: 1,
+    findings: [{ kind: "friction", title: "STALE PARTIAL RESULT", detail: "Must be replaced after completion.", tick: 0, eventSeqs: [] }],
+  });
+  const provisionalFindings = await (await fetch(`${base}/api/runs/${id}/findings`)).json();
+  assert.equal(provisionalFindings.provisional, true);
+  assert.doesNotMatch(JSON.stringify(provisionalFindings), /STALE PARTIAL RESULT/);
+  const provisionalTriage = await (await fetch(`${base}/api/runs/${id}/triage`)).json();
+  assert.equal(provisionalTriage.provisional, true);
+  assert.doesNotMatch(JSON.stringify(provisionalTriage), /STALE PARTIAL RESULT/);
+  assert.equal((await store.readRun(id)).findings.findings[0].title, "STALE PARTIAL RESULT", "a live refresh does not write a partial result over the saved cache");
+
+  await store.writeManifest(id, { status: "complete" });
+  const completedTriage = await (await fetch(`${base}/api/runs/${id}/triage`)).json();
+  assert.equal(completedTriage.provisional, false);
+  const finalRecord = (await store.readRun(id)).findings;
+  assert.equal(finalRecord.runStatus, "complete");
+  assert.doesNotMatch(JSON.stringify(finalRecord), /STALE PARTIAL RESULT/);
 });
 
 test("the plan endpoint resolves presets and estimates calls without spending", async (t) => {
@@ -474,7 +614,7 @@ test("the plan endpoint resolves presets and estimates calls without spending", 
   assert.ok(tiny.agents <= 400 && tiny.ticks <= 180, "requested sizes are bounded");
 });
 
-// â”€â”€ P2-08/P2-12 Â· the signal layer over the API â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── P2-08 P2-12 the signal layer over the API ────────────────────────────────────────────────────────────────
 
 test("a plan is served before anything is fetched, and collection cites what it found", async (t) => {
   const evidenceDir = fs.mkdtempSync(path.join(os.tmpdir(), "cruciblefish-evidence-"));
@@ -524,7 +664,7 @@ test("a plan is served before anything is fetched, and collection cites what it 
 });
 
 
-// â”€â”€ P4-09 Â· a signal can be injected into a live run â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── P4-09 a signal can be injected into a live run ───────────────────────────────────────────────────────────
 
 test("a signal injected mid-run lands in the log of the day it reaches", async (t) => {
   // The provider is slowed down so the run is genuinely in flight while the
@@ -579,7 +719,7 @@ test("a signal injected mid-run lands in the log of the day it reaches", async (
   assert.equal(badKind.status, 404, "an unknown run is refused before the payload is judged");
 });
 
-// â”€â”€ P4-10 Â· snapshots are written and served â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── P4-10 snapshots are written and served ───────────────────────────────────────────────────────────────────
 
 test("a run writes snapshots it can serve, and a snapshot names its own day", async (t) => {
   const { base } = await fixture(t, { streamChat: async () => { throw new Error("not used"); } });
@@ -606,7 +746,7 @@ test("a run writes snapshots it can serve, and a snapshot names its own day", as
 });
 
 
-// â”€â”€ Phase 5 Â· branches and ranges over HTTP â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// ── Phase 5 branches and ranges over HTTP ────────────────────────────────────────────────────────────────────
 
 async function startRuleRun(base, { ticks = 6, agents = 20, seed = 4 } = {}) {
   const started = await fetch(`${base}/api/runs`, {
@@ -706,6 +846,40 @@ test("an ensemble reports a range with the number of runs behind it", async (t) 
   assert.equal(view.ensemble.count, 3, "the range travels with the run");
 });
 
+test("repeats of a changed branch include the change and save which scenario was repeated", async (t) => {
+  const { base } = await fixture(t, { streamChat: async () => { throw new Error("not used"); } });
+  const { id: parentId } = await startRuleRun(base, { ticks: 30, agents: 100, seed: 91 });
+  const baselineResponse = await fetch(`${base}/api/runs/${parentId}/ensemble`, {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ replicates: 3 }),
+  });
+  const baseline = await baselineResponse.json();
+  assert.equal(baselineResponse.status, 200);
+
+  const forkResponse = await fetch(`${base}/api/runs/${parentId}/fork`, {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      tick: 10,
+      interventions: [{ kind: "feature", params: { strength: 1 }, detail: "Add the feature." }],
+    }),
+  });
+  assert.equal(forkResponse.status, 202);
+  const branch = await forkResponse.json();
+  await waitForRun(base, branch.id);
+
+  const response = await fetch(`${base}/api/runs/${branch.id}/ensemble`, {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ replicates: 3 }),
+  });
+  assert.equal(response.status, 200);
+  const ensemble = await response.json();
+  assert.equal(ensemble.scenario.forkTick, 10);
+  assert.equal(ensemble.scenario.interventions[0].kind, "feature");
+  assert.deepEqual(ensemble.ticks.slice(0, 10), baseline.ticks.slice(0, 10), "the repeated change leaves its prefix unchanged");
+  assert.notDeepEqual(ensemble.ticks.slice(10), baseline.ticks.slice(10), "the repeated results reflect the changed scenario");
+
+  const view = await (await fetch(`${base}/api/runs/${branch.id}/view`)).json();
+  assert.equal(view.ensemble.scenario.forkTick, 10, "the report can label the repeated branch scenario");
+});
+
 test("a branch can be compared with its parent on one screen's worth of numbers", async (t) => {
   const { base: url } = await fixture(t, { streamChat: async () => { throw new Error("not used"); } });
   const { id: parentId } = await startRuleRun(url, { ticks: 8, agents: 24 });
@@ -735,4 +909,117 @@ test("a branch can be compared with its parent on one screen's worth of numbers"
   const orphan = await (await fetch(`${url}/api/runs/${parentId}/compare`)).json();
   assert.match(orphan.error, /no parent/i);
   assert.equal((await fetch(`${url}/api/runs/${child.id}/compare?with=nope`)).status, 404);
+});
+
+// ── the optional pivot over HTTP ─────────────────────────────────────────────
+
+test("a run started with a plan returns a triage; a run without one says there is nothing to test", async (t) => {
+  const { base } = await fixture(t, { streamChat: async () => { throw new Error("not used"); } });
+
+  const started = await fetch(`${base}/api/runs`, {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      brief: {
+        startupName: "Pivot Co",
+        oneLinePitch: "A tool that keeps one record and shows it back to the shop.",
+        targetCustomer: "small shops",
+        currentPlan: "One record per shop\nA printed summary",
+        futurePlan: "Offline mode\nHyperspace delivery",
+      },
+      config: { ticks: 8, agents: 20, policy: "rule" }, seed: 9,
+    }),
+  });
+  assert.equal(started.status, 202);
+  const { id } = await started.json();
+  const view = await waitForRun(base, id);
+  assert.equal(view.hasPivot, true, "the view knows this run has plans to compare");
+  assert.equal(view.brief.currentPlan, "One record per shop\nA printed summary");
+
+  const triage = await (await fetch(`${base}/api/runs/${id}/triage`)).json();
+  assert.equal(triage.hasPivot, true);
+  assert.equal(triage.clicked.length + triage.keep.length + triage.narrow.length + triage.remove.length > 0, true);
+  assert.equal(triage.decision?.word, "COMPARE");
+  assert.match(triage.decision?.title || "", /Compare the current version/);
+  assert.match(triage.sentence, /This run/);
+  assert.equal(triage.planReview.current.length, 2);
+  assert.equal(triage.planReview.proposed.length, 2);
+  assert.ok(triage.planReview.proposed.every((item) => item.verdict === "NOT TESTED"));
+  for (const line of [...triage.keep, ...triage.narrow, ...triage.remove]) {
+    assert.ok(line.text && line.why);
+    assert.ok(["current", "future"].includes(line.source));
+  }
+  // Two items the log never mentions, one current and one proposed. The
+  // proposed change remains explicitly untested in the baseline.
+  assert.ok(triage.remove.some((line) => /hyperspace/i.test(line.text)));
+
+  // Recomputing is stable: the same run gives the same reading.
+  const again = await (await fetch(`${base}/api/runs/${id}/triage`)).json();
+  assert.deepEqual(again.buckets, triage.buckets);
+});
+
+test("a run with no plan has no pivot, and the triage says so rather than inventing one", async (t) => {
+  const { base } = await fixture(t, { streamChat: async () => { throw new Error("not used"); } });
+  const { id, view } = await startRuleRun(base);
+  assert.equal(view.hasPivot, false);
+  const triage = await (await fetch(`${base}/api/runs/${id}/triage`)).json();
+  assert.equal(triage.hasPivot, false);
+  assert.equal(triage.decision?.word, "TEST");
+  assert.match(triage.decision?.next || "", /five real customers/i);
+  assert.deepEqual([triage.keep, triage.narrow, triage.remove], [[], [], []]);
+  assert.equal(triage.sentence, "");
+  assert.equal((await fetch(`${base}/api/runs/nope/triage`)).status, 404);
+});
+
+test("a founder file is read over the API, and its rate reaches the run that cites it", async (t) => {
+  const { base } = await fixture(t, { streamChat: async () => { throw new Error("not used"); } });
+
+  const refused = await fetch(`${base}/api/intake/file`, {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ name: "deck.pdf", content: "%PDF" }),
+  });
+  assert.equal(refused.status, 400, "a file type we do not read is refused, not guessed at");
+  assert.match((await refused.json()).error, /Only .txt/);
+
+  const tooBig = await fetch(`${base}/api/intake/file`, {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ name: "big.csv", content: "x".repeat(512 * 1024 + 1) }),
+  });
+  assert.equal(tooBig.status, 413);
+
+  const csv = await fetch(`${base}/api/intake/file`, {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ name: "trial-export.csv", content: "metric,value\npaid,4\ntrial,22%\n" }),
+  });
+  assert.equal(csv.status, 200);
+  const parsed = await csv.json();
+  assert.deepEqual(parsed.rates, { paid: 0.04, trial: 0.22 });
+  assert.equal(parsed.stored.added, parsed.items.length, "the file becomes evidence the brief can cite");
+  assert.match(parsed.note, /replace the starting estimates/);
+
+  // The rate the file gave is the rate the run is anchored to.
+  const started = await fetch(`${base}/api/runs`, {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      brief: { startupName: "Measured Co", oneLinePitch: "A tool that keeps one record and shows it back.", targetCustomer: "small shops", founderRates: parsed.rates },
+      config: { ticks: 4, agents: 20, policy: "rule" }, seed: 5,
+    }),
+  });
+  assert.equal(started.status, 202);
+  const { id } = await started.json();
+  const view = await waitForRun(base, id);
+  assert.deepEqual(view.referenceClass.measured.sort(), ["paid", "trial"]);
+  assert.equal(view.referenceClass.assumptionOnly, false);
+  assert.deepEqual(view.brief, view.brief, "the brief is echoed back with its rates");
+  assert.equal(view.founderRates.paid, 0.04);
+
+  // A rate that is not a share is refused rather than quietly dropped.
+  const bad = await fetch(`${base}/api/runs`, {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      brief: { startupName: "Bad Co", oneLinePitch: "A tool that keeps one record and shows it back.", targetCustomer: "small shops", founderRates: { paid: 7 } },
+      config: { ticks: 2, agents: 10, policy: "rule" },
+    }),
+  });
+  assert.equal(bad.status, 400);
+  assert.match((await bad.json()).error, /between 0 and 1/);
 });

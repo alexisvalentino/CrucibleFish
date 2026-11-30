@@ -24,7 +24,9 @@ import { buildQueryPlan, editQueryPlan } from "./lib/signals/queryplan.mjs";
 import { createEvidenceStore } from "./lib/signals/store.mjs";
 import { collectForBrief } from "./lib/signals/collect.mjs";
 import { createTapeFetch, tapeFor, tapes, DEMO_TAPE_NOTE } from "./lib/signals/demo.mjs";
-import { detectFindings, nextTestFor } from "./lib/analyst/findings.mjs";
+import { backfillFindingTicks, detectFindings, humanizeFinding, nextTestFor } from "./lib/analyst/findings.mjs";
+import { planTriage, triageSentence } from "./lib/analyst/triage.mjs";
+import { MAX_FILE_BYTES, parseFounderFile } from "./lib/signals/founderfile.mjs";
 import { createGuardedFetch } from "./lib/signals/safety.mjs";
 import { createAnalyst, localAnswer } from "./lib/analyst/answer.mjs";
 import { runToView, sessionToView } from "./lib/viewmodel.mjs";
@@ -101,7 +103,32 @@ async function readJson(req) {
   }
   try { return raw ? JSON.parse(raw) : {}; } catch { const error = new Error("Request body must be valid JSON."); error.status = 400; throw error; }
 }
-function validId(id) { return /^[a-zA-Z0-9-]{1,80}$/.test(id); }
+function validId(id) {
+  // The regex coerces, and /^[a-zA-Z0-9-]+$/.test(null) is true because null
+  // stringifies to "null". An id has to be a string to be one.
+  return typeof id === "string" && /^[a-zA-Z0-9-]{1,80}$/.test(id);
+}
+
+const activeServerInstances = new Set();
+
+function processIsRunning(pid) {
+  if (!Number.isSafeInteger(Number(pid)) || Number(pid) < 1) return false;
+  try {
+    process.kill(Number(pid), 0);
+    return true;
+  } catch (error) {
+    return error.code === "EPERM";
+  }
+}
+
+/** A path segment, decoded. Malformed encoding returns null, so the caller can 400. */
+function segment(value) {
+  try {
+    return decodeURIComponent(String(value));
+  } catch {
+    return null;
+  }
+}
 
 export function createAppServer(options = {}) {
   const sessionsDir = options.sessionsDir || path.join(REPO_ROOT, "data", "sessions");
@@ -117,6 +144,8 @@ export function createAppServer(options = {}) {
   // Injected so a policy can be exercised without a provider.
   const policyRequest = options.requestJson || requestJson;
   const runs = new Map();
+  const ownerInstanceId = randomUUID();
+  activeServerInstances.add(ownerInstanceId);
 
   const legacySessions = () => fs.readdirSync(sessionsDir)
     .filter((file) => file.endsWith(".json") && !file.endsWith(".partial.json"))
@@ -142,6 +171,10 @@ export function createAppServer(options = {}) {
     const rows = await store.listRuns().catch(() => []);
     for (const row of rows) {
       if (row.status !== "running" || runs.has(row.id)) continue;
+      const ownerIsAlive = row.ownerPid === process.pid
+        ? activeServerInstances.has(row.ownerInstanceId)
+        : processIsRunning(row.ownerPid);
+      if (ownerIsAlive) continue;
       await store.writeManifest(row.id, { status: "interrupted", error: "The server stopped before this run finished." }).catch(() => {});
     }
   };
@@ -165,7 +198,7 @@ export function createAppServer(options = {}) {
         await store.writeEvents(example.id, run.events);
         // Findings are computed once here, so the screen opens on real cards.
         const findings = detectFindings(run).map((finding) => ({ ...finding, nextTest: nextTestFor(finding) }));
-        await store.writeFindings(example.id, { computedAt: new Date().toISOString(), count: findings.length, findings });
+        await store.writeFindings(example.id, { computedAt: new Date().toISOString(), count: findings.length, runStatus: "complete", findings });
         for (const snapshot of run.snapshots || []) await store.writeSnapshot(example.id, snapshot.tick, snapshot.state);
       }
     })().catch((error) => { console.error(`Example seed failed: ${error.message}`); });
@@ -183,25 +216,37 @@ export function createAppServer(options = {}) {
   };
 
   /** One policy factory, so a new run and a fork cannot drift apart. */
-  const policyFor = (policyName, { providerSettings, providerConfig, decisionBatch, ceiling }) => {
+  const policyFor = (policyName, { providerSettings, providerConfig, decisionBatch, ceiling, signal }) => {
     const model = providerConfig?.fastModel || providerConfig?.model;
     if (policyName === "hybrid") {
-      return createHybridPolicy({ requestJson: policyRequest, settings: providerSettings, model, batchSize: decisionBatch, ceiling });
+      return createHybridPolicy({ requestJson: policyRequest, settings: providerSettings, model, batchSize: decisionBatch, ceiling, signal });
     }
     if (policyName === "llm") {
-      return createModelPolicy({ requestJson: policyRequest, settings: providerSettings, model, batchSize: decisionBatch, ceiling, composePosts: true });
+      return createModelPolicy({ requestJson: policyRequest, settings: providerSettings, model, batchSize: decisionBatch, ceiling, composePosts: true, signal });
     }
     return createRulePolicy();
   };
 
   /** Ends a run that threw, leaving what was already written readable. */
   const failRun = async (run, id, error) => {
-    run.status = "error";
-    const message = clean(error.message, 800) || "The run could not finish.";
-    emit(run, { phase: "error", error: message });
-    await store.writeManifest(id, { status: "error", error: message }).catch(() => {});
+    run.abortController?.abort();
+    const usage = { calls: run.policy?.calls ?? 0, promptTokens: 0, completionTokens: 0, costUsd: null };
+    const degradedTicks = run.engine?.events?.filter((item) => item.type === "policy.degraded").length ?? 0;
+    if (run.cancelled) {
+      run.status = "cancelled";
+      await store.writeManifest(id, { status: "cancelled", usage, degradedTicks }).catch(() => {});
+    } else {
+      run.status = "error";
+      const message = clean(error.message, 800) || "The run could not finish.";
+      emit(run, { phase: "error", error: message });
+      await store.writeManifest(id, { status: "error", error: message, usage, degradedTicks }).catch(() => {});
+    }
     for (const subscriber of run.subscribers) subscriber.end();
     run.subscribers.clear();
+    run.engine = null;
+    run.providerSettings = null;
+    run.abortController = null;
+    run.policy = null;
   };
 
   /**
@@ -227,7 +272,7 @@ export function createAppServer(options = {}) {
       // at. A run may ask for a coarser grid, and then a fork is refused rather
       // than approximated.
       if (snapshotEvery > 0 && (tick + 1) % snapshotEvery === 0) await store.writeSnapshot(id, tick + 1, engine.snapshot(tick + 1));
-      emit(run, { phase: "tick", tick, completed: tick + 1, total: ticks, label: `Day ${tick} · ${Math.round(entry.activeShare * 100)}% active` });
+      emit(run, { phase: "tick", tick, completed: tick + 1, total: ticks, label: `Day ${tick + 1} complete · ${Math.round(entry.activeShare * 100)}% of example customers are using it` });
     }
 
     const metrics = { ticks: series, summary: summariseSeries(series, engine.events, agentCount) };
@@ -240,6 +285,10 @@ export function createAppServer(options = {}) {
       run.status = "cancelled";
       await store.writeManifest(id, { status: "cancelled", ticks: { completed: series.length, planned: ticks } });
       emit(run, { phase: "error", error: "Cancelled. The days already written stay readable." });
+      run.engine = null;
+      run.providerSettings = null;
+      run.abortController = null;
+      run.policy = null;
       return { cancelled: true, series };
     }
     run.status = "complete";
@@ -247,6 +296,10 @@ export function createAppServer(options = {}) {
     emit(run, { phase: "complete", label: "Run complete", completed: ticks, total: ticks });
     for (const subscriber of run.subscribers) subscriber.end();
     run.subscribers.clear();
+    run.engine = null;
+    run.providerSettings = null;
+    run.abortController = null;
+    run.policy = null;
     return { cancelled: false, series };
   };
 
@@ -273,6 +326,34 @@ export function createAppServer(options = {}) {
         } : null;
         const result = await intakeDiscovery({ name: clean(body.name, 100), websiteUrl: clean(body.websiteUrl, 600) }, { enrich });
         return send(res, 200, result);
+      }
+      // A founder's own file: the only input that replaces a guessed band with
+      // a measurement. Kept off the network by design, and never auto-saved into
+      // the evidence store unless the caller asks for that.
+      if (route === "/api/intake/file" && req.method === "POST") {
+        const body = await readJson(req);
+        const name = clean(body.name, 200);
+        const content = typeof body.content === "string" ? body.content : "";
+        if (!content.trim()) return send(res, 400, { error: "Upload a file with something in it." });
+        if (Buffer.byteLength(content, "utf8") > MAX_FILE_BYTES) return send(res, 413, { error: "That file is over 512 KB. Split it into the parts that carry the numbers." });
+        const parsed = parseFounderFile({ name, text: content });
+        if (!parsed.kind) return send(res, 400, { error: parsed.notes[0] || "That file type is not read." });
+        let stored = { added: 0, duplicates: [] };
+        if (body.save !== false) {
+          try { stored = await evidence.addItems(parsed.items); }
+          catch (error) { return send(res, 400, { error: clean(error.message, 300) || "That file's evidence could not be stored." }); }
+        }
+        return send(res, 200, {
+          kind: parsed.kind,
+          name,
+          rates: parsed.rates,
+          notes: parsed.notes,
+          stored,
+          items: parsed.items.map((item) => ({ tier: item.tier, title: item.title, text: item.text.slice(0, 240) })),
+          note: parsed.rates && Object.keys(parsed.rates).length
+            ? "Your numbers replace the starting estimates for those measures; other measures remain estimates."
+            : "We read the notes as background, but they do not include a usable number. The run will use estimates for all starting rates.",
+        });
       }
       if (route === "/api/signals/plan" && req.method === "POST") {
         const body = await readJson(req);
@@ -348,18 +429,44 @@ export function createAppServer(options = {}) {
         const stored = await store.listRuns();
         const legacy = legacySessions().filter((entry) => !stored.some((run) => run.id === entry.id));
         const rows = [
-          ...stored.map((run) => ({ ...run, seeded: null })),
+          ...stored.map((run) => {
+            const live = runs.get(run.id);
+            const { ownerPid: _ownerPid, ownerInstanceId: _ownerInstanceId, ...publicRun } = run;
+            return { ...publicRun, ...(live ? { status: live.status } : {}), seeded: null };
+          }),
           ...legacy,
         ].sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
         return send(res, 200, { runs: rows });
       }
       const viewMatch = route.match(/^\/api\/runs\/([^/]+)\/view$/);
       if (viewMatch && req.method === "GET") {
-        const id = decodeURIComponent(viewMatch[1]);
+        const id = segment(viewMatch[1]);
         if (!validId(id)) return send(res, 400, { error: "Invalid run id." });
         if (EXAMPLE_IDS.includes(id)) await ensureExamples();
         const stored = await store.readRun(id).catch(() => null);
-        if (stored) return send(res, 200, runToView(stored, { eventCount: stored.events.length }));
+        if (stored) {
+          const view = runToView(stored, { eventCount: stored.events.length });
+          // The timeline draws every finding as a marker, so the view carries the
+          // list. A finished run that was never opened on the Findings screen has
+          // none on disk yet: one pass over a log already in memory, written once.
+          const provisional = Boolean(stored.manifest?.status && stored.manifest.status !== "complete");
+          const reusableFindings = stored.findings?.runStatus === "complete";
+          if (provisional) {
+            const findings = detectFindings(stored).map((finding) => ({ ...finding, nextTest: nextTestFor(finding) }));
+            view.findings = findings;
+            view.findingsProvisional = true;
+          } else if (!reusableFindings && stored.events?.length) {
+            const findings = detectFindings(stored).map((finding) => ({ ...finding, nextTest: nextTestFor(finding) }));
+            view.findings = findings;
+            await store.writeFindings(id, { computedAt: new Date().toISOString(), count: findings.length, runStatus: "complete", findings }).catch(() => {});
+          } else if (view.findings) {
+            view.findings = backfillFindingTicks(view.findings, stored.events)
+              .map((finding) => ({ ...finding, nextTest: nextTestFor(finding) }));
+          }
+          if (provisional && !stored.events?.length) view.findings = [];
+          if (!provisional) view.findingsProvisional = false;
+          return send(res, 200, view);
+        }
         const legacy = readLegacySession(id);
         if (legacy) {
           try { return send(res, 200, sessionToView(legacy)); }
@@ -369,7 +476,7 @@ export function createAppServer(options = {}) {
       }
       const logMatch = route.match(/^\/api\/runs\/([^/]+)\/log$/);
       if (logMatch && req.method === "GET") {
-        const id = decodeURIComponent(logMatch[1]);
+        const id = segment(logMatch[1]);
         if (!validId(id)) return send(res, 400, { error: "Invalid run id." });
         if (EXAMPLE_IDS.includes(id)) await ensureExamples();
         const events = await store.readEvents(id, {
@@ -402,7 +509,7 @@ export function createAppServer(options = {}) {
         const providerSettings = settingsFrom(body);
         const providerConfig = normalizeOpenAIConfig(providerSettings);
         if (policyName !== "rule" && !providerConfig.apiKey) {
-          return send(res, 503, { error: "A model policy needs an API key. Use the rule policy to run without one." });
+          return send(res, 503, { error: "This AI-assisted run needs a key from your AI service. Add it under AI settings, or choose the free simple run." });
         }
         const ceiling = requested.ceiling;
         const decisionBatch = requested.decisionBatch;
@@ -411,7 +518,11 @@ export function createAppServer(options = {}) {
         const seed = normalizeSeed(body.seed ?? Date.now());
         // Recorded on the manifest, because a fork at day zero must launch the
         // world the same way the parent did.
-        const initialReach = Math.min(0.9, Math.max(0, Number(body.config?.initialReach) || 0.14));
+        const configuredReach = body.config?.initialReach;
+        const numericReach = Number(configuredReach);
+        const initialReach = configuredReach === undefined || configuredReach === null || !Number.isFinite(numericReach)
+          ? 0.14
+          : Math.min(0.9, Math.max(0, numericReach));
         const segments = neutralSegments();
         const population = buildPopulation({ seed, count: agentCount, segments });
         const graph = buildGraph({ seed, agents: population.agents, channels: [...NEUTRAL_CHANNELS] });
@@ -419,15 +530,16 @@ export function createAppServer(options = {}) {
         const manifest = {
           schemaVersion: 2, id, startupName: brief.startupName, createdAt,
           status: "running", demo: false, fixture: false, legacy: false,
+          ownerPid: process.pid, ownerInstanceId,
           parentRunId: null, forkTick: null, seed,
           ticks: { completed: 0, planned: ticks },
           config: { preset: requested.preset, policy: policyName, model: policyName === "rule" ? null : providerConfig.model, fastModel: providerConfig.fastModel, agentCount, decisionBatch, callCeiling: policyName === "rule" ? 0 : ceiling, initialReach },
           usage: { calls: 0, promptTokens: 0, completionTokens: 0, costUsd: null },
           // The band every day's rates are anchored to, with its own honesty flag.
-          referenceClass: { id: reference.id, label: reference.label, assumptionOnly: reference.assumptionOnly },
+          referenceClass: { id: reference.id, label: reference.label, assumptionOnly: reference.assumptionOnly, measured: reference.measured || [] },
           evidenceDigest: null, scorecard: null,
         };
-        const run = { id, status: "running", input: brief, createdAt, result: null, events: [], subscribers: new Set(), cancelled: false, providerSettings, engine: null, signals: [] };
+        const run = { id, status: "running", input: brief, createdAt, result: null, events: [], subscribers: new Set(), cancelled: false, providerSettings, engine: null, abortController: new AbortController(), policy: null, signals: [] };
         runs.set(id, run);
 
         // The run is readable the moment the id is returned; only the days are
@@ -449,7 +561,8 @@ export function createAppServer(options = {}) {
             // A signal submitted before the run reached this day is honoured now.
             for (const queued of run.signals.splice(0, run.signals.length)) engine.injectSignal(queued);
             seedLaunch(engine, { share: initialReach });
-            const policy = policyFor(policyName, { providerSettings, providerConfig, decisionBatch, ceiling });
+            const policy = policyFor(policyName, { providerSettings, providerConfig, decisionBatch, ceiling, signal: run.abortController.signal });
+            run.policy = policy;
             const snapshotEvery = boundedInt(body.config?.snapshotEvery, 1, 0, 60);
             await driveRun({ run, engine, policy, id, ticks, startTick: 0, series: [], agentCount, flushed: 0, snapshotEvery });
           } catch (error) {
@@ -463,7 +576,7 @@ export function createAppServer(options = {}) {
       // ── Phase 5 · branches and ensembles ──────────────────────────────────
       const branchesMatch = route.match(/^\/api\/runs\/([^/]+)\/branches$/);
       if (branchesMatch && req.method === "GET") {
-        const parentId = decodeURIComponent(branchesMatch[1]);
+        const parentId = segment(branchesMatch[1]);
         if (!validId(parentId)) return send(res, 400, { error: "Invalid run id." });
         const rows = (await store.listRuns()).filter((row) => row.parentRunId === parentId);
         return send(res, 200, { parentRunId: parentId, branches: rows });
@@ -474,7 +587,7 @@ export function createAppServer(options = {}) {
       // comparison a branch exists to make.
       const compareMatch = route.match(/^\/api\/runs\/([^/]+)\/compare$/);
       if (compareMatch && req.method === "GET") {
-        const variantId = decodeURIComponent(compareMatch[1]);
+        const variantId = segment(compareMatch[1]);
         if (!validId(variantId)) return send(res, 400, { error: "Invalid run id." });
         const variant = await store.readRun(variantId).catch(() => null);
         if (!variant?.manifest) return send(res, 404, { error: "Run not found." });
@@ -497,7 +610,7 @@ export function createAppServer(options = {}) {
 
       const forkMatch = route.match(/^\/api\/runs\/([^/]+)\/fork$/);
       if (forkMatch && req.method === "POST") {
-        const parentId = decodeURIComponent(forkMatch[1]);
+        const parentId = segment(forkMatch[1]);
         if (!validId(parentId)) return send(res, 400, { error: "Invalid run id." });
         const body = await readJson(req);
         const parent = await store.readManifest(parentId);
@@ -506,7 +619,7 @@ export function createAppServer(options = {}) {
         const providerSettings = settingsFrom(body);
         const providerConfig = normalizeOpenAIConfig(providerSettings);
         if (policyName !== "rule" && !providerConfig.apiKey) {
-          return send(res, 503, { error: "This run was judged by a model. Forking it needs a key, or fork with the rule policy." });
+          return send(res, 503, { error: "Trying a change on this AI-assisted run needs the same AI service key. Add it under AI settings and try again." });
         }
 
         let fork;
@@ -517,12 +630,14 @@ export function createAppServer(options = {}) {
             tick: Number(body.tick),
             interventions: Array.isArray(body.interventions) ? body.interventions : [],
             label: clean(body.label, 120),
+            ownerPid: process.pid,
+            ownerInstanceId,
           });
         } catch (error) {
           return send(res, 400, { error: clean(error.message, 400) || "That fork is not possible." });
         }
 
-        const run = { id: fork.id, status: "running", input: fork.brief, createdAt: fork.manifest.createdAt, result: null, events: [], subscribers: new Set(), cancelled: false, providerSettings, engine: null, signals: [] };
+        const run = { id: fork.id, status: "running", input: fork.brief, createdAt: fork.manifest.createdAt, result: null, events: [], subscribers: new Set(), cancelled: false, providerSettings, engine: null, abortController: new AbortController(), policy: null, signals: [] };
         runs.set(fork.id, run);
         const ticks = fork.manifest.ticks?.planned ?? fork.manifest.ticks?.completed ?? 0;
 
@@ -530,7 +645,8 @@ export function createAppServer(options = {}) {
           try {
             const engine = createForkEngine(fork);
             run.engine = engine;
-            const policy = policyFor(policyName, { providerSettings, providerConfig, decisionBatch: parent.config?.decisionBatch, ceiling: parent.config?.callCeiling });
+            const policy = policyFor(policyName, { providerSettings, providerConfig, decisionBatch: parent.config?.decisionBatch, ceiling: parent.config?.callCeiling, signal: run.abortController.signal });
+            run.policy = policy;
             await driveRun({
               run, engine, policy, id: fork.id, ticks,
               startTick: fork.manifest.forkTick,
@@ -554,17 +670,23 @@ export function createAppServer(options = {}) {
 
       const ensembleMatch = route.match(/^\/api\/runs\/([^/]+)\/ensemble$/);
       if (ensembleMatch && req.method === "POST") {
-        const id = decodeURIComponent(ensembleMatch[1]);
+        const id = segment(ensembleMatch[1]);
         if (!validId(id)) return send(res, 400, { error: "Invalid run id." });
         const body = await readJson(req);
         const parent = await store.readRun(id).catch(() => null);
         if (!parent?.manifest) return send(res, 404, { error: "Run not found." });
         const parentPolicy = parent.manifest.config?.policy || "rule";
         if (parentPolicy !== "rule") {
-          return send(res, 503, { error: "Ensembles run free on the rule policy. A model-policy ensemble needs a cost estimate and a key first." });
+          return send(res, 503, { error: "Repeating an AI-assisted run is not available here yet. Choose a simple run; repeats are free there." });
         }
         const ticks = parent.manifest.ticks?.planned ?? parent.manifest.ticks?.completed ?? 0;
         const replicates = boundedInt(body.replicates, DEFAULT_REPLICATES, MIN_REPLICATES, MAX_REPLICATES);
+        const branchScenario = parent.manifest.parentRunId
+          ? {
+            forkTick: parent.manifest.forkTick ?? parent.manifest.branch?.tick ?? 0,
+            interventions: parent.manifest.branch?.interventions || [],
+          }
+          : {};
         const ensemble = await runEnsemble({
           brief: parent.brief || {},
           population: parent.population,
@@ -574,6 +696,7 @@ export function createAppServer(options = {}) {
           ticks,
           replicates,
           launchShare: parent.manifest.config?.initialReach ?? 0.14,
+          ...branchScenario,
           makePolicy: () => createRulePolicy(),
         });
         const stored = {
@@ -583,6 +706,7 @@ export function createAppServer(options = {}) {
           seeds: ensemble.seeds,
           headline: ensemble.aggregate.headline,
           ticks: ensemble.aggregate.ticks,
+          scenario: ensemble.scenario,
         };
         await store.writeEnsemble(id, stored);
         return send(res, 200, { id, ...stored });
@@ -602,7 +726,7 @@ export function createAppServer(options = {}) {
       }
       const signalMatch = route.match(/^\/api\/runs\/([^/]+)\/signal$/);
       if (signalMatch && req.method === "POST") {
-        const id = decodeURIComponent(signalMatch[1]);
+        const id = segment(signalMatch[1]);
         const run = runs.get(id);
         if (!run) return send(res, 404, { error: "Run not found." });
         if (run.status !== "running") return send(res, 409, { error: "This run has finished. Start a new run to try a signal." });
@@ -627,13 +751,13 @@ export function createAppServer(options = {}) {
       }
       const snapshotMatch = route.match(/^\/api\/runs\/([^/]+)\/snapshots$/);
       if (snapshotMatch && req.method === "GET") {
-        const id = decodeURIComponent(snapshotMatch[1]);
+        const id = segment(snapshotMatch[1]);
         if (!validId(id)) return send(res, 400, { error: "Invalid run id." });
         return send(res, 200, { id, ticks: await store.listSnapshots(id) });
       }
       const snapshotOneMatch = route.match(/^\/api\/runs\/([^/]+)\/snapshots\/(\d+)$/);
       if (snapshotOneMatch && req.method === "GET") {
-        const id = decodeURIComponent(snapshotOneMatch[1]);
+        const id = segment(snapshotOneMatch[1]);
         const tick = Number(snapshotOneMatch[2]);
         if (!validId(id) || !Number.isInteger(tick)) return send(res, 400, { error: "Invalid snapshot request." });
         const snapshot = await store.readSnapshot(id, tick);
@@ -641,25 +765,26 @@ export function createAppServer(options = {}) {
       }
       const cancelMatch = route.match(/^\/api\/runs\/([^/]+)\/cancel$/);
       if (cancelMatch && req.method === "POST") {
-        const id = decodeURIComponent(cancelMatch[1]);
+        const id = segment(cancelMatch[1]);
         const run = runs.get(id);
         if (!run) return send(res, 404, { error: "Run not found." });
         if (run.status !== "running") return send(res, 200, { id, status: run.status });
         run.cancelled = true;
         run.status = "cancelled";
+        run.abortController?.abort();
         emit(run, { phase: "error", error: "Cancelled. The days already written stay readable." });
         return send(res, 200, { id, status: "cancelled", note: "The engine stops between days; finished days are kept." });
       }
       const runMatch = route.match(/^\/api\/runs\/([^/]+)$/);
       if (runMatch && req.method === "GET") {
-        const id = decodeURIComponent(runMatch[1]);
+        const id = segment(runMatch[1]);
         const run = runs.get(id);
         if (!run) return send(res, 404, { error: "Run not found." });
         return send(res, 200, { id, status: run.status, events: run.events });
       }
       const eventsMatch = route.match(/^\/api\/runs\/([^/]+)\/events$/);
       if (eventsMatch && req.method === "GET") {
-        const id = decodeURIComponent(eventsMatch[1]);
+        const id = segment(eventsMatch[1]);
         const run = runs.get(id);
         if (!run) return send(res, 404, { error: "Run not found." });
         res.writeHead(200, { ...SECURITY, "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-store", connection: "keep-alive" });
@@ -672,7 +797,7 @@ export function createAppServer(options = {}) {
       }
       const findingsMatch = route.match(/^\/api\/runs\/([^/]+)\/findings$/);
       if (findingsMatch && req.method === "GET") {
-        const id = decodeURIComponent(findingsMatch[1]);
+        const id = segment(findingsMatch[1]);
         if (!validId(id)) return send(res, 400, { error: "Invalid run id." });
         if (EXAMPLE_IDS.includes(id)) await ensureExamples();
         const run = await store.readRun(id).catch(() => null);
@@ -680,23 +805,56 @@ export function createAppServer(options = {}) {
 
         const stored = run.findings;
         const fresh = url.searchParams.get("recompute") === "1";
-        if (stored?.findings && !fresh) {
+        const provisional = Boolean(run.manifest.status && run.manifest.status !== "complete");
+        if (stored?.findings && stored.runStatus === "complete" && !fresh && !provisional) {
+          // Findings written before findings carried a day are dated from their
+          // own events, so an older run still marks its timeline.
+          const dated = backfillFindingTicks(stored.findings, run.events)
+            .map((finding) => ({ ...humanizeFinding(finding), nextTest: nextTestFor(finding) }));
+          if (dated.some((finding, index) => finding.tick !== stored.findings[index]?.tick)) {
+            await store.writeFindings(id, { ...stored, findings: dated }).catch(() => {});
+          }
           return send(res, 200, {
             id,
             computedAt: stored.computedAt || null,
-            count: stored.count ?? stored.findings.length,
-            findings: stored.findings,
+            count: dated.length,
+            findings: dated,
             eventCount: run.events.length,
             cached: true,
+            provisional: false,
           });
         }
 
         // Detectors over the log, and nothing else: a run whose log is flat
         // returns an empty list rather than a plausible story.
-        const findings = detectFindings(run).map((finding) => ({ ...finding, nextTest: nextTestFor(finding) }));
-        const record = { computedAt: new Date().toISOString(), count: findings.length, findings };
-        await store.writeFindings(id, record).catch(() => {});
-        return send(res, 200, { id, ...record, eventCount: run.events.length, cached: false });
+        const findings = detectFindings(run).map((finding) => ({ ...humanizeFinding(finding), nextTest: nextTestFor(finding) }));
+        const record = { computedAt: new Date().toISOString(), count: findings.length, runStatus: provisional ? "provisional" : "complete", findings };
+        if (!provisional) await store.writeFindings(id, record).catch(() => {});
+        return send(res, 200, { id, ...record, eventCount: run.events.length, cached: false, provisional });
+      }
+
+      // The plan triage: what the run says about the current and future plan the
+      // founder supplied. No model, no second run — a reading of this run's log.
+      const triageMatch = route.match(/^\/api\/runs\/([^/]+)\/triage$/);
+      if (triageMatch && req.method === "GET") {
+        const id = segment(triageMatch[1]);
+        if (!validId(id)) return send(res, 400, { error: "Invalid run id." });
+        if (EXAMPLE_IDS.includes(id)) await ensureExamples();
+        const run = await store.readRun(id).catch(() => null);
+        if (!run?.manifest) return send(res, 404, { error: "Run not found." });
+        // Findings are the "what clicked" half, so they are computed once and
+        // stored exactly as the Findings screen would store them.
+        const stored = run.findings;
+        const provisional = Boolean(run.manifest.status && run.manifest.status !== "complete");
+        const reusableFindings = stored?.findings && stored.runStatus === "complete" && !provisional;
+        const findings = reusableFindings
+          ? backfillFindingTicks(stored.findings, run.events).map((finding) => ({ ...humanizeFinding(finding), nextTest: nextTestFor(finding) }))
+          : detectFindings(run).map((finding) => ({ ...humanizeFinding(finding), nextTest: nextTestFor(finding) }));
+        if (!provisional && !reusableFindings) await store.writeFindings(id, { computedAt: new Date().toISOString(), count: findings.length, runStatus: "complete", findings }).catch(() => {});
+        const triage = planTriage({ run: { ...run, findings }, brief: run.brief || {} });
+        triage.sentence = triageSentence(triage);
+        triage.provisional = provisional;
+        return send(res, 200, triage);
       }
 
       if (route === "/api/analyst" && req.method === "POST") {
@@ -794,7 +952,9 @@ RUN CONTEXT (JSON): ${JSON.stringify({
 
       if (route.startsWith("/api/")) return send(res, 404, { error: "API route not found." });
       if (!["GET", "HEAD"].includes(req.method)) return send(res, 405, "Method not allowed", "text/plain; charset=utf-8");
-      let file = path.resolve(PUBLIC, `.${decodeURIComponent(route)}`);
+      const decodedRoute = segment(route);
+      if (decodedRoute === null) return send(res, 404, "Not found", "text/plain; charset=utf-8");
+      let file = path.resolve(PUBLIC, `.${decodedRoute}`);
       if (file !== PUBLIC && !file.startsWith(PUBLIC + path.sep)) return send(res, 404, "Not found", "text/plain; charset=utf-8");
       if (file === PUBLIC || (fs.existsSync(file) && fs.statSync(file).isDirectory())) file = path.join(file, "index.html");
       if (!fs.existsSync(file) || !fs.statSync(file).isFile()) return send(res, 404, "Not found", "text/plain; charset=utf-8");
@@ -808,6 +968,7 @@ RUN CONTEXT (JSON): ${JSON.stringify({
       return send(res, error.status || (validation ? 400 : 500), { error: clean(error.message, 800) || "Unexpected server error." });
     }
   });
+  server.on("close", () => activeServerInstances.delete(ownerInstanceId));
   return server;
 }
 

@@ -1,9 +1,101 @@
 import { env } from "./env.mjs";
 
 const RETRY = new Set([429, 500, 502, 503, 529]);
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const sleep = (ms, signal) => new Promise((resolve, reject) => {
+  if (signal?.aborted) return reject(abortError());
+  const timer = setTimeout(done, ms);
+  function done() {
+    signal?.removeEventListener("abort", cancel);
+    resolve();
+  }
+  function cancel() {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", cancel);
+    reject(abortError());
+  }
+  signal?.addEventListener("abort", cancel, { once: true });
+});
 const clean = (value) => String(value || "").trim();
 function badRequest(message) { const error = new Error(message); error.status = 400; return error; }
+function abortError() {
+  const error = new Error("The AI request was cancelled.");
+  error.name = "AbortError";
+  return error;
+}
+
+async function boundedFetch(fetchImpl, url, options, { signal, timeoutMs, consumeResponse }) {
+  if (signal?.aborted) throw abortError();
+  const controller = new AbortController();
+  let timeoutError = null;
+  let timer = null;
+  let cancel;
+  const request = Promise.resolve()
+    .then(() => fetchImpl(url, { ...options, signal: controller.signal }))
+    .then(async (response) => ({ response, value: consumeResponse ? await consumeResponse(response) : undefined }))
+    .catch((error) => {
+      if (timeoutError) throw timeoutError;
+      if (signal?.aborted) throw abortError();
+      throw error;
+    });
+  const bounded = [
+    request,
+    new Promise((_, reject) => {
+      timer = setTimeout(() => {
+        timeoutError = new Error("The AI provider request timed out after " + Math.ceil(timeoutMs / 1000) + " seconds.");
+        timeoutError.code = "ETIMEDOUT";
+        controller.abort(timeoutError);
+        reject(timeoutError);
+      }, timeoutMs);
+    }),
+  ];
+  if (signal) {
+    bounded.push(new Promise((_, reject) => {
+      cancel = () => {
+        controller.abort();
+        reject(abortError());
+      };
+      signal.addEventListener("abort", cancel, { once: true });
+    }));
+  }
+  try {
+    return await Promise.race(bounded);
+  } finally {
+    clearTimeout(timer);
+    if (cancel) signal.removeEventListener("abort", cancel);
+  }
+}
+
+async function readStreamChunk(reader, signal, timeoutMs) {
+  if (signal?.aborted) throw abortError();
+  let timer;
+  let cancel;
+  const pending = [
+    reader.read(),
+    new Promise((_, reject) => {
+      timer = setTimeout(() => {
+        const error = new Error("The AI guide response timed out while streaming.");
+        error.code = "ETIMEDOUT";
+        reject(error);
+        reader.cancel(error).catch(() => {});
+      }, timeoutMs);
+    }),
+  ];
+  if (signal) {
+    pending.push(new Promise((_, reject) => {
+      cancel = () => {
+        reject(abortError());
+        reader.cancel().catch(() => {});
+      };
+      signal.addEventListener("abort", cancel, { once: true });
+    }));
+  }
+  try {
+    return await Promise.race(pending);
+  } finally {
+    clearTimeout(timer);
+    if (cancel) signal.removeEventListener("abort", cancel);
+  }
+}
 
 export function chatCompletionsUrl(baseUrl = "") {
   const raw = clean(baseUrl) || "https://api.openai.com/v1";
@@ -35,29 +127,39 @@ function providerError(status, body) {
   return `AI provider error ${status}: ${String(body || "Unknown provider response").slice(0, 350)}`;
 }
 
-async function request(settings, body, fetchImpl) {
+async function request(settings, body, fetchImpl, { signal, timeoutMs, onAdditionalAttempt, readSuccessBody = false }) {
   const config = normalizeOpenAIConfig(settings);
   if (!config.apiKey) throw new Error("Add an OpenAI API key in Settings before starting a live request.");
   for (let attempt = 0; attempt < 6; attempt += 1) {
+    if (signal?.aborted) throw abortError();
+    if (attempt > 0) await onAdditionalAttempt?.();
     let response;
+    let result;
     try {
-      response = await fetchImpl(chatCompletionsUrl(config.baseUrl), {
+      result = await boundedFetch(fetchImpl, chatCompletionsUrl(config.baseUrl), {
         method: "POST",
         headers: { Authorization: `Bearer ${config.apiKey}`, "Content-Type": "application/json" },
         body: JSON.stringify({ ...body, model: body.model || config.model }),
+      }, {
+        signal,
+        timeoutMs,
+        consumeResponse: async (answer) => (!answer.ok || readSuccessBody ? answer.text() : null),
       });
+      response = result.response;
+      if (response.ok) return readSuccessBody ? { response, bodyText: result.value } : response;
     } catch (error) {
+      if (signal?.aborted) throw abortError();
+      if (error.code === "ETIMEDOUT") throw error;
       if (attempt === 5) throw new Error(`Could not reach the AI provider: ${error.message}${error.cause?.code ? ` (${error.cause.code})` : ""}`);
-      await sleep(Math.min(30000, 1000 * 2 ** attempt));
+      await sleep(Math.min(30000, 1000 * 2 ** attempt), signal);
       continue;
     }
-    if (response.ok) return response;
-    const details = await response.text();
+    const details = result.value;
     const error = new Error(providerError(response.status, details));
     error.status = response.status;
     error.body = details;
     if (!RETRY.has(response.status) || /insufficient_quota|billing/i.test(details) || attempt === 5) throw error;
-    await sleep(Math.min(15000, 700 * 2 ** attempt));
+    await sleep(Math.min(15000, 700 * 2 ** attempt), signal);
   }
   throw new Error("The AI provider kept refusing the request.");
 }
@@ -75,27 +177,33 @@ function parseContent(response, json) {
 export async function requestJson({
   settings = {}, model, system, prompt, schema, schemaName = "cruciblefish_response",
   maxTokens = 12000, temperature = 0.4, fetchImpl = globalThis.fetch,
+  signal, timeoutMs = 30000, onAdditionalAttempt,
 }) {
   const body = {
     model, messages: [{ role: "system", content: String(system || "") }, { role: "user", content: String(prompt || "") }],
     max_completion_tokens: maxTokens, temperature,
   };
-  let response;
+  let result;
   if (schema) {
     try {
-      response = await request(settings, { ...body, response_format: { type: "json_schema", json_schema: { name: schemaName, strict: true, schema } } }, fetchImpl);
+      result = await request(settings, { ...body, response_format: { type: "json_schema", json_schema: { name: schemaName, strict: true, schema } } }, fetchImpl, { signal, timeoutMs, onAdditionalAttempt, readSuccessBody: true });
     } catch (error) {
       if (error.status !== 400 || !/response_format|json_schema|structured/i.test(error.body || error.message)) throw error;
-      response = await request(settings, { ...body, response_format: { type: "json_object" } }, fetchImpl);
+      await onAdditionalAttempt?.();
+      result = await request(settings, { ...body, response_format: { type: "json_object" } }, fetchImpl, { signal, timeoutMs, onAdditionalAttempt, readSuccessBody: true });
     }
   } else {
-    response = await request(settings, { ...body, response_format: { type: "json_object" } }, fetchImpl);
+    result = await request(settings, { ...body, response_format: { type: "json_object" } }, fetchImpl, { signal, timeoutMs, onAdditionalAttempt, readSuccessBody: true });
   }
-  return parseContent(response, await response.json());
+  let envelope;
+  try { envelope = JSON.parse(result.bodyText); }
+  catch { throw new Error("The AI provider returned an invalid response."); }
+  return parseContent(result.response, envelope);
 }
 
 export async function streamChat({
   settings = {}, system, messages, maxTokens = 2200, onText = () => {}, fetchImpl = globalThis.fetch,
+  signal, timeoutMs = 30000, streamTimeoutMs = 120000,
 }) {
   const history = (Array.isArray(messages) ? messages : [])
     .filter((message) => message && ["user", "assistant"].includes(message.role) && typeof message.content === "string")
@@ -105,30 +213,41 @@ export async function streamChat({
   const response = await request(settings, {
     messages: [{ role: "system", content: String(system || "") }, ...history],
     max_completion_tokens: maxTokens, stream: true, stream_options: { include_usage: true }, temperature: 0.5,
-  }, fetchImpl);
+  }, fetchImpl, { signal, timeoutMs });
   let text = "";
   let finish = null;
   let usage = null;
   let buffer = "";
   const decoder = new TextDecoder();
-  for await (const chunk of response.body) {
-    buffer += decoder.decode(chunk, { stream: true });
-    let newline;
-    while ((newline = buffer.indexOf("\n")) >= 0) {
-      const line = buffer.slice(0, newline).trim();
-      buffer = buffer.slice(newline + 1);
-      if (!line.startsWith("data:")) continue;
-      const payload = line.slice(5).trim();
-      if (payload === "[DONE]") continue;
-      let event;
-      try { event = JSON.parse(payload); } catch { continue; }
-      if (event.error) throw new Error(event.error.message || "The provider closed the chat stream.");
-      const choice = event.choices?.[0];
-      if (choice?.finish_reason) finish = choice.finish_reason;
-      const delta = choice?.delta?.content;
-      if (delta) { text += delta; onText(delta); }
-      if (event.usage) usage = event.usage;
+  const reader = response.body?.getReader();
+  if (!reader) throw new Error("The guide did not open a response stream.");
+  const deadline = Date.now() + streamTimeoutMs;
+  try {
+    while (true) {
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) throw new Error("The AI guide response timed out while streaming.");
+      const { done, value } = await readStreamChunk(reader, signal, Math.min(timeoutMs, remaining));
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      let newline;
+      while ((newline = buffer.indexOf("\n")) >= 0) {
+        const line = buffer.slice(0, newline).trim();
+        buffer = buffer.slice(newline + 1);
+        if (!line.startsWith("data:")) continue;
+        const payload = line.slice(5).trim();
+        if (payload === "[DONE]") continue;
+        let event;
+        try { event = JSON.parse(payload); } catch { continue; }
+        if (event.error) throw new Error(event.error.message || "The provider closed the chat stream.");
+        const choice = event.choices?.[0];
+        if (choice?.finish_reason) finish = choice.finish_reason;
+        const delta = choice?.delta?.content;
+        if (delta) { text += delta; onText(delta); }
+        if (event.usage) usage = event.usage;
+      }
     }
+  } finally {
+    reader.releaseLock();
   }
   if (!text.trim()) throw new Error("The guide returned an empty response. Try again or choose a different model.");
   return { text, truncated: finish === "length", usage };

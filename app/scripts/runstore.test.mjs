@@ -88,7 +88,7 @@ test("a run round-trips through the store and the index is used for listing", as
   const dir = await tempDir();
   const store = createRunStore(dir);
   await store.createRun({
-    manifest: { id: "run-1", startupName: "SplitBook", status: "running", createdAt: "2026-01-01T00:00:00.000Z" },
+    manifest: { id: "run-1", startupName: "SplitBook", status: "running", createdAt: "2026-01-01T00:00:00.000Z", config: { policy: "llm" } },
     brief: { startupName: "SplitBook" },
   });
   await store.appendEvent("run-1", nextEvent(0, { type: "tick.started", tick: 0 }));
@@ -106,6 +106,7 @@ test("a run round-trips through the store and the index is used for listing", as
   const listed = await store.listRuns();
   assert.deepEqual(listed.map((run) => run.id), ["run-1"]);
   assert.equal(listed[0].status, "running");
+  assert.equal(listed[0].policy, "llm", "the run list keeps enough information to label resumed progress accurately");
 
   await fs.rm(store.indexFile);
   const rebuilt = await store.listRuns();

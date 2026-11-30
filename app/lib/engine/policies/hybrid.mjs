@@ -24,9 +24,9 @@ export function selectCore(agents, share = 0.35, minimum = 8) {
   );
 }
 
-export function createHybridPolicy({ requestJson, settings = {}, model, batchSize = 25, ceiling = null, coreShare = 0.35, weights = {} } = {}) {
+export function createHybridPolicy({ requestJson, settings = {}, model, batchSize = 25, ceiling = null, coreShare = 0.35, weights = {}, signal } = {}) {
   const rule = createRulePolicy(weights);
-  const judged = createModelPolicy({ requestJson, settings, model, batchSize, ceiling });
+  const judged = createModelPolicy({ requestJson, settings, model, batchSize, ceiling, signal });
 
   let core = null;
 
@@ -35,6 +35,8 @@ export function createHybridPolicy({ requestJson, settings = {}, model, batchSiz
     get calls() { return judged.calls; },
     get ceiling() { return judged.ceiling; },
     get degraded() { return judged.degraded; },
+    get degradedReason() { return judged.degradedReason; },
+    get degradedAgents() { return judged.degradedAgents; },
     get coreSize() { return core ? core.size : 0; },
     async decide(ctx) {
       if (!core) core = selectCore(ctx.engine?.agents || ctx.agents, coreShare);

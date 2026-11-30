@@ -91,6 +91,17 @@ test("an unknown action or a missing agent degrades to ignore rather than crashi
   assert.equal(decisions[0].propensity, 0, "propensity is clamped into range");
   assert.ok(decisions.slice(1).every((decision) => decision.action === "ignore"), "omitted agents do nothing");
   assert.ok(decisions.every((decision) => decision.agentId !== "a999"), "an invented id is dropped");
+  assert.equal(policy.degraded, true, "unusable and missing model answers are visible as incomplete");
+  assert.equal(policy.degradedReason, "AI response incomplete");
+});
+
+test("incomplete model replies are recorded in the run timeline", async () => {
+  const engine = world({ count: 4 });
+  const policy = createModelPolicy({ requestJson: async () => ({ decisions: [] }), model: "test-model" });
+  await runTicks(engine, { fromTick: 0, toTick: 0, policy });
+  const warning = engine.events.find((event) => event.type === "policy.degraded");
+  assert.equal(warning?.payload.reason, "AI response incomplete");
+  assert.equal(warning?.payload.skipped, 2, "only the activated customers whose replies were missing are counted");
 });
 
 test("a post is only kept for an agent who could actually post", async () => {
@@ -118,6 +129,22 @@ test("the call ceiling is honoured and reported once per tick", async () => {
   assert.ok(degraded.length >= 1, "the log says the budget ran out");
   assert.equal(degraded[0].payload.reason, "call budget reached");
   assert.equal(degraded[0].payload.ceiling, 4);
+});
+
+test("provider retries count against the hard AI request ceiling", async () => {
+  const engine = world({ count: 5 });
+  const policy = createModelPolicy({
+    model: "test-model",
+    ceiling: 1,
+    requestJson: async ({ onAdditionalAttempt }) => {
+      onAdditionalAttempt();
+      throw new Error("the retry should not reach the provider");
+    },
+  });
+  const decisions = await policy.decide({ tick: 1, engine, agents: engine.agents, feed: new Map(), rng: engine.policyRng });
+  assert.equal(policy.calls, 1, "a retry cannot spend beyond the configured ceiling");
+  assert.equal(policy.degradedReason, "call budget reached");
+  assert.ok(decisions.every((decision) => decision.action === "ignore"));
 });
 
 test("the hybrid policy spends its budget on the most connected agents", async () => {

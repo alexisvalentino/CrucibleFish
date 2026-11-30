@@ -32,6 +32,7 @@ function checkTick(parent, tick) {
  */
 export async function forkRun({
   store, parentId, tick, interventions = [], label = "", id = randomUUID(), createdAt = new Date().toISOString(),
+  ownerPid, ownerInstanceId,
 } = {}) {
   if (!store) throw new Error("forkRun needs a run store.");
   if (!store.validId(parentId)) throw new Error(`Invalid parent run id ${parentId}.`);
@@ -65,6 +66,8 @@ export async function forkRun({
     id,
     createdAt,
     status: "running",
+    ownerPid,
+    ownerInstanceId,
     error: null,
     // A branch is a run of its own. It inherits the parent's world and policy,
     // not its labels: calling a child of the demo a demo would be a lie, and the
@@ -72,6 +75,9 @@ export async function forkRun({
     demo: false,
     fixture: false,
     fixtureVersion: undefined,
+    exampleVersion: undefined,
+    demoKind: null,
+    demoNote: null,
     parentRunId: parentId,
     forkTick: tick,
     seed: parent.manifest.seed,

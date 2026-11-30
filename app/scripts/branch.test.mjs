@@ -244,6 +244,25 @@ test("five replicates of a free run finish and report a range with its count", a
   assert.equal(new Set(ensemble.seeds).size, 5);
 });
 
+test("repeating a branch applies its change only from the fork day onward", async () => {
+  const seed = 91;
+  const population = buildPopulation({ seed, count: 100, segments: neutralSegments() });
+  const graph = buildGraph({ seed, agents: population.agents, channels: CHANNELS });
+  const shared = {
+    brief: BRIEF, population, graph, seed, ticks: 30, replicates: 3,
+    makePolicy: () => createRulePolicy(),
+  };
+  const baseline = await runEnsemble(shared);
+  const changed = await runEnsemble({
+    ...shared,
+    forkTick: 10,
+    interventions: [{ kind: "feature", params: { strength: 1 }, detail: "Add the feature." }],
+  });
+
+  assert.deepEqual(changed.aggregate.ticks.slice(0, 10), baseline.aggregate.ticks.slice(0, 10), "the change must not affect the days before the fork");
+  assert.notDeepEqual(changed.aggregate.ticks.slice(10), baseline.aggregate.ticks.slice(10), "the repeated branch must include the change after the fork");
+});
+
 test("branch summaries compare on the metrics a screen would show", () => {
   const rows = diffSummaries({ day30Active: 20, day30Paying: 3 }, { day30Active: 26, day30Paying: 2 });
   assert.deepEqual(rows.map((row) => row.metric), ["day1Adoption", "day14Active", "day30Active", "day30Paying"]);

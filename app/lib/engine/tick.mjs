@@ -276,10 +276,10 @@ export async function runTicks(engine, { fromTick = 0, toTick, policy, onTick = 
         tick, type: "policy.degraded",
         payload: {
           policy: policy.name || "policy",
-          reason: "call budget reached",
+          reason: policy.degradedReason || "AI response incomplete",
           calls: policy.calls ?? null,
           ceiling: policy.ceiling ?? null,
-          skipped: activated.length,
+          skipped: policy.degradedAgents?.length ?? activated.length,
         },
       });
     }

@@ -131,13 +131,18 @@ export function compareEffect(baselineHeadline, variantHeadline, metric) {
  */
 export async function runEnsemble({
   brief = {}, population, graph = null, config = {}, seed = 1, ticks = 30,
-  replicates = DEFAULT_REPLICATES, makePolicy, launchShare = DEFAULT_LAUNCH_SHARE, onReplicate = null,
+  replicates = DEFAULT_REPLICATES, makePolicy, launchShare = DEFAULT_LAUNCH_SHARE,
+  forkTick = null, interventions = [], onReplicate = null,
 } = {}) {
   if (!population?.agents?.length) throw new Error("runEnsemble needs a population.");
   if (typeof makePolicy !== "function") throw new Error("runEnsemble needs a makePolicy function.");
   const seeds = replicateSeeds(seed, Math.min(MAX_REPLICATES, Math.max(MIN_REPLICATES, Math.round(replicates))));
   const runs = [];
   let calls = 0;
+  const horizon = Math.max(1, Math.round(Number(ticks) || 0));
+  const branchTick = Number.isInteger(forkTick) ? clamp(forkTick, 0, horizon) : null;
+  const scenarioChanges = Array.isArray(interventions) ? interventions : [];
+  let scenario = null;
 
   for (const replicateSeed of seeds) {
     // The engine writes stage, memory and reflection onto the agents it is given.
@@ -147,7 +152,25 @@ export async function runEnsemble({
     const engine = createEngine({ brief, population: world, graph, config, seed: replicateSeed });
     seedLaunch(engine, { share: launchShare });
     const policy = makePolicy({ seed: replicateSeed });
-    const series = await runTicks(engine, { fromTick: 0, toTick: Math.max(0, ticks - 1), policy });
+
+    // Repeat the branch as a full scenario with fresh random streams. Run the
+    // unchanged prefix first so the intervention event is recorded on its day,
+    // after the same-seed prefix and before that day's customer decisions.
+    const splitAt = branchTick ?? 0;
+    const series = splitAt > 0
+      ? await runTicks(engine, { fromTick: 0, toTick: splitAt - 1, policy })
+      : [];
+    if (scenarioChanges.length) engine.applyInterventions(scenarioChanges, { tick: splitAt });
+    if (splitAt < horizon) {
+      series.push(...await runTicks(engine, { fromTick: splitAt, toTick: horizon - 1, policy }));
+    }
+
+    if (!scenario && (branchTick !== null || scenarioChanges.length)) {
+      scenario = {
+        forkTick: branchTick,
+        interventions: engine.interventions.map(({ seq, ...intervention }) => intervention),
+      };
+    }
     calls += policy.calls ?? 0;
     const summary = summariseSeries(series, engine.events, world.agents.length);
     const stages = {};
@@ -157,7 +180,7 @@ export async function runEnsemble({
     if (onReplicate) onReplicate(run);
   }
 
-  return { count: runs.length, seeds, ticks: runs[0]?.series?.length ?? 0, runs, aggregate: aggregateRuns(runs), calls };
+  return { count: runs.length, seeds, ticks: runs[0]?.series?.length ?? 0, runs, aggregate: aggregateRuns(runs), calls, scenario };
 }
 
 /**

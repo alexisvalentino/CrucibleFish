@@ -16,6 +16,7 @@ test("OpenAI-compatible base URLs normalize without duplicate paths", () => {
 
 test("structured requests use the selected model and fall back for limited compatible providers", async () => {
   const calls = [];
+  let additionalAttempts = 0;
   const fetchImpl = async (url, options) => {
     calls.push({ url, body: JSON.parse(options.body) });
     if (calls.length === 1) return Response.json({ error: { message: "response_format json_schema is unsupported" } }, { status: 400 });
@@ -24,9 +25,11 @@ test("structured requests use the selected model and fall back for limited compa
   const result = await requestJson({
     settings: { apiKey: "test", model: "vendor-x", baseUrl: "https://gateway.example/v1" },
     system: "Return JSON", prompt: "test", schemaName: "probe", schema: { type: "object" }, fetchImpl,
+    onAdditionalAttempt: () => { additionalAttempts += 1; },
   });
   assert.deepEqual(result, { ok: true });
   assert.equal(calls.length, 2);
+  assert.equal(additionalAttempts, 1, "the structured-output fallback is counted as another provider request");
   assert.equal(calls[0].body.model, "vendor-x");
   assert.equal(calls[0].body.response_format.type, "json_schema");
   assert.equal(calls[1].body.response_format.type, "json_object");
@@ -60,8 +63,55 @@ test("guide chat streams SSE deltas and preserves the visible message history", 
   assert.equal(result.usage.completion_tokens, 4);
 });
 
+test("a guide stream that stops sending data times out instead of hanging", async () => {
+  await assert.rejects(() => streamChat({
+    settings: { apiKey: "your_api_key_here" },
+    messages: [{ role: "user", content: "What should I check?" }],
+    timeoutMs: 15,
+    streamTimeoutMs: 1000,
+    fetchImpl: async () => new Response(new ReadableStream({ start() {} }), { status: 200 }),
+  }), /timed out while streaming/i);
+});
+
 test("missing credentials fail before a provider request", async () => {
   let called = false;
   await assert.rejects(() => requestJson({ settings: { apiKey: "" }, system: "", prompt: "", fetchImpl: async () => { called = true; } }), /API key/i);
   assert.equal(called, false);
+});
+
+test("a stuck provider request has a deadline", async () => {
+  await assert.rejects(() => requestJson({
+    settings: { apiKey: "your_api_key_here" },
+    prompt: "test",
+    timeoutMs: 15,
+    fetchImpl: async () => new Promise(() => {}),
+  }), /timed out after 1 seconds/i);
+});
+
+test("a provider response with an unfinished body also has a deadline", async () => {
+  const response = new Response(new ReadableStream({ start() {} }), { status: 200 });
+  await assert.rejects(() => requestJson({
+    settings: { apiKey: "your_api_key_here" },
+    prompt: "test",
+    timeoutMs: 15,
+    fetchImpl: async () => response,
+  }), /timed out after 1 seconds/i);
+});
+
+test("cancelling a provider request interrupts a stuck fetch", async () => {
+  const controller = new AbortController();
+  let providerSignal;
+  const request = requestJson({
+    settings: { apiKey: "your_api_key_here" },
+    prompt: "test",
+    signal: controller.signal,
+    timeoutMs: 5000,
+    fetchImpl: async (_url, options) => {
+      providerSignal = options.signal;
+      return new Promise(() => {});
+    },
+  });
+  setTimeout(() => controller.abort(), 10);
+  await assert.rejects(() => request, /cancelled/i);
+  assert.equal(providerSignal.aborted, true, "the provider fetch receives the cancellation");
 });
