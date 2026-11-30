@@ -1,0 +1,448 @@
+// Plan notes: what was and was not actually tested in this run.
+//
+// A founder arrives with two lists — what they have today, and what they are
+// thinking of changing. This module creates a cautious next step for each item
+// and the only evidence it is allowed to use is the run's own log:
+//
+//   clicked  what actually moved, from the findings (each with its day)
+//   planReview current features and possible changes with a rationale and action
+//   keep/narrow/remove legacy buckets kept for existing API callers
+//
+// The honesty rule is the same one the detectors follow: a line that cannot
+// point at something in the log says "no event in this run mentions it" rather
+// than inventing a verdict. A triage is a reading of one run, not a measurement
+// of a market, and the report says so in the same breath.
+
+const STOPWORDS = new Set([
+  "that", "this", "with", "from", "they", "them", "then", "than", "have", "has", "had", "will", "would",
+  "could", "should", "about", "into", "over", "more", "most", "some", "such", "only", "also", "just",
+  "like", "make", "made", "made", "been", "were", "what", "when", "where", "which", "while", "your",
+  "ours", "their", "there", "here", "because", "between", "through", "under", "after", "before", "very",
+  "each", "every", "other", "same", "much", "many", "does", "doing", "done", "need", "needs", "want",
+  "wants", "keep", "keeps", "remove", "removes", "narrow", "add", "adds", "change", "changes", "plan",
+  "plans", "idea", "product", "feature", "features", "user", "users", "people", "customer", "customers",
+]);
+
+export const TRIAGE_BUCKETS = Object.freeze(["clicked", "keep", "narrow", "remove"]);
+
+export const BUCKET_LABELS = Object.freeze({
+  clicked: "Patterns in this run",
+  keep: "Related wording in the run",
+  narrow: "Not shown clearly in the run",
+  remove: "Proposed changes not tested",
+});
+
+const MAX_ITEMS = 12;
+const MAX_EVIDENCE = 6;
+
+/** Distinct, meaningful words in a line of prose. */
+export function tokens(text) {
+  const words = String(text || "").toLowerCase().match(/[a-z][a-z0-9'-]{3,}/g) || [];
+  return [...new Set(words)].filter((word) => !STOPWORDS.has(word));
+}
+
+/**
+ * One list item per line, or per bullet, or per semicolon. A founder writing
+ * "pricing, offline mode, referrals" means three items, not one.
+ */
+export function planItems(text, { max = MAX_ITEMS } = {}) {
+  const parts = String(text || "")
+    .split(/\r?\n|;|\u2022/)
+    .map((part) => part.replace(/^\s*(?:[-*+\u2022]|\d+[.)])\s*/, "").trim())
+    .filter((part) => part.length >= 3);
+  return parts.slice(0, max).map((part) => ({ text: part.slice(0, 200), tokens: tokens(part) }));
+}
+
+/** Adds a token to the vocabulary under one day's worth of context. */
+function note(vocab, token, { seq = null, kind = null, segment = null } = {}) {
+  if (!vocab.has(token)) vocab.set(token, { seqs: [], kinds: new Set(), segments: new Set() });
+  const entry = vocab.get(token);
+  if (Number.isInteger(seq) && !entry.seqs.includes(seq)) entry.seqs.push(seq);
+  if (kind) entry.kinds.add(kind);
+  if (segment) entry.segments.add(segment);
+}
+
+/**
+ * Every word the run itself used, with the events and segments behind it. This
+ * is the only thing an item is matched against, so "the run exercised this"
+ * means the log contains the word, not that a model felt it was relevant.
+ */
+export function runVocabulary(run) {
+  const vocab = new Map();
+  const segmentOf = new Map((run?.population?.agents || []).map((agent) => [agent.id, agent.segmentId]));
+
+  for (const segment of run?.population?.segments || []) {
+    for (const token of [...tokens(segment.id), ...tokens(segment.name)]) note(vocab, token, { segment: segment.id });
+  }
+
+  for (const finding of run?.findings || []) {
+    const segments = [...new Set((finding.agentIds || []).map((id) => segmentOf.get(id)).filter(Boolean))];
+    const seq = (finding.eventSeqs || [])[0] ?? null;
+    for (const token of [...tokens(finding.title), ...tokens(finding.detail)]) {
+      note(vocab, token, { seq, kind: finding.kind });
+      for (const segment of segments) note(vocab, token, { segment, kind: finding.kind });
+    }
+  }
+
+  for (const event of run?.events || []) {
+    const payload = event.payload || {};
+    const text = [payload.text, payload.reason, payload.label, payload.detail, payload.to].filter((value) => typeof value === "string").join(" ");
+    if (!text.trim()) continue;
+    const kind = event.type === "post.created" ? "post" : event.type === "agent.decided" ? "decision" : event.type;
+    const segment = event.actor ? segmentOf.get(event.actor) : null;
+    for (const token of tokens(text).slice(0, 24)) note(vocab, token, { seq: event.seq, kind, segment });
+  }
+
+  return vocab;
+}
+
+const POSITIVE_KINDS = new Set(["cascade", "tipping-point"]);
+
+/** What one plan item looks like after the log has been read. */
+function assess(item, vocab) {
+  const hits = item.tokens.map((token) => vocab.get(token)).filter(Boolean);
+  const kinds = new Set(hits.flatMap((hit) => [...hit.kinds]));
+  const exercised = hits.length > 0;
+  const positiveHits = hits.filter((hit) => [...hit.kinds].some((kind) => POSITIVE_KINDS.has(kind)));
+  const frictionHits = hits.filter((hit) => hit.kinds.has("friction"));
+  const citedHits = positiveHits.length || frictionHits.length ? [...positiveHits, ...frictionHits] : hits;
+  const seqs = [...new Set(citedHits.flatMap((hit) => hit.seqs))].slice(0, MAX_EVIDENCE);
+  const segments = [...new Set(citedHits.flatMap((hit) => [...hit.segments]))];
+  const positive = positiveHits.length > 0;
+  const friction = frictionHits.length > 0;
+  return {
+    text: item.text,
+    exercised,
+    eventSeqs: seqs,
+    segments,
+    positive,
+    friction,
+    signal: !exercised ? "unmentioned" : positive && friction ? "mixed" : friction ? "friction" : positive ? "promising" : "mentioned",
+  };
+}
+
+function closestFinding(item, findings, kinds) {
+  const itemTokens = new Set(item.tokens);
+  return (findings || [])
+    .filter((finding) => !kinds?.length || kinds.includes(finding.kind))
+    .map((finding) => {
+      const findingTokens = new Set(tokens(`${finding.title || ""} ${finding.detail || ""}`));
+      const overlap = [...itemTokens].filter((token) => findingTokens.has(token));
+      return { finding, overlap };
+    })
+    .filter((candidate) => candidate.overlap.length > 0)
+    .sort((a, b) => b.overlap.length - a.overlap.length || (b.finding.weight || 0) - (a.finding.weight || 0))[0]?.finding || null;
+}
+
+function relatedEventClue(item, found, run) {
+  const itemTokens = new Set(item.tokens);
+  const candidates = (run?.events || [])
+    .filter((event) => found.eventSeqs.includes(event.seq))
+    .map((event) => {
+      const payload = event.payload || {};
+      const text = [payload.text, payload.reason, payload.detail, payload.label, payload.to]
+        .find((value) => typeof value === "string" && value.trim()) || "";
+      const overlap = tokens(text).filter((token) => itemTokens.has(token)).length;
+      return { event, text, overlap };
+    })
+    .filter((candidate) => candidate.text && candidate.overlap)
+    .sort((a, b) => b.overlap - a.overlap || (b.event.tick || 0) - (a.event.tick || 0));
+  const match = candidates[0];
+  if (!match) return null;
+  const day = Number.isInteger(match.event.tick) ? `Day ${match.event.tick}: ` : "";
+  return {
+    title: `${day}“${match.text}”`,
+    detail: "An example message from this simulation, not real customer feedback.",
+    tick: Number.isInteger(match.event.tick) ? match.event.tick : null,
+    kind: "simulation-mention",
+    eventSeqs: [match.event.seq],
+  };
+}
+
+function currentPlanAction(item, run, vocab) {
+  const found = assess(item, vocab);
+  const findingKinds = found.friction ? ["friction"] : found.positive ? [...POSITIVE_KINDS] : [];
+  const finding = findingKinds.length ? closestFinding(item, run?.findings, findingKinds) : null;
+  const clue = finding ? {
+    title: finding.title,
+    detail: finding.detail,
+    tick: Number.isInteger(finding.tick) ? finding.tick : null,
+    kind: finding.kind,
+    eventSeqs: (finding.eventSeqs || []).slice(0, MAX_EVIDENCE),
+  } : null;
+  const mention = found.exercised && !found.friction && !found.positive
+    ? relatedEventClue(item, found, run)
+    : null;
+
+  if (found.friction) {
+    return {
+      text: item.text,
+      verdict: "FIX FIRST",
+      signal: found.signal,
+      rationale: clue
+        ? "Several example customers stopped for a similar reason. Check this part with real customers before changing it; the run cannot prove it made them stop."
+        : "A similar reason for stopping appeared in the run. Check this part with real customers before changing it; the run cannot prove it made them stop.",
+      nextStep: `Ask five real customers to try “${item.text}” without help. Watch whether each person gets a useful result, then fix the point where they stop.`,
+      clue,
+    };
+  }
+
+  if (found.positive) {
+    return {
+      text: item.text,
+      verdict: "FOCUS NEXT",
+      signal: found.signal,
+      rationale: clue
+        ? "More example customers started using the idea after related activity. That does not prove this feature caused the increase, but it is worth checking with real customers."
+        : "The run has a positive clue related to this feature. Check whether it helps people get started or return; the run cannot prove it works.",
+      nextStep: `Show “${item.text}” to five real customers. Watch whether it helps them get started or return, then compare what they do with your current version.`,
+      clue,
+    };
+  }
+
+  if (found.exercised) {
+    return {
+      text: item.text,
+      verdict: "CHECK WITH CUSTOMERS",
+      signal: found.signal,
+      rationale: mention
+        ? "The run includes this example message, but it does not show whether the feature caused a result. Check it with real customers before deciding whether it helps."
+        : "The run mentions something related, but it does not show that this feature caused a result. Ask real customers to use it before deciding whether it helps.",
+      nextStep: `Ask five real customers to use “${item.text}” without prompting. Record whether they finish the task and what gets in their way.`,
+      clue: mention,
+    };
+  }
+
+  return {
+    text: item.text,
+    verdict: "TEST BEFORE CUTTING",
+    signal: found.signal,
+    rationale: "The run did not show a clear result for this feature. That is not a reason to remove it; the run did not test it directly.",
+    nextStep: `Ask five real customers to try “${item.text}” as part of the main task. Watch whether they finish and where they get stuck before deciding what to change.`,
+    clue: null,
+  };
+}
+
+function matchingBranchChange(item, run) {
+  const candidates = run?.manifest?.branch?.interventions || [];
+  const itemWords = tokens(item.text);
+  if (!itemWords.length) return null;
+  return candidates.find((intervention) => {
+    const appliedWords = new Set(tokens(`${intervention.label || ""} ${intervention.detail || ""}`));
+    const overlap = itemWords.filter((word) => appliedWords.has(word)).length;
+    return overlap >= Math.min(2, itemWords.length);
+  }) || null;
+}
+
+function proposedPlanAction(item, hasCurrent, run) {
+  const applied = matchingBranchChange(item, run);
+  if (applied) {
+    return {
+      text: item.text,
+      verdict: "TESTED IN SIMULATION",
+      rationale: "A separate practice run tried this change. This shows one possible outcome under the simulation's assumptions, not what real customers will do.",
+      nextStep: "Compare this run with the original, then test the same change with five real customers.",
+      clue: { title: applied.label || item.text, detail: applied.detail || "This change was applied in the saved branch.", tick: Number.isInteger(applied.startTick) ? applied.startTick : null, kind: "intervention" },
+    };
+  }
+  return {
+    text: item.text,
+    verdict: "NOT TESTED",
+    rationale: "This change was not applied in the simulation, so the results cannot show whether it helps or hurts.",
+    nextStep: hasCurrent
+      ? `Compare the current version with one that changes only “${item.text}”. Ask five real customers to try both and watch what they choose.`
+      : `Show “${item.text}” to five real customers and compare it with how they solve the problem today. Watch what they do before building it.`,
+    clue: null,
+  };
+}
+
+function decisionFor(result, run) {
+  const current = String(result.current || "").trim();
+  const future = String(result.future || "").trim();
+  const nextChange = planItems(future)[0]?.text;
+  const fixFirst = result.planReview?.current.find((item) => item.verdict === "FIX FIRST");
+  const simulatedChange = result.planReview?.proposed.find((item) => item.verdict === "TESTED IN SIMULATION");
+
+  if (fixFirst) {
+    return {
+      word: "FIX FIRST",
+      title: `Check “${fixFirst.text}” before adding another feature.`,
+      reason: "Several example customers stopped for a similar reason. Check this part with real customers before changing it; the run cannot prove it made them stop.",
+      next: fixFirst.nextStep,
+    };
+  }
+
+  if (current && future) {
+    if (simulatedChange) {
+      return {
+        word: "COMPARE",
+        title: "Compare the changed run with the original, then check with customers.",
+        reason: "A separate practice run tried this change. That is one computer-run result, not proof of what customers want.",
+        next: simulatedChange.nextStep,
+      };
+    }
+    return {
+      word: "COMPARE",
+      title: "Compare the current version with one new idea.",
+      reason: "This run did not compare the two versions, so it cannot show which one works better.",
+      next: `Show the current version and one that changes “${nextChange || "your new idea"}” to five real customers. Ask each person to try both, then compare what they do.`,
+    };
+  }
+
+  if (future) {
+    if (simulatedChange) {
+      return {
+        word: "REVIEW",
+        title: "Review the changed run before building the change.",
+        reason: "A separate practice run tried this change. Check its result with real target customers before deciding.",
+        next: simulatedChange.nextStep,
+      };
+    }
+    return {
+      word: "TEST",
+      title: "Test the new idea before building it.",
+      reason: "This idea was not tried in the run, so the results cannot show whether it helps or hurts.",
+      next: `Try “${nextChange || "the new idea"}” with five real customers. Keep the rest of the product the same and watch whether they complete the main task.`,
+    };
+  }
+
+  if (current) {
+    return {
+      word: "WAIT",
+      title: "Wait before changing direction.",
+      reason: "This run did not test each current feature separately, so it cannot tell you what to keep or remove.",
+      next: "Ask five real customers to try the current version. Watch what they use, where they get stuck, and what they would change before deciding what to build or remove.",
+    };
+  }
+
+  if (!result.hasPivot) {
+    const findings = result.clicked || [];
+    const topFriction = findings.find((finding) => finding.kind === "friction");
+    const topPositive = findings.find((finding) => POSITIVE_KINDS.has(finding.kind));
+    const reason = topFriction
+      ? `The clearest pattern was a repeated reason for stopping in this simulation: ${topFriction.title.toLowerCase()}. Treat it as a question for real customers, not as customer feedback.`
+      : topPositive
+        ? `The clearest pattern in this simulation was ${topPositive.title.toLowerCase()}. It is a lead to check with real people, not proof that the idea will work.`
+        : "This run did not show a clear repeated pattern, so it cannot give a go-or-no-go answer.";
+    const next = topFriction
+      ? "Give five target customers the first-use task. Watch where they get stuck, then ask what would make the result worth returning for."
+      : topPositive
+        ? "Try the same message or action with five real customers. Watch what they do instead of asking only whether they like it."
+        : "Show the idea to five real customers. Watch them try the main task before asking what they would pay for.";
+    return {
+      word: "TEST",
+      title: "Test the idea with real customers before committing.",
+      reason,
+      next,
+    };
+  }
+  return { word: "TEST", title: "Test the idea with real customers before committing.", reason: "This run can help choose what to check next, but it cannot prove what customers will do.", next: "Show the idea to five target customers and watch them try the main task." };
+}
+
+/**
+ * The triage itself.
+ *
+ * @param {object} options
+ * @param {object} options.run      a stored run: population, events, findings
+ * @param {object} options.brief    the founder's brief, with currentPlan/futurePlan
+ * @returns {{hasPivot:boolean, current:string, future:string, clicked:Array, keep:Array, narrow:Array, remove:Array, planReview:object, buckets:object}}
+ */
+export function planTriage({ run, brief = {} } = {}) {
+  const current = String(brief?.currentPlan || "").trim();
+  const future = String(brief?.futurePlan || "").trim();
+  const hasPivot = Boolean(current || future);
+
+  const clicked = (run?.findings || []).slice(0, 5).map((finding) => ({
+    bucket: "clicked",
+    title: finding.title,
+    detail: finding.detail,
+    tick: Number.isInteger(finding.tick) ? finding.tick : null,
+    kind: finding.kind,
+    eventSeqs: (finding.eventSeqs || []).slice(0, MAX_EVIDENCE),
+    agentIds: (finding.agentIds || []).slice(0, MAX_EVIDENCE),
+    why: Number.isInteger(finding.tick) ? `Day ${finding.tick}, from ${(finding.eventSeqs || []).length} events in this log.` : "",
+  }));
+
+  const result = { hasPivot, current, future, clicked, keep: [], narrow: [], remove: [], planReview: { current: [], proposed: [] }, buckets: {} };
+  if (!hasPivot) {
+    result.buckets = { clicked: clicked.length, keep: 0, narrow: 0, remove: 0 };
+    result.decision = decisionFor(result, run);
+    return result;
+  }
+
+  const vocab = runVocabulary(run);
+
+  for (const item of planItems(current)) {
+    const found = assess(item, vocab);
+    result.planReview.current.push(currentPlanAction(item, run, vocab));
+    if (!found.exercised || found.friction) {
+      result.narrow.push({
+        bucket: "narrow",
+        source: "current",
+        text: found.text,
+        signal: found.signal,
+        positive: false,
+        friction: found.friction,
+        eventSeqs: found.eventSeqs,
+        segments: found.segments,
+        why: found.exercised
+          ? "Related wording appeared alongside a repeated simulated reason for stopping. This does not show that this part of the offer caused the problem; ask real customers."
+          : "No related wording appeared in the run. That does not mean this part fails; the run did not test it directly.",
+      });
+    } else {
+      result.keep.push({
+        bucket: "keep",
+        source: "current",
+        text: found.text,
+        signal: "mentioned",
+        positive: false,
+        friction: false,
+        why: "Related wording appeared in a simulated event. This does not show that this part of the offer caused the result.",
+        eventSeqs: found.eventSeqs,
+        segments: found.segments,
+      });
+    }
+  }
+
+  for (const item of planItems(future)) {
+    const action = proposedPlanAction(item, Boolean(current), run);
+    result.planReview.proposed.push(action);
+    result.remove.push({
+      bucket: "remove",
+      source: "future",
+      text: item.text,
+      signal: action.verdict === "TESTED IN SIMULATION" ? "tested-in-simulation" : "not-tested",
+      positive: false,
+      friction: false,
+      why: action.rationale,
+      eventSeqs: action.clue?.eventSeqs || [],
+    });
+  }
+
+  result.buckets = {
+    clicked: result.clicked.length,
+    keep: result.keep.length,
+    narrow: result.narrow.length,
+    remove: result.remove.length,
+  };
+  result.decision = decisionFor(result, run);
+  return result;
+}
+
+/**
+ * One paragraph for the report: what the run did not test, stated before any
+ * plan labels can be mistaken for a recommendation.
+ */
+export function triageSentence(triage) {
+  if (!triage?.hasPivot) return "";
+  if (triage.planReview?.proposed?.some((item) => item.verdict === "TESTED IN SIMULATION")) {
+    return "A separate practice run tried a matching change. Compare it with the original, then check the result with real customers. This does not prove people want the change.";
+  }
+  if (triage.current && triage.future) {
+    return "This run did not test each current feature separately or try the new ideas. Its clues can help you choose what to check next, but they cannot prove which features work. Compare one idea with the current version using real customers.";
+  }
+  if (triage.future) {
+    return "This run did not try the new ideas, so it cannot show whether they help or hurt. Compare one with the current version using real customers.";
+  }
+  return "This run did not test each current feature separately. Its clues can help you choose what to check, but they cannot prove what to keep or remove. Watch real customers try the current version before deciding.";
+}

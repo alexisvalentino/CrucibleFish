@@ -1,7 +1,12 @@
 // Print-ready report, built from the same view model the studio reads.
 // No model call, no extra provider cost.
+//
+// The report is written to be read by a person who was not in the room, and to
+// be explained out loud in a demo: one paragraph that says what happened, the
+// findings in plain words with what would settle each one, and the tables moved
+// to an appendix where they cannot crowd the explanation.
 
-import { STAGES, STAGE_LABELS, STAGE_STYLE, stageAt, stageCountsAt } from "./lens.mjs";
+import { STAGES, STAGE_LABELS, stageAt, stageCountsAt } from "./lens.mjs";
 
 const $ = (selector) => (typeof document === "undefined" ? null : document.querySelector(selector));
 const params = typeof location === "undefined" ? new URLSearchParams() : new URLSearchParams(location.search);
@@ -41,7 +46,9 @@ function table(caption, head, rows, foot) {
     tbody.append(tr);
   }
   node.append(tbody);
-  return node;
+  const wrap = el("div", "rep-table-wrap");
+  wrap.append(node);
+  return wrap;
 }
 
 function keyFigure(label, value, note) {
@@ -51,34 +58,322 @@ function keyFigure(label, value, note) {
   return box;
 }
 
-function render(view, tick) {
+const KIND_WORD = {
+  cascade: "word of mouth",
+  "tipping-point": "a sudden change",
+  "segment-divergence": "groups responding differently",
+  friction: "a repeated simulated reason for stopping",
+};
+
+const KIND_TABLE_WORD = {
+  cascade: "Word spread",
+  "tipping-point": "Sudden jump",
+  "segment-divergence": "Groups differed",
+  friction: "Reason repeated",
+};
+
+const DEFAULT_DECISION = {
+  word: "TEST",
+  title: "Test the idea with real customers before committing.",
+  reason: "This run can help you choose a real-world check, but it cannot prove what customers will do.",
+  next: "Show the idea to five target customers and watch them try the main task.",
+};
+
+const RATE_COPY = {
+  awareness: "hearing about the idea",
+  trial: "trying it",
+  retention: "continuing to use it",
+  paid: "paying for it",
+};
+
+const lowerFirst = (text) => String(text || "").replace(/^(\p{Lu})(\p{Ll})/u, (_, first, rest) => first.toLowerCase() + rest);
+
+/**
+ * One paragraph for the front page. It says what was run, where it ended, and
+ * what the log supports — in that order, because that is the order a reader
+ * needs it in. No jargon a founder would have to look up.
+ */
+export function summaryParagraph(view, tick, findings = []) {
+  const counts = stageCountsAt(view, tick);
+  const active = counts.active + counts.paying;
+  const total = view.agents.length;
+  const days = view.ticks?.planned || view.series.length || 0;
+  const day = Number.isInteger(tick) ? tick + 1 : 1;
+  const sentences = [];
+
+  sentences.push(`${view.startupName} was explored in a ${days}-day practice run with ${total} example customer${total === 1 ? "" : "s"} created by a computer.`);
+  const payingNote = counts.paying ? `including ${counts.paying} paying ${counts.paying === 1 ? "customer" : "customers"}` : "with no paying customers";
+  sentences.push(`By day ${day}, ${active} of them ${active === 1 ? "was" : "were"} still using it, ${payingNote}.`);
+  if (counts.churned || counts.lapsed) sentences.push(`${counts.lapsed} had stopped for now, and ${counts.churned} had left for good.`);
+
+  if (findings.length) {
+    const strongest = findings[0];
+    const where = Number.isInteger(strongest.tick) ? ` on day ${strongest.tick + 1}` : "";
+    const title = humanDayLabels(String(strongest.title || "a pattern")).replace(/^day\s+\d+:\s*/i, "");
+    if (strongest.kind === "friction") {
+      const count = Number(strongest.title?.match(/^(\d+)/)?.[1]);
+      const people = count ? `${count} example customers` : "some example customers";
+      sentences.push(`The run showed ${findings.length} pattern${findings.length === 1 ? "" : "s"}. The clearest was that ${people} stopped for the same simulated reason${where}. This is not real customer feedback.`);
+    } else {
+      sentences.push(`The run showed ${findings.length} pattern${findings.length === 1 ? "" : "s"}. The clearest was ${KIND_WORD[strongest.kind] || "a pattern"}${where}: ${lowerFirst(title)}.`);
+    }
+  } else {
+    sentences.push("This run did not show a clear pattern. That does not tell us whether the idea will work in the real world.");
+  }
+  return sentences.join(" ");
+}
+
+export function reportTick(seriesLength, requestedDay) {
+  const lastTick = Math.max(0, seriesLength - 1);
+  if (requestedDay === null || requestedDay === undefined || String(requestedDay).trim() === "") return lastTick;
+  const requested = Number(requestedDay);
+  return Number.isInteger(requested) ? Math.max(0, Math.min(requested, lastTick)) : lastTick;
+}
+
+export function reportAvailability(view) {
+  if (view?.status === "complete") return null;
+  if (view?.status === "running") {
+    return "This simulation is still running. The results and PDF will be ready after all days finish.";
+  }
+  return "This simulation did not finish, so it has no final results or PDF.";
+}
+
+function showUnavailableReport(view) {
+  const root = $("#reportRoot");
+  if (!root) return;
+  const print = $("#printReportBtn");
+  if (print) print.disabled = true;
+  root.textContent = "";
+  root.setAttribute("aria-busy", "false");
+  const box = el("section", "rep-section rep-unavailable");
+  box.append(el("h1", null, view?.status === "running" ? "Simulation still running" : "No finished report yet"));
+  box.append(el("p", "rep-caveat", reportAvailability(view)));
+  const back = el("a", "rep-back", "Return to the studio");
+  back.href = "/";
+  box.append(back);
+  root.append(box);
+}
+
+function decisionSection(decision = DEFAULT_DECISION, { decisionRule = "", example = false } = {}) {
+  const result = { ...DEFAULT_DECISION, ...(decision || {}) };
+  const box = el("section", "rep-section rep-decision");
+  const head = el("div", "rep-decision-head");
+  head.append(el("h2", null, "Decision for your next step"));
+  head.append(el("span", "rep-decision-word", result.word));
+  box.append(head);
+  box.append(el("h3", "rep-decision-title", result.title));
+  box.append(el("p", "rep-decision-why", result.reason));
+  const next = el("div", "rep-decision-next");
+  next.append(el("strong", null, "Next step"), el("p", null, result.next));
+  box.append(next);
+  const rule = el("div", "rep-decision-next");
+  rule.append(
+    el("strong", null, decisionRule ? (example ? "Example: what to look for" : "What to look for with real customers") : "Before you test"),
+    el("p", null, decisionRule || "Write down what customer behavior would make you keep, change, or pause this plan. Five conversations can help you learn; they do not prove demand."),
+  );
+  box.append(rule);
+  box.append(el("p", "rep-decision-limit", "This is a recommendation for what to test next, not a verdict from real customers."));
+  return box;
+}
+
+function recommendationUnavailable() {
+  const box = el("section", "rep-section rep-decision rep-decision-unavailable");
+  box.append(el("h2", null, "Recommendation unavailable"));
+  box.append(el("p", "rep-decision-why", "The recommendation could not be loaded. Reload this report to try again; the saved run details are still below."));
+  return box;
+}
+
+function degradedPolicyNotice(events = []) {
+  if (!events.length) return null;
+  const reasons = new Set(events.map((item) => String(item.payload?.reason || "")));
+  const days = new Set(events.map((item) => item.tick ?? item.payload?.tick).filter(Number.isInteger)).size;
+  const details = [];
+  if ([...reasons].some((reason) => reason.includes("AI response incomplete"))) {
+    details.push("Some AI replies were incomplete, so some customer choices were left unchanged.");
+  }
+  if ([...reasons].some((reason) => reason.includes("call budget reached"))) {
+    details.push("The AI request limit was reached, so the run continued without every planned AI reply.");
+  }
+  const dayLabel = days ? " · " + days + " day" + (days === 1 ? "" : "s") : "";
+  return el("p", "rep-caveat rep-degraded", "AI run note" + dayLabel + ": " + details.join(" ") + " Treat these patterns as questions to check with real customers, not a final verdict.");
+}
+
+function findingCard(finding) {
+  const card = el("article", "rep-finding");
+  const head = el("div", "rep-finding-head");
+  head.append(el("span", "rep-finding-kind", KIND_WORD[finding.kind] || "pattern"));
+  head.append(el("strong", null, humanDayLabels(finding.title || "Untitled pattern")));
+  card.append(head);
+  if (finding.detail) card.append(el("p", "rep-finding-detail", finding.detail));
+  const foot = el("div", "rep-finding-foot");
+  if (Number.isInteger(finding.tick)) foot.append(el("span", null, `Day ${finding.tick + 1}`));
+  if (finding.eventSeqs?.length) foot.append(el("span", null, `${finding.eventSeqs.length} linked updates shown`));
+  card.append(foot);
+  if (finding.nextTest) {
+    const test = el("div", "rep-finding-test");
+    test.append(el("b", null, "A real-world way to check"));
+    test.append(el("p", null, finding.nextTest));
+    card.append(test);
+  }
+  return card;
+}
+
+function humanDayLabels(text) {
+  return String(text).replace(/\bday\s+(\d+)\b/gi, (_match, day) => `Day ${Number(day) + 1}`);
+}
+
+function findingsSection(findings) {
+  const box = section("Patterns in this run", "These are clues from a simulation. Check them with real customers before making a decision.");
+  box.className += " rep-findings";
+  if (!findings.length) {
+    box.append(el("p", "rep-note", "No clear pattern showed up in this run. Talk with real customers or try a small real-world test before deciding what it means."));
+    return box;
+  }
+  for (const finding of findings) box.append(findingCard(finding));
+  return box;
+}
+
+function triageSection(triage) {
+  if (!triage) return null;
+  const box = section("Feedback on each feature", triage.sentence || "");
+  box.className += " rep-triage";
+  if (!triage.hasPivot) {
+    box.append(el("p", "rep-note", "No features or new ideas were added for this run. List them when you start the next run to get a verdict and next step for each one."));
+    return box;
+  }
+  const bucket = (title, note, lines, emptyText) => {
+    const group = el("div", "rep-bucket");
+    group.append(el("h3", null, `${title} · ${lines.length}`));
+    group.append(el("p", "rep-note", note));
+    if (!lines.length) {
+      group.append(el("p", "rep-bucket-empty", emptyText));
+      return group;
+    }
+    const list = el("ul", "rep-bucket-list");
+    for (const line of lines) {
+      const item = el("li", "rep-plan-item");
+      const head = el("div", "rep-plan-head");
+      head.append(el("strong", null, line.text));
+      head.append(el("span", "rep-plan-verdict", line.verdict || "CHECK WITH CUSTOMERS"));
+      item.append(head);
+      const rationale = el("div", "rep-plan-rationale");
+      rationale.append(el("strong", null, "Why this verdict"));
+      rationale.append(el("p", null, line.rationale || line.why || "The run does not give a clear answer for this item."));
+      item.append(rationale);
+      if (line.clue) {
+        const clue = el("div", "rep-plan-clue");
+        clue.append(el("strong", null, "What happened in this run"));
+        clue.append(el("p", null, humanDayLabels(line.clue.title || line.clue.detail || "A related pattern appeared in the run.")));
+        if (line.clue.detail && line.clue.title) clue.append(el("p", "rep-plan-detail", line.clue.detail));
+        item.append(clue);
+      }
+      const next = el("div", "rep-plan-next");
+      next.append(el("strong", null, "Next step"), el("p", null, line.nextStep || "Check this with real target customers before deciding."));
+      item.append(next);
+      list.append(item);
+    }
+    group.append(list);
+    return group;
+  };
+
+  const legacyCurrent = [...(triage.keep || []), ...(triage.narrow || [])].filter((line) => line.source === "current").map((line) => ({
+    text: line.text,
+    verdict: "TEST BEFORE CUTTING",
+    rationale: line.why,
+    nextStep: "Ask real target customers to try this feature before deciding whether to keep or remove it.",
+  }));
+  const legacyProposed = (triage.remove || []).filter((line) => line.source === "future").map((line) => ({
+    text: line.text,
+    verdict: "NOT TESTED",
+    rationale: line.why,
+    nextStep: "Compare this idea with today's offer using real target customers.",
+  }));
+  const review = triage.planReview || { current: legacyCurrent, proposed: legacyProposed };
+  box.append(bucket("What customers can use today", "These verdicts point to what is worth checking next. They do not prove that a feature works or fails.", review.current || [], "No current features were listed."));
+  const simulatedChange = (review.proposed || []).some((item) => item.verdict === "TESTED IN SIMULATION");
+  box.append(bucket(
+    simulatedChange ? "Ideas to try next · tested in a practice run" : "Ideas to try next · not tested",
+    simulatedChange ? "A change was tried in a separate practice run. Compare it with the original; it is still not proof from customers." : "These ideas were not tested in this run. Compare one with the current version before deciding whether to build it.",
+    review.proposed || [],
+    "No next ideas were listed.",
+  ));
+  box.append(el("p", "rep-caveat", "This run alone is not enough reason to remove a feature. Check it with real customers before deciding."));
+  return box;
+}
+
+function rangeCount(value, total) {
+  if (!Number.isFinite(value?.median)) return "Not available";
+  const middle = Math.round(value.median);
+  const low = Number.isFinite(value.low) ? Math.round(value.low) : middle;
+  const high = Number.isFinite(value.high) ? Math.round(value.high) : middle;
+  return `${middle} of ${total} · range ${low}–${high}`;
+}
+
+function repeatRangeSection(view) {
+  const ensemble = view.ensemble;
+  if (!ensemble?.count) return null;
+
+  const scenario = ensemble.scenario;
+  const isChanged = Boolean(scenario?.interventions?.length);
+  const box = section(
+    isChanged ? `Results across ${ensemble.count} repeats of this change` : `Results across ${ensemble.count} repeats`,
+    `The middle result and range across ${ensemble.count} computer-run repeats.`,
+  );
+  const facts = el("dl", "rep-facts");
+  for (const [label, metric] of [["Using it on the last day", "day30Active"], ["Paying on the last day", "day30Paying"]]) {
+    const row = el("div");
+    row.append(el("dt", null, label), el("dd", null, rangeCount(ensemble.headline?.[metric], view.agents.length)));
+    facts.append(row);
+  }
+  box.append(facts);
+
+  if (isChanged) {
+    const changes = scenario.interventions.map((item) => {
+      const detail = String(item.detail || item.label || "the saved change").replace(/[.!?]+$/, "");
+      const startTick = Number.isInteger(item.startTick) ? item.startTick : scenario.forkTick;
+      const start = Number.isInteger(startTick) ? ` from day ${startTick + 1}` : "";
+      return `${detail}${start}`;
+    }).filter(Boolean).join("; ");
+    box.append(el("p", "rep-note", `These repeats included ${changes || "the saved change"}.`));
+  }
+  box.append(el("p", "rep-caveat", "This range shows variation between computer runs. It is not a range for real customers or the market."));
+  return box;
+}
+
+function render(view, tick, extra = {}) {
   const root = $("#reportRoot");
   if (!root) throw new Error("The report page has no root element.");
   document.title = `${view.startupName} — CrucibleFish report`;
   root.textContent = "";
   root.setAttribute("aria-busy", "false");
+  if (reportAvailability(view)) {
+    showUnavailableReport(view);
+    return;
+  }
 
   const counts = stageCountsAt(view, tick);
   const active = counts.active + counts.paying;
   const total = view.agents.length;
   const lastTick = Math.max(0, (view.ticks?.completed || view.series.length || 1) - 1);
+  const day = tick + 1;
+  const findings = extra.findings || view.findings || [];
+  const triage = extra.triage || null;
 
-  // Header
+  // Header. Only what a reader needs to place the run; the rest is provenance.
   const head = el("header", "rep-head");
-  head.append(el("p", "rep-kicker", view.fixture ? "Generated fixture run" : view.legacy ? "Converted legacy run" : view.demo ? "Demo run" : "Live run"));
+  const exampleLabel = view.demoKind === "real-world" ? "Real-world market example" : "Worked example";
+  head.append(el("p", "rep-kicker", view.fixture ? exampleLabel : view.legacy ? "Older run" : view.demo ? "Sample run" : "Saved run"));
   head.append(el("h1", null, view.startupName));
   head.append(el("p", "rep-pitch", view.brief.oneLinePitch || "No pitch recorded."));
+  head.append(el("p", "rep-caveat rep-caveat-inline", "These are example customers created by a computer. This is not customer research, a sales forecast, or a measure of the market."));
   const facts = el("dl", "rep-facts");
   for (const [label, value] of [
-    ["Customer", view.brief.targetCustomer],
-    ["Geography", view.brief.targetGeography],
-    ["Payer", view.brief.businessModel],
+    ["First customer", view.brief.targetCustomer],
+    ["Where", view.brief.targetGeography],
+    ["Who pays", view.brief.businessModel],
     ["Price", view.brief.proposedPricing],
-    ["Run id", view.id],
-    ["Seed", view.seed ?? "—"],
-    ["Days", view.ticks?.planned],
-    ["Events", view.eventCount],
-    ["Read at day", `${tick} of ${lastTick}`],
+    ["Days in this run", view.ticks?.planned],
+    ["Results through day", `${day} of ${lastTick + 1}`],
   ]) {
     if (!value && value !== 0) continue;
     const row = el("div");
@@ -87,71 +382,112 @@ function render(view, tick) {
   }
   head.append(facts);
   root.append(head);
+  const degradedNotice = degradedPolicyNotice(extra.degradedEvents);
+  if (degradedNotice) root.append(degradedNotice);
 
-  // Limits
+  if (extra.triageError) root.append(recommendationUnavailable());
+  else root.append(decisionSection(triage?.decision || DEFAULT_DECISION, {
+    decisionRule: view.brief?.realWorldTestRule || "",
+    example: Boolean(view.fixture),
+  }));
+
+  // The paragraph a reader can quote without having read the rest.
+  const summary = section("Summary");
+  summary.append(el("p", "rep-lead", summaryParagraph(view, tick, findings)));
+  if (view.assumptionOnly) {
+    summary.append(el("p", "rep-caveat", "Customer groups are general examples. Your research and public information do not change them yet."));
+  }
+  // Which rates were measured and which were assumed, said on the first page,
+  // because it is the difference between a finding and a guess with a number.
+  const reference = view.referenceClass;
+  if (reference) {
+    const measured = reference.measured || [];
+    const measuredText = measured.map((key) => RATE_COPY[key] || key).join(", ");
+    summary.append(el("p", "rep-note", measured.length
+      ? `Your numbers replaced the starting estimates for ${measuredText}. Other starting numbers are still estimates.`
+      : "Starting numbers are estimates. Your data did not replace any of them."));
+  }
+  root.append(summary);
+
+  const triageBox = triageSection(triage);
+  if (triageBox) root.append(triageBox);
+
+  root.append(findingsSection(findings));
+
+  // Key numbers, named the way a founder would name them.
+  const numbers = section("The run at a glance", `Results through day ${day}. One run shows one possible outcome; repeat runs show how much results can vary.`);
+  const figures = el("div", "rep-figures");
+  figures.append(
+    keyFigure("still using", active, `${Math.round((active / Math.max(1, total)) * 100)}% of ${total}, including paying customers`),
+    keyFigure("paying", counts.paying, "customers"),
+    keyFigure("left for good", counts.churned, "customers"),
+  );
+  const peak = view.series.reduce((best, entry) => (entry.activeShare > (best?.activeShare ?? -1) ? entry : best), null);
+  if (peak) figures.append(keyFigure("best day", peak.tick + 1, `${Math.round(peak.activeShare * 100)}% still using it, including paying customers`));
+  numbers.append(figures);
+  const friction = view.summary?.topFrictions?.[0];
+  if (friction && friction.count >= 5) {
+    numbers.append(el("p", "rep-note", `The most common simulated reason for stopping: “${friction.theme}” (${friction.count} example customers). This is not a real customer quote.`));
+  } else {
+    numbers.append(el("p", "rep-note", "There was no single main reason for stopping; people gave different reasons."));
+  }
+  root.append(numbers);
+
+  const repeats = repeatRangeSection(view);
+  if (repeats) root.append(repeats);
+
+  // Limits after the substance, and before the tables.
   const limits = section("What this is, and what it is not");
-  limits.append(el("p", "rep-note", "These are synthetic customers produced by a model or by simple rules. No real person was observed or interviewed. Nothing here is a forecast, a revenue projection, verified market sizing, or evidence of investor interest. Use it to design real tests, not to replace them."));
+  limits.className += " rep-limits";
+  limits.append(el("p", "rep-note", "These are example customers created by a computer; they are not people we interviewed or observed. The results are not a sales forecast or verified market data. Use them to plan what to check with real customers."));
   const caveat = view.summary?.cleanliness;
   if (caveat && caveat.consistent === false) {
     limits.append(el("p", "rep-caveat", caveat.note || "This run contains returns to activity with no recorded cause."));
   }
   if (view.fixture) {
-    limits.append(el("p", "rep-caveat", "This run is a fixture: a deterministic rule simulation used to demonstrate the instrument. It contains no model output."));
+    limits.append(el("p", "rep-caveat", "This worked example uses simple rules. Its customer responses and reasons are generated for the example."));
+  }
+  if (view.legacy) {
+    limits.append(el("p", "rep-caveat", "This older run has three saved checkpoints instead of a day-by-day history, so some timeline and comparison features are unavailable."));
   }
   root.append(limits);
 
-  // Key numbers
-  const numbers = section("The run at a glance", `Measured on day ${tick}.`);
-  const figures = el("div", "rep-figures");
-  figures.append(
-    keyFigure("active", active, `${Math.round((active / Math.max(1, total)) * 100)}% of ${total}`),
-    keyFigure("paying", counts.paying, "customers"),
-    keyFigure("churned", counts.churned, "customers"),
-  );
-  const peak = view.series.reduce((best, entry) => (entry.activeShare > (best?.activeShare ?? -1) ? entry : best), null);
-  if (peak) figures.append(keyFigure("peak day", peak.tick, `${Math.round(peak.activeShare * 100)}% active`));
-  numbers.append(figures);
-  const friction = view.summary?.topFrictions?.[0];
-  if (friction && friction.count >= 5) {
-    numbers.append(el("p", "rep-note", `Most common friction: ${friction.theme} (${friction.count} customers).`));
-  } else {
-    numbers.append(el("p", "rep-note", "This run does not support a single main friction: the complaints are too scattered to name one."));
-  }
-  numbers.append(el("p", "rep-note", "Figures are single runs. Ranges across replicates arrive with the ensemble work; treat one run as an anecdote with a shape."));
-  root.append(numbers);
-
-  // Stage table
-  const stages = section("Population by segment and stage", `Day ${tick}.`);
-  const rows = (view.segments.length ? view.segments : [{ id: "all", name: "All agents" }]).map((segment) => {
+  // Stage table.
+  const stages = section("Where customers ended up", `Each group and what its customers were doing on day ${day}.`);
+  stages.className += " rep-detail-table";
+  const rows = (view.segments.length ? view.segments : [{ id: "all", name: "All customers" }]).map((segment) => {
     const members = view.agents.filter((agent) => segment.id === "all" || agent.segmentId === segment.id);
     const stageCounts = Object.fromEntries(STAGES.map((stage) => [stage, 0]));
     for (const agent of members) stageCounts[stageAt(agent, tick)] += 1;
     return [segment.name, members.length, ...STAGES.map((stage) => stageCounts[stage]), stageCounts.active + stageCounts.paying];
   });
   stages.append(table(
-    "Synthetic customers by segment and stage",
-    ["Segment", "Agents", ...STAGES.map((stage) => STAGE_LABELS[stage]), "Active"],
+    "Customers by group and status",
+    ["Group", "Customers", ...STAGES.map((stage) => stage === "active" ? "Using, not paying" : STAGE_LABELS[stage]), "Still using, including paying"],
     rows,
     ["All", total, ...STAGES.map((stage) => counts[stage]), active],
   ));
-  stages.append(el("p", "rep-note", "Stage definitions: unaware has not heard of it; aware knows and has not tried; trial is testing; active uses it; paying is active and charged; lapsed has stopped but not rejected it; churned is gone."));
+  stages.append(el("p", "rep-note", "Status shows whether each customer has heard of the idea, tried it, uses or pays for it, stopped for now, or left for good."));
   root.append(stages);
 
-  // Timeline
-  const timeline = section("Stage membership by day");
-  timeline.append(table(
-    "Every recorded day",
-    ["Day", "Active", "Paying", "Lapsed", "Churned"],
+  // Appendix: the day-by-day numbers, out of the way of the explanation and PDF summary.
+  const appendix = section("Daily totals", "Day-by-day numbers for anyone who wants to check the details.");
+  appendix.className += " rep-appendix";
+  appendix.append(table(
+    "Customer status each day",
+    ["Day", "Still using, including paying", "Paying", "Stopped for now", "Left for good", "Patterns"],
     view.series.map((entry) => {
       const dayCounts = stageCountsAt(view, entry.tick);
-      return [`Day ${entry.tick}`, dayCounts.active + dayCounts.paying, dayCounts.paying, dayCounts.lapsed, dayCounts.churned];
+      const dayFindings = findings.filter((finding) => finding.tick === entry.tick);
+      const dayPatterns = [...new Set(dayFindings.map((finding) => KIND_TABLE_WORD[finding.kind] || "Pattern"))];
+      return [`Day ${entry.tick + 1}`, dayCounts.active + dayCounts.paying, dayCounts.paying, dayCounts.lapsed, dayCounts.churned, dayPatterns.length ? dayPatterns.join(", ") : "—"];
     }),
   ));
-  root.append(timeline);
+  root.append(appendix);
 
-  // Legacy extras
+  // Legacy extras.
   if (view.threads?.length) {
-    const threads = section("Recorded threads", "Written before the population existed, so they are seed evidence rather than observed behaviour.");
+    const threads = section("Earlier discussion notes", "These notes were collected before the customer run. They are background, not observed customer behavior.");
     const list = el("ul", "rep-list");
     for (const thread of view.threads) {
       const item = el("li");
@@ -165,7 +501,7 @@ function render(view, tick) {
   }
 
   if (view.critique?.executiveDiagnosis) {
-    const critique = section("Model critique", "Model-generated. Verify every claim independently.");
+    const critique = section("AI feedback", "Generated by AI. Check each claim with its original source.");
     critique.append(el("p", "rep-note", view.critique.executiveDiagnosis));
     if (view.critique.recommendedGodsEyePivotSummary) {
       critique.append(el("p", "rep-caveat", `Suggested change, not tested: ${view.critique.recommendedGodsEyePivotSummary}`));
@@ -174,8 +510,7 @@ function render(view, tick) {
   }
 
   const provenance = el("footer", "rep-foot");
-  provenance.append(el("p", null, `Generated locally by CrucibleFish from run ${view.id}. No model call was made to build this report.`));
-  provenance.append(el("p", null, `Population ${total} · days ${view.ticks?.planned} · events ${view.eventCount} · seed ${view.seed ?? "—"}.`));
+  provenance.append(el("p", null, "This report was made on this computer from the saved run. No AI request was used to write it."));
   root.append(provenance);
 
   const print = $("#printReportBtn");
@@ -197,9 +532,26 @@ async function boot() {
     const response = await fetch(`/api/runs/${encodeURIComponent(runId)}/view`);
     if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || "That run could not be read.");
     const view = await response.json();
-    const requested = Number(params.get("tick"));
-    const tick = Number.isInteger(requested) ? Math.max(0, Math.min(requested, Math.max(0, view.series.length - 1))) : Math.max(0, view.series.length - 1);
-    render(view, tick);
+    if (reportAvailability(view)) {
+      showUnavailableReport(view);
+      return;
+    }
+    let degradedEvents = [];
+    try {
+      const log = await fetch("/api/runs/" + encodeURIComponent(runId) + "/log?limit=1000&type=policy.degraded");
+      if (log.ok) degradedEvents = (await log.json()).events || [];
+    } catch { /* The saved report remains useful without this optional warning. */ }
+    let triage = null;
+    let triageError = false;
+    try {
+      const answer = await fetch(`/api/runs/${encodeURIComponent(runId)}/triage`);
+      if (!answer.ok) throw new Error("The recommendation could not be loaded.");
+      triage = await answer.json();
+    } catch {
+      triageError = true;
+    }
+    const tick = reportTick(view.series.length, params.get("tick"));
+    render(view, tick, { triage, triageError, degradedEvents });
   } catch (error) {
     root.setAttribute("aria-busy", "false");
     root.textContent = "";

@@ -51,8 +51,10 @@ const COMPLAINT = [
 /**
  * @param {object} [weights] overrides, for the sensitivity sweeps in Phase 5
  */
-export function createRulePolicy(weights = {}) {
+export function createRulePolicy(weights = {}, phrases = {}) {
   const W = { ...DEFAULT_WEIGHTS, ...weights };
+  const praise = Array.isArray(phrases.praise) && phrases.praise.length ? phrases.praise : PRAISE;
+  const complaints = Array.isArray(phrases.complaints) && phrases.complaints.length ? phrases.complaints : COMPLAINT;
   return {
     name: "rule",
     weights: W,
@@ -90,7 +92,7 @@ export function createRulePolicy(weights = {}) {
           const abandon = Math.min(1, W.trialLapse * factor("lapse"));
           propensity = clamp01(adopt);
           if (roll < adopt) { action = "adopt"; reason = "It returned something useful before the effort piled up."; }
-          else if (roll > 1 - abandon) { action = "lapse"; reason = "The trial never produced a payoff I could point at."; }
+          else if (roll > 1 - abandon) { action = "lapse"; reason = "I did not get anything useful when I got started."; }
           else reason = "Still evaluating.";
         } else if (stage === "active") {
           const pay = W.payRate * (1 - priceSensitivity) * priceFit;
@@ -114,8 +116,8 @@ export function createRulePolicy(weights = {}) {
 
         const post = ["active", "paying"].includes(stage) && rng.next() < Math.min(1, W.postRate * activity * factor("post"))
           ? (skepticism > 0.66
-            ? { kind: "complaint", text: rng.pick(COMPLAINT) }
-            : { kind: "praise", text: rng.pick(PRAISE) })
+            ? { kind: "complaint", text: rng.pick(complaints) }
+            : { kind: "praise", text: rng.pick(praise) })
           : null;
 
         decisions.push({ agentId: agent.id, action, propensity, reason, post, salience: post ? 0.7 : 0.5 });

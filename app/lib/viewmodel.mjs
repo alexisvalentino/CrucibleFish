@@ -5,18 +5,8 @@
 // screen. Events are NOT included here — they are paged separately.
 
 import { v1ToV2 } from "./migrate/v1-to-v2.mjs";
-
-const SEGMENT_LABELS = {
-  seg_hair_on_fire_power_user: "Power users",
-  seg_pragmatic_urban_mainstream: "Mainstream",
-  seg_skeptical_incumbent_loyalist: "Incumbent loyalists",
-  seg_price_sensitive_free_rider: "Price-sensitive",
-  seg_b2b_supply_side_partner: "Supply side",
-};
-
-function segmentLabel(id, name) {
-  return name || SEGMENT_LABELS[id] || String(id || "segment").replace(/^seg_/, "").replaceAll("_", " ");
-}
+import { humanizeFinding } from "./analyst/findings.mjs";
+import { segmentLabel, SEGMENT_LABELS } from "./world/labels.mjs";
 
 function channelMembers(graph) {
   if (!graph?.communities) return [];
@@ -86,6 +76,8 @@ function build({ manifest, brief, population, graph, metrics, findings, threads,
     degradedTicks: manifest.degradedTicks ?? 0,
     demo: Boolean(manifest.demo),
     fixture: Boolean(manifest.fixture),
+    demoKind: manifest.demoKind || null,
+    demoNote: manifest.demoNote || null,
     legacy: Boolean(manifest.legacy),
     seed: manifest.seed ?? null,
     ticks: manifest.ticks || { completed: 0, planned: 0 },
@@ -98,21 +90,35 @@ function build({ manifest, brief, population, graph, metrics, findings, threads,
       targetGeography: brief?.targetGeography || "",
       businessModel: brief?.businessModel || "",
       proposedPricing: brief?.proposedPricing || "",
+      currentPlan: brief?.currentPlan || "",
+      futurePlan: brief?.futurePlan || "",
+      realWorldTestRule: brief?.realWorldTestRule || "",
     },
     agents,
     segments,
     graph: graph?.edges?.length ? { edgeCount: graph.edges.length, edges: graph.edges, channels: channelMembers(graph) } : null,
     assumptionOnly: segments.length > 0 && segments.every((segment) => segment.assumption && !(segment.evidenceIds || []).length),
+    // A run with no current and future plan has no pivot to test, and the
+    // screens must not offer one.
+    hasPivot: Boolean(brief?.currentPlan || brief?.futurePlan),
+    // The reference class every day's rates were anchored to, and which of its
+    // bands a founder file measured rather than assumed.
+    referenceClass: manifest.referenceClass || null,
+    founderRates: brief?.founderRates || null,
     channels: channelMembers(graph),
     series: stageSeries(metrics),
     summary: metrics?.summary || {},
-    findings: findings || null,
+    // An array, not the stored record: every reader that wants findings wants
+    // the list. The record's own metadata stays on disk where it was written.
+    findings: Array.isArray(findings)
+      ? findings.map(humanizeFinding)
+      : (Array.isArray(findings?.findings) ? findings.findings.map(humanizeFinding) : null),
     // A branch names its parent; a run with an ensemble carries its range.
     branch: manifest.parentRunId
       ? { parentRunId: manifest.parentRunId, forkTick: manifest.forkTick ?? null, label: manifest.branch?.label || "", interventions: manifest.branch?.interventions || [] }
       : null,
     ensemble: ensemble
-      ? { count: ensemble.count, horizon: ensemble.horizon, createdAt: ensemble.createdAt, headline: ensemble.headline || {}, ticks: ensemble.ticks || [] }
+      ? { count: ensemble.count, horizon: ensemble.horizon, createdAt: ensemble.createdAt, headline: ensemble.headline || {}, ticks: ensemble.ticks || [], scenario: ensemble.scenario || null }
       : null,
     threads: threads || [],
     critique: critique || null,

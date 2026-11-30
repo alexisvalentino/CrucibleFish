@@ -166,18 +166,59 @@ export function createAnalyst({ requestJson, settings = {}, model, maxSteps = MA
   return analyst;
 }
 
+/** A day named in the question, if the question names one. */
+export function dayFromQuestion(question) {
+  const match = String(question || "").match(/\bday\s+(\d{1,4})\b/i);
+  if (!match) return null;
+  const day = Number(match[1]);
+  return Number.isInteger(day) && day >= 0 ? day : null;
+}
+
 /**
  * The keyless path. Same shape as a model answer, built from the findings, so
  * the dock says something true before any key is added.
+ *
+ * A question that names a day is answered for that day, or not at all. The first
+ * version of this always answered for the last day, so "how many paying on day
+ * 20" got a day-29 number with no hint that the question had been swapped.
  */
 export function localAnswer({ run, question = "", evidence = [] } = {}) {
   const findings = detectFindings(run).slice(0, 3);
   const summary = run?.metrics?.summary || {};
-  const counts = run?.metrics?.ticks?.at(-1)?.stageCounts || {};
+  const ticks = Array.isArray(run?.metrics?.ticks) ? run.metrics.ticks : [];
+  const lastTick = ticks.length ? ticks[ticks.length - 1].tick : 0;
+  const agents = run?.population?.agents?.length ?? 0;
   const sentences = [];
+  const asked = dayFromQuestion(question);
 
+  const answer = (confidence) => {
+    const checked = validateAnswer({ sentences, confidence }, { run, evidence });
+    return { question: String(question || "").slice(0, 800), ...checked, findings, looked: [], calls: 0, local: true };
+  };
+
+  if (asked !== null) {
+    const entry = ticks.find((row) => row.tick === asked);
+    if (!entry) {
+      sentences.push({
+        text: `This run has no day ${asked}: it covers day 0 to day ${lastTick}. A number for day ${asked} would be invented, so none is given.`,
+        agentIds: [], eventSeqs: [], evidenceIds: [],
+      });
+      return answer("low");
+    }
+    const counts = entry.stageCounts || {};
+    sentences.push({
+      text: `On day ${asked}, ${counts.active ?? 0} agents were active and ${counts.paying ?? 0} were paying of ${agents}.`,
+      agentIds: [], eventSeqs: [], evidenceIds: [],
+    });
+    if (counts.paying === 0) {
+      sentences.push({ text: `Nobody was paying on day ${asked}, so there is no price evidence in this run at that point.`, agentIds: [], eventSeqs: [], evidenceIds: [] });
+    }
+    return answer("low");
+  }
+
+  const counts = ticks.length ? (ticks[ticks.length - 1].stageCounts || {}) : {};
   sentences.push({
-    text: `On day ${run?.manifest?.ticks?.completed ?? run?.metrics?.ticks?.length ?? 0}, ${counts.active ?? 0} agents were active and ${counts.paying ?? 0} were paying of ${run?.population?.agents?.length ?? 0}.`,
+    text: `On day ${lastTick}, ${counts.active ?? 0} agents were active and ${counts.paying ?? 0} were paying of ${agents}.`,
     agentIds: [], eventSeqs: [], evidenceIds: [],
   });
 
@@ -188,10 +229,9 @@ export function localAnswer({ run, question = "", evidence = [] } = {}) {
   if (!findings.length) {
     sentences.push({ text: "No pattern in this run was strong enough to point at. That is a result: nothing moved far enough to explain.", agentIds: [], eventSeqs: [], evidenceIds: [] });
   }
-  if (Number(summary.day30Paying) === 0 && counts.paying === 0) {
+  if (Number(summary.day30Paying) === 0 && (counts.paying ?? 0) === 0) {
     sentences.push({ text: "Nobody reached paying, so there is no price evidence in this run at all.", agentIds: [], eventSeqs: [], evidenceIds: [] });
   }
 
-  const checked = validateAnswer({ sentences, confidence: findings.length ? "medium" : "low" }, { run, evidence });
-  return { question: String(question || "").slice(0, 800), ...checked, findings, looked: [], calls: 0, local: true };
+  return answer(findings.length ? "medium" : "low");
 }

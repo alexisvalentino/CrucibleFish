@@ -1,13 +1,58 @@
 import "./test-env.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { buildFixtureRun, FIXTURE_ID, buildPopulation, buildGraph } from "../lib/fixture-run.mjs";
+import { buildExampleRun, buildFixtureRun, FIXTURE_ID, buildPopulation, buildGraph } from "../lib/fixture-run.mjs";
 import { neutralSegments } from "../lib/world/segments.mjs";
 import { runToView, sessionToView } from "../lib/viewmodel.mjs";
 import { validateEvent, unjustifiedReturns } from "../lib/engine/eventlog.mjs";
 import { createLegacySession } from "./fixtures/legacy.mjs";
 import { layoutNetwork, stageAt, stageCountsAt, STAGES, STAGE_STYLE, renderSegments, renderFlow, renderNetwork } from "../public/lens.mjs";
 import { renderTimeline, renderInspector, renderFeed, renderFeedFilters } from "../public/panels.mjs";
+import { selectInitialRun, selectCompletedFallback } from "../public/run-selection.mjs";
+
+test("the active real run resumes before the example", () => {
+  const runs = [
+    { id: "demo", fixture: true, status: "complete" },
+    { id: "old-real", status: "complete" },
+    { id: "active-real", status: "running" },
+  ];
+  assert.equal(selectInitialRun(runs), "active-real");
+});
+
+test("the latest completed real run opens before the example", () => {
+  const runs = [
+    { id: "demo", fixture: true, status: "complete" },
+    { id: "latest-real", status: "complete" },
+  ];
+  assert.equal(selectInitialRun(runs), "latest-real");
+});
+
+test("an explicit run link wins and the example is the empty-workspace fallback", () => {
+  const runs = [
+    { id: "demo", fixture: true, status: "complete" },
+    { id: "real", status: "complete" },
+  ];
+  assert.equal(selectInitialRun(runs, "demo"), "demo");
+  assert.equal(selectInitialRun([{ id: "demo", fixture: true, status: "complete" }]), "demo");
+});
+
+test("an unfinished real run remains visible as a stopped state instead of falling back to a demo", () => {
+  const runs = [
+    { id: "demo", fixture: true, status: "complete" },
+    { id: "last-real", status: "interrupted" },
+  ];
+  assert.equal(selectInitialRun(runs), "last-real");
+});
+
+test("a stopped run can show the latest finished result behind its recovery dialog", () => {
+  const runs = [
+    { id: "demo", fixture: true, status: "complete" },
+    { id: "last-real", status: "cancelled" },
+    { id: "previous-real", status: "complete" },
+  ];
+  assert.equal(selectCompletedFallback(runs, "last-real"), "previous-real");
+  assert.equal(selectCompletedFallback(runs.slice(0, 2), "last-real"), "demo");
+});
 
 // The fixture is now driven by the engine, so it is asynchronous. One default
 // run is built once for the whole file; tests that vary the seed await their own.
@@ -30,6 +75,17 @@ test("the fixture is deterministic and internally valid", async () => {
   let previousSeq = 0;
   for (const event of first.events) { validateEvent(event, { previousSeq }); previousSeq = event.seq; }
   assert.equal(unjustifiedReturns(first.events).length, 0, "no customer returns to activity without a cause");
+});
+
+test("each worked example uses customer messages that fit its business", async () => {
+  const paws = await buildExampleRun("pawsmatch");
+  const pawsPosts = paws.events.filter((event) => event.type === "post.created").map((event) => event.payload.text).join(" ");
+  assert.match(pawsPosts, /pet|vet|health record/i);
+
+  const tally = await buildExampleRun("tallyline");
+  const tallyPosts = tally.events.filter((event) => event.type === "post.created").map((event) => event.payload.text).join(" ");
+  assert.match(tallyPosts, /receipt|workpaper|reconcil|month-end/i);
+  assert.doesNotMatch(tallyPosts, /pet|vet/i, "the accounting example does not inherit pet-care messages");
 });
 
 test("the fixture has a real graph, exact segment mix and 30 ticks", () => {
@@ -91,6 +147,7 @@ test("the view model carries every field the studio depends on", () => {
   for (const key of ["oneLinePitch", "targetCustomer", "targetGeography", "businessModel", "proposedPricing"]) {
     assert.equal(typeof view.brief[key], "string");
   }
+  assert.match(view.brief.realWorldTestRule, /Review after five/);
   assert.equal(view.segments.length, 4);
   assert.equal(view.segments.reduce((sum, segment) => sum + segment.members, 0), 100);
   for (const agent of view.agents) {
@@ -271,6 +328,40 @@ test("timeline, inspector and feed render for both a fixture and a legacy run", 
   } finally { restore(); }
 });
 
+test("a finding is a marker on the day it happened, and on no other day", () => {
+  const restore = installDom();
+  try {
+    const { view } = fixtureView();
+    const state = { tick: 9, selectedAgentId: null, selectedEvent: null, feedType: "all", selectedSegmentId: null };
+    const dated = {
+      ...view,
+      findings: [
+        { kind: "tipping-point", tick: 9, title: "Day 9: more paying", eventSeqs: [1] },
+        { kind: "friction", tick: 3, title: "Two people left for the same reason", eventSeqs: [2] },
+        { kind: "cascade", tick: null, title: "An undated pattern", eventSeqs: [3] },
+      ],
+    };
+
+    const timeline = renderTimeline(dated, state, {});
+    const track = timeline.children[1];
+    const markAt = (tick) => track.children[tick].children.find((child) => child.className === "tl-mark");
+
+    assert.ok(markAt(9), "the day the finding happened carries a marker");
+    assert.ok(markAt(3));
+    assert.equal(markAt(4), undefined, "an unremarkable day is unmarked");
+    assert.match(track.children[9].attributes["aria-label"], /1 pattern stood out/);
+    assert.equal(track.children[4].attributes["aria-label"], "Show day 4");
+    assert.match(track.children[9].title, /Day 9: more paying/, "the marker says what it is on hover");
+
+    const marked = track.children.filter((column) => column.children.some((child) => child.className === "tl-mark"));
+    assert.equal(marked.length, 2, "a finding with no day is not drawn on day zero");
+
+    // A run with no findings draws no markers at all, rather than an empty frame.
+    const plain = renderTimeline({ ...view, findings: null }, state, {});
+    assert.equal(plain.children[1].children.filter((column) => column.children.some((child) => child.className === "tl-mark")).length, 0);
+  } finally { restore(); }
+});
+
 test("the feed filters by day, by type, and reports an honest empty state", () => {
   const restore = installDom();
   try {
@@ -282,9 +373,9 @@ test("the feed filters by day, by type, and reports an honest empty state", () =
     for (const item of feed.children) {
       const button = item.children[0];
       if (!button) continue;
-      seen.push(button.children[0].textContent);
+      seen.push(Number(button.children[0].textContent.match(/\d+/)?.[0]));
     }
-    assert.ok(seen.every((label) => Number(String(label).replace("d", "")) <= 5), "no event from the future leaks into the feed");
+    assert.ok(seen.every((day) => Number.isInteger(day) && day <= 5), "no event from the future leaks into the feed");
 
     const moved = renderFeed(run.events, { ...state, feedType: "agent.state_changed" }, {});
     assert.ok(moved.children.length > 0);
@@ -371,24 +462,163 @@ test("the report renders from the view model with its limits and provenance", as
   const restore = installDom();
   try {
     const reportRoot = makeNode("main");
+    const printButton = makeNode("button");
     const previous = globalThis.document.querySelector;
-    globalThis.document.querySelector = (selector) => (selector === "#reportRoot" ? reportRoot : null);
+    globalThis.document.querySelector = (selector) => (selector === "#reportRoot" ? reportRoot : selector === "#printReportBtn" ? printButton : null);
     globalThis.document.title = "";
-    const { render } = await import("../public/report.mjs");
+    const { render, reportTick, reportAvailability, summaryParagraph } = await import("../public/report.mjs");
     const { view } = fixtureView();
-    render(view, 14);
-    globalThis.document.querySelector = previous;
+    assert.equal(reportAvailability({ status: "complete" }), null, "finished runs can be reported");
+    assert.match(reportAvailability({ status: "running" }), /still running/i);
+    assert.match(reportAvailability({ status: "cancelled" }), /did not finish/i);
+    render({ ...view, status: "running" }, 14);
+    const waitingText = [];
+    const collectWaiting = (node) => { if (node.textContent) waitingText.push(node.textContent); for (const child of node.children || []) collectWaiting(child); };
+    collectWaiting(reportRoot);
+    assert.match(waitingText.join(" "), /still running/i);
+    assert.doesNotMatch(waitingText.join(" "), /Decision for your next step|Summary/);
+    assert.equal(printButton.disabled, true, "unfinished runs cannot be saved as a PDF");
+    reportRoot.children.length = 0;
+    assert.equal(reportTick(30, null), 29, "a report without a selected day opens on the latest results");
+    assert.equal(reportTick(30, "14"), 14, "the report keeps an explicitly selected day");
+    assert.equal(reportTick(30, "99"), 29, "a selected day is kept within the run");
+    const frictionSummary = summaryParagraph(view, 14, [{ kind: "friction", tick: 9, title: "15 example customers stopped with the same simulated reason" }]);
+    assert.match(frictionSummary, /15 example customers stopped for the same simulated reason on day 10/);
+    assert.match(frictionSummary, /not real customer feedback/);
+    assert.doesNotMatch(frictionSummary, /same simulated reason.*same simulated reason/);
 
+    // A run with findings, a pivot and one measured band: the report's whole front page.
+    const findings = [
+      { kind: "tipping-point", tick: 8, title: "Day 8: 8 more people using it", detail: "Posts were shared before the number using it rose from 11 to 19. Timing alone does not show what caused the rise.", eventSeqs: [1, 2], nextTest: "Repeat the same intervention on a second seed." },
+      { kind: "friction", tick: 29, title: "15 people left for the same stated reason", detail: "“The trial never produced a payoff I could point at.”", eventSeqs: [3], nextTest: "Put the stated friction in front of five real people." },
+    ];
+    const triage = {
+      hasPivot: true,
+      sentence: "This run did not test each part separately or try new ideas.",
+      decision: {
+        word: "COMPARE",
+        title: "Compare the current version with one new idea.",
+        reason: "This run did not test the two versions separately.",
+        next: "Compare more community posts with the current version with five real target customers.",
+      },
+      planReview: {
+        current: [
+          { text: "Community posts", verdict: "FOCUS NEXT", rationale: "Users rose after related activity; timing does not prove cause.", clue: { title: "Day 8: users rose after posts were shared", detail: "A simulated clue, not customer feedback.", tick: 8 }, nextStep: "Try this with five real target customers." },
+          { text: "Offline mode", verdict: "TEST BEFORE CUTTING", rationale: "No clear related clue appeared in this run.", nextStep: "Ask customers to try it before deciding." },
+        ],
+        proposed: [{ text: "Hyperspace delivery", verdict: "NOT TESTED", rationale: "This proposed change was not applied.", nextStep: "Compare it with today's offer." }],
+      },
+    };
+    render({
+      ...view,
+      demoKind: "real-world",
+      fixture: true,
+      brief: { ...view.brief, realWorldTestRule: "Review after five owner tests; fix the first-use step if people cannot add a pet record without help." },
+      findings,
+      referenceClass: { id: "consumer-app", label: "Consumer app", measured: ["paid"] },
+      hasPivot: true,
+      ensemble: {
+        count: 5,
+        headline: {
+          day30Active: { n: 5, median: 52, low: 45, high: 61 },
+          day30Paying: { n: 5, median: 11, low: 7, high: 15 },
+        },
+        scenario: { forkTick: 14, interventions: [{ kind: "price", detail: "Price cut 20%." }] },
+      },
+    }, 14, {
+      triage,
+      degradedEvents: [
+        { tick: 10, payload: { reason: "AI response incomplete" } },
+        { tick: 12, payload: { reason: "call budget reached" } },
+      ],
+    });
+    assert.equal(printButton.disabled, false, "a finished run can be saved as a PDF");
     const text = JSON.stringify(reportRoot, (key, value) => (key === "children" ? value : value));
     assert.ok(reportRoot.children.length > 4, "the report has sections");
     const serialised = [];
     const walk = (node) => { if (typeof node.textContent === "string" && node.textContent) serialised.push(node.textContent); for (const child of node.children) walk(child); };
     walk(reportRoot);
     const flat = serialised.join(" | ");
-    assert.match(flat, /No real person was observed or interviewed/);
-    assert.match(flat, /fixture/i, "a fixture run says so");
-    assert.match(flat, /No model call was made to build this report/);
-    assert.match(flat, /fixture-pawsmatch/);
+    assert.match(flat, /These are example customers created by a computer/);
+    assert.match(flat, /Real-world market example/i, "the report's label matches the kind of example");
+    assert.match(flat, /No AI request was used to write it/);
+    assert.match(flat, /AI run note · 2 days/);
+    assert.match(flat, /Some AI replies were incomplete/);
+    assert.match(flat, /without every planned AI reply/);
+    assert.match(flat, /PawsMatch/, "the example is identified by its business name");
+    assert.match(flat, /Example: what to look for/);
+    assert.match(flat, /Review after five owner tests/);
+
+    // The digestible front page: a paragraph, the findings, and the triage.
+    assert.match(flat, /Summary/);
+    assert.match(flat, /By day 15, \d+ of them were still using it/);
+    assert.match(flat, /Patterns in this run/);
+    assert.match(flat, /Decision for your next step/);
+    assert.match(flat, /Compare the current version with one new idea/);
+    assert.match(flat, /five real target customers/);
+    assert.match(flat, /Day 9: 8 more people using it/);
+    assert.match(flat, /A real-world way to check/);
+    assert.match(flat, /Repeat the same intervention on a second seed/, "the report says what to do next");
+    assert.match(flat, /Feedback on each feature/);
+    assert.match(flat, /What customers can use today/);
+    assert.match(flat, /Ideas to try next · not tested/);
+    assert.doesNotMatch(flat, /What looked promising/, "the report does not repeat the patterns in its triage section");
+    assert.match(flat, /FOCUS NEXT/);
+    assert.match(flat, /Why this verdict/);
+    assert.match(flat, /What happened in this run/);
+    assert.match(flat, /Try this with five real target customers/);
+    assert.match(flat, /No clear related clue appeared in this run/);
+    assert.match(flat, /not enough reason to remove a feature/);
+    assert.match(flat, /Hyperspace delivery/);
+    assert.match(flat, /Results across 5 repeats of this change/);
+    assert.match(flat, /52 of 100/);
+    assert.match(flat, /45–61/);
+    assert.match(flat, /price cut 20% from day 15/i);
+    assert.match(flat, /not a range for real customers or the market/i);
+    assert.match(flat, /Your numbers replaced the starting estimates for paying for it/);
+    assert.match(flat, /Daily totals/, "the numbers are an appendix, not the opening");
+    assert.match(flat, /Using, not paying/);
+    assert.match(flat, /Still using, including paying/);
+    assert.match(flat, /2 linked updates shown/);
+    assert.equal(reportRoot.children.some((node) => node.className?.includes("rep-appendix")), true, "the daily table can paginate in print");
+    const appendix = reportRoot.children.find((node) => node.className?.includes("rep-appendix"));
+    const appendixText = [];
+    const collectAppendix = (node) => { if (typeof node.textContent === "string" && node.textContent) appendixText.push(node.textContent); for (const child of node.children || []) collectAppendix(child); };
+    collectAppendix(appendix);
+    assert.match(appendixText.join(" "), /Reason repeated/);
+    assert.doesNotMatch(appendixText.join(" "), /a repeated simulated reason for stopping/);
+
+    reportRoot.children.length = 0;
+    render({ ...view, fixture: false, brief: { ...view.brief, realWorldTestRule: "Continue only if owners can add the record without help." } }, 14, { triage });
+    const userRuleText = [];
+    const walkUserRule = (node) => { if (typeof node.textContent === "string" && node.textContent) userRuleText.push(node.textContent); for (const child of node.children) walkUserRule(child); };
+    walkUserRule(reportRoot);
+    assert.match(userRuleText.join(" | "), /What to look for with real customers/);
+    assert.match(userRuleText.join(" | "), /Continue only if owners can add the record without help/);
+
+    reportRoot.children.length = 0;
+    render({ ...view, findings }, 14, { triageError: true });
+    const unavailable = [];
+    const walkUnavailable = (node) => { if (typeof node.textContent === "string" && node.textContent) unavailable.push(node.textContent); for (const child of node.children) walkUnavailable(child); };
+    walkUnavailable(reportRoot);
+    assert.match(unavailable.join(" | "), /Recommendation unavailable/);
+    assert.doesNotMatch(unavailable.join(" | "), /Decision for your next step/);
+
+    // Even a run without a pivot plan gets a useful, honest next step in the PDF.
+    render({ ...view, hasPivot: false, brief: { ...view.brief, currentPlan: "", futurePlan: "", realWorldTestRule: "" } }, 14, {
+      triage: { hasPivot: false, decision: { word: "TEST", title: "Test the idea with real customers before committing.", reason: "The simulation cannot decide this for you.", next: "Show the idea to five target customers." } },
+    });
+    const noRule = [];
+    const walkNoRule = (node) => { if (typeof node.textContent === "string" && node.textContent) noRule.push(node.textContent); for (const child of node.children) walkNoRule(child); };
+    walkNoRule(reportRoot);
+    assert.match(noRule.join(" | "), /Before you test/);
+    assert.match(noRule.join(" | "), /write down what customer behavior would make you keep, change, or pause this plan/i);
+    const noPlan = [];
+    const walkAgain = (node) => { if (typeof node.textContent === "string" && node.textContent) noPlan.push(node.textContent); for (const child of node.children) walkAgain(child); };
+    walkAgain(reportRoot);
+    assert.match(noPlan.join(" | "), /TEST/);
+    assert.match(noPlan.join(" | "), /Show the idea to five target customers/);
+    assert.match(noPlan.join(" | "), /No features or new ideas were added for this run/);
     void text;
   } finally { restore(); }
 });

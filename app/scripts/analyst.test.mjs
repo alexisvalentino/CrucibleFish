@@ -1,4 +1,4 @@
-import "./test-env.mjs";
+﻿import "./test-env.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createEngine, runTicks, seedLaunch } from "../lib/engine/tick.mjs";
@@ -6,8 +6,9 @@ import { createRulePolicy } from "../lib/engine/policies/rule.mjs";
 import { buildPopulation, buildGraph } from "../lib/world/sample.mjs";
 import { neutralSegments } from "../lib/world/segments.mjs";
 import { agentsWhere, causeChain, compareBranches, eventsWhere, evidenceSearch, historyOf, reachTree, runTool, segmentSeries, validIds } from "../lib/analyst/tools.mjs";
-import { detectCascades, detectFindings, detectFrictions, detectSegmentDivergence, detectTippingPoints, nextTestFor } from "../lib/analyst/findings.mjs";
-import { createAnalyst, localAnswer, validateAnswer } from "../lib/analyst/answer.mjs";
+import { backfillFindingTicks, detectCascades, detectFindings, detectFrictions, detectSegmentDivergence, detectTippingPoints, humanizeFinding, nextTestFor } from "../lib/analyst/findings.mjs";
+import { createAnalyst, localAnswer, validateAnswer, dayFromQuestion } from "../lib/analyst/answer.mjs";
+import { planItems, planTriage, runVocabulary, tokens, triageSentence } from "../lib/analyst/triage.mjs";
 
 /** A small run with a real log, built the way the server builds one. */
 async function run({ seed = 21, count = 40, ticks = 20, brief = {} } = {}) {
@@ -22,7 +23,7 @@ async function run({ seed = 21, count = 40, ticks = 20, brief = {} } = {}) {
 
 const fixtures = await run();
 
-// ── P6-01 · the tools ──────────────────────────────────────────────────────
+// ── P6-01 · the tools ──────────────────────────────────────────────────────────────────────────────────────────
 
 test("the tools answer questions about the run and nothing else", () => {
   const aware = agentsWhere(fixtures, (agent) => agent.state?.stage !== "unaware");
@@ -100,7 +101,7 @@ test("a tool call with invented arguments fails without throwing", () => {
   assert.equal(runTool("eventsWhere", { type: "post.created" }, { run: fixtures }).ok, true);
 });
 
-// ── P6-02 · findings ───────────────────────────────────────────────────────
+// ── P6-02 · findings ───────────────────────────────────────────────────────────────────────────────────────────
 
 test("findings point at real events, and a flat log produces none", async () => {
   const findings = detectFindings(fixtures);
@@ -110,6 +111,9 @@ test("findings point at real events, and a flat log produces none", async () => 
     for (const seq of finding.eventSeqs) assert.ok(fixtures.events.some((event) => event.seq === seq), `finding cites ${seq}, which exists`);
     assert.ok(finding.title && finding.detail);
     assert.ok(nextTestFor(finding).length > 20, "every finding comes with a real-world test");
+    // A marker on the timeline needs a day, and it must be a day this run has.
+    assert.ok(Number.isInteger(finding.tick) && finding.tick >= 0, `${finding.kind} names its day`);
+    assert.ok(finding.tick <= Math.max(...fixtures.metrics.ticks.map((entry) => entry.tick)), `${finding.kind} is inside the run`);
   }
 
   // A population nobody can reach: the loop runs, nothing happens, nothing is found.
@@ -129,13 +133,56 @@ test("findings point at real events, and a flat log produces none", async () => 
 test("a friction finding counts the agents who gave the same reason", () => {
   const frictions = detectFrictions(fixtures);
   for (const friction of frictions) {
+    assert.match(friction.title, /simulated reason/i);
+    assert.match(friction.detail, /not real customer feedback/i);
+    assert.doesNotMatch(friction.detail, /[.!?][”"]\./, "quoted reasons do not get a duplicate period");
     assert.ok(friction.agentIds.length >= 2, "one person is not a pattern");
     const reasons = friction.eventSeqs.map((seq) => fixtures.events.find((event) => event.seq === seq).payload.reason);
     assert.equal(new Set(reasons).size, 1, "every cited event gave the same reason");
   }
 });
 
-// ── P6-04 · the citation contract ──────────────────────────────────────────
+test("next steps never ask founders to interview simulated customers", () => {
+  const cascade = nextTestFor({ kind: "cascade" });
+  assert.match(cascade, /five real target customers/i);
+  assert.doesNotMatch(cascade, /interview the people who adopted/i);
+  assert.match(nextTestFor({ kind: "friction" }), /real target customers/i);
+});
+
+test("finding summaries hide internal customer IDs and explain results in everyday words", () => {
+  const cascade = humanizeFinding({
+    kind: "cascade",
+    title: "One post by a033 reached 9 people and moved 3 into real use",
+    detail: "On day 8 an agent posted: “Try the new app” 9 of its ties saw it over the following days, and 3 of them reached active.",
+  });
+  assert.equal(cascade.title, "One post reached 9 people; 3 later started using the idea");
+  assert.match(cascade.detail, /computer-made customer shared/i);
+  assert.match(cascade.detail, /people connected to them/i);
+  assert.doesNotMatch(`${cascade.title} ${cascade.detail}`, /a033|ties|\bagent\b/i);
+
+  const tipping = humanizeFinding({
+    kind: "tipping-point",
+    title: "Day 8: 8 more active in one day",
+    detail: "Posts that day, led by a033 preceded the jump from 11 to 19 active.",
+  });
+  assert.equal(tipping.title, "Day 8: 8 more people using it");
+  assert.match(tipping.detail, /timing alone does not show what caused the rise/i);
+  assert.doesNotMatch(`${tipping.title} ${tipping.detail}`, /a033|\bactive\b/i);
+});
+
+test("group findings use the same plain names as the customer page", () => {
+  const finding = humanizeFinding({
+    kind: "segment-divergence",
+    title: "seg_partner ended well below the population",
+    detail: "27% of this segment was active against 47% overall (11 people, 4 lapsed or churned).",
+  });
+
+  assert.equal(finding.title, "Fewer audit partners were still using it");
+  assert.equal(finding.detail, "27% of the 11 audit partners in this example were still using it, compared with 47% overall. 4 had stopped for now or left for good.");
+  assert.doesNotMatch(`${finding.title} ${finding.detail}`, /seg_|population|\bactive\b|lapsed|churned/i);
+});
+
+// ── P6-04 · the citation contract ──────────────────────────────────────────────────────────────────────────────
 
 test("a citation that does not resolve is dropped, not softened", () => {
   const ids = validIds(fixtures);
@@ -199,4 +246,232 @@ test("an analyst with no key still answers from the run's own numbers", () => {
     for (const seq of sentence.eventSeqs) assert.ok(fixtures.events.some((event) => event.seq === seq));
   }
   assert.match(answer.sentences[0].text, /agents were active/);
+});
+
+test("a question that names a day is answered for that day, or not at all", () => {
+  const run = {
+    manifest: { ticks: { completed: 30 }, config: {} },
+    population: { agents: new Array(10).fill({ id: "a" }).map((_, index) => ({ id: `a${index}`, segmentId: "s1" })) },
+    events: [{ seq: 1, tick: 0, type: "tick.started", payload: {} }],
+    metrics: {
+      summary: { day30Paying: 4 },
+      ticks: [
+        { tick: 0, stageCounts: { active: 0, paying: 0 } },
+        { tick: 20, stageCounts: { active: 6, paying: 2 } },
+        { tick: 29, stageCounts: { active: 9, paying: 4 } },
+      ],
+    },
+  };
+
+  assert.equal(dayFromQuestion("how many paying on day 20?"), 20);
+  assert.equal(dayFromQuestion("DAY 7 please"), 7);
+  assert.equal(dayFromQuestion("how many paying?"), null);
+
+  const twenty = localAnswer({ run, question: "How many paying on day 20?" });
+  assert.match(twenty.sentences[0].text, /On day 20, 6 agents were active and 2 were paying/);
+  assert.doesNotMatch(twenty.sentences.join(" "), /day 29/, "the answer is about the day that was asked about");
+
+  const missing = localAnswer({ run, question: "What about day 99?" });
+  assert.match(missing.sentences[0].text, /no day 99/);
+  assert.match(missing.sentences[0].text, /day 0 to day 29/, "and it says which days exist");
+  assert.equal(missing.sentences.length, 1, "rather than answering a different question");
+
+  const open = localAnswer({ run, question: "What happened?" });
+  assert.match(open.sentences[0].text, /On day 29/);
+});
+
+// ── the optional pivot ───────────────────────────────────────────────────────────────────────────────────────
+
+test("a plan is split by lines and bullets without breaking comma-containing feature names", () => {
+  assert.deepEqual(planItems("Pricing\nOffline mode").map((item) => item.text), ["Pricing", "Offline mode"]);
+  assert.deepEqual(planItems("pricing; offline mode").map((item) => item.text), ["pricing", "offline mode"]);
+  assert.deepEqual(planItems("1. pricing\n2) offline mode").map((item) => item.text), ["pricing", "offline mode"]);
+  assert.deepEqual(planItems("pricing, offline mode").map((item) => item.text), ["pricing, offline mode"]);
+  assert.equal(planItems("").length, 0, "an empty plan is no items, not one blank one");
+  assert.ok(tokens("the pricing and the offline mode").includes("pricing"));
+  assert.ok(!tokens("the pricing and the offline mode").includes("the"), "stopwords are not evidence of anything");
+  assert.ok(planItems(Array.from({ length: 40 }, (_, index) => `item ${index}`).join("\n")).length <= 12);
+});
+
+test("no plan means no pivot, and the triage says so instead of guessing", async () => {
+  const triage = planTriage({ run: { ...fixtures, findings: detectFindings(fixtures) }, brief: {} });
+  assert.equal(triage.hasPivot, false);
+  assert.equal(triage.keep.length + triage.narrow.length + triage.remove.length, 0, "nothing is assessed without a plan");
+  assert.match(triageSentence(triage), /^$/);
+  assert.equal(triage.decision.word, "TEST", "a run without a pivot still gives a useful next action");
+  assert.match(triage.decision.next, /five .*customers/i);
+  assert.match(triage.decision.reason, /simulation/i);
+});
+
+test("repeated simulated friction is not presented as something to keep", () => {
+  const run = {
+    population: { agents: [], segments: [] },
+    events: [],
+    findings: [{ kind: "friction", title: "People stopped after getting started", detail: "The simulation assigned this reason: I did not get anything useful when I got started.", eventSeqs: [1] }],
+  };
+  const triage = planTriage({ run, brief: { currentPlan: "Getting started" } });
+  assert.equal(triage.keep.some((line) => line.source === "current" && line.text === "Getting started"), false);
+  assert.ok(triage.narrow.some((line) => line.source === "current" && line.text === "Getting started" && line.signal === "friction"));
+});
+
+test("a current version and new idea lead to a real-customer comparison, not a simulated verdict", () => {
+  const run = {
+    population: { agents: [{ id: "a", segmentId: "group-a" }, { id: "b", segmentId: "group-b" }], segments: [] },
+    events: [{ seq: 1, tick: 1, type: "post.created", actor: "a", payload: { text: "community posts" } }],
+    findings: [{ kind: "cascade", title: "Community posts reached both groups", detail: "Community posts moved two people.", eventSeqs: [1], agentIds: ["a", "b"] }],
+    metrics: { ticks: [{ tick: 1, stageCounts: { active: 2, paying: 0 } }] },
+  };
+  const triage = planTriage({ run, brief: { currentPlan: "manual intake", futurePlan: "more community posts" } });
+  assert.equal(triage.decision.word, "COMPARE");
+  assert.match(triage.decision.title, /compare the current version/i);
+  assert.match(triage.decision.next, /real customers/i);
+  assert.match(triage.remove.find((line) => line.source === "future")?.why || "", /not applied in the simulation/i);
+});
+
+test("feature review turns matching simulation clues into cautious, actionable recommendations", () => {
+  const run = {
+    population: { agents: [], segments: [] },
+    events: [],
+    findings: [
+      { kind: "tipping-point", title: "Day 8: users rose after posts were shared", detail: "Posts were shared before more people began using the product. Timing alone does not show what caused the rise.", eventSeqs: [11], tick: 8, weight: 8 },
+      { kind: "friction", title: "12 example customers stopped after getting started", detail: "The simulation assigned this reason: “I did not get anything useful when I got started.” It is not real customer feedback.", eventSeqs: [21], tick: 29, weight: 12 },
+    ],
+  };
+  const triage = planTriage({
+    run,
+    brief: {
+      currentPlan: "Community posts\nGetting started\nPaper health records",
+      futurePlan: "AI vet advice",
+    },
+  });
+
+  assert.deepEqual(triage.planReview.current.map((item) => item.verdict), ["FOCUS NEXT", "FIX FIRST", "TEST BEFORE CUTTING"]);
+  assert.equal(triage.planReview.current[0].clue?.tick, 8);
+  assert.match(triage.planReview.current[0].rationale, /does not prove this feature caused/i);
+  assert.match(triage.planReview.current[0].nextStep, /five real customers/i);
+  assert.equal(triage.planReview.current[1].clue?.kind, "friction");
+  assert.match(triage.planReview.current[1].nextStep, /useful result/i);
+  assert.match(triage.planReview.current[2].rationale, /not a reason to remove/i);
+  assert.equal(triage.planReview.proposed[0].verdict, "NOT TESTED");
+  assert.match(triage.planReview.proposed[0].nextStep, /compare/i);
+  assert.equal(triage.decision.word, "FIX FIRST");
+});
+
+test("a proposed change stays untested even when similar words appear in the baseline run", () => {
+  const run = {
+    population: { agents: [{ id: "a", segmentId: "group-a" }, { id: "b", segmentId: "group-b" }], segments: [] },
+    events: [{ seq: 1, tick: 1, type: "post.created", actor: "a", payload: { text: "community posts" } }],
+    findings: [{ kind: "cascade", title: "Community posts spread", detail: "Posts reached people.", eventSeqs: [1], agentIds: ["a", "b"] }],
+    metrics: { ticks: [{ tick: 1, stageCounts: { active: 1, paying: 0 } }] },
+  };
+  const triage = planTriage({ run, brief: { futurePlan: "more community posts" } });
+
+  assert.equal(triage.keep.some((line) => line.source === "future"), false, "baseline activity is not evidence for a change that was never applied");
+  assert.ok(triage.remove.some((line) => line.source === "future" && /community posts/i.test(line.text)));
+  assert.match(triage.remove.find((line) => line.source === "future").why, /not applied in the simulation/i);
+  assert.equal(triage.decision.word, "TEST");
+});
+
+test("a proposed change applied in a branch is labelled as a simulation test, not real-customer proof", () => {
+  const run = {
+    manifest: { parentRunId: "baseline", branch: { interventions: [{ kind: "feature", label: "Automatic receipt matching", detail: "Automatic receipt matching is enabled." }] } },
+    population: { agents: [], segments: [] },
+    events: [{ seq: 1, tick: 5, type: "intervention.applied", actor: "system", payload: { label: "Automatic receipt matching" } }],
+    findings: [],
+    metrics: { ticks: [] },
+  };
+  const triage = planTriage({ run, brief: { currentPlan: "Manual receipt follow-up", futurePlan: "Automatic receipt matching" } });
+  const proposed = triage.planReview.proposed[0];
+  assert.equal(proposed.verdict, "TESTED IN SIMULATION");
+  assert.match(proposed.rationale, /computer-run|simulation/i);
+  assert.match(proposed.nextStep, /real customers/i);
+  assert.match(triageSentence(triage), /separate practice run/i);
+});
+
+test("a compare decision names the proposed change in its customer test", () => {
+  const run = {
+    population: { agents: [{ id: "a", segmentId: "group-a" }, { id: "b", segmentId: "group-b" }], segments: [] },
+    events: [
+      { seq: 1, tick: 1, type: "post.created", actor: "a", payload: { text: "current offer" } },
+      { seq: 2, tick: 2, type: "post.created", actor: "a", payload: { text: "community posts" } },
+      { seq: 3, tick: 3, type: "post.created", actor: "a", payload: { text: "single sign on" } },
+    ],
+    findings: [
+      { kind: "cascade", title: "Current offer reached both groups", detail: "Current offer moved people.", eventSeqs: [1], agentIds: ["a", "b"] },
+      { kind: "cascade", title: "Community posts reached both groups", detail: "Community posts moved people.", eventSeqs: [2], agentIds: ["a", "b"] },
+      { kind: "cascade", title: "Single sign on reached both groups", detail: "Single sign on moved people.", eventSeqs: [3], agentIds: ["a", "b"] },
+    ],
+    metrics: { ticks: [] },
+  };
+  const triage = planTriage({ run, brief: { currentPlan: "current offer", futurePlan: "more community posts\nsingle sign on" } });
+  assert.equal(triage.decision.word, "COMPARE");
+  assert.match(triage.decision.next, /community posts/i);
+  assert.match(triage.decision.next, /five real customers/i);
+});
+
+test("a proposed change is compared with the current offer even when the run did not apply it", () => {
+  const triage = planTriage({
+    run: { population: { agents: [], segments: [] }, events: [], findings: [], metrics: { ticks: [] } },
+    brief: { currentPlan: "manual receipt follow-up", futurePlan: "AI review" },
+  });
+  assert.equal(triage.decision.word, "COMPARE");
+  assert.match(triage.decision.title, /compare the current version/i);
+  assert.match(triage.decision.reason, /did not compare the two versions/i);
+});
+
+test("a plan item the log never mentions is not treated as a reason to remove it", async () => {
+  const run = { ...fixtures, findings: detectFindings(fixtures) };
+  const triage = planTriage({
+    run,
+    brief: {
+      currentPlan: "quantum teleportation for pets",
+      futurePlan: "hyperspace delivery drones",
+    },
+  });
+  assert.equal(triage.hasPivot, true);
+  assert.equal(triage.keep.length, 0, "an unmentioned current item is not kept on faith");
+  assert.equal(triage.narrow.length, 1, "it becomes a narrow, not a verdict");
+  assert.match(triage.narrow[0].why, /does not mean this part fails/i);
+  assert.equal(triage.remove.length, 1);
+  assert.match(triage.remove[0].why, /not applied in the simulation/i);
+  for (const line of [...triage.keep, ...triage.narrow, ...triage.remove]) {
+    assert.ok(line.text && line.why, "every triage line carries its own reason");
+    for (const seq of line.eventSeqs) assert.ok(run.events.some((event) => event.seq === seq), "and cites an event that exists");
+  }
+});
+
+test("a plan item the log does mention is exercised, not invented", async () => {
+  // "Exercised" is a deliberate definition: the word appears in the run's own
+  // vocabulary, and that entry carries the events behind it.
+  const run = { ...fixtures, findings: detectFindings(fixtures) };
+  const vocab = runVocabulary(run);
+  const [mentioned, entry] = [...vocab.entries()].find(([, value]) => value.seqs.length > 0);
+  assert.ok(mentioned, "the fixture log has words in it");
+
+  const triage = planTriage({ run, brief: { currentPlan: mentioned, futurePlan: "" } });
+  const lines = [...triage.keep, ...triage.narrow];
+  assert.equal(lines.length, 1, "the item is assessed exactly once");
+  assert.ok(lines[0].eventSeqs.length > 0, "and it names the events that mention it");
+  assert.ok(!/No event/.test(lines[0].why), "the run did mention it");
+  assert.ok(entry.seqs.every((seq) => run.events.some((event) => event.seq === seq)));
+  assert.match(triageSentence(triage), /This run/);
+
+  // A word that only appears inside a field the vocabulary ignores is not
+  // "exercised": the definition is the log's own words, not any substring.
+  const stray = planTriage({ run, brief: { currentPlan: "unaware", futurePlan: "" } });
+  assert.equal(stray.keep.length, 0);
+  assert.match(stray.narrow[0].why, /does not mean this part fails/i);
+});
+
+test("a finding stored before findings carried a day is dated from its own events", () => {
+  const findings = [
+    { kind: "friction", title: "Old one", eventSeqs: [12, 9] },
+    { kind: "tipping-point", title: "New one", tick: 4, eventSeqs: [5] },
+    { kind: "cascade", title: "Gone", eventSeqs: [999] },
+  ];
+  const events = [{ seq: 9, tick: 3 }, { seq: 12, tick: 7 }, { seq: 5, tick: 4 }];
+  const dated = backfillFindingTicks(findings, events);
+  assert.equal(dated[0].tick, 7, "the last day one of its events happened");
+  assert.equal(dated[1].tick, 4, "a finding that already has a day keeps it");
+  assert.equal(dated[2].tick, null, "an orphan is left undated rather than placed on day zero");
 });

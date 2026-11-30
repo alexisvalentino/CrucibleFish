@@ -1,0 +1,119 @@
+// The feature and pivot review makes each recommendation, reason and real-world
+// next step visible without presenting simulation clues as customer proof.
+
+import { el } from "./lens.mjs";
+
+const NOTE = "This run did not test each feature separately or try next ideas. Use these results to plan checks with real customers.";
+
+function decisionCard(decision = {}, { decisionRule = "", example = false } = {}) {
+  const box = el("section", "tri-decision");
+  const head = el("div", "tri-decision-head");
+  head.append(el("h3", null, "Decision for your next step"));
+  head.append(el("span", "tri-decision-word", decision.word || "TEST"));
+  box.append(head);
+  box.append(el("strong", "tri-decision-title", decision.title || "Test the idea with real customers before committing."));
+  box.append(el("p", "tri-decision-why", decision.reason || "This run can help you choose a real-world check, but it cannot prove what customers will do."));
+  const next = el("div", "tri-decision-next");
+  next.append(el("b", null, "Next step"), el("p", null, decision.next || "Show the idea to five real customers and watch them try the main task."));
+  box.append(next);
+  const rule = el("div", "tri-decision-next");
+  rule.append(
+    el("b", null, decisionRule ? (example ? "Example: what to look for" : "What to look for with real customers") : "Before you test"),
+    el("p", null, decisionRule || "Write down what customer behavior would make you keep, change, or pause this plan. Five conversations can help you learn; they do not prove demand."),
+  );
+  box.append(rule);
+  return box;
+}
+
+function itemSection(title, note, lines, emptyText) {
+  const box = el("section", "tri-sec");
+  const head = el("div", "tri-head");
+  head.append(el("h3", null, title));
+  head.append(el("span", "tri-count", String(lines.length)));
+  box.append(head);
+  box.append(el("p", "tri-note", note));
+  if (!lines.length) {
+    box.append(el("p", "tri-empty", emptyText));
+    return box;
+  }
+
+  const list = el("ul", "tri-list");
+  for (const line of lines) {
+    const item = el("li", "tri-item");
+    const itemHead = el("div", "tri-item-head");
+    itemHead.append(el("strong", null, line.text));
+    itemHead.append(el("span", "tri-verdict", line.verdict || "CHECK WITH CUSTOMERS"));
+    item.append(itemHead);
+    const rationale = el("div", "tri-rationale");
+    rationale.append(el("b", null, "Why this verdict"));
+    rationale.append(el("p", null, line.rationale || line.why || "The run does not give a clear answer for this feature."));
+    item.append(rationale);
+
+    if (line.clue) {
+      const evidence = el("div", "tri-evidence");
+      evidence.append(el("b", null, "What happened in this run"));
+      evidence.append(el("p", null, line.clue.title || line.clue.detail || "A related pattern appeared in the run."));
+      if (line.clue.detail && line.clue.title) evidence.append(el("p", "tri-evidence-detail", line.clue.detail));
+      item.append(evidence);
+    }
+
+    const next = el("div", "tri-next");
+    next.append(el("b", null, "Next step"), el("p", null, line.nextStep || "Check this with real customers before deciding."));
+    item.append(next);
+    list.append(item);
+  }
+  box.append(list);
+  return box;
+}
+
+function legacyPlanReview(triage) {
+  const current = [...(triage?.keep || []), ...(triage?.narrow || [])].filter((line) => line.source === "current").map((line) => ({
+    text: line.text,
+    verdict: "TEST BEFORE CUTTING",
+    rationale: line.why,
+    nextStep: "Ask five real target customers to try this feature before deciding what to keep or remove.",
+  }));
+  const proposed = (triage?.remove || []).filter((line) => line.source === "future").map((line) => ({
+    text: line.text,
+    verdict: "NOT TESTED",
+    rationale: line.why,
+    nextStep: "Compare this change with your current version using real customers.",
+  }));
+  return { current, proposed };
+}
+
+/**
+ * @param {object} triage the payload from `/api/runs/:id/triage`
+ */
+export function renderTriage(triage, context = {}) {
+  const wrap = el("div", "tri");
+  wrap.append(decisionCard(triage?.decision, context));
+  const head = el("header", "tri-header");
+  head.append(el("h2", null, "Feedback on each feature"));
+  head.append(el("p", "tri-intro", triage?.hasPivot ? (triage?.sentence || NOTE) : "Add your current features or next ideas when starting a run to get a verdict and next step for each one."));
+  wrap.append(head);
+
+  if (!triage?.hasPivot) {
+    wrap.append(el("p", "tri-empty", "No features or new ideas were added for this run. List them when you start the next run to get a verdict and next step for each one."));
+    return wrap;
+  }
+
+  const review = triage.planReview || legacyPlanReview(triage);
+  const simulatedChange = (review.proposed || []).some((item) => item.verdict === "TESTED IN SIMULATION");
+  wrap.append(itemSection(
+    "What customers can use today",
+    "A clue in the run can point to something worth checking. It cannot prove that a feature caused a result.",
+    review.current || [],
+    "No current features were listed.",
+  ));
+  wrap.append(itemSection(
+    "Ideas to try next",
+    simulatedChange
+      ? "A change was tried in a separate practice run. Compare it with the original, then check with real customers."
+      : "These ideas were not tested in this run. Compare one at a time with today's offer before deciding to build it.",
+    review.proposed || [],
+    "No next ideas were listed.",
+  ));
+  wrap.append(el("p", "tri-note tri-caveat", "This run alone is not enough reason to remove a feature. Check it with real customers before deciding."));
+  return wrap;
+}
