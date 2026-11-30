@@ -17,7 +17,7 @@
 //
 // A real collection run replaces all of this and needs the network.
 
-export const DEMO_TAPE_NOTE = "Demonstration tape: the queries are real, the responses are not captured from live sources. Links point at example.com by design.";
+export const DEMO_TAPE_NOTE = "Sample search: the terms reflect the idea, but these results were not captured live. Source details, figures, quotes, and links are examples.";
 
 const months = (count, start = 2025) => Array.from({ length: count }, (_, index) => {
   const year = start + Math.floor(index / 12);

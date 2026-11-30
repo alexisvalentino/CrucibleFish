@@ -85,7 +85,7 @@ export function trendCards(series) {
 function coverage(items, series, sourcesTried, demo = false) {
   const counts = {};
   for (const item of items) counts[item.tier] = (counts[item.tier] || 0) + 1;
-  const distinctSources = new Set(items.map((item) => item.source || item.url).filter(Boolean));
+  const distinctSources = new Set(items.filter(citable).map((item) => item.source || item.url).filter(Boolean));
   const usable = items.filter(citable).length;
   const statements = [];
   if (!usable && !series?.length) statements.push("No evidence was collected: every claim in this run is an assumption.");
@@ -97,7 +97,7 @@ function coverage(items, series, sourcesTried, demo = false) {
   // A demonstration set must not be readable as a collection. The caveat is in
   // the brief's own text, so it travels with the brief and not only with a screen.
   if (demo) {
-    statements.unshift("Demonstration tape: the queries below are real, the responses are not captured from live sources, and every link points at example.com by design. Run a collection with a network to replace them.");
+    statements.unshift("Sample search: these results were not captured live. Source details, figures, quotes, and links are examples. Search public sources to replace them with current information.");
   }
   if (sourcesTried?.length) {
     const failed = sourcesTried.filter((source) => !source.ok);

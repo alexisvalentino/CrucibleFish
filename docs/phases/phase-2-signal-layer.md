@@ -2,12 +2,12 @@
 
 | | |
 |---|---|
-| Status | **Built** (library and screen; founder-file import still open) |
+| Status | **Built** (library, screen, and founder-file import) |
 | Size | L |
 | Depends on | Phase 0 |
 | Can run alongside | Phase 1 |
 | Milestone | **M2 · Knows the real world** |
-| Progress | 10 built, 1 partial, 1 remaining |
+| Progress | 11 built, 1 partial |
 
 ## What exists now
 
@@ -51,8 +51,7 @@ Two endpoints use it: `POST /api/signals/plan` and `POST /api/signals/collect`.
 - [ ] **P2-06 · Connectors, batch 2** — M
   - App reviews, news volume, RSS, founder-supplied URLs. Nothing built: two of these are unverified sources and one needs P2-01 first.
 
-- [ ] **P2-07 · File import** — M
-  - Not built. This is the highest-value missing piece, because founder data is the only input that replaces a band with a measurement.
+- [x] **P2-07 · File import** — `app/lib/signals/founderfile.mjs` plus `POST /api/intake/file`. Reads `.txt`, `.md`, `.csv`, `.tsv` and `.json` (no network, no PDF or Office, per D1), 512 KB ceiling, and turns the file into `founder_supplied` evidence that the brief may cite. A CSV or JSON column naming `awareness`, `trial`, `retention` or `paid` yields a rate that **replaces a guessed band** through `bandsFor(brief)`, so every engine path — new run, fork, ensemble — is anchored to the measurement without knowing it exists. Prose sets no rate and says why. A row it does not recognise is reported, never mapped onto something else. The run records `referenceClass.measured`, so the report can say which bands were measured and which are assumptions.
 
 - [x] **P2-08 · Query plan** — S
   - `queryplan.mjs` builds terms, phrases, store front and articles from the brief deterministically, and `editQueryPlan` lets a founder correct them. The plan is what collection reads, so collection cannot start without one.
@@ -60,7 +59,9 @@ Two endpoints use it: `POST /api/signals/plan` and `POST /api/signals/collect`.
 
 - [~] **P2-09 · Scrub, wrap, theme** — M
   - Built: email, phone and long-digit removal, stable handle pseudonyms, delimited wrapping with the delimiters neutralised inside the text, and injection detection that withholds a suspicious quote from a prompt.
-  - **Not built:** theme labelling by batched model call. Items currently carry the themes a connector gave them, which for all three connectors is none, so the brief shows one `untagged` theme.
+  - Built: **connectors tag their own items**, so a brief is no longer one `untagged` theme. iTunes results take their store genre (`primaryGenreName`, then the second genre), and Hacker News hits take the plan terms they actually contain — a theme is a match, not a guess. `untagged` survives only as the honest fallback for an item that carries no label at all, and a test pins both halves.
+  - **Not built:** theme labelling by batched model call, which would let a theme be inferred rather than matched.
+  - Done when: an injection fixture changes no output field except that item's own text. The fixture exists and the quote is withheld, but there is no model call downstream to prove the stronger claim.
   - Done when: an injection fixture changes no output field except that item's own text. The fixture exists and the quote is withheld, but there is no model call downstream to prove the stronger claim.
 
 - [~] **P2-10 · Credentialed sources** — S

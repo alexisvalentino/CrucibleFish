@@ -7,8 +7,12 @@ const FIELD_LABELS = {
   targetCustomer: "Target customer",
 };
 
-const TEXT_FIELDS = ["websiteUrl", "businessModel", "targetGeography", "currentTraction", "unfairAdvantages", "proposedPricing", "seedMaterial"];
+const TEXT_FIELDS = ["websiteUrl", "businessModel", "targetGeography", "currentTraction", "unfairAdvantages", "proposedPricing", "seedMaterial", "currentPlan", "futurePlan", "realWorldTestRule"];
 const LIST_FIELDS = ["currentFeatures", "plannedRoadmapFeatures"];
+const PLAN_FIELDS = ["currentPlan", "futurePlan"];
+const MAX_PLAN_ITEMS = 12;
+const MAX_PLAN_ITEM_LENGTH = 200;
+const RATE_KEYS = ["awareness", "trial", "retention", "paid"];
 
 export function badRequest(message) {
   const error = new Error(message);
@@ -36,7 +40,20 @@ export function validateStartupInput(input = {}) {
     if (normalized[key] === undefined || normalized[key] === null) normalized[key] = "";
     if (typeof normalized[key] !== "string") throw badRequest(`The ${key} field must be text.`);
   }
+  normalized.realWorldTestRule = normalized.realWorldTestRule.trim();
+  if (normalized.realWorldTestRule.length > 1000) throw badRequest("Keep the real-customer decision rule under 1,000 characters.");
   if (normalized.seedMaterial.length > 20000) throw badRequest("Describe the seed material in under 20,000 characters.");
+  for (const key of PLAN_FIELDS) {
+    if (normalized[key].length > 4000) throw badRequest(`Keep the ${key === "currentPlan" ? "current plan" : "future plan"} under 4,000 characters.`);
+    const items = normalized[key]
+      .split(/\r?\n|;|\u2022/)
+      .map((part) => part.replace(/^\s*(?:[-*+\u2022]|\d+[.)])\s*/, "").trim())
+      .filter((part) => part.length >= 3);
+    if (items.length > MAX_PLAN_ITEMS) throw badRequest(`List up to ${MAX_PLAN_ITEMS} ${key === "currentPlan" ? "current features" : "possible changes"}.`);
+    if (items.some((item) => item.length > MAX_PLAN_ITEM_LENGTH)) {
+      throw badRequest(`Keep each ${key === "currentPlan" ? "feature" : "possible change"} to ${MAX_PLAN_ITEM_LENGTH} characters or fewer.`);
+    }
+  }
 
   for (const key of LIST_FIELDS) {
     if (normalized[key] === undefined || normalized[key] === null) normalized[key] = [];
@@ -53,7 +70,22 @@ export function validateStartupInput(input = {}) {
   if (!Array.isArray(normalized.launchChannels)) throw badRequest("launchChannels must be a list.");
   if (normalized.initialReach === undefined) normalized.initialReach = null;
 
+  // A founder rate replaces a guessed band, so it has to be a real share. An
+  // unreadable one is refused rather than dropped: silently ignoring the only
+  // measurement in the brief would hide it behind an assumption.
+  if (normalized.founderRates === undefined || normalized.founderRates === null) normalized.founderRates = {};
+  if (typeof normalized.founderRates !== "object" || Array.isArray(normalized.founderRates)) throw badRequest("founderRates must be an object of rates.");
+  const rates = {};
+  for (const [key, value] of Object.entries(normalized.founderRates)) {
+    if (key === "at") { rates.at = String(value).slice(0, 40); continue; }
+    if (!RATE_KEYS.includes(key)) throw badRequest(`founderRates.${key} is not one of ${RATE_KEYS.join(", ")}.`);
+    const rate = Number(value);
+    if (!Number.isFinite(rate) || rate < 0 || rate > 1) throw badRequest(`founderRates.${key} must be a share between 0 and 1, not "${value}".`);
+    rates[key] = rate;
+  }
+  normalized.founderRates = rates;
+
   return normalized;
 }
 
-export { FIELD_LABELS };
+export { FIELD_LABELS, RATE_KEYS };

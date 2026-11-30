@@ -7,12 +7,14 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createEvidenceStore, evidenceDigest } from "../lib/signals/store.mjs";
 import { looksLikeInjection, safeQuote, scrubText, wrapUntrusted } from "../lib/signals/scrub.mjs";
-import { buildSignalBrief, evidenceShare, renderBrief } from "../lib/signals/brief.mjs";
+import { buildSignalBrief, evidenceShare, incumbentsFrom, renderBrief, themesFrom } from "../lib/signals/brief.mjs";
 import { buildQueryPlan, countryFrom, editQueryPlan, termsFrom } from "../lib/signals/queryplan.mjs";
 import { collectForBrief, collectSignals } from "../lib/signals/collect.mjs";
 import * as wikimedia from "../lib/signals/connectors/wikimedia.mjs";
 import * as itunes from "../lib/signals/connectors/itunes-search.mjs";
 import * as hackernews from "../lib/signals/connectors/hackernews.mjs";
+import { parseFounderFile } from "../lib/signals/founderfile.mjs";
+import { bandsFor } from "../lib/world/baserates.mjs";
 
 const FIXTURES = path.join(path.dirname(fileURLToPath(import.meta.url)), "fixtures", "signals");
 const fixture = async (name) => JSON.parse(await fs.readFile(path.join(FIXTURES, `${name}.json`), "utf8"));
@@ -243,6 +245,46 @@ test("the grounding metric counts what carries evidence and names what does not"
   assert.equal(evidenceShare([]).share, 0);
 });
 
+// ── the three bugs a browser and a fixture found ───────────────────────────
+
+test("a discussion thread is never promoted to an incumbent by its headline", () => {
+  // The regression: `incumbentsFrom` once fell back to `item.title`, so every
+  // Ask HN post in the list read as a competitor with no price.
+  const items = [
+    { id: "h1", tier: "community", url: "https://example.test/hn", title: "Ask HN: does anyone split the bill by item?", text: "We use a spreadsheet.", source: "hackernews", themes: ["split"] },
+    { id: "p1", tier: "platform", url: "https://example.test/app", title: "TabTally — bill splitting", text: "TabTally costs 249 PHP", source: "itunes-search", proof: { incumbent: "TabTally", price: 249, currency: "PHP" } },
+  ];
+  const incumbents = incumbentsFrom(items);
+  assert.deepEqual(incumbents.map((entry) => entry.name), ["TabTally"], "one named competitor, and no thread");
+  assert.equal(incumbents[0].prices[0].amount, 249);
+
+  // A model's guess is not evidence even when it claims to name a competitor.
+  assert.equal(incumbentsFrom([{ id: "m1", tier: "model_inferred", title: "Splitly", proof: { incumbent: "Splitly" } }]).length, 0);
+  assert.equal(incumbentsFrom([{ id: "n1", tier: "platform", url: "https://example.test", title: "No proof" }]).length, 0);
+});
+
+test("every connector tags its items, so a brief is never one untagged theme", async () => {
+  // The regression: nothing set `themes`, so every brief had exactly one theme
+  // called "untagged" and the themes card could not say anything.
+  const { fetch } = fixtureFetch({ "itunes.apple.com/search": await fixture("itunes-search"), "hn.algolia.com": await fixture("hackernews-search") });
+  const apps = await itunes.collect({ term: "bill split", country: "ph" }, { fetch });
+  const threads = await hackernews.collect({ terms: ["split", "bill"] }, { fetch });
+
+  for (const item of apps.items) assert.ok(item.themes.length > 0, `${item.title} carries its store genre as a theme`);
+  for (const item of threads.items) {
+    assert.ok(item.themes.length > 0, "a relevant hit carries the plan term it actually contains");
+    for (const theme of item.themes) assert.ok(["split", "bill"].includes(theme), `"${theme}" is a term the hit matched, not an invention`);
+  }
+
+  const brief = buildSignalBrief({ brief: BRIEF, items: [...apps.items, ...threads.items], series: [] });
+  assert.ok(brief.themes.length > 0);
+  assert.ok(!brief.themes.some((theme) => theme.theme === "untagged"), "the placeholder is gone");
+
+  // Untagged survives only as an honest fallback for an item that has no label
+  // at all, which is a different statement from "the connectors never tag".
+  assert.equal(themesFrom([{ id: "x", tier: "platform", url: "https://example.test", title: "No label", themes: [] }])[0].theme, "untagged");
+});
+
 // ── the whole pass ─────────────────────────────────────────────────────────
 
 test("a brief collects from every source and builds a citable brief with no model", async (t) => {
@@ -263,4 +305,58 @@ test("a brief collects from every source and builds a citable brief with no mode
   assert.equal(outcome.brief.assumptionOnly, false);
   assert.ok(outcome.stored.added >= 5, "the evidence is on disk, so the report can cite it later");
   assert.equal(outcome.items.some((item) => /example\.com/.test(item.text || "")), false, "no email address survived collection");
+});
+
+// ── P2-07 · founder files ───────────────────────────────────────────────────
+
+test("a founder CSV replaces a guessed rate, and refuses to invent one", () => {
+  const parsed = parseFounderFile({
+    name: "trial-export.csv",
+    text: "metric,value\npaid,4\nretention,32%\ntrial,0.22\nchurn rate,9%\n",
+  });
+  assert.equal(parsed.kind, "csv");
+  assert.deepEqual(parsed.rates, { paid: 0.04, retention: 0.32, trial: 0.22 }, "a bare 4 in a rate column is four percent");
+  assert.ok(parsed.notes.some((note) => /churn rate/.test(note)), "an unrecognised row is reported, not silently dropped or mapped to something else");
+  assert.ok(parsed.items.length >= 1);
+  assert.ok(parsed.items.every((item) => item.tier === "founder_supplied"), "founder data is labelled as founder data");
+  assert.equal(parsed.items.some((item) => item.url), false, "a founder item needs no URL, because it is not an observation");
+});
+
+test("a founder file that is prose grounds the brief and sets no rate", () => {
+  const parsed = parseFounderFile({ name: "interview-notes.md", text: "Six of nine shops asked for an offline mode." });
+  assert.deepEqual(parsed.rates, {}, "prose cannot say what fraction of a population does something");
+  assert.equal(parsed.items.length, 1);
+  assert.match(parsed.items[0].text, /offline mode/);
+  assert.ok(parsed.notes.some((note) => /no rate was taken/i.test(note)));
+});
+
+test("a file type the reader does not handle says so instead of guessing at the bytes", () => {
+  const pdf = parseFounderFile({ name: "deck.pdf", text: "%PDF-1.4 binary" });
+  assert.equal(pdf.kind, null);
+  assert.deepEqual(pdf.items, []);
+  assert.match(pdf.notes[0], /Only .txt/);
+
+  const empty = parseFounderFile({ name: "rates.csv", text: "   " });
+  assert.deepEqual(empty.rates, {});
+  assert.match(empty.notes[0], /empty/i);
+
+  const bad = parseFounderFile({ name: "rates.json", text: "{not json" });
+  assert.deepEqual(bad.rates, {});
+  assert.match(bad.notes.join(" "), /not valid JSON/i);
+});
+
+test("a founder rate narrows the band it names and leaves the others alone", () => {
+  const brief = { oneLinePitch: "An app for diners.", founderRates: { paid: 0.04 } };
+  const reference = bandsFor(brief);
+  assert.equal(reference.bands.paid.low, 0.04);
+  assert.equal(reference.bands.paid.high, 0.04, "a measurement is a point, not a band");
+  assert.equal(reference.bands.paid.assumption, false);
+  assert.deepEqual(reference.measured, ["paid"], "the run knows which band came from a file");
+  assert.equal(reference.bands.trial.assumption, true, "an unmeasured band stays an assumption");
+  assert.equal(reference.assumptionOnly, false);
+
+  // A rate outside [0, 1] is not a rate: the band stays as it was.
+  const nonsense = bandsFor({ oneLinePitch: "An app for diners.", founderRates: { paid: 7 } });
+  assert.equal(nonsense.bands.paid.assumption, true);
+  assert.deepEqual(nonsense.measured, []);
 });

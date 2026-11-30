@@ -318,8 +318,13 @@ Every tool returns items carrying `seq` or `id` so the UI can select them. No to
 | POST | `/api/runs/:id/fork` | Fork at a tick: `{ tick, interventions[], label }` → 202 with the child id. 400 when that day has no snapshot, with the reason |
 | GET | `/api/runs/:id/branches` | Children of this run, from the index |
 | POST | `/api/runs/:id/ensemble` | `{ replicates }` → median and p10–p90 per metric per tick, persisted as `ensemble.json`. Rule policy only |
+| GET | `/api/runs/:id/findings?recompute=1` | Detector output, computed once and stored |
+| GET | `/api/runs/:id/triage` | Reads `currentPlan` / `futurePlan` against one run. `planReview.current` gives each current feature a cautious verdict, rationale, optional matching finding and real-customer next step; `planReview.proposed` marks each change `NOT TESTED` and suggests a comparison. A baseline run cannot support a cut decision. Legacy `clicked`, `keep`, `narrow`, and `remove` fields remain for existing callers. No model, no second run |
+| POST | `/api/intake/file` | `{ name, content, save }` → `{ kind, rates, notes, items }`. `.txt`/`.md`/`.csv`/`.tsv`/`.json`, 512 KB ceiling, no network. A named rate replaces a band; prose sets none |
 
 `/api/simulate`, `/api/runs/:id/pivot`, `/api/chat`, `/api/demo` and `/api/demo/reset` were removed in P4-16. They answer 404, and a test asserts it. Legacy sessions on disk are still readable: they are converted on read and never rewritten.
+
+The old `/api/runs/:id/pivot` re-ran day 30 with round-3 deltas. The current equivalent is `GET /api/runs/:id/triage`, which reads one run's log against the two plans the founder supplied at intake; a real comparison still comes from `/fork` and `/compare`.
 
 ### View model additions not in I1–I3
 
@@ -327,3 +332,5 @@ Every tool returns items carrying `seq` or `id` so the UI can select them. No to
 
 - `agents[].changes: [{ tick, stage }]` — the stage history, so any day can be resolved client-side without shipping the whole log.
 - `capabilities: { network, playback, scrub, chat }` — what this run can actually show. A lens a run cannot support is disabled, never faked.
+
+It also carries `findings` (an array, with each finding's `tick`), `hasPivot` (whether the brief supplied either plan), `referenceClass` (including `measured`, the bands a founder file set) and `founderRates`. Findings are computed and stored on first read of a finished run, so the timeline can draw a marker without the Findings screen being opened first.

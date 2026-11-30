@@ -72,17 +72,43 @@ export function validateReferenceClass(referenceClass) {
   return referenceClass;
 }
 
-/** The bands for a brief, with the reason the class was chosen. */
+/**
+ * The bands for a brief, with the reason the class was chosen.
+ *
+ * A founder rate in the brief replaces one band outright: it is the only input
+ * that turns an assumption into a measurement, so it is honoured here rather
+ * than in whichever caller remembered to ask. A rate outside [0, 1] is not a
+ * rate, and is left alone.
+ */
 export function bandsFor(brief = {}) {
   const id = referenceClassFor(brief);
   const referenceClass = REFERENCE_CLASSES[id];
   validateReferenceClass(referenceClass);
-  const allAssumption = BAND_KEYS.every((key) => referenceClass[key].assumption && !referenceClass[key].source);
+
+  const founder = {};
+  for (const key of BAND_KEYS) {
+    const rate = Number(brief?.founderRates?.[key]);
+    if (Number.isFinite(rate) && rate >= 0 && rate <= 1) founder[key] = rate;
+  }
+  const bands = Object.fromEntries(BAND_KEYS.map((key) => [key, { ...referenceClass[key] }]));
+  for (const [key, rate] of Object.entries(founder)) {
+    bands[key] = {
+      low: rate,
+      high: rate,
+      assumption: false,
+      source: { kind: "founder", date: String(brief?.founderRates?.at || "").slice(0, 10) || null },
+      note: "founder data",
+    };
+  }
+  const allAssumption = BAND_KEYS.every((key) => bands[key].assumption && !bands[key].source);
   return {
     id,
     label: referenceClass.label,
     assumptionOnly: allAssumption,
-    bands: Object.fromEntries(BAND_KEYS.map((key) => [key, { ...referenceClass[key] }])),
+    bands,
+    // Which bands a file measured, so a report can say so instead of implying
+    // that every rate was assumed.
+    measured: Object.keys(founder),
   };
 }
 

@@ -19,6 +19,22 @@ const TIER_LABEL = {
   model_inferred: "inferred",
 };
 
+const TIER_COPY = {
+  primary: "Firsthand source",
+  platform: "Public source",
+  press: "News",
+  community: "Community post",
+  founder_supplied: "Your notes",
+  model_inferred: "AI estimate",
+};
+
+const SOURCE_COPY = {
+  wikimedia: "Wikipedia",
+  "itunes-search": "Apple App Store",
+  hackernews: "Hacker News",
+  "web-search": "Web search",
+};
+
 export function tierLabel(tier) {
   return TIER_LABEL[tier] || String(tier || "unrated");
 }
@@ -56,15 +72,31 @@ export function planLines(plan) {
   // parameters do not catch null, and the screen renders before the fetch lands.
   const source = plan || {};
   return [
-    { label: "Terms", value: (source.terms || []).join(", ") || "none — the brief was too thin to plan a search" },
-    { label: "Search", value: source.search || "—" },
-    { label: "Articles", value: (source.articles || []).join(", ") || "—" },
-    { label: "Store front", value: (source.storefront || "us") + (source.country ? " · " + source.country : "") },
+    { label: "Words we’ll search", value: (source.terms || []).join(", ") || "Add a little more detail to plan a search" },
+    { label: "Main search", value: source.search || "—" },
+    { label: "Related pages", value: (source.articles || []).map((article) => article.replaceAll("_", " ")).join(", ") || "—" },
+    { label: "App store country", value: source.country || String(source.storefront || "us").toUpperCase() },
   ];
 }
 
-function tierBadge(tier) {
-  return el("span", "sig-tier " + tier, tierLabel(tier));
+function tierBadge(tier, sample = false) {
+  return el("span", sample ? "sig-tier demo" : "sig-tier " + tier, sample ? "Example" : (TIER_COPY[tier] || "Source type unknown"));
+}
+
+function sourceName(id) {
+  return SOURCE_COPY[id] || String(id || "Other source").replace(/[-_]+/g, " ");
+}
+
+function publisherName(source) {
+  if (!source || source === "founder-file") return source ? "Your file" : "Source not listed";
+  return sourceName(source);
+}
+
+function displayDate(value) {
+  if (!value) return "Not recorded";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return String(value);
+  return new Intl.DateTimeFormat("en", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(date);
 }
 
 function section(title, note) {
@@ -93,9 +125,9 @@ export function renderBriefText(markdown) {
 }
 
 function planCard(plan, handlers) {
-  const box = section("Plan", "Nothing has been fetched yet. A wrong term is cheap to fix here and expensive to discover in a brief.");
+  const box = section("Before searching", "Check the search terms and country first.");
   if (!plan) {
-    box.append(el("p", "sig-hint", "Building the plan for this run's brief…"));
+    box.append(el("p", "sig-hint", "Preparing a search for this idea…"));
     return box;
   }
   const list = el("dl", "fact-list");
@@ -107,19 +139,19 @@ function planCard(plan, handlers) {
   box.append(list);
 
   const actions = el("div", "sig-actions");
-  const collect = el("button", "button secondary", "Collect from sources");
+  const collect = el("button", "button secondary", "Search public sources");
   collect.type = "button";
   collect.addEventListener("click", () => handlers.onCollect?.());
   actions.append(collect);
   box.append(actions);
-  box.append(el("p", "sig-hint", "Collection needs a network. Without one, use a demonstration below: it runs the same pipeline against a recorded tape."));
+  box.append(el("p", "sig-hint", "Searching public sources needs an internet connection. Or load a sample below to explore the page."));
   return box;
 }
 
 function demoCard(result, handlers) {
-  const box = section("Demonstration", "The real plan, the real connectors and the real brief, replayed from a tape instead of a socket.");
+  const box = section("Sample search", "Explore this page without searching the internet. Sample results are not live information.");
   if (result) {
-    box.append(el("p", "sig-hint", "Replaying " + (result.label || result.example) + ". Nothing was saved, and every link points at example.com."));
+    box.append(el("p", "sig-hint", "Showing " + (result.label || result.example) + ". This sample was not saved; its results and links are examples."));
     return box;
   }
   const row = el("div", "sig-actions");
@@ -130,63 +162,87 @@ function demoCard(result, handlers) {
     row.append(button);
   }
   box.append(row);
-  box.append(el("p", "sig-hint", "Every item is marked demo, and every link points at example.com, a reserved domain. Nothing is saved."));
+  box.append(el("p", "sig-hint", "Sample information is marked clearly and is not saved."));
   return box;
 }
 
-function sourcesCard(sources) {
+function sourcesCard(sources, sample = false) {
   const list0 = sources || [];
-  const box = section("Sources", list0.filter((source) => source.ok).length + " of " + list0.length + " answered.");
+  const box = section(
+    sample ? "Example sources" : "Sources checked",
+    sample
+      ? "These sources are shown as examples; no live search was run."
+      : list0.filter((source) => source.ok).length + " of " + list0.length + " returned information.",
+  );
   const list = el("div", "sig-sources");
   for (const source of list0) {
-    const row = el("div", "sig-source " + (source.ok ? "ok" : "failed"));
-    row.append(el("span", "sig-source-id", source.id));
-    row.append(el("span", "sig-source-state", source.ok ? source.fetched + " items" : "unavailable"));
-    if (source.skipped) row.append(el("span", "sig-source-note", source.skipped + " skipped as unrelated"));
-    if (source.note) row.append(el("span", "sig-source-note", source.note));
+    const row = el("div", "sig-source " + (sample ? "demo" : (source.ok ? "ok" : "failed")));
+    row.append(el("span", "sig-source-id", sourceName(source.id)));
+    row.append(el("span", "sig-source-state", sample
+      ? `${source.fetched} example items`
+      : (source.ok ? source.fetched + " items found" : "Could not check")));
+    if (source.skipped && !sample) row.append(el("span", "sig-source-note", source.skipped + " unrelated items skipped"));
+    if (source.note && !sample) row.append(el("span", "sig-source-note", source.note));
     list.append(row);
   }
   box.append(list);
   return box;
 }
 
-function coverageCard(brief) {
+function coverageCard(brief, sample = false) {
   const coverage = (brief && brief.coverage) || { statements: [] };
-  const box = section("Coverage", "What this brief rests on, in its own words.");
-  for (const statement of coverage.statements) box.append(el("p", "sig-statement", statement));
+  const box = section(
+    sample ? "Example coverage" : "What the search covered",
+    sample ? "These counts describe the sample, not a live search." : "See what information we found and what was missing.",
+  );
+  if (!sample) for (const statement of coverage.statements) box.append(el("p", "sig-statement", statement));
   const facts = el("div", "sig-facts");
   const add = (label, value) => {
     const cell = el("div", "sig-fact");
     cell.append(el("b", null, String(value)), el("small", null, label));
     facts.append(cell);
   };
-  add("cited items", coverage.citable ?? 0);
-  add("series", coverage.series ?? 0);
-  add("sources", coverage.distinctSources ?? 0);
-  add("inferred", (coverage.byTier && coverage.byTier.model_inferred) ?? 0);
+  add(sample ? "example items" : "items with a source", coverage.citable ?? 0);
+  add(sample ? "example trend lines" : "trends", coverage.series ?? 0);
+  add(sample ? "sources shown in cited items" : "sources in cited items", coverage.distinctSources ?? 0);
+  if (!sample && coverage.byTier?.model_inferred) add("AI estimates", coverage.byTier.model_inferred);
   box.append(facts);
   return box;
 }
 
-function trendsCard(trends) {
+function trendsCard(trends, sample = false) {
   const list = trends || [];
-  const box = section("Trends", "One series, one slope, one confidence. A slope with no confidence invites you to trust four points.");
+  const box = section(
+    sample ? "Example trend lines" : "Changes over time",
+    sample ? "Illustrative values only; these do not show real search activity." : "We show a trend only when there is enough information to support it.",
+  );
   if (!list.length) {
-    box.append(el("p", "sig-hint", "No series were returned, so no trend is claimed."));
+    box.append(el("p", "sig-hint", "No information over time was found, so we cannot show a trend."));
     return box;
   }
   const grid = el("div", "sig-trends");
   for (const trend of list) {
     const card = el("div", "sig-trend");
     const head = el("div", "sig-trend-head");
-    head.append(el("strong", null, trend.label), el("span", "sig-trend-chip " + trend.label_short, trend.label_short));
+    const label = String(trend.label || "Information").replace(/pageviews?/ig, (word) => word[0] === word[0].toUpperCase() ? "Page views" : "page views");
+    const direction = {
+      rising: ["rose", "Higher over time"],
+      falling: ["fell", "Lower over time"],
+      flat: ["stayed about the same", "About the same"],
+      spike: ["had a one-day jump", "One-day jump"],
+      "change-point": ["shifted part-way through", "Midway shift"],
+      insufficient: ["is unclear from the available information", "Need more information"],
+    }[trend.label_short] || ["changed over time", "Change over time"];
+    head.append(el("strong", null, label), el("span", "sig-trend-chip " + trend.label_short, sample ? "Example" : direction[1]));
     card.append(head);
     if (trend.points_data && trend.points_data.length) card.append(sparkline(trend.points_data));
-    card.append(el("p", "sig-sentence", trend.sentence || ""));
+    card.append(el("p", "sig-sentence", sample
+      ? `Example only: the sample values ${direction[0]}.`
+      : `The available information ${direction[0]}.`));
     const meta = el("div", "sig-trend-meta");
-    meta.append(el("span", null, trend.points + " points"));
-    meta.append(el("span", null, "confidence " + Math.round((trend.confidence || 0) * 100) + "%"));
-    meta.append(tierBadge(trend.tier || "platform"));
+    meta.append(el("span", null, trend.points + (sample ? " example dates" : " dates")));
+    if (sample) meta.append(el("span", null, "Example data"));
+    meta.append(tierBadge(trend.tier || "platform", sample));
     card.append(meta);
     grid.append(card);
   }
@@ -194,25 +250,25 @@ function trendsCard(trends) {
   return box;
 }
 
-function themesCard(themes, incumbents) {
+function themesCard(themes, incumbents, sample = false) {
   const themeList = themes || [];
   const incumbentList = incumbents || [];
-  const box = section("Themes and incumbents", "Grouped by the labels on the evidence, strongest tier first.");
+  const box = section(sample ? "Example topics and products" : "Topics and other products", "Grouped by what the sources mention.");
   if (!themeList.length && !incumbentList.length) {
-    box.append(el("p", "sig-hint", "No themes survived the relevance filter."));
+    box.append(el("p", "sig-hint", "This search did not find clear topics or other products to show."));
     return box;
   }
   const grid = el("div", "sig-two");
   if (incumbentList.length) {
     const left = el("div");
-    left.append(el("h3", null, "Incumbents named by evidence"));
+    left.append(el("h3", null, "Other products named"));
     const list = el("div", "sig-incumbents");
     for (const incumbent of incumbentList) {
       const row = el("div", "sig-incumbent");
       const prices = incumbent.prices || [];
       row.append(el("strong", null, incumbent.name));
       row.append(el("span", null, prices.length ? " · " + prices[0].amount + " " + prices[0].currency : ""));
-      row.append(tierBadge(incumbent.tier));
+      row.append(tierBadge(incumbent.tier, sample));
       list.append(row);
     }
     left.append(list);
@@ -220,13 +276,13 @@ function themesCard(themes, incumbents) {
   }
   if (themeList.length) {
     const right = el("div");
-    right.append(el("h3", null, "Themes"));
+    right.append(el("h3", null, "Topics"));
     const list = el("div", "sig-themes");
     for (const theme of themeList.slice(0, 10)) {
       const row = el("div", "sig-theme");
       row.append(el("span", "sig-theme-name", theme.theme));
-      row.append(el("span", "sig-theme-count", "x" + theme.count));
-      row.append(tierBadge(theme.tier));
+      row.append(el("span", "sig-theme-count", `mentioned ${theme.count} times`));
+      row.append(tierBadge(theme.tier, sample));
       list.append(row);
     }
     right.append(list);
@@ -236,9 +292,12 @@ function themesCard(themes, incumbents) {
   return box;
 }
 
-function evidenceCard(items, handlers) {
+function evidenceCard(items, handlers, sample = false) {
   const rows = items || [];
-  const box = section("Evidence", "One claim per row, with its tier and where it came from.");
+  const box = section(
+    sample ? "Example information" : "Information we found",
+    sample ? "These example items were not collected from live sources." : "Check who published each item. Open the original source when a link is available.",
+  );
   if (!rows.length) {
     box.append(el("p", "sig-hint", "No items were collected."));
     return box;
@@ -250,15 +309,14 @@ function evidenceCard(items, handlers) {
     row.addEventListener("click", () => handlers.onSelectEvidence && handlers.onSelectEvidence(item));
 
     const head = el("span", "sig-evidence-head");
-    head.append(tierBadge(item.tier));
-    if (item.demo) head.append(el("span", "sig-tier demo", "demo"));
+    head.append(tierBadge(item.tier, sample || item.demo));
     head.append(el("strong", null, item.title || String(item.text || "").slice(0, 80)));
     row.append(head);
     row.append(el("span", "sig-evidence-text", String(item.text || "").slice(0, 220)));
 
     const foot = el("span", "sig-evidence-foot");
-    foot.append(el("span", null, item.source || "unknown source"));
-    foot.append(el("span", null, item.demo ? "example.com" : (item.url || "")));
+    foot.append(el("span", null, publisherName(item.source)));
+    foot.append(el("span", null, sample || item.demo ? "Example source" : (item.url || "")));
     row.append(foot);
     list.append(row);
   }
@@ -267,10 +325,11 @@ function evidenceCard(items, handlers) {
 }
 
 function briefCard(brief) {
-  const size = (brief && brief.size) || 0;
-  const within = brief && brief.withinBudget;
-  const box = section("Brief", "The one artefact everything downstream reads. " + size + " characters, " + (within ? "within" : "over") + " budget.");
-  box.append(renderBriefText((brief && brief.markdown) || ""));
+  const box = section("More about this search", "Open the full notes for source coverage and details.");
+  const details = el("details", "sig-details");
+  details.append(el("summary", null, "See the full search notes"));
+  details.append(renderBriefText((brief && brief.markdown) || ""));
+  box.append(details);
   return box;
 }
 
@@ -288,38 +347,44 @@ export function renderSignals(state, handlers) {
 
   const head = el("header", "sig-header");
   const title = el("div");
-  title.append(el("h1", null, "Signals"));
+  title.append(el("h1", null, "Public information"));
   title.append(el("p", null, result && result.demo
-    ? "A demonstration collection: the real pipeline, a recorded tape instead of a socket."
-    : "Real-world evidence, collected through the guarded fetch, for the run you have open."));
+    ? "These example results help you explore the page. They were not collected from live sources."
+    : result
+      ? "Review public information collected for this idea, and check each source before relying on it."
+      : "Search public sources for information about this idea. Review each source before relying on it."));
   head.append(title);
   if (result) {
-    head.append(el("span", "sig-mode " + (result.demo ? "demo" : "live"), result.demo ? "demonstration" : "collected"));
+    head.append(el("span", "sig-mode " + (result.demo ? "demo" : "live"), result.demo ? "sample" : "collected"));
   }
   wrap.append(head);
 
   if (data.error) wrap.append(el("div", "inline-error", data.error));
-  if (data.loading) wrap.append(el("p", "sig-hint", "Working..."));
-  if (result && result.demo) wrap.append(el("div", "sig-banner", result.note || "Demonstration data."));
-  if (data.selected) wrap.append(evidenceDetail(data.selected));
+  if (data.loading) wrap.append(el("p", "sig-hint", "Searching public sources…"));
+  if (result && result.demo) wrap.append(el("div", "sig-banner", result.note || "Example data only. These results, figures, comments, and links were not captured from live sources."));
+  if (data.selected) wrap.append(evidenceDetail(data.selected, Boolean(result && result.demo)));
 
   if (result) {
-    wrap.append(sourcesCard(result.sources));
-    wrap.append(coverageCard(result.brief));
+    const sample = Boolean(result.demo);
+    wrap.append(sourcesCard(result.sources, sample));
+    wrap.append(coverageCard(result.brief, sample));
     const seriesById = new Map((result.series || []).map((entry) => [entry.id, entry]));
     const trends = ((result.brief && result.brief.trends) || []).map((trend) => ({
       ...trend,
       points_data: (seriesById.get(trend.id) || {}).points || [],
     }));
-    wrap.append(trendsCard(trends));
-    wrap.append(themesCard(result.brief && result.brief.themes, result.brief && result.brief.incumbents));
+    wrap.append(trendsCard(trends, sample));
+    wrap.append(themesCard(result.brief && result.brief.themes, result.brief && result.brief.incumbents, sample));
     const quotes = (result.brief && result.brief.quotes) || [];
     if (quotes.length) {
-      const box = section("What people said", "Quotes taken from evidence, already scrubbed of names and contact details.");
+      const box = section(
+        sample ? "Example comments" : "Comments in public sources",
+        sample ? "These comments are examples, not feedback collected from real customers." : "Comments from public sources may not represent all customers. Check the original source.",
+      );
       for (const quote of quotes) box.append(el("p", "sig-quote", quote.text));
       wrap.append(box);
     }
-    wrap.append(evidenceCard(result.items, options));
+    wrap.append(evidenceCard(result.items, options, sample));
     wrap.append(briefCard(result.brief));
   } else if (!data.loading) {
     wrap.append(planCard(data.plan, options));
@@ -329,11 +394,13 @@ export function renderSignals(state, handlers) {
   return wrap;
 }
 
-function evidenceDetail(item) {
-  const box = section("Selected evidence", "One item, whole. Nothing here is summarised.");
+function evidenceDetail(item, fromSample = false) {
+  const sample = Boolean(fromSample || item.demo);
+  const box = section(sample ? "Example source details" : "Source details", sample
+    ? "This is example information, not a source collected from the web."
+    : "See where this information came from before relying on it.");
   const head = el("div", "sig-evidence-head");
-  head.append(tierBadge(item.tier));
-  if (item.demo) head.append(el("span", "sig-tier demo", "demo"));
+  head.append(tierBadge(item.tier, sample));
   head.append(el("strong", null, item.title || "Untitled item"));
   box.append(head);
   box.append(el("p", "sig-evidence-text", String(item.text || "")));
@@ -343,16 +410,28 @@ function evidenceDetail(item) {
     row.append(el("dt", null, label), el("dd", null, value));
     foot.append(row);
   };
-  add("id", item.id || "—");
-  add("source", item.source || "—");
-  add("tier", item.tier || "—");
-  add("at", item.at || "—");
-  add("themes", (item.themes || []).join(", ") || "—");
-  if (item.proof && item.proof.incumbent) add("incumbent", item.proof.incumbent + (item.proof.price ? " · " + item.proof.price + " " + (item.proof.currency || "") : ""));
+  add("Published by", publisherName(item.source));
+  add("Kind of source", TIER_COPY[item.tier] || "Source type unknown");
+  add(sample ? "Example date" : "Date collected", displayDate(item.at));
+  add("Topics", (item.themes || []).join(", ") || "—");
+  if (item.proof && item.proof.incumbent) add("Product named", item.proof.incumbent + (item.proof.price ? " · " + item.proof.price + " " + (item.proof.currency || "") : ""));
   box.append(foot);
-  if (item.url) {
-    const link = el("p", "sig-hint", item.url);
-    box.append(link);
+  if (sample) {
+    box.append(el("p", "sig-hint", "This example does not link to a live source."));
+  } else if (item.url) {
+    try {
+      const url = new URL(item.url);
+      if (url.protocol === "http:" || url.protocol === "https:") {
+        const link = el("a", "sig-source-link", "Open the original source");
+        link.href = url.href;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        box.append(link);
+      }
+    } catch {
+      // Keep invalid source addresses visible as text, but never make them clickable.
+      box.append(el("p", "sig-hint", "This source does not have a usable web address."));
+    }
   }
   return box;
 }

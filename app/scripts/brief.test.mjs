@@ -37,6 +37,17 @@ test("an untested price and free-text context are accepted, not guessed at", () 
   assert.throws(() => validateStartupInput({ ...CORE, targetGeography: 42 }), /must be text/i);
 });
 
+test("a real-customer decision rule is optional, preserved and bounded", () => {
+  const minimal = validateStartupInput(CORE);
+  assert.equal(minimal.realWorldTestRule, "");
+
+  const rule = "Review after five customer tests; keep improving if people finish the first task without help.";
+  const accepted = validateStartupInput({ ...CORE, realWorldTestRule: ` ${rule} ` });
+  assert.equal(accepted.realWorldTestRule, rule);
+  assert.throws(() => validateStartupInput({ ...CORE, realWorldTestRule: "x".repeat(1001) }), /decision rule.*1,000/i);
+  assert.throws(() => validateStartupInput({ ...CORE, realWorldTestRule: 42 }), /must be text/i);
+});
+
 test("feature lists are validated item by item and bounded", () => {
   const feature = { name: "Split by item", description: "Each diner taps what they ordered." };
   const ok = validateStartupInput({ ...CORE, currentFeatures: [feature], plannedRoadmapFeatures: [{ name: "Tip split", description: "Tip goes where the diner says." }] });
@@ -46,6 +57,21 @@ test("feature lists are validated item by item and bounded", () => {
   assert.throws(() => validateStartupInput({ ...CORE, currentFeatures: Array.from({ length: 31 }, () => feature) }), /limited to 30/i);
   assert.throws(() => validateStartupInput({ ...CORE, currentFeatures: "not a list" }), /must be a list/i);
   assert.throws(() => validateStartupInput({ ...CORE, launchChannels: "x" }), /launchChannels must be a list/i);
+});
+
+test("current and future plans are optional, and their absence is a complete answer", () => {
+  const minimal = validateStartupInput(CORE);
+  assert.equal(minimal.currentPlan, "", "no plan is not an error");
+  assert.equal(minimal.futurePlan, "");
+
+  const pivot = validateStartupInput({ ...CORE, currentPlan: "Pricing\nOffline mode", futurePlan: "Tip split" });
+  assert.equal(pivot.currentPlan, "Pricing\nOffline mode");
+  assert.equal(pivot.futurePlan, "Tip split");
+
+  assert.throws(() => validateStartupInput({ ...CORE, currentPlan: "x".repeat(4001) }), /current plan under 4,000/);
+  assert.throws(() => validateStartupInput({ ...CORE, currentPlan: Array.from({ length: 13 }, (_, index) => `Feature ${index + 1}`).join("\n") }), /up to 12/i);
+  assert.throws(() => validateStartupInput({ ...CORE, futurePlan: "x".repeat(201) }), /to 200 characters or fewer/i);
+  assert.throws(() => validateStartupInput({ ...CORE, futurePlan: 12 }), /must be text/i);
 });
 
 test("validation works on a copy, never on the caller's object", () => {
