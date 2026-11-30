@@ -1,10 +1,10 @@
 # CrucibleFish
 
-A local-first startup-validation workbench. One persistent AI guide, 100 synthetic customers, and three time floors (Day 1, Day 14, Day 30) let you pressure-test a startup idea before you spend weeks building it.
+CrucibleFish is a local tool for exploring a product idea. It runs a group of example customers created by a computer through a 30-day practice scenario and records what happens. Use the results to plan what to test with real people; they do not predict sales.
 
 ## Run it locally
 
-**Requirements:** Node.js 20 or newer. No package install, no database, no API key needed to try it.
+**Requirements:** Node.js 20 or newer. You do not need an API key to try the examples or start a free simple run.
 
 ```bash
 git clone https://github.com/alexisvalentino/CrucibleFish.git
@@ -12,46 +12,30 @@ cd CrucibleFish
 npm run dev
 ```
 
-Then open the URL printed in the terminal. By default this is **http://localhost:4740**; if that port is occupied, `npm run dev` prints the next available URL.
+If this is a fresh checkout, run `npm install` before starting the app. The development command builds the local React chart bundle before it starts the server; no chart files are loaded from a third-party CDN.
 
-To stop the server, press **Ctrl+C** in the terminal. `npm run dev` uses the configured port (default **4740**) and automatically checks the next 19 ports if it is already occupied. To choose a fixed port, set `PORT=4741` in `.env` (see `.env.example`). `npm start` runs directly on the configured port without the development port fallback.
+Open the URL printed in the terminal. By default it is **http://localhost:4740**. If that port is busy, the app chooses another nearby port and prints its address. Stop it with **Ctrl+C**.
 
-The app starts empty — no demo data is loaded until you ask for it. Click **Explore demo** in the header to load the illustrated PawsMatch case study. A first visit shows a short onboarding tour (reopen it with the **?** button) where you can name your guide.
-
-## Connect your own AI key (optional)
-
-Open **AI connections** (gear icon in the header):
-
-- **OpenAI API key** — paste it here, or set `OPENAI_API_KEY` in `.env`. Without a key you can still use the demo and most of the workbench.
-- **Response model** — drives the venture critic and guide chat. Default `gpt-4o`.
-- **Fast swarm model** — drives the ontology and customer batches. Default `gpt-4o-mini`.
-- **Custom base URL** — any OpenAI-compatible Chat Completions endpoint. Structured Outputs are attempted first, with `json_object` fallback.
-
-**AI connections → Test connection** does a free, read-only `GET /models` check.
-
-Keys go browser → local Node server → your configured endpoint. They are never written into run JSON, run listings, or the settings API, and `.env` is gitignored. **Remember keys in this browser** is opt-in; otherwise keys stay in tab-session storage.
-
-### Endpoint tuning
-
-A live run makes **2 + N provider calls**: one ontology, one venture critic, and N customer batches (N = `100 / SWARM_BATCH_SIZE`). Testing an optional Day-30 change makes N more. Optional `.env` settings for endpoints that reset long or concurrent requests:
-
-- `SWARM_BATCH_SIZE` — customers per batch, 5–20, default **20** (use **10** if requests reset).
-- `SWARM_CONCURRENCY` — simultaneous batches, 1–5, default **2** (use **1** if concurrent requests reset).
-
-With defaults that is seven calls; with `SWARM_BATCH_SIZE=10` it is twelve. Failed batches are retried once. At list prices a run costs roughly $0.10–0.15; slower endpoints may take several minutes — the animated progress panel shows each stage.
+The app opens with two worked examples, PawsMatch and Tallyline. Choose one under **Saved runs**, or select **New idea** to try your own.
 
 ## What you can do
 
-1. **New simulation** — enter a startup name, pitch, and target customer. Geography, business model, pricing, traction, unfair advantages, feature lists, future plans, and **seed material** (research notes, interview quotes, analytics) are optional. To save time, enter a website and click **Auto-fill from website** — it reads public metadata and uses a small AI call on the visible text, filling only fields you left empty. Never overwrites your typing.
-2. Optionally add current features (tick routine manual input) and future plans. **Load PawsMatch preset** fills a worked example.
-3. **Run 100-customer simulation** and watch the progress panel.
-4. **Simulation** view — Day 1 / 14 / 30, the 100-customer grid, and **Social evidence**: channel and round filters, influenced customers linked to their Day-14 actions, and "ask the guide why this spread".
-5. **Venture critique** — feature triage, data flywheel, 90-day plan. **Market & capital** — market graph, sizing hypotheses, VC shortlist.
-6. **Guide conversation** — ask about results or a customer by `#42` or name. The guide is a reasoning partner, not an oracle.
-7. **Optional change scenario** — the baseline evaluates the idea as described. If useful, test a future product or pricing change by re-running Day 30 while keeping Day 1, Day 14, and customer identities fixed.
-8. **PDF report** — open a print-ready summary for any completed run and choose **Save as PDF** in your browser’s print dialog. The report is rendered locally from the saved result, makes no additional AI calls, labels synthetic hypotheses, and omits raw seed-material text.
+1. **Try an idea** — enter its name, who might use it first, and what it does. Add a website or notes if you have them; both are optional.
+2. **Add what you know** — optionally list what you offer now and what you might change. You can also add numbers you collected yourself.
+3. **Choose a run** — the simple run is free and uses basic rules. The AI-assisted run needs a key from an AI service and may cost money. The screen shows an estimate and a limit before it starts.
+4. **Explore customers** — follow the 30-day journey, see who is using or paying for the idea, and open a customer to see what happened.
+5. **Check public information** — search public sources when you are online, or load a saved sample. Open the original source when a link is available.
+6. **See what happened** — review patterns from the run and open the updates behind them. Ask the run guide to explain a day, group, or customer.
+7. **Try a change** — continue from a day with one change, repeat the simple run, and compare the results.
+8. **Read or save a report** — the report is made from the saved run and can be printed as a PDF.
 
-All results are **synthetic hypotheses** — not customer research, revenue forecasts, verified market sizing, or investor interest. The app shows a persistent disclaimer; **Read the limits** opens the full boundary. Use the output to design real tests, not to replace them. See **ROADMAP.md** for the current simulation-first direction.
+The customer groups are general examples for now; your research and public information do not change them yet. The customers are examples created by a computer, and results are not customer research, a sales forecast, verified market sizing, or evidence of investor interest. Use them to plan real tests.
+
+## Using an AI service (optional)
+
+Open **AI settings** in the new idea form only if you choose the AI-assisted run. Add a key from your AI service; the free simple run does not need one. The key is sent to the local app and used to contact that service. It is not saved in run files. The app shows an estimated number of requests and a maximum of 100; the service may charge for them.
+
+Leave the model name and custom service URL alone unless your AI service asks you to change them. Actual cost and response time depend on the service and model.
 
 ## Open source and contributions
 
@@ -61,11 +45,28 @@ The bundled Montserrat font files are separately licensed under the SIL Open Fon
 
 ## Why I built this
 
-I run a network of builders, and we catch ourselves reaching for AI too often. It is easy to generate a confident-looking plan and mistake it for real understanding. I wanted a place to pressure-test an idea before anyone spends weeks building it: 100 synthetic customers with different habits and budgets, three time floors, and optional future changes to compare when they are useful.
+I run a network of builders, and we catch ourselves reaching for AI too often. It is easy to generate a confident-looking plan and mistake it for real understanding. I wanted a place to explore an idea before anyone spends weeks building it: a group of example customers with different habits and budgets, a day-by-day view, and optional changes to compare when useful.
 
-MiroFish inspired the swarm mechanics — market graph, collective memory, and the ability to test a change in the simulated world. CrucibleFish keeps that spirit but stays local, dependency-free, and explicit about what the output is: a hypothesis workbench, not a prediction engine.
+The open-source [MiroFish project](https://github.com/666ghj/MiroFish) helped inspire the idea of building a world from source material, giving its agents different perspectives, and observing how they interact. CrucibleFish applies that approach to startup and customer scenarios. The number of simulated customers describes the size of a scenario; it does not, by itself, show that those customers represent a real market or that the result is accurate.
 
-The simulation is a starting point for sharper questions, not a substitute for customer conversations. Optional seed material can ground a run in notes you already have. The machine proposes; you decide. Your discernment comes first.
+The practice run is a starting point for sharper questions, not a substitute for customer conversations. Add your own research notes for context. The tool suggests; you decide.
+
+## Research goal
+
+CrucibleFish is developing from a scenario tool into an empirical study of whether evidence-grounded customer simulations can help founders make better decisions. The long-term goal is to estimate a specific customer outcome for a defined audience, product or offer, and time window—for example, whether people in a particular group try a product within seven days.
+
+This is a research goal, not a result we have established. Current runs use computer-created customers and assumptions. They can suggest questions and real-world tests; they are not validated forecasts of what actual customers will do.
+
+### How we plan to test it
+
+1. **Define the question precisely.** Say who the prediction concerns, what they were offered, what counts as an outcome, and when it should happen. Keep missing observations separate from “no.”
+2. **Use real observations responsibly.** Collect only data people have agreed to provide, record where it came from, and keep it separate from synthetic choices, founder estimates, and public-market signals.
+3. **Start with simple comparisons.** Compare the simulation with a basic rate or small statistical model. Save each prediction before the outcome is known, then test it on later customer groups that were not used to build it.
+4. **Report how well it did.** Include the number of observations, time period, uncertainty, probability accuracy, and errors across important customer groups. If evidence is thin or unlike past data, show that limitation or do not make a prediction.
+5. **Test changes carefully.** A prediction is not proof that a feature, price, or message caused an outcome. Use randomized tests or a sound comparison group when estimating the effect of a change.
+6. **Use neural models only if they earn their place.** Compare them with the simpler models on future data. Keep one only if it improves accuracy and decision quality; otherwise, use the simpler approach.
+
+The near-term work is to make assumptions and sources visible, define measurable outcomes, and build a record of predictions that can be checked against later results. The longer-term work is to learn which methods are useful for which customer groups, and when the evidence is too weak to recommend a decision. See the [customer prediction roadmap](docs/customer-prediction-roadmap.md) for the detailed plan.
 
 ## Verify
 
@@ -74,24 +75,25 @@ npm test       # mocked providers, no paid calls
 npm run check  # syntax check across all JavaScript modules
 ```
 
-The suite covers provider normalization, Structured Output fallback, batch sizing, ontology and thread validation, demo telemetry, immutable Round-3 deltas, website extraction, credential exclusion, and HTTP workflows. Tests disable `.env` before loading modules, so they stay hermetic even when you have a real key configured. A full live run was verified separately with real credentials.
+The suite uses mocked providers and does not contact the network. Live provider quality, cost, and response time have not been verified.
 
 ## Project layout
 
 ```text
 app/
-  lib/          OpenAI client, orchestration, prompts, schemas, discovery, demo data, telemetry, env
-  public/       Vanilla JS workbench, styles, local icons, Montserrat assets
-  scripts/      Test and syntax-check suites
+  lib/          Simulation engine, local storage, public-source search, and AI provider connection
+  public/       Workbench, report, React chart bundle, styles, icons, and fonts
+  scripts/      Chart build, tests, and syntax-check suites
   server.mjs    Local HTTP, SSE progress, run persistence, static files
-data/sessions/  Saved live runs (gitignored; credentials excluded)
+data/runs/      Saved simulation runs
 types/          TypeScript declarations for the shared data model
 qa/             Historical browser evidence and QA reports
 ROADMAP.md      Experimentation direction and phased plan
 PRODUCT.md      Product truth and constraints
 DESIGN.md       Design-system record
+docs/customer-prediction-roadmap.md  Research plan for evidence, evaluation, and future prediction models
 ```
 
 ## Provider boundary
 
-Automated tests mock provider calls. Model entitlement, endpoint quirks, latency, and billing can only be verified with your own credentials. No image service, Zep, or OASIS dependency is used; the guide avatar is a local initial and all computation runs in this local Node process.
+Simple runs stay on this computer. The AI-assisted run sends requests from the local app to the AI service you configure. Automated tests use mocked providers; live provider access, billing, and response quality still need to be checked with your own service.
