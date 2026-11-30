@@ -1,4 +1,4 @@
-﻿---
+---
 name: CrucibleFish
 description: A simulation desk — a grounded population, a clock, and a tape of counts you can inspect.
 colors:
@@ -26,19 +26,19 @@ typography:
     letterSpacing: "0.06em"
   body:
     fontFamily: "Montserrat, Arial, sans-serif"
-    fontSize: "12px"
+    fontSize: "13px"
     fontWeight: 400
     lineHeight: 1.5
     letterSpacing: "0em"
   label:
     fontFamily: "Montserrat, Arial, sans-serif"
-    fontSize: "9px"
+    fontSize: "12px"
     fontWeight: 600
     lineHeight: 1.4
     letterSpacing: "0.12em"
   figure:
     fontFamily: "ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace"
-    fontSize: "11px"
+    fontSize: "12px"
     fontWeight: 600
     lineHeight: 1.2
     letterSpacing: "0.02em"
@@ -53,15 +53,15 @@ spacing:
   section: "16px"
 components:
   tape-item:
-    height: "26px"
+    height: "30px"
     textColor: "#dbe4ef"
     borderColor: "#1a2330"
   transport-play:
     backgroundColor: "{colors.accent}"
     textColor: "#120c02"
     rounded: "{rounded.control}"
-    width: "28px"
-    height: "26px"
+    width: "40px"
+    height: "40px"
   branch-badge:
     backgroundColor: "{colors.accent-soft}"
     textColor: "{colors.accent}"
@@ -69,13 +69,13 @@ components:
     height: "20px"
   agent-node:
     rounded: "{rounded.round}"
-    width: "13px"
-    height: "13px"
+    width: "20px"
+    height: "20px"
   chip:
     backgroundColor: "transparent"
     textColor: "#8b9cb1"
     rounded: "{rounded.control}"
-    height: "20px"
+    height: "34px"
   tier-badge:
     backgroundColor: "transparent"
     textColor: "#8b9cb1"
@@ -119,20 +119,21 @@ Semantics are conventional and never borrowed for anything else: green a rise, r
 
 Two families with two jobs. Montserrat carries words: names, labels, sentences. The monospace stack carries figures: counts, days, percentages, ids, deltas. Nothing that is a number is set in the sans, and nothing that is a sentence is set in the mono.
 
-Micro-labels are 9px uppercase with 0.12em tracking in chrome and 10px in content. Body copy sits at 11–12px. The headline metric in the inspector is 19px mono. Figures are tabular everywhere, so a column of counts lines up and can be read down.
+Micro-labels are 10–11px in chrome and 11–12px in dense evidence rows. Main copy is 12–13px, with figures large enough to scan at arm's length. The headline metric in the inspector is 19px mono. Figures are tabular everywhere, so a column of counts lines up and can be read down.
 
 **The Tabular Rule.** Numbers use tabular figures and a monospace face, so alignment is a property of the type and not of a spacer.
 
-**The Readable-Density Rule.** Fit content through scrolling, wrapping and pane changes rather than shrinking functional type. Nothing functional goes below 9px in the chrome or 10.5px in content.
+**The Readable-Density Rule.** Fit content through scrolling, wrapping and pane changes rather than shrinking functional type. Functional labels stay at least 10px and explanatory copy at least 11px; primary labels, controls and body copy use 12px or more.
 
 ## Layout
 
-The shell is `188px · flexible · 348px` across three rows — world, timeline, feed — with a 46px run bar and a 26px tape above it, and the inspector spanning the first two rows of the right column.
+The shell is a responsive simulation workspace, with a 50px run bar and 30px figure tape above it. Wide screens keep the customer world, timeline, event feed, inspector and analyst visible together. The rail and inspector use bounded widths so the chart receives the space between them.
 
-- **Wide desktop:** rail, world, tape and inspector all visible; feed and analyst share the bottom band.
-- **1180px and below:** the rail contracts to 164px and the run facts drop out of the bar; the tape keeps them.
-- **900px and below:** the rail becomes a horizontal strip, the world takes the full width, and the inspector becomes a sheet below the world. The tape scrolls sideways rather than dropping figures.
-- **Scroll ownership:** the world stage owns its scroll; the feed owns its own; the inspector owns its own. Nothing scrolls the page.
+- **Wide desktop:** the section rail, customer world, inspector, day chart, activity feed and analyst share the workspace. The world header may wrap into two calm rows when its controls would otherwise collide.
+- **1060px and below:** the section rail becomes a full-width navigation row and saved runs use a labelled chooser. A second row switches between Customers, Timeline, Details, Activity and Ask so every region has room.
+- **780px and below:** navigation and the saved-run chooser stack, while the selected task fills the remaining height. At 380px and below, the run name moves into the saved-run chooser to preserve playback controls.
+- **Orientation and safe areas:** the workspace responds to iPad portrait and landscape, short landscape screens, and mobile safe areas; the document itself does not gain sideways scroll.
+- **Scroll ownership:** desktop world, feed and inspector own their scroll. In compact workspaces, the chosen pane owns its scroll while the run bar, section navigation and pane switch remain visible.
 
 ## Elevation & Depth
 
@@ -161,12 +162,14 @@ Restart, previous, play/pause, next, then the clock. Play is the only filled amb
 Segments, Flow and Network are three views of one population. A lens a run cannot support is disabled with a reason, never faked.
 
 - **Segments** — one card per segment, a stage-mix bar, and a dot per agent. Dot colour and glyph both encode stage.
-- **Flow** — stacked stage bands across the whole run with a dashed amber cursor at the current day. Strips below the stack, each with its own caption and its own declared axis: replicates as a p10–p90 ribbon with a median line, and a branch as **its difference from the baseline in points**, filled against a marked zero. Two near-identical levels on one axis say nothing; the spread is the finding.
+- **Flow** — a responsive React SVG chart shows stacked stage bands across the run with a dashed amber cursor at the current day. The timeline is also a React chart with a keyboard-operable day scrubber. Repeat runs and branch comparisons stay in separate strips, each with its own declared scale and a plain-language note. The bundle is built locally; the charts do not depend on a remote CDN.
 - **Network** — canvas graph, deterministic force layout, click to inspect. Only drawn when the run has edges.
 
 ### Timeline
 
 One column per day, stacked by stage, above a scrubber. Days after the cursor are dimmed. Clicking a column or moving the scrubber sets the day for every region at once.
+
+**Findings are marked on the day they happened**: a two-pixel cyan line at the top of the column with the count of that day's findings, and the finding's own title on hover. Cyan, because a finding is an identity and never an action; the Active-Amber Rule keeps amber for the cursor and for things you can press. A finding that cannot name a day is drawn nowhere rather than on day zero, and the day's table equivalent carries the same titles in a `Findings` column.
 
 ### Inspector
 
@@ -192,9 +195,15 @@ Cards, not a narrative. Each card is one detector's output: the kind, the title 
 
 **The No-Story Rule.** A detector that cannot point at sequence numbers says nothing. An empty log shows an empty state that says why, never a plausible explanation.
 
+### Plan triage
+
+Above the finding cards, and only for a run that was given a current and a future plan. Four lists, in the order a founder reads them: **what clicked**, **what to keep**, **what to narrow**, **what to remove**. Each line states the item in the founder's own words, then why in one sentence, then what it rests on — the events it cites, or the fact that this run never mentions the item at all. A bucket with nothing in it says so in a sentence rather than showing an empty frame. The block closes with its own caveat: a triage is a reading of one run's log, not a test of the market.
+
+The report follows the same order and adds nothing to it. One paragraph first — what was run, where it ended, what the log supports — then the findings as cards with the sentence that would settle each, then the triage, then what to test next, and only then the numbers. The day-by-day table is an appendix, because a reader who wanted the explanation had to walk past thirty rows to find it.
+
 ### Rail
 
-World, Signals and Findings are three places in one instrument, not three pages. Switching keeps the run bar, the tape and the inspector: selecting an event sequence from a finding opens it in the inspector without leaving the card behind. The world, its timeline and its feed are hidden while another place is open, and the inspector stays, because it is where a claim is checked.
+Customers, Public info, Patterns and Report are direct places in one instrument. Switching keeps the run bar and figure tape. On compact screens, Customers contains a task switcher so the timeline, details, activity and analyst remain easy to reach. Selecting an event sequence from a pattern opens it in the customer workspace without losing the run.
 
 ### Fork panel
 

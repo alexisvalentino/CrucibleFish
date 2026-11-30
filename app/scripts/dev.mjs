@@ -1,6 +1,9 @@
 import { spawn } from "node:child_process";
 import net from "node:net";
 import { env } from "../lib/env.mjs";
+import { buildCharts } from "./build-charts.mjs";
+
+await buildCharts();
 
 const configuredPort = Number(env("PORT")) || 4740;
 const maxPortAttempts = 20;

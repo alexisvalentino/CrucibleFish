@@ -4,10 +4,78 @@ import { STAGES, STAGE_LABELS, STAGE_STYLE, stageAt, stageCountsAt, el } from ".
 
 const FEED_TYPES = [
   { id: "all", label: "All" },
-  { id: "agent.state_changed", label: "Moves" },
-  { id: "post.created", label: "Posts" },
-  { id: "agent.exposed", label: "Exposure" },
+  { id: "agent.state_changed", label: "Status changes" },
+  { id: "post.created", label: "Messages" },
+  { id: "agent.exposed", label: "Heard about it" },
 ];
+
+const EVENT_LABELS = {
+  "tick.started": "Day started",
+  "tick.ended": "Day ended",
+  "agent.exposed": "Heard about it",
+  "agent.decided": "Customer choice",
+  "agent.state_changed": "Status changed",
+  "agent.reflected": "What they thought",
+  "post.created": "Message shared",
+  "signal.injected": "Information added",
+  "intervention.applied": "Change applied",
+  "policy.degraded": "Run update",
+  "run.forked": "Changed run started",
+};
+
+const ACTION_LABELS = {
+  engage: "Noticed the idea",
+  trial: "Tried it",
+  adopt: "Started using it",
+  pay: "Paid",
+  lapse: "Stopped for now",
+  churn: "Left for good",
+  ignore: "No change",
+};
+
+function readableValue(value) {
+  const text = String(value ?? "").trim();
+  if (!text) return "—";
+  const lower = text.toLowerCase().replace(/[.!?]+$/, "");
+  return STAGE_LABELS[lower] || ACTION_LABELS[lower] || text.replace(/[_-]+/g, " ");
+}
+
+function eventLabel(type) {
+  return EVENT_LABELS[type] || String(type || "Update").replace(/[._-]+/g, " ");
+}
+
+function eventSummary(event) {
+  const payload = event.payload || {};
+  if (event.type === "tick.started") return "A new day began.";
+  if (event.type === "tick.ended") return "The day's activity is complete.";
+  if (event.type === "agent.state_changed") return `${readableValue(payload.from)} → ${readableValue(payload.to)}`;
+  if (event.type === "agent.decided") {
+    const action = ACTION_LABELS[String(payload.action || "").toLowerCase()] || readableValue(payload.action);
+    const reason = readableValue(payload.reason);
+    if (String(payload.action || "").toLowerCase() === "ignore" && (reason === "Left for good" || reason === "inert" || reason === "—")) return "Nothing changed today.";
+    return [action, reason].filter((value) => value !== "—").join(" · ");
+  }
+  if (event.type === "post.created") return String(payload.text || "Shared a message").slice(0, 90);
+  if (event.type === "agent.exposed") {
+    const channel = payload.channel || event.channel;
+    const channelName = channel ? readableValue(channel) : "";
+    return channelName ? `Heard about it through ${channelName.toLowerCase()}` : "Heard about the idea";
+  }
+  if (event.type === "agent.reflected") return String(payload.text || "Thought about the idea").slice(0, 90);
+  if (event.type === "signal.injected") return String(payload.label || payload.text || "New information was added").slice(0, 90);
+  if (event.type === "intervention.applied") return String(payload.detail || payload.label || "A change was applied").slice(0, 90);
+  if (event.type === "policy.degraded") {
+    const reason = String(payload.reason || "");
+    if (reason.includes("AI response incomplete") && reason.includes("call budget reached")) {
+      return "The AI reply was incomplete and its request limit was reached; some customers were left unchanged.";
+    }
+    if (reason.includes("AI response incomplete")) return "The AI reply was incomplete; some customers were left unchanged.";
+    if (reason.includes("call budget reached")) return "The run reached its AI request limit.";
+    return "The simulation used an incomplete AI reply; some customers were left unchanged.";
+  }
+  if (event.type === "run.forked") return "A changed run started from an earlier day.";
+  return eventLabel(event.type);
+}
 
 function pct(value) {
   return `${Math.round((Number(value) || 0) * 100)}%`;
@@ -18,23 +86,52 @@ const oneDecimal = (value) => (Number.isFinite(Number(value)) ? Math.round(Numbe
 /** A median with its own spread, in the form a reader can check against the count. */
 function rangeValue(entry) {
   if (!entry || !entry.n || !Number.isFinite(entry.median)) return "—";
-  return `${oneDecimal(entry.median)} [${oneDecimal(entry.low)}–${oneDecimal(entry.high)}]`;
+  return `Middle: ${oneDecimal(entry.median)} · most runs: ${oneDecimal(entry.low)}–${oneDecimal(entry.high)}`;
 }
 
 // ── Timeline ────────────────────────────────────────────────────────────────
 
+/**
+ * The run's findings grouped by the day each one happened. A finding that
+ * cannot name a day is not drawn, because a marker in the wrong place is worse
+ * than no marker: it says a thing happened on a day it did not.
+ */
+export function findingsByTick(view) {
+  const byTick = new Map();
+  for (const finding of view?.findings || []) {
+    if (!Number.isInteger(finding?.tick) || finding.tick < 0) continue;
+    if (!byTick.has(finding.tick)) byTick.set(finding.tick, []);
+    byTick.get(finding.tick).push(finding);
+  }
+  return byTick;
+}
+
 export function renderTimeline(view, state, handlers = {}) {
   const maxTick = Math.max(0, (view.ticks?.completed || view.series.length || 1) - 1);
   const track = el("div", "tl-track");
+  const markers = findingsByTick(view);
 
   for (let tick = 0; tick <= maxTick; tick += 1) {
     const counts = stageCountsAt(view, tick);
     const total = Math.max(1, view.agents.length);
-    const column = el("button", `tl-col${tick > state.tick ? " past" : ""}`);
+    const dayFindings = markers.get(tick) || [];
+    const column = el("button", `tl-col${tick > state.tick ? " past" : ""}${dayFindings.length ? " marked" : ""}`);
     column.type = "button";
     column.dataset.tick = String(tick);
-    column.title = `Day ${tick}: ${counts.active + counts.paying} active, ${counts.paying} paying`;
-    column.setAttribute("aria-label", `Go to day ${tick}`);
+    const heading = `Day ${tick}: ${counts.active + counts.paying} using it, ${counts.paying} paying`;
+    column.title = dayFindings.length
+      ? `${heading} · ${dayFindings.length} finding${dayFindings.length === 1 ? "" : "s"}: ${dayFindings.map((finding) => finding.title).join("; ")}`
+      : heading;
+    column.setAttribute("aria-label", dayFindings.length
+      ? `Show day ${tick}; ${dayFindings.length} pattern${dayFindings.length === 1 ? "" : "s"} stood out`
+      : `Show day ${tick}`);
+    // A finding is drawn as a hairline at the top of its day, in cyan, which
+    // this instrument already uses for an identity and never for an action.
+    if (dayFindings.length) {
+      const mark = el("span", "tl-mark", String(dayFindings.length));
+      mark.setAttribute("aria-hidden", "true");
+      column.append(mark);
+    }
     for (const stage of STAGES) {
       if (!counts[stage]) continue;
       const band = document.createElement("i");
@@ -53,9 +150,13 @@ export function renderTimeline(view, state, handlers = {}) {
   track.append(cursor);
 
   const head = el("div", "tl-head");
-  head.append(el("strong", null, "Timeline"));
+  head.append(el("strong", null, "Customer activity by day"));
   const counts = stageCountsAt(view, state.tick);
-  head.append(el("span", null, `Day ${state.tick} · ${counts.active + counts.paying} active · ${counts.paying} paying · ${counts.churned} churned`));
+  const totalMarked = [...markers.values()].reduce((sum, list) => sum + list.length, 0);
+  const markedNote = totalMarked
+    ? ` · ${totalMarked} things stood out across ${markers.size} day${markers.size === 1 ? "" : "s"}`
+    : "";
+  head.append(el("span", null, `Day ${state.tick} · ${counts.active + counts.paying} using it · ${counts.paying} paying · ${counts.churned} left for good${markedNote}`));
 
   const scrub = document.createElement("input");
   scrub.type = "range";
@@ -63,7 +164,7 @@ export function renderTimeline(view, state, handlers = {}) {
   scrub.min = "0";
   scrub.max = String(maxTick);
   scrub.value = String(state.tick);
-  scrub.setAttribute("aria-label", "Scrub to a day");
+  scrub.setAttribute("aria-label", "Choose a day");
   scrub.addEventListener("input", () => handlers.onTick?.(Number(scrub.value)));
 
   const fragment = document.createDocumentFragment();
@@ -93,88 +194,84 @@ function runSummary(view, state) {
   const section = el("section", "insp-section");
   const row = el("div", "metric-row");
   row.append(
-    metric("Active", active),
+    metric("Using it", active),
     metric("Paying", counts.paying),
-    metric("Churned", counts.churned),
+    metric("Left for good", counts.churned),
   );
   section.append(row);
-  section.append(el("p", "insp-hint", `At day ${state.tick}: ${active} of ${view.agents.length} are active. Select an agent in the world to read its record.`));
-  section.append(el("p", "insp-hint", "Synthetic population. Not customer research, a forecast, or verified market data."));
+  section.append(el("p", "insp-hint", `On day ${state.tick}, ${active} of ${view.agents.length} example customers are still using the idea. Select one to see what happened.`));
+  section.append(el("p", "insp-hint", view.fixture
+    ? "Computer-made customers, not interviewees. This example uses simple rules."
+    : "These are computer-made examples, not people we interviewed. Use the run to plan what to check with real people."));
 
   const caveat = view.summary?.cleanliness;
   if (caveat && caveat.consistent === false) {
-    section.append(el("div", "insp-caveat", caveat.note || "This run contains returns to activity with no recorded cause."));
+    section.append(el("div", "insp-caveat", caveat.note || "Some customers became active again, but this run does not show why."));
   }
-  if (view.assumptionOnly) {
-    section.append(el("div", "insp-caveat", "Segments are a neutral placeholder, not evidence. The signal layer replaces them with segments derived from real sources."));
-  }
-  if (view.fixture) {
-    section.append(el("div", "insp-caveat", "This is a generated example: simple rules, no model call. It shows the instrument working on a world you can fork, not a finding about the market."));
-  }
+  if (view.assumptionOnly) section.append(el("p", "insp-hint", "The customer groups are examples; adding research does not change this run yet."));
   wrap.append(section);
 
   const facts = el("section", "insp-section");
   const list = el("dl", "fact-list");
   list.append(
     fact("Idea", view.brief.oneLinePitch),
-    fact("Customer", view.brief.targetCustomer),
-    fact("Geography", view.brief.targetGeography),
-    fact("Payer", view.brief.businessModel),
+    fact("First customer", view.brief.targetCustomer),
+    fact("Where", view.brief.targetGeography),
+    fact("Who pays", view.brief.businessModel),
     fact("Price", view.brief.proposedPricing),
-    fact("Seed", view.seed),
-    fact("Events", view.eventCount),
-    fact("Ticks", view.ticks?.planned),
+    fact("Updates recorded", view.eventCount),
+    fact("Days in this run", view.ticks?.planned),
   );
   facts.append(el("div", "insp-head"), list);
   wrap.append(facts);
 
   if (view.branch) {
     const branch = el("section", "insp-section");
-    branch.append(el("h3", null, "Branch"));
+    branch.append(el("h3", null, "Changed run"));
     const lineage = el("dl", "fact-list");
     const interventions = view.branch.interventions || [];
     lineage.append(
-      fact("Continues from", `Day ${view.branch.forkTick}`),
-      fact("Parent run", view.branch.parentRunId),
+      fact("Starts from day", view.branch.forkTick),
       // With no recorded change, the label is the whole story. With one, the
       // change itself is listed below and repeating it here would say it twice.
       ...(interventions.length ? [] : [fact("Change", view.branch.label || "None")]),
     );
+    const changeLabels = { price: "Price change", feature: "Product change", channel: "Paid promotion", shock: "Something changes in the market" };
     for (const intervention of interventions) {
-      lineage.append(fact(intervention.kind, intervention.detail || intervention.label));
+      lineage.append(fact(changeLabels[intervention.kind] || "Change", intervention.detail || intervention.label));
     }
     branch.append(lineage);
-    branch.append(el("p", "insp-hint", "Everything before the fork day is the parent's record. Everything after it is this branch's own, so a difference is the change and not the dice."));
+    branch.append(el("p", "insp-hint", "The days before this point come from the original run. After this day, the run includes your change. Repeat it to see how much results vary."));
     wrap.append(branch);
   }
 
   if (view.ensemble?.count) {
     const range = el("section", "insp-section");
-    range.append(el("h3", null, `Range across ${view.ensemble.count} runs`));
+    range.append(el("h3", null, `How results varied across ${view.ensemble.count} repeats`));
     const headline = view.ensemble.headline || {};
     const table = el("dl", "fact-list");
     table.append(
-      fact("Active, day 1", rangeValue(headline.day1Adoption)),
-      fact("Active, day 14", rangeValue(headline.day14Active)),
-      fact("Active, last day", rangeValue(headline.day30Active)),
+      fact("Using it, day 1", rangeValue(headline.day1Adoption)),
+      fact("Using it, day 14", rangeValue(headline.day14Active)),
+      fact("Using it, last day", rangeValue(headline.day30Active)),
       fact("Paying, last day", rangeValue(headline.day30Paying)),
     );
     range.append(table);
-    range.append(el("p", "insp-hint", `Median, with the 10th to 90th percentile across ${view.ensemble.count} runs of the same world. A move inside that spread is not an effect.`));
+    range.append(el("p", "insp-hint", `Each row shows the middle result and the range covering most repeats. Small differences within that range may be random.`));
     wrap.append(range);
   }
 
   if (state.compare?.on) {
     const section = el("section", "insp-section");
-    section.append(el("h3", null, "Compare"));
+      section.append(el("h3", null, "Compare runs"));
     const data = state.compare.data;
     if (!data) {
       section.append(el("p", "insp-hint", "Loading the other run's numbers…"));
     } else {
       const LABELS = {
-        day1Adoption: "Active, day 1",
-        day14Active: "Active, day 14",
-        day30Active: "Active, last day",
+        day1Adoption: "Using it, day 1",
+        day14Active: "Using it, day 14",
+        day30Active: "Using it, last day",
         day30Paying: "Paying, last day",
       };
       const table = el("dl", "fact-list");
@@ -188,13 +285,13 @@ function runSummary(view, state) {
         table.append(line);
       }
       section.append(table);
-      section.append(el("p", "insp-hint", `${data.variant.startupName} against ${data.base.startupName}. Everything before day ${data.forkTick} is identical by construction, so a difference from there is the change.`));
+      section.append(el("p", "insp-hint", `${data.variant.startupName} compared with ${data.base.startupName}. The runs match through day ${data.forkTick}; after that, the second run includes your change.`));
 
       const differing = data.differingAgents || [];
-      const head = el("h3", null, `Who ended somewhere else · ${data.differingCount}`);
+      const head = el("h3", null, `Customers with a different result · ${data.differingCount}`);
       section.append(head);
       if (!differing.length) {
-        section.append(el("p", "insp-hint", "No agent finished in a different stage. The change moved the rates, not the roster."));
+        section.append(el("p", "insp-hint", "The same customers ended in the same status. The overall numbers changed, but no individual customer's status did."));
       } else {
         for (const row of differing.slice(0, 10)) {
           const item = el("div", "memory-item");
@@ -203,7 +300,7 @@ function runSummary(view, state) {
           section.append(item);
         }
         if (data.differingCount > 10) {
-          section.append(el("p", "insp-hint", `${data.differingCount - 10} more are in the log.`));
+          section.append(el("p", "insp-hint", `${data.differingCount - 10} more customers had a different result.`));
         }
       }
     }
@@ -212,10 +309,10 @@ function runSummary(view, state) {
 
   if (view.segments.length) {
     const segments = el("section", "insp-section");
-    segments.append(el("h3", null, "Segments"));
+    segments.append(el("h3", null, "Customer groups"));
     const list2 = el("dl", "fact-list");
     for (const segment of view.segments) {
-      list2.append(fact(segment.name, `${segment.members} agents`));
+      list2.append(fact(segment.name, `${segment.members} customers`));
     }
     segments.append(list2);
     wrap.append(segments);
@@ -228,20 +325,17 @@ function agentDetail(agent, view, state) {
   const head = el("div", "insp-head");
   const avatar = el("span", "insp-avatar", String(agent.name || "?").charAt(0).toUpperCase());
   const title = el("div", "insp-title");
-  title.append(el("strong", null, agent.name), el("small", null, `${agent.segmentName} · ${agent.city || "unknown city"}`));
+  title.append(el("strong", null, agent.name), el("small", null, `${agent.segmentName} · ${agent.city || "City not available"}`));
   head.append(avatar, title);
 
   const section = el("section", "insp-section");
   section.append(head);
   const list = el("dl", "fact-list");
   list.append(
-    fact("Stage today", STAGE_LABELS[stageAt(agent, state.tick)]),
-    fact("Occupation", agent.occupation),
-    fact("Budget", agent.budgetBand),
-    fact("Incumbents", (agent.incumbents || []).join(" · ")),
-    fact("Price sensitivity", agent.traits?.priceSensitivity ?? "—"),
-    fact("Skepticism", agent.traits?.skepticism ?? "—"),
-    fact("Influence", agent.traits?.influence ?? "—"),
+    fact("Current status", STAGE_LABELS[stageAt(agent, state.tick)]),
+    fact("Work", agent.occupation),
+    fact("Likely budget", agent.budgetBand),
+    fact("Alternatives they use", (agent.incumbents || []).join(" · ")),
   );
   section.append(list);
   if (agent.voice) section.append(el("p", "insp-hint", agent.voice));
@@ -249,9 +343,9 @@ function agentDetail(agent, view, state) {
 
   const history = (agent.changes || []).filter((change) => change.tick <= state.tick);
   const trail = el("section", "insp-section");
-  trail.append(el("h3", null, "Recorded moves"));
+  trail.append(el("h3", null, "Customer history"));
   if (!history.length) {
-    trail.append(el("p", "insp-hint", "No state change recorded up to this day."));
+    trail.append(el("p", "insp-hint", "No status change was recorded by this day."));
   } else {
     for (const change of history.slice(-8)) {
       const item = el("div", "memory-item");
@@ -268,35 +362,45 @@ function eventDetail(event, view) {
   const wrap = el("div");
   const head = el("div", "insp-head");
   const title = el("div", "insp-title");
-  title.append(el("strong", null, event.type), el("small", null, `Day ${event.tick} · seq ${event.seq}`));
+  title.append(el("strong", null, eventLabel(event.type)), el("small", null, `Day ${event.tick}`));
   head.append(el("span", "insp-avatar", "#"), title);
 
   const section = el("section", "insp-section");
   section.append(head);
   const list = el("dl", "fact-list");
-  list.append(fact("Actor", event.actor || "—"), fact("Channel", event.channel || "—"));
-  for (const [key, value] of Object.entries(event.payload || {})) {
-    if (["synthesised", "fixture"].includes(key)) continue;
-    list.append(fact(key, typeof value === "object" ? JSON.stringify(value) : value));
+  const agent = event.actor ? view.agents.find((entry) => entry.id === event.actor) : null;
+  if (agent) list.append(fact("Customer", agent.name), fact("Customer group", agent.segmentName));
+  const payload = event.payload || {};
+  if (event.type === "agent.state_changed") {
+    list.append(fact("Before", readableValue(payload.from)), fact("After", readableValue(payload.to)));
+  } else if (event.type === "agent.decided") {
+    list.append(fact("Choice", ACTION_LABELS[String(payload.action || "").toLowerCase()] || readableValue(payload.action)));
+    if (payload.reason) list.append(fact("Reason", readableValue(payload.reason)));
+  } else if (event.type === "agent.exposed") {
+    const channel = payload.channel || event.channel;
+    list.append(fact("How they heard about it", channel ? readableValue(channel) : "Through someone they know"));
+  } else if (event.type === "post.created") {
+    list.append(fact("Message", payload.text || "—"));
+  } else if (event.type === "agent.reflected") {
+    list.append(fact("Thought", payload.text || "—"));
+  } else {
+    list.append(fact("What happened", eventSummary(event)));
   }
-  if (event.cause?.length) list.append(fact("Caused by", event.cause.join(", ")));
+  if (event.cause?.length) list.append(fact("Why this appeared", "It followed earlier updates in this run."));
   section.append(list);
 
   if (event.cause?.length) {
-    section.append(el("p", "insp-hint", "Causes point at earlier events in this run; open the feed to follow the chain."));
+    section.append(el("p", "insp-hint", "This update was linked to earlier changes in the run."));
   }
   wrap.append(section);
 
-  if (event.actor) {
-    const agent = view.agents.find((entry) => entry.id === event.actor);
-    if (agent) {
-      const more = el("section", "insp-section");
-      more.append(el("h3", null, "Actor"));
-      const inner = el("dl", "fact-list");
-      inner.append(fact("Name", agent.name), fact("Segment", agent.segmentName), fact("Stage now", STAGE_LABELS[stageAt(agent, event.tick)]));
-      more.append(inner);
-      wrap.append(more);
-    }
+  if (agent) {
+    const more = el("section", "insp-section");
+    more.append(el("h3", null, "Customer at the time"));
+    const inner = el("dl", "fact-list");
+    inner.append(fact("Status", STAGE_LABELS[stageAt(agent, event.tick)]));
+    more.append(inner);
+    wrap.append(more);
   }
   return wrap;
 }
@@ -341,7 +445,7 @@ export function renderFeed(events, state, handlers = {}) {
     .reverse();
 
   if (!filtered.length) {
-    const empty = el("li", "feed-empty", "No events match this filter up to the current day.");
+    const empty = el("li", "feed-empty", "No updates match this filter up to the current day.");
     list.append(empty);
     return list;
   }
@@ -352,19 +456,10 @@ export function renderFeed(events, state, handlers = {}) {
     button.type = "button";
     const selected = state.selectedEvent?.seq === event.seq;
     if (selected) button.className = "selected";
-    const body = event.type === "agent.state_changed"
-      ? `${event.payload?.from} → ${event.payload?.to}`
-      : event.type === "post.created"
-        ? String(event.payload?.text || "").slice(0, 90)
-        : event.type === "agent.decided"
-          ? `${event.payload?.action} (${event.payload?.reason})`
-          : event.type === "agent.exposed"
-            ? `exposed via ${event.payload?.channel || "tie"}`
-            : event.type;
     button.append(
-      el("span", "f-day", `d${event.tick}`),
-      el("span", "f-type", event.type.replace("agent.", "").replace("post.", "")),
-      el("span", "f-body", body),
+      el("span", "f-day", `Day ${event.tick}`),
+      el("span", "f-type", eventLabel(event.type)),
+      el("span", "f-body", eventSummary(event)),
     );
     button.addEventListener("click", () => handlers.onSelectEvent?.(event));
     item.append(button);

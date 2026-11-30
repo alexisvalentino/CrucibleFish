@@ -54,20 +54,27 @@ export function segmentsTable(view, state) {
       for (const agent of members) counts[stageAt(agent, state.tick)] += 1;
       return [segment.name, members.length, ...STAGES.map((stage) => counts[stage]), counts.active + counts.paying];
     })
-    : [["All agents", total, ...STAGES.map((stage) => stageCountsAt(view, state.tick)[stage]), stageCountsAt(view, state.tick).active + stageCountsAt(view, state.tick).paying]];
+    : [["All customers", total, ...STAGES.map((stage) => stageCountsAt(view, state.tick)[stage]), stageCountsAt(view, state.tick).active + stageCountsAt(view, state.tick).paying]];
 
   const totals = stageCountsAt(view, state.tick);
   wrap.append(table(
-    `Population by segment and stage on day ${state.tick}, out of ${total} agents`,
-    ["Segment", "Agents", ...STAGES.map((stage) => STAGE_LABELS[stage]), "Active"],
+    `Customer status by group on day ${state.tick}, from ${total} customers`,
+    ["Group", "Customers", ...STAGES.map((stage) => STAGE_LABELS[stage]), "Still using it"],
     rows,
-    ["All segments", total, ...STAGES.map((stage) => totals[stage]), totals.active + totals.paying],
+    ["All groups", total, ...STAGES.map((stage) => totals[stage]), totals.active + totals.paying],
   ));
   return wrap;
 }
 
 export function timelineTable(view, state) {
   const wrap = el("div", "lens-table-wrap");
+  // The same markers the drawn timeline carries, as text in the same table.
+  const markers = new Map();
+  for (const finding of view.findings || []) {
+    if (!Number.isInteger(finding?.tick)) continue;
+    if (!markers.has(finding.tick)) markers.set(finding.tick, []);
+    markers.get(finding.tick).push(finding);
+  }
   const rows = (view.series || []).map((entry) => {
     const counts = stageCountsAt(view, entry.tick);
     return [
@@ -77,11 +84,12 @@ export function timelineTable(view, state) {
       counts.lapsed,
       counts.churned,
       pct(counts.active + counts.paying, view.agents.length),
+      (markers.get(entry.tick) || []).map((finding) => finding.title).join("; ") || "—",
     ];
   });
   wrap.append(table(
-    `Stage membership by day. Current day is ${state.tick}.`,
-    ["Day", "Active", "Paying", "Lapsed", "Churned", "Active share"],
+    `Customer status by day. You are viewing day ${state.tick}. The last column lists what the app found on each day.`,
+    ["Day", "Still using it", "Paying", "Stopped for now", "Left for good", "Share using it", "What happened"],
     rows,
   ));
   return wrap;
@@ -90,7 +98,7 @@ export function timelineTable(view, state) {
 export function networkTable(view, state) {
   const wrap = el("div", "lens-table-wrap");
   if (!view.capabilities.network) {
-    wrap.append(el("div", "empty-state", "This run has no ties to tabulate. It was written in a single pass."));
+    wrap.append(el("div", "empty-state", "This run has no customer connections to show."));
     return wrap;
   }
   const degree = new Map();
@@ -103,8 +111,8 @@ export function networkTable(view, state) {
     .slice(0, 25)
     .map((agent) => [agent.name, agent.segmentName, degree.get(agent.id) || 0, STAGE_LABELS[stageAt(agent, state.tick)]]);
   wrap.append(table(
-    `The 25 most connected agents on day ${state.tick}. ${view.graph?.edgeCount || 0} ties in total.`,
-    ["Agent", "Segment", "Ties", "Stage"],
+    `The 25 customers with the most connections on day ${state.tick}. ${view.graph?.edgeCount || 0} connections in total.`,
+    ["Customer", "Group", "Connections", "What they are doing"],
     rows,
   ));
   return wrap;

@@ -4,13 +4,13 @@
 export const STAGES = ["unaware", "aware", "trial", "active", "paying", "lapsed", "churned"];
 
 export const STAGE_LABELS = {
-  unaware: "Unaware",
-  aware: "Aware",
-  trial: "Trial",
-  active: "Active",
+  unaware: "Hasn't heard yet",
+  aware: "Heard about it",
+  trial: "Trying it",
+  active: "Using it",
   paying: "Paying",
-  lapsed: "Lapsed",
-  churned: "Churned",
+  lapsed: "Stopped for now",
+  churned: "Left for good",
 };
 
 /** Colour is never the only cue: each stage also carries a glyph. */
@@ -60,7 +60,7 @@ export function renderSegments(view, state) {
   const wrap = el("div", "seg-grid");
   const segments = view.segments.length
     ? view.segments
-    : [{ id: "all", name: "All agents", members: view.agents.length }];
+    : [{ id: "all", name: "All customers", members: view.agents.length }];
   const dots = [];
 
   for (const segment of segments) {
@@ -70,7 +70,7 @@ export function renderSegments(view, state) {
     const head = el("div", "seg-head");
     head.append(el("strong", null, segment.name));
     const members = view.agents.filter((agent) => segment.id === "all" || agent.segmentId === segment.id);
-    head.append(el("small", null, `${members.length} agents`));
+    head.append(el("small", null, `${members.length} customers`));
     card.append(head);
 
     if (typeof segment.share === "number") {
@@ -168,7 +168,7 @@ export function renderFlow(view, state) {
   svg.setAttribute("class", "flow-svg");
   svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
   svg.setAttribute("role", "img");
-  svg.setAttribute("aria-label", "Stage membership over time");
+  svg.setAttribute("aria-label", "How customer status changes over time");
 
   const series = ticks.map((tick) => stageCountsAt(view, tick));
   const total = Math.max(1, view.agents.length);
@@ -250,7 +250,7 @@ export function renderFlow(view, state) {
     ].join(" "));
     ribbon.setAttribute("class", "flow-range");
     ribbon.append(Object.assign(document.createElementNS(ns, "title"), {
-      textContent: `Active share across ${ensemble.count} runs, 10th to 90th percentile`,
+      textContent: `Customer use across ${ensemble.count} repeat runs. The shaded band covers most results.`,
     }));
     svg.append(stripGuide(top), stripGuide(top + stripH), ribbon);
 
@@ -259,7 +259,7 @@ export function renderFlow(view, state) {
     median.setAttribute("class", "flow-median");
     svg.append(median);
 
-    svg.append(flowLabel(ns, pad.left, top + stripH + 12, `${ensemble.count} runs · active share p10–p90 · axis ${pct(axis.low)}–${pct(axis.high)}`));
+    svg.append(flowLabel(ns, pad.left, top + stripH + 12, `${ensemble.count} repeat runs · shaded band covers most results · scale ${pct(axis.low)}–${pct(axis.high)}`));
   }
 
   if (comparison) {
@@ -297,7 +297,7 @@ export function renderFlow(view, state) {
       line.setAttribute("points", points.map((point) => `${point.x},${point.y}`).join(" "));
       line.setAttribute("class", "flow-delta");
       line.append(Object.assign(document.createElementNS(ns, "title"), {
-        textContent: `${comparison.variant.startupName} minus ${comparison.base.startupName}, active share in points`,
+        textContent: `Difference in customers still using it between ${comparison.variant.startupName} and ${comparison.base.startupName}.`,
       }));
       svg.append(line);
     }
@@ -305,7 +305,7 @@ export function renderFlow(view, state) {
     const finish = deltas.filter((value) => value !== null).at(-1) ?? 0;
     const sign = finish > 0 ? "+" : "";
     svg.append(flowLabel(ns, pad.left, top + stripH + 12,
-      `${comparison.variant.startupName} minus ${comparison.base.startupName} · active share in points · axis ${pct(axis.low)}–${pct(axis.high)} · last day ${sign}${(finish * 100).toFixed(1)} pp`));
+      `Difference in customers still using it · scale ${pct(axis.low)}–${pct(axis.high)} · last day ${sign}${(finish * 100).toFixed(1)} percentage points`));
   }
 
   return { node: svg, legend: legend() };
@@ -382,7 +382,7 @@ export function renderNetwork(view, state, layout) {
   if (!view.capabilities.network) {
     const empty = el("div", "empty-stage");
     empty.append(el("strong", null, "No graph in this run"));
-    empty.append(el("span", null, "This run was written in a single pass, so there are no ties to draw. The fixture and engine runs have one."));
+    empty.append(el("span", null, "This run was written in a single pass, so there are no ties to draw. Runs produced by the engine have a graph."));
     return { node: empty, legend: legend() };
   }
   const wrap = el("div", "net-wrap");

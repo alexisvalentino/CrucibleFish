@@ -3,14 +3,14 @@
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#070a0f">
-  <meta name="description" content="A population, a clock, and an event log. CrucibleFish runs a market forward and shows you what happened and why.">
-  <title>CrucibleFish — Simulation studio</title>
+  <meta name="description" content="Explore a product idea with example customers created by a computer. See what happened and what to check with real people.">
+  <title>CrucibleFish — Market practice run</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/base.css">
   <link rel="stylesheet" href="/studio.css">
 </head>
 <body class="studio">
-  <a class="skip-link" href="#world">Skip to the world view</a>
+  <a class="skip-link" href="#world">Skip to customer activity</a>
   <svg class="icon-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
     <symbol id="s-layers" viewBox="0 0 24 24"><path d="m12 2 9 5-9 5-9-5 9-5Z"/><path d="m3 12 9 5 9-5M3 17l9 5 9-5"/></symbol>
     <symbol id="s-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></symbol>
@@ -29,7 +29,7 @@
   </svg>
 
   <header class="runbar">
-    <a class="brand" href="/" aria-label="CrucibleFish studio">
+    <a class="brand" href="/" aria-label="CrucibleFish home">
       <span class="brand-mark">C</span><span class="brand-name">CrucibleFish</span>
     </a>
     <div class="run-identity" id="runIdentity" aria-live="polite">
@@ -43,48 +43,52 @@
       <span class="clock" id="clock">Day 0 / 0</span>
     </div>
     <dl class="run-facts" id="runFacts"></dl>
-    <button type="button" class="tbtn" id="analystToggle" title="Analyst" aria-label="Toggle analyst" aria-expanded="true"><svg><use href="#s-send"/></svg></button>
+    <button type="button" class="tbtn" id="analystToggle" title="Ask about this run" aria-label="Show or hide run help" aria-expanded="true"><svg><use href="#s-send"/></svg></button>
   </header>
 
   <div class="tape" id="tape" role="status" aria-live="off" aria-label="Run figures at the current day"></div>
 
-  <div class="shell" id="shell" data-view="world">
-    <nav class="rail" aria-label="Studio sections">
+  <div class="shell" id="shell" data-view="world" data-pane="world">
+    <nav class="rail" aria-label="Simulation sections">
       <div class="rail-group">
-        <span class="rail-label">Run</span>
-        <button type="button" class="rail-item" id="setupOpen"><svg><use href="#s-plus"/></svg><span>New run</span></button>
-        <button type="button" class="rail-item active" data-view="world" aria-pressed="true" title="The population, the clock and the log"><svg><use href="#s-layers"/></svg><span>World</span></button>
-        <button type="button" class="rail-item" data-view="signals" aria-pressed="false" title="Evidence, trends and the cited brief"><svg><use href="#s-signal"/></svg><span>Signals</span></button>
-        <button type="button" class="rail-item" data-view="findings" aria-pressed="false" title="Patterns in this run's log"><svg><use href="#s-find"/></svg><span>Findings</span></button>
+        <span class="rail-label">Your run</span>
+        <button type="button" class="rail-item" id="setupOpen"><svg><use href="#s-plus"/></svg><span>New idea</span></button>
+        <button type="button" class="rail-item active" data-view="world" aria-pressed="true" title="See how customers changed over time"><svg><use href="#s-layers"/></svg><span>Customers</span></button>
+        <button type="button" class="rail-item" data-view="signals" aria-pressed="false" title="See public information collected for this idea"><svg><use href="#s-signal"/></svg><span>Public info</span></button>
+        <button type="button" class="rail-item" data-view="findings" aria-pressed="false" title="See patterns from this practice run"><svg><use href="#s-find"/></svg><span>Patterns</span></button>
         <button type="button" class="rail-item" id="reportOpen"><svg><use href="#s-list"/></svg><span>Report</span></button>
       </div>
       <div class="rail-group rail-runs">
-        <span class="rail-label">Runs</span>
+        <span class="rail-label">Saved runs</span>
         <div id="runList" class="run-list"></div>
+        <label class="sr-only" for="runSelect">Choose a saved run</label>
+        <select id="runSelect" class="run-select" aria-label="Choose a saved run"></select>
       </div>
       <div class="rail-foot">
-        <span class="synthetic-note">Synthetic population. Not customer research.</span>
+        <span class="synthetic-note">Use this practice run to plan what to check with real people.</span>
       </div>
     </nav>
 
-    <main class="world" id="world" aria-label="World view">
-      <div class="run-strip" id="runStrip" hidden role="status" aria-live="polite">
-        <span id="runStripLabel">Starting the run</span>
-        <progress id="runStripBar" max="30" value="0"></progress>
-        <span id="runStripCount">0 / 30 days</span>
-        <button type="button" class="button secondary" id="runStripCancel">Cancel</button>
-      </div>
+    <nav class="mobile-pane-switch" aria-label="Customer workspace panels">
+      <button type="button" class="pane-btn active" data-pane="world" aria-pressed="true">Customers</button>
+      <button type="button" class="pane-btn" data-pane="timeline" aria-pressed="false">Timeline</button>
+      <button type="button" class="pane-btn" data-pane="details" aria-pressed="false">Details</button>
+      <button type="button" class="pane-btn" data-pane="activity" aria-pressed="false">Activity</button>
+      <button type="button" class="pane-btn" data-pane="ask" aria-pressed="false">Ask</button>
+    </nav>
+
+    <main class="world" id="world" aria-label="Customer activity" tabindex="-1">
       <div class="world-head">
-        <div class="lens-switch" role="group" aria-label="World lens">
-          <button type="button" class="lens-btn active" data-lens="segments"><svg><use href="#s-grid"/></svg>Segments</button>
-          <button type="button" class="lens-btn" data-lens="flow"><svg><use href="#s-flow"/></svg>Flow</button>
-          <button type="button" class="lens-btn" data-lens="network"><svg><use href="#s-net"/></svg>Network</button>
+        <div class="lens-switch" role="group" aria-label="Customer views">
+          <button type="button" class="lens-btn active" data-lens="segments" title="Group customers by the kind of person they represent"><svg><use href="#s-grid"/></svg>Groups</button>
+          <button type="button" class="lens-btn" data-lens="flow" title="See how customer activity changes over time"><svg><use href="#s-flow"/></svg>Over time</button>
+          <button type="button" class="lens-btn" data-lens="network" title="See how news might spread between customers"><svg><use href="#s-net"/></svg>Spread</button>
         </div>
         <div class="world-readout" id="worldReadout" aria-live="polite"></div>
         <div class="world-actions">
-          <button type="button" class="lens-btn" id="forkOpen" aria-expanded="false" title="Continue this run from a day with one recorded change">Fork</button>
-          <button type="button" class="lens-btn" id="ensembleRun" title="Run this world five more times and report every number as a range">Replicates</button>
-          <button type="button" class="lens-btn" id="compareRun" aria-pressed="false" hidden title="Compare this branch with the run it came from">Compare</button>
+          <button type="button" class="lens-btn" id="forkOpen" aria-expanded="false" title="Try one change from a day in this run">Try a change</button>
+          <button type="button" class="lens-btn" id="ensembleRun" title="Run this same scenario five more times to see how much results vary">Repeat runs</button>
+          <button type="button" class="lens-btn" id="compareRun" aria-pressed="false" hidden title="Compare this run with the original">Compare runs</button>
         </div>
         <div class="view-toggle" role="group" aria-label="Presentation">
           <button type="button" class="active" data-present="visual" aria-pressed="true">Visual</button>
@@ -93,62 +97,65 @@
       </div>
       <form class="fork-panel" id="forkForm" hidden>
         <div class="fork-field">
-          <label for="forkDay">From day</label>
+          <label for="forkDay">Start from day</label>
           <input type="number" id="forkDay" min="0" step="1" value="0" required>
         </div>
         <div class="fork-field">
-          <label for="forkKind">The one change</label>
+          <label for="forkKind">Change to try</label>
           <select id="forkKind">
             <option value="">None — an exact copy</option>
             <option value="price">Price</option>
             <option value="feature">Feature added or removed</option>
-            <option value="channel">Paid channel push</option>
-            <option value="shock">External shock</option>
+            <option value="channel">More paid promotion</option>
+            <option value="shock">Something changes in the market</option>
           </select>
         </div>
         <div class="fork-field">
-          <label for="forkAmount">Size <output id="forkAmountValue">0%</output></label>
+          <label for="forkAmount">Change amount <output id="forkAmountValue">0%</output></label>
           <input type="range" id="forkAmount" min="-60" max="60" step="5" value="0" disabled>
         </div>
         <div class="fork-field fork-field-wide">
-          <label for="forkNote">In your words</label>
+          <label for="forkNote">What are you changing?</label>
           <input type="text" id="forkNote" maxlength="160" placeholder="What changed, and why">
         </div>
         <div class="fork-actions">
-          <button type="submit" class="button primary" id="forkSubmit">Fork run</button>
+          <button type="submit" class="button primary" id="forkSubmit">Try this change</button>
           <button type="button" class="button secondary" id="forkCancel">Cancel</button>
         </div>
-        <p class="fork-hint" id="forkHint">The parent run stays exactly as it is. The branch continues from the chosen day with the same world and the same random streams.</p>
+        <p class="fork-hint" id="forkHint">Your original run stays unchanged. This copy starts on the day you chose and applies the change you entered.</p>
       </form>
       <div class="world-stage" id="worldStage" tabindex="-1"></div>
       <div class="stage-legend" id="stageLegend"></div>
     </main>
 
-    <aside class="inspector" id="inspector" aria-label="Inspector"></aside>
+    <aside class="inspector" id="inspector" aria-label="Customer details"></aside>
 
-    <section class="alt-view" id="altView" aria-label="Signals and findings"></section>
+      <section class="alt-view" id="altView" aria-label="Run information"></section>
 
-    <section class="timeline-region" aria-label="Timeline">
+    <section class="timeline-region" aria-label="Customer timeline">
       <div class="timeline" id="timeline"></div>
     </section>
 
-    <section class="feed-region" aria-label="Event feed">
+    <section class="feed-region" aria-label="Simulated customer activity">
       <div class="feed-head">
-        <strong>Event feed</strong>
-        <div class="feed-filters" id="feedFilters" role="group" aria-label="Filter events"></div>
+        <div class="feed-heading">
+          <strong>Recent activity</strong>
+          <span class="feed-note">Computer-generated customer actions, not interview feedback.</span>
+        </div>
+        <div class="feed-filters" id="feedFilters" role="group" aria-label="Filter updates"></div>
       </div>
-      <ol class="feed" id="feed" tabindex="0" aria-label="Events up to the current day"></ol>
+      <ol class="feed" id="feed" tabindex="0" aria-label="Simulated customer activity up to the current day"></ol>
     </section>
 
-    <aside class="analyst" id="analyst" aria-label="Analyst">
+    <aside class="analyst" id="analyst" aria-label="Ask about this run">
       <div class="analyst-head">
-        <strong id="analystName">Analyst</strong>
-        <button type="button" class="tbtn" id="analystClose" aria-label="Close analyst" title="Close analyst"><svg><use href="#s-x"/></svg></button>
+        <strong id="analystName">Ask about this run</strong>
+        <button type="button" class="tbtn" id="analystClose" aria-label="Close run help" title="Close run help"><svg><use href="#s-x"/></svg></button>
       </div>
       <div class="analyst-log" id="analystLog" aria-live="polite"></div>
       <form class="analyst-form" id="analystForm">
-        <label class="sr-only" for="analystInput">Ask the analyst about this run</label>
-        <textarea id="analystInput" rows="1" maxlength="2000" placeholder="Why did the price-sensitive segment lapse on day 12?"></textarea>
+        <label class="sr-only" for="analystInput">Ask about this run</label>
+        <textarea id="analystInput" rows="1" maxlength="2000" placeholder="Why did some customers stop using it on day 12?"></textarea>
         <button type="submit" class="tbtn primary" id="analystSend" aria-label="Send question" title="Send question"><svg><use href="#s-send"/></svg></button>
       </form>
     </aside>
@@ -156,96 +163,146 @@
 
   <div class="toast" id="toast" role="status" hidden></div>
 
-  <section class="page-setup" id="setupPage" hidden aria-labelledby="setupTitle">
+  <section class="simulation-progress" id="simulationProgress" hidden role="dialog" aria-modal="true" aria-labelledby="simulationProgressTitle" aria-describedby="simulationProgressDescription" tabindex="-1">
+    <div class="simulation-progress-card">
+      <p class="simulation-progress-kicker"><span aria-hidden="true"></span><span id="simulationProgressKickerText">Practice run in progress</span></p>
+      <h1 id="simulationProgressTitle">Finishing your simulation</h1>
+      <p class="simulation-progress-startup" id="simulationProgressStartup"></p>
+      <p class="simulation-progress-mode" id="simulationProgressMode"></p>
+      <p class="simulation-progress-description" id="simulationProgressDescription">We’re simulating 30 days of activity from example customers. Your results will appear when the run is complete.</p>
+      <progress id="simulationProgressBar" max="30" value="0" aria-label="Simulation days completed"></progress>
+      <div class="simulation-progress-count"><span id="simulationProgressStatus" role="status" aria-live="polite">Starting the simulation…</span><strong id="simulationProgressCount">0 / 30 days</strong></div>
+      <div class="simulation-progress-actions">
+        <button type="button" class="button secondary" id="simulationCancel">Cancel simulation</button>
+        <button type="button" class="button primary" id="simulationClose" hidden>Close</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="page-setup" id="setupPage" hidden role="dialog" aria-modal="true" aria-labelledby="setupTitle" tabindex="-1">
     <form class="setup-form" id="setupForm" novalidate>
       <header class="setup-head">
         <div>
-          <h1 id="setupTitle">New simulation</h1>
-          <p>Name, first customer and one line about the idea. Everything else is optional and can be added later.</p>
+          <h1 id="setupTitle">Try an idea</h1>
+          <p>This practice run uses computer-made customers. Use it to plan what to check with real people; it cannot predict sales.</p>
         </div>
         <button type="button" class="tbtn" id="setupClose" aria-label="Close setup" title="Close setup"><svg><use href="#s-x"/></svg></button>
       </header>
 
       <div class="setup-body">
         <section class="setup-step" aria-labelledby="stepIdea">
-          <h2 id="stepIdea"><span>1</span> The idea</h2>
+          <h2 id="stepIdea">Your idea</h2>
           <label class="field"><span>Startup name</span>
             <input id="startupName" maxlength="100" placeholder="A working name is fine" required></label>
-          <label class="field"><span>Who is the first customer?</span>
+          <label class="field"><span>Who will try this first?</span>
             <input id="targetCustomer" maxlength="200" placeholder="A specific group, such as independent fitness coaches" required>
-            <small>Name the group most likely to try this first.</small></label>
-          <label class="field"><span>What does the idea do?</span>
-            <textarea id="oneLinePitch" rows="3" minlength="20" maxlength="1200" placeholder="Describe the product and the problem it solves." required></textarea>
-            <small>At least 20 characters.</small></label>
-        </section>
-
-        <section class="setup-step" aria-labelledby="stepEvidence">
-          <h2 id="stepEvidence"><span>2</span> Evidence</h2>
-          <div class="form-grid two">
-            <label class="field"><span>Website <em>Optional</em></span>
-              <input id="websiteUrl" type="url" placeholder="https://"></label>
-            <div class="field">
-              <span>Auto-fill</span>
-              <button class="button secondary" id="discoverBtn" type="button">Read the website</button>
-              <small id="discoverStatus">Reads public page text and fills only what is empty.</small>
-            </div>
-          </div>
-          <label class="field"><span>Research notes or source material <em>Optional</em></span>
-            <textarea id="seedMaterial" rows="3" maxlength="20000" placeholder="Interview notes, competitor details, or context you already have."></textarea>
-            <small>Supplied notes ground the run; they are not independently verified.</small></label>
-        </section>
-
-        <section class="setup-step" aria-labelledby="stepContext">
-          <h2 id="stepContext"><span>3</span> Context</h2>
-          <div class="form-grid two">
-            <label class="field"><span>Business model <em>Optional</em></span>
-              <textarea id="businessModel" rows="2" maxlength="800" placeholder="Who pays, and how?"></textarea></label>
-            <label class="field"><span>Pricing <em>Optional</em></span>
-              <input id="proposedPricing" maxlength="200" placeholder="Amount, currency, or TBD"></label>
-          </div>
-          <label class="field"><span>Target geography <em>Optional</em></span>
-            <input id="targetGeography" maxlength="120" placeholder="City, country, or leave broad">
-            <small>Location shapes budgets and local alternatives.</small></label>
-        </section>
-
-        <section class="setup-step" aria-labelledby="stepProvider">
-          <h2 id="stepProvider"><span>4</span> Provider</h2>
-          <p class="setup-note">Only needed for a live run. Without a key you can still open the fixture run and explore the instrument.</p>
-          <label class="field"><span>API key</span>
-            <input id="apiKey" type="password" autocomplete="off" placeholder="sk-… or use the server key"></label>
-          <div class="form-grid two">
-            <label class="field"><span>Response model</span>
-              <input id="model" placeholder="gpt-4o" autocomplete="off"></label>
-            <label class="field"><span>Fast model <em>Optional</em></span>
-              <input id="fastModel" placeholder="gpt-4o-mini" autocomplete="off"></label>
-          </div>
-          <label class="field"><span>OpenAI-compatible base URL <em>Optional</em></span>
-            <input id="baseUrl" type="url" placeholder="https://api.openai.com/v1"></label>
+            <small>Name the group most likely to try it first.</small></label>
+          <label class="field"><span>What are you offering, and what problem does it solve?</span>
+            <textarea id="oneLinePitch" rows="3" minlength="20" maxlength="1200" placeholder="Describe what it does and the problem it solves." required></textarea>
+            <small>Add a short description so the run has enough context.</small></label>
         </section>
 
         <section class="setup-step" aria-labelledby="stepPlan">
-          <h2 id="stepPlan"><span>5</span> Run plan</h2>
+          <h2 id="stepPlan">Choose how to run it</h2>
           <div class="run-choice" role="radiogroup" aria-label="How to run">
             <label class="check-field">
               <input type="radio" name="runMode" value="rules" checked>
-              <span><strong>Rules — 30 days, instant, free</strong>
-                <small>Runs the day-by-day engine with a rule policy. Segments are neutral placeholders, not yet built from evidence, and the estimate below is zero.</small></span>
+              <span><strong>Free practice run</strong>
+                <small>Quick and free. Uses general example customers. Your notes do not change the customer groups; uploaded numbers can replace some starting estimates.</small></span>
             </label>
             <label class="check-field">
               <input type="radio" name="runMode" value="model">
-              <span><strong>Model — day by day, costs calls</strong>
-                <small>The same engine, but a model decides each day instead of a rule. Needs an API key and spends up to about 90 calls, never more than the cap of 100. Rich per-customer judgement, slower.</small></span>
+              <span><strong>AI-assisted run — provider may charge</strong>
+                <small>AI helps choose what example customers do each day. It uses the same general groups. Your provider may charge for up to 100 requests; the run continues without AI calls after that.</small></span>
             </label>
           </div>
-          <dl class="plan-facts" id="planFacts"></dl>
+          <details class="setup-details plan-details">
+            <summary>Run details</summary>
+            <dl class="plan-facts" id="planFacts"></dl>
+          </details>
           <div class="inline-error" id="setupError" role="alert" hidden></div>
         </section>
+
+        <details class="setup-more" id="setupMore">
+          <summary>Have more details? Add them (optional)</summary>
+          <div class="setup-more-body">
+            <section class="setup-step" aria-labelledby="stepEvidence">
+              <h2 id="stepEvidence">Research and notes</h2>
+              <div class="form-grid two">
+                <label class="field"><span>Website <em>Optional</em></span>
+                  <input id="websiteUrl" type="url" placeholder="https://"></label>
+                <div class="field">
+                  <span>Fill in details from your website</span>
+                  <button class="button secondary" id="discoverBtn" type="button">Read the website</button>
+                  <small id="discoverStatus">Fills blank fields only. Your text stays as you wrote it.</small>
+                </div>
+              </div>
+              <label class="field"><span>Research or interview notes <em>Optional</em></span>
+                <textarea id="seedMaterial" rows="3" maxlength="20000" placeholder="What people said, competing options, or other context."></textarea>
+                <small>Saved with the run, but not used to change the example customers. Add the source, sample size, and date; the app does not check those details.</small></label>
+              <div class="field">
+                <span>Numbers you collected <em>Optional</em></span>
+                <input id="founderFile" type="file" accept=".csv,.tsv,.json,.txt,.md">
+                <small id="founderFileStatus">A CSV or JSON file can replace some starting estimates. Text files are saved as background notes. Files are read on this device and are not sent to an AI provider.</small>
+              </div>
+            </section>
+
+            <section class="setup-step" aria-labelledby="stepPivot">
+              <h2 id="stepPivot">Review your features and next ideas</h2>
+              <p class="setup-note">Add each feature customers can use now and any change you are considering. The report gives each one a verdict, explains what the run does and does not show, and suggests a test with real customers.</p>
+              <div class="form-grid two">
+                <label class="field"><span>What can customers use today? <em>Optional</em></span>
+                  <textarea id="currentPlan" rows="4" maxlength="4000" placeholder="One feature per line. Say what it helps a customer do."></textarea>
+                  <small>List up to 12. The run does not test each feature separately, so its verdicts are clues to check with real customers.</small></label>
+                <label class="field"><span>What might you try next? <em>Optional</em></span>
+                  <textarea id="futurePlan" rows="4" maxlength="4000" placeholder="One idea per line. Example: Let owners scan paper vet records."></textarea>
+                  <small>List up to 12. These ideas are not tested in this run; the report will show how to compare one with today's offer.</small></label>
+              </div>
+              <label class="field"><span>How will you decide after the customer test? <em>Optional</em></span>
+                <textarea id="realWorldTestRule" rows="2" maxlength="1000" placeholder="Example: Keep it if 4 of 5 people finish the task without help."></textarea>
+                <small>This is for your check with real customers. It appears in the report but does not change the simulated customers.</small></label>
+            </section>
+
+            <section class="setup-step" aria-labelledby="stepContext">
+              <h2 id="stepContext">Business details</h2>
+              <div class="form-grid two">
+                <label class="field"><span>How will the business make money? <em>Optional</em></span>
+                  <textarea id="businessModel" rows="2" maxlength="800" placeholder="Who pays, and what do they pay for?"></textarea></label>
+                <label class="field"><span>Price <em>Optional</em></span>
+                  <input id="proposedPricing" maxlength="200" placeholder="Amount, currency, and how often"></label>
+              </div>
+              <label class="field"><span>Where will you start? <em>Optional</em></span>
+                <input id="targetGeography" maxlength="120" placeholder="City and country, or leave broad">
+                <small>Location can affect prices and alternatives.</small></label>
+            </section>
+
+            <section class="setup-step" aria-labelledby="stepProvider">
+              <h2 id="stepProvider">AI settings <em>Optional</em></h2>
+              <p class="setup-note">Only needed for the AI-assisted run. The free practice run does not need an AI key.</p>
+              <details class="setup-details">
+                <summary>Enter or change AI settings</summary>
+                <label class="field"><span>Key from your AI service</span>
+                  <input id="apiKey" type="password" autocomplete="off" placeholder="Paste your key here">
+                  <small>Your key is sent to the app on this device and used to contact your AI service.</small></label>
+                <div class="form-grid two">
+                  <label class="field"><span>AI model</span>
+                    <input id="model" placeholder="For example, gpt-4o" autocomplete="off"></label>
+                  <label class="field"><span>Faster AI model <em>Optional</em></span>
+                    <input id="fastModel" placeholder="For example, gpt-4o-mini" autocomplete="off"></label>
+                </div>
+                <label class="field"><span>Custom AI service URL <em>Optional</em></span>
+                  <input id="baseUrl" type="url" placeholder="https://api.openai.com/v1">
+                  <small>Only change this if your AI service gave you a custom address.</small></label>
+              </details>
+            </section>
+          </div>
+        </details>
       </div>
 
       <footer class="setup-actions">
-        <span class="setup-cost" id="setupCost">No model calls · 30 days · free</span>
+        <span class="setup-cost" id="setupCost">Free · 30 days · no AI key needed</span>
         <button class="button secondary" type="button" id="setupCancel">Cancel</button>
-        <button class="button primary" type="submit" id="setupStart">Run simulation</button>
+        <button class="button primary" type="submit" id="setupStart">Start practice run</button>
       </footer>
     </form>
   </section>
@@ -253,12 +310,13 @@
   <div class="palette" id="palette" hidden role="dialog" aria-modal="true" aria-label="Command palette">
     <label class="palette-field">
       <span class="palette-hint">Cmd/Ctrl+K</span>
-      <input type="text" id="paletteInput" placeholder="Type a command: start a run, go to a day, ask the analyst…" aria-controls="paletteList" autocomplete="off">
+      <input type="text" id="paletteInput" placeholder="Find an action: start a run, choose a day, ask a question…" aria-controls="paletteList" autocomplete="off">
     </label>
     <div id="paletteList"></div>
     <p class="palette-foot"><kbd>↑</kbd><kbd>↓</kbd> to move · <kbd>Enter</kbd> to run · <kbd>Esc</kbd> to close</p>
   </div>
 
+  <script src="/charts.bundle.js"></script>
   <script type="module" src="/studio.mjs"></script>
 </body>
 </html>

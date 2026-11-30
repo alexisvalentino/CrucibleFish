@@ -1,4 +1,4 @@
-// Setup page: five steps, one submit, and an honest estimate before any spend.
+// Setup page: a short path first, optional context when the founder has it.
 
 const $ = (selector) => document.querySelector(selector);
 
@@ -11,9 +11,24 @@ const FIELDS = {
   businessModel: "#businessModel",
   proposedPricing: "#proposedPricing",
   targetGeography: "#targetGeography",
+  currentPlan: "#currentPlan",
+  futurePlan: "#futurePlan",
+  realWorldTestRule: "#realWorldTestRule",
 };
 
 const CORE = ["startupName", "targetCustomer", "oneLinePitch"];
+const MAX_PLAN_ITEMS = 12;
+const MAX_PLAN_ITEM_LENGTH = 200;
+const RATE_NAMES = {
+  awareness: "people hearing about the idea",
+  trial: "people trying it",
+  retention: "people continuing to use it",
+  paid: "people paying for it",
+};
+
+// Rates read from a founder file, held until the run is started. Empty means
+// every band stays an assumption, and the run says so.
+let founderRates = {};
 
 function settings() {
   return {
@@ -38,6 +53,26 @@ function runMode() {
   return document.querySelector('input[name="runMode"]:checked')?.value === "model" ? "model" : "rules";
 }
 
+/** How many plan items a textarea holds, using the same split the triage uses. */
+function countPlanItems(text) {
+  return String(text || "")
+    .split(/\r?\n|;|\u2022/)
+    .map((part) => part.replace(/^\s*(?:[-*+\u2022]|\d+[.)])\s*/, "").trim())
+    .filter((part) => part.length >= 3).length;
+}
+
+/**
+ * What the pivot block will do, said before the run rather than after it. An
+ * empty block is a complete answer: a new idea, and nothing to compare.
+ */
+function pivotLine() {
+  const current = countPlanItems($("#currentPlan")?.value);
+  const future = countPlanItems($("#futurePlan")?.value);
+  if (current > MAX_PLAN_ITEMS || future > MAX_PLAN_ITEMS) return `Each list can include up to ${MAX_PLAN_ITEMS} items. Remove the extras before starting.`;
+  if (!current && !future) return "No features or ideas added. The run can still explore your main idea, but the report will not review features one by one.";
+  return `${current} current feature${current === 1 ? "" : "s"} and ${future} next idea${future === 1 ? "" : "s"} saved. The report will give each one a verdict and next step; next ideas are not tested in this run.`;
+}
+
 async function renderPlan() {
   const facts = $("#planFacts");
   facts.textContent = "";
@@ -58,96 +93,342 @@ async function renderPlan() {
   } catch { plan = null; }
 
   if (mode === "model") {
-    add("Population", `${plan?.agents ?? 100} synthetic customers on a ${plan?.ticks ?? 30}-day clock`);
-    add("Engine", "Day by day, model policy");
-    add("Batches", `up to ${plan?.callsPerTick ?? "a few"} model calls per day`);
-    add("Estimated calls", plan ? `${plan.estimatedCalls} of a ${plan.ceiling} cap${plan.capped ? " — the cap will stop it early" : ""}` : "unknown");
-    add("If the cap is reached", "the rest of the run is inactive and the log says so");
-    $("#setupCost").textContent = plan ? `About ${plan.estimatedCalls} model calls · ${plan.ticks} days` : "Model calls · 30 days";
+    add("Customers", `${plan?.agents ?? 100} example customers created by a computer, over ${plan?.ticks ?? 30} days`);
+    add("AI requests", plan ? `About ${plan.estimatedCalls}; no more than ${plan.ceiling}. The run continues without AI after that.` : "Estimate unavailable");
+    add("Cost", "Your AI provider sets the price. This app cannot estimate the dollar cost.");
+    add("Customer groups", "General groups for now; your research and public information do not change them.");
+    $("#setupCost").textContent = plan ? `About ${plan.estimatedCalls} AI requests · provider may charge · ${plan.ticks} days` : "AI requests · provider may charge";
   } else {
-    add("Population", "100 synthetic customers on a 30-day clock");
-    add("Engine", "Day by day, rule policy, no model call");
-    add("Cost", "Free. Nothing leaves this machine.");
-    add("Caveat", "Segments are a neutral placeholder, not yet built from evidence");
-    $("#setupCost").textContent = "No model calls · 30 days · free";
+    add("Customers", "100 example customers created by a computer, over 30 days");
+    add("How it works", "Simple rules; no AI requests");
+    add("Cost", "Free");
+    add("Customer groups", "General groups for now; your research and public information do not change them.");
+    $("#setupCost").textContent = "Free · 30 days · no AI key needed";
   }
-  add("Output", "Synthetic hypotheses, never customer research");
+  add("Result", "A practice scenario to help plan real-world tests, not a sales forecast.");
+  add("Feature review", pivotLine());
+  add("Starting numbers", Object.keys(founderRates).length
+    ? `Your file supplied numbers for ${Object.keys(founderRates).map((key) => RATE_NAMES[key] || key).join(", ")}; the others are still estimates`
+    : "Starting numbers are estimates unless you add your own");
 }
 
-export function initSetup({ onStarted, onError }) {
+export function initSetup({ onStarted, onStopped, onError }) {
   const page = $("#setupPage");
-  const strip = $("#runStrip");
+  const progress = $("#simulationProgress");
   let source = null;
+  let opener = null;
+  let progressRunning = false;
+  let starting = false;
+  let statusTimer = null;
+  let statusAttempts = 0;
+  let handlingCompletion = false;
+  const background = [$(".skip-link"), $(".runbar"), $("#tape"), $("#shell"), page, $("#palette")].filter(Boolean);
+  const priorInert = new Map(background.map((node) => [node, node.inert]));
+
+  const setBackgroundInert = (value) => {
+    for (const node of background) node.inert = value ? true : (priorInert.get(node) || false);
+  };
 
   const open = () => {
     showError("");
     renderPlan();
+    const active = document.activeElement;
+    opener = active?.closest("#palette") ? $("#setupOpen") : active;
     page.hidden = false;
+    setBackgroundInert(true);
     $("#startupName").focus();
-  };  const close = () => {
-    page.hidden = true;
-    if (source) { source.close(); source = null; }
-    strip.hidden = true;
   };
+  const close = () => {
+    if (starting) return;
+    page.hidden = true;
+    setBackgroundInert(false);
+    if (opener?.isConnected) opener.focus();
+  };
+
+  page.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      close();
+      return;
+    }
+    if (event.key !== "Tab") return;
+    const focusable = [...page.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])')]
+      .filter((node) => node.getClientRects().length > 0 && !node.closest("[hidden]"));
+    if (!focusable.length) { event.preventDefault(); page.focus(); return; }
+    const first = focusable[0];
+    const last = focusable.at(-1);
+    if (event.shiftKey && (document.activeElement === first || !page.contains(document.activeElement))) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && (document.activeElement === last || !page.contains(document.activeElement))) {
+      event.preventDefault();
+      first.focus();
+    }
+  });
+
+  const focusableIn = (container) => [...container.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])')]
+    .filter((node) => node.getClientRects().length > 0 && !node.closest("[hidden]"));
 
   const stopWatch = () => {
     if (source) { source.close(); source = null; }
-    strip.hidden = true;
+    if (statusTimer) { clearTimeout(statusTimer); statusTimer = null; }
   };
 
-  function watch(runId, mode = "rules", total = 30) {
-    // Both modes run the same day-by-day engine, so progress is counted in days.
-    strip.hidden = false;
-    $("#runStripLabel").textContent = mode === "model" ? "Starting the model run" : "Starting day 0";
-    $("#runStripBar").value = 0;
-    $("#runStripBar").max = total;
-    $("#runStripCount").textContent = `0 / ${total} days`;
+  const closeProgress = () => {
+    if (progressRunning) return;
+    progress.hidden = true;
+    setBackgroundInert(false);
+    if (opener?.isConnected) opener.focus();
+    else $("#setupOpen")?.focus();
+  };
+
+  const stopProgress = (message, { unavailable = false } = {}) => {
+    progressRunning = false;
+    progress.classList.add("is-stopped");
+    $("#simulationProgressKickerText").textContent = "Run stopped";
+    $("#simulationProgressTitle").textContent = "Simulation stopped early";
+    $("#simulationProgressDescription").textContent = `${message} No finished result is available from this run.`;
+    $("#simulationProgressStatus").textContent = "The full simulation did not finish.";
+    if (unavailable) {
+      $("#simulationProgressBar").hidden = true;
+      $("#simulationProgressCount").textContent = "Not completed";
+    }
+    $("#simulationCancel").hidden = true;
+    $("#simulationClose").hidden = false;
+    $("#simulationClose").focus();
+  };
+
+  function openProgress({ id, startupName, mode, total = 30 }) {
+    progress.hidden = false;
+    progress.classList.remove("is-stopped");
+    $("#simulationProgressKickerText").textContent = "Practice run in progress";
+    progress.dataset.runId = id;
+    progressRunning = true;
+    $("#simulationProgressTitle").textContent = "Finishing your simulation";
+    $("#simulationProgressStartup").textContent = startupName || "Your startup idea";
+    $("#simulationProgressMode").textContent = mode === "model"
+      ? "AI-assisted practice run"
+      : mode === "rules" ? "Free practice run" : "Simulation in progress";
+    $("#simulationProgressDescription").textContent = `We’re simulating ${total} days of activity from example customers. Your results will appear when the run is complete.`;
+    $("#simulationProgressBar").max = total;
+    $("#simulationProgressBar").value = 0;
+    $("#simulationProgressBar").hidden = false;
+    $("#simulationProgressCount").textContent = `0 / ${total} days`;
+    $("#simulationProgressStatus").textContent = "Preparing the first day…";
+    $("#simulationCancel").hidden = false;
+    $("#simulationCancel").disabled = false;
+    $("#simulationCancel").textContent = "Cancel simulation";
+    $("#simulationClose").hidden = true;
+    $("#simulationClose").textContent = "Close";
+    delete $("#simulationClose").dataset.reload;
+    setBackgroundInert(true);
+    $("#simulationCancel").focus();
+  }
+
+  progress.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      closeProgress();
+      return;
+    }
+    if (event.key !== "Tab") return;
+    const focusable = focusableIn(progress);
+    if (!focusable.length) { event.preventDefault(); progress.focus(); return; }
+    const first = focusable[0];
+    const last = focusable.at(-1);
+    if (event.shiftKey && (document.activeElement === first || !progress.contains(document.activeElement))) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && (document.activeElement === last || !progress.contains(document.activeElement))) {
+      event.preventDefault();
+      first.focus();
+    }
+  });
+
+  function watch(runId, mode = "rules", total = 30, startupName = "Your startup idea") {
+    openProgress({ id: runId, mode, total, startupName });
     source = new EventSource(`/api/runs/${encodeURIComponent(runId)}/events`);
+    statusAttempts = 0;
+    handlingCompletion = false;
+    const finish = () => {
+      if (handlingCompletion) return;
+      handlingCompletion = true;
+      source?.onmessage?.({ data: JSON.stringify({ phase: "complete" }) });
+    };
+    const reconcile = async () => {
+      statusTimer = null;
+      if (!source || handlingCompletion) return;
+      statusAttempts += 1;
+      try {
+        // This in-memory route checks only this server process. The shared run
+        // index can settle runs owned by another local server as interrupted.
+        const response = await fetch("/api/runs/" + encodeURIComponent(runId));
+        if (!response.ok) throw new Error("The run status is not available from this server.");
+        const run = await response.json();
+        if (run.status === "complete") { finish(); return; }
+        if (["cancelled", "interrupted", "error"].includes(run.status)) {
+          stopWatch();
+          stopProgress(run.status === "cancelled"
+            ? "This run was cancelled before all days finished."
+            : run.status === "interrupted"
+              ? "The server stopped before this run finished."
+              : "This run encountered an error before all days finished.", { unavailable: true });
+          Promise.resolve(onStopped?.()).catch(() => {});
+          return;
+        }
+        $("#simulationProgressStatus").textContent = "The run is still working. Checking again…";
+      } catch {
+        if (statusAttempts >= 3) {
+          $("#simulationProgressStatus").textContent = "The connection is unavailable. Reload to check the run status.";
+          $("#simulationClose").textContent = "Reload to check status";
+          $("#simulationClose").dataset.reload = "true";
+          $("#simulationClose").hidden = false;
+          $("#simulationClose").focus();
+        } else {
+          $("#simulationProgressStatus").textContent = "Connection paused. Checking whether the run is still active…";
+          statusTimer = setTimeout(reconcile, 1500);
+        }
+        return;
+      }
+      statusTimer = setTimeout(reconcile, statusAttempts < 3 ? 1500 : 5000);
+    };
     source.onmessage = (message) => {
+      statusAttempts = 0;
+      if (statusTimer) { clearTimeout(statusTimer); statusTimer = null; }
       let payload;
       try { payload = JSON.parse(message.data); } catch { return; }
       if (payload.phase === "error") {
-        $("#runStripLabel").textContent = payload.error || "The run stopped.";
-        $("#runStripLabel").classList.add("strip-error");
         stopWatch();
-        onError(new Error(payload.error || "The run stopped."));
+        stopProgress(payload.error || "The run could not finish.");
+        Promise.resolve(onStopped?.()).catch(() => {});
         return;
       }
       if (payload.completed !== undefined) {
         const days = payload.total || total;
-        $("#runStripBar").max = days;
-        $("#runStripBar").value = payload.completed || 0;
-        $("#runStripCount").textContent = `${payload.completed || 0} / ${days} days`;
+        $("#simulationProgressBar").max = days;
+        $("#simulationProgressBar").value = payload.completed || 0;
+        $("#simulationProgressCount").textContent = `${payload.completed || 0} / ${days} days`;
       }
-      if (payload.label) $("#runStripLabel").textContent = payload.label;
+      if (payload.label) $("#simulationProgressStatus").textContent = payload.label;
       if (payload.phase === "complete") {
+        handlingCompletion = true;
         stopWatch();
-        onStarted(runId);
+        $("#simulationProgressKickerText").textContent = "Simulation complete";
+        $("#simulationProgressTitle").textContent = "Simulation complete";
+        $("#simulationProgressDescription").textContent = "All days are finished. Opening your full results now…";
+        $("#simulationProgressStatus").textContent = "Preparing your results…";
+        $("#simulationCancel").hidden = true;
+        progress.focus();
+        Promise.resolve().then(() => onStarted(runId)).then(() => {
+          progressRunning = false;
+          progress.hidden = true;
+          setBackgroundInert(false);
+          $("#world")?.focus();
+        }).catch(() => {
+          progressRunning = false;
+          progress.classList.add("is-stopped");
+          $("#simulationProgressTitle").textContent = "Simulation complete, results not loaded";
+          $("#simulationProgressDescription").textContent = "The run finished, but its results could not be opened. Reload the page to try again.";
+          $("#simulationProgressStatus").textContent = "The completed results could not be loaded.";
+          $("#simulationProgressBar").hidden = true;
+          $("#simulationProgressCount").textContent = "Run finished";
+          $("#simulationClose").textContent = "Reload results";
+          $("#simulationClose").dataset.reload = "true";
+          $("#simulationClose").hidden = false;
+          $("#simulationClose").focus();
+        });
       }
     };
     source.onerror = () => {
-      // The stream closes on completion; only report if we never finished.
+      // EventSource retries by itself. Keep the run visible while it reconnects.
       if (!source) return;
-      stopWatch();
+      $("#simulationProgressStatus").textContent = "Connection paused. Reconnecting…";
+      if (!statusTimer) statusTimer = setTimeout(reconcile, 1500);
     };
   }
+
+  const resume = (run) => {
+    if (run.status === "running") {
+      const mode = run.policy === "llm" || run.policy === "hybrid" ? "model" : run.policy === "rule" ? "rules" : null;
+      return watch(run.id, mode, run.ticks?.planned || 30, run.startupName);
+    }
+    const reason = run.status === "cancelled"
+      ? "This run was cancelled before all days finished."
+      : run.status === "interrupted"
+        ? "The server stopped before this run finished."
+        : "This run encountered an error before all days finished.";
+    openProgress({ id: run.id, mode: null, total: 30, startupName: run.startupName });
+    stopWatch();
+    stopProgress(reason, { unavailable: true });
+  };
 
   $("#setupOpen").addEventListener("click", open);
   $("#setupClose").addEventListener("click", close);
   $("#setupCancel").addEventListener("click", close);
-  $("#runStripCancel").addEventListener("click", async () => {
-    const id = $("#runStrip").dataset.runId;
+  $("#simulationCancel").addEventListener("click", async () => {
+    const id = progress.dataset.runId;
     if (!id) return;
+    const button = $("#simulationCancel");
+    button.disabled = true;
+    button.textContent = "Stopping…";
+    $("#simulationProgressStatus").textContent = "Asking the simulation to stop…";
     try {
-      await fetch(`/api/runs/${encodeURIComponent(id)}/cancel`, { method: "POST" });
-      $("#runStripLabel").textContent = "Cancelled. The engine stops after the current day; the days already run are kept.";
-    } catch { /* the marker is best-effort */ }
+      const response = await fetch(`/api/runs/${encodeURIComponent(id)}/cancel`, { method: "POST" });
+      if (!response.ok) {
+        const body = await response.json().catch(() => ({}));
+        throw new Error(body.error || "The simulation could not be stopped.");
+      }
+    } catch (error) {
+      button.disabled = false;
+      button.textContent = "Cancel simulation";
+      $("#simulationProgressStatus").textContent = error.message;
+    }
+  });
+  $("#simulationClose").addEventListener("click", () => {
+    if ($("#simulationClose").dataset.reload === "true") { location.reload(); return; }
+    closeProgress();
+  });
+
+  // A founder's own file. Read in the browser and posted as text: no binary
+  // upload, no parser on the server beyond the four kinds it understands.
+  $("#founderFile")?.addEventListener("change", async (event) => {
+    const status = $("#founderFileStatus");
+    const file = event.target.files?.[0];
+    if (!file) { founderRates = {}; return; }
+    if (file.size > 512 * 1024) {
+      status.textContent = "That file is too large. Choose one under 512 KB.";
+      event.target.value = "";
+      founderRates = {};
+      return;
+    }
+    status.textContent = "Reading the file…";
+    try {
+      const content = await file.text();
+      const response = await fetch("/api/intake/file", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ name: file.name, content }),
+      });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error || "That file could not be read.");
+      founderRates = body.rates || {};
+      const named = Object.entries(founderRates).map(([key, rate]) => `${RATE_NAMES[key] || key}: ${Math.round(rate * 1000) / 10}%`);
+      status.textContent = named.length
+        ? `Numbers read from ${file.name}: ${named.join(", ")}. ${body.notes.length ? body.notes.join(" ") : ""}These replace the starting estimates for these measures; the others remain estimates. We have not checked your numbers.`
+        : `${body.notes.length ? body.notes.join(" ") : body.note}`;
+      renderPlan();
+    } catch (error) {
+      status.textContent = error.message;
+      founderRates = {};
+    }
   });
 
   $("#discoverBtn").addEventListener("click", async () => {
     const status = $("#discoverStatus");
     const websiteUrl = $("#websiteUrl").value.trim();
-    if (!websiteUrl) { status.textContent = "Add a website URL first."; return; }
+    if (!websiteUrl) { status.textContent = "Enter the website address first."; return; }
     status.textContent = "Reading the website…";
     try {
       const response = await fetch("/api/intake/discover", {
@@ -179,14 +460,36 @@ export function initSetup({ onStarted, onError }) {
     for (const key of CORE) {
       if (!input[key]) { showError(`Complete the ${key === "oneLinePitch" ? "one-line pitch" : key === "targetCustomer" ? "first customer" : "startup name"} field before running.`); $(FIELDS[key]).focus(); return; }
     }
-    if (input.oneLinePitch.length < 20) { showError("Describe the idea in at least 20 characters."); $("#oneLinePitch").focus(); return; }
+    if (input.oneLinePitch.length < 20) { showError("Add a little more detail about the idea (at least 20 characters)."); $("#oneLinePitch").focus(); return; }
+    for (const key of ["currentPlan", "futurePlan"]) {
+      const items = input[key].split(/\r?\n|;|\u2022/)
+        .map((part) => part.replace(/^\s*(?:[-*+\u2022]|\d+[.)])\s*/, "").trim())
+        .filter((part) => part.length >= 3);
+      if (items.length > MAX_PLAN_ITEMS) {
+        showError(`List up to ${MAX_PLAN_ITEMS} ${key === "currentPlan" ? "current features" : "possible changes"}. Remove the extras before starting.`);
+        $(FIELDS[key]).focus();
+        return;
+      }
+      if (items.some((item) => item.length > MAX_PLAN_ITEM_LENGTH)) {
+        showError(`Keep each ${key === "currentPlan" ? "feature" : "possible change"} to ${MAX_PLAN_ITEM_LENGTH} characters or fewer.`);
+        $(FIELDS[key]).focus();
+        return;
+      }
+    }
 
     const button = $("#setupStart");
+    if (starting) return;
+    const startLabel = button.textContent;
+    starting = true;
     button.disabled = true;
+    $("#setupClose").disabled = true;
+    $("#setupCancel").disabled = true;
+    page.setAttribute("aria-busy", "true");
+    button.textContent = "Starting…";
     const mode = runMode();
     try {
       const payload = {
-        brief: input,
+        brief: { ...input, founderRates },
         settings: settings(),
         config: mode === "model"
           ? { ticks: 30, agents: 100, policy: "llm", decisionBatch: 30, ceiling: 100, initialReach: 0.14 }
@@ -200,13 +503,17 @@ export function initSetup({ onStarted, onError }) {
       const body = await response.json();
       if (!response.ok) throw new Error(body.error || "The run could not start.");
       page.hidden = true;
-      strip.dataset.runId = body.id;
-      strip.dataset.mode = mode;
-      watch(body.id, mode, body.ticks || 30);
+      setBackgroundInert(false);
+      watch(body.id, mode, body.ticks || 30, input.startupName);
     } catch (error) {
       showError(error.message);
     } finally {
+      starting = false;
       button.disabled = false;
+      button.textContent = startLabel;
+      $("#setupClose").disabled = false;
+      $("#setupCancel").disabled = false;
+      page.setAttribute("aria-busy", "false");
     }
   });
 
@@ -214,9 +521,11 @@ export function initSetup({ onStarted, onError }) {
     radio.addEventListener("change", renderPlan);
   }
 
-  document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && !page.hidden) close();
-  });
+  // Typing a plan item changes what the run will return, so the estimate says so
+  // before the button is pressed rather than after the money is spent.
+  for (const selector of ["#currentPlan", "#futurePlan"]) {
+    $(selector)?.addEventListener("input", renderPlan);
+  }
 
-  return { open, close };
+  return { open, close, resume };
 }

@@ -1,4 +1,4 @@
-﻿import "./test-env.mjs";
+import "./test-env.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import fs from "node:fs";
@@ -75,9 +75,9 @@ test("a demonstration runs the real pipeline and says it is a demonstration", as
   }
 
   const coverage = outcome.brief.coverage.statements;
-  assert.match(coverage[0], /Demonstration tape/, "the caveat is the first line of the brief's own coverage");
+  assert.match(coverage[0], /Sample search/, "the caveat is the first line of the brief's own coverage");
   assert.equal(outcome.brief.demo, true);
-  assert.match(outcome.brief.markdown, /Demonstration tape/, "so it travels with the text, not only with the screen");
+  assert.match(outcome.brief.markdown, /Sample search/, "so it travels with the text, not only with the screen");
 
   // The detectors still ran: a trend with a confidence, and themes with tiers.
   const trend = outcome.brief.trends[0];
@@ -96,7 +96,7 @@ test("a real collection is not marked as a demonstration", async () => {
   assert.equal(outcome.demo, false);
   assert.ok(outcome.items.every((item) => !item.demo));
   assert.equal(outcome.brief.demo, false);
-  assert.doesNotMatch(outcome.brief.coverage.statements.join(" "), /Demonstration tape/);
+  assert.doesNotMatch(outcome.brief.coverage.statements.join(" "), /Sample search/);
 });
 
 // ── the signals screen ─────────────────────────────────────────────────────
@@ -104,10 +104,10 @@ test("a real collection is not marked as a demonstration", async () => {
 test("the plan is readable before anything is fetched", () => {
   const plan = buildQueryPlan(exampleBrief("tallyline"));
   const lines = planLines(plan);
-  assert.deepEqual(lines.map((line) => line.label), ["Terms", "Search", "Articles", "Store front"]);
+  assert.deepEqual(lines.map((line) => line.label), ["Words we’ll search", "Main search", "Related pages", "App store country"]);
   assert.ok(lines[0].value.length > 0, "the terms are shown, which is the point of a plan");
   const empty = planLines({});
-  assert.match(empty[0].value, /too thin/);
+  assert.match(empty[0].value, /Add a little more detail/);
   assert.equal(tierLabel("model_inferred"), "inferred");
   assert.equal(tierLabel(undefined), "unrated");
 });
@@ -147,11 +147,11 @@ test("findings group by kind and name the day they start", () => {
     { kind: "tipping-point", eventSeqs: [] },
   ];
   assert.deepEqual(findingsByKind(findings), [
-    { kind: "cascade", label: "cascade", count: 2 },
-    { kind: "friction", label: "friction", count: 1 },
-    { kind: "tipping-point", label: "tipping point", count: 1 },
+    { kind: "cascade", label: "Word spread", count: 2 },
+    { kind: "friction", label: "Reason for stopping", count: 1 },
+    { kind: "tipping-point", label: "Sudden jump", count: 1 },
   ]);
-  assert.equal(findingLabel("tipping-point"), "tipping point");
+  assert.equal(findingLabel("tipping-point"), "Sudden jump");
 
   const events = [{ seq: 2, tick: 1 }, { seq: 4, tick: 7 }, { seq: 9, tick: 8 }, { seq: 12, tick: 3 }];
   assert.equal(firstTickOf({ eventSeqs: [4, 9] }, events), 7, "the earliest cited day, not the first listed");
@@ -206,6 +206,31 @@ test("the studio ships exactly two examples, and both say what they are", async 
   for (const run of runs) {
     assert.equal(run.fixture, true);
     assert.equal(run.status, "complete");
+    const triage = await (await fetch(`${base}/api/runs/${run.id}/triage`)).json();
+    assert.equal(triage.hasPivot, true, `${run.startupName} includes an example plan to compare`);
+    assert.ok(triage.decision?.word && triage.decision?.title && triage.decision?.next, "each example has a clear decision and a real-world next step");
+    assert.ok(triage.planReview?.current?.length && triage.planReview?.proposed?.length, "each example gives feature and pivot actions");
+    for (const item of [...triage.planReview.current, ...triage.planReview.proposed]) {
+      assert.ok(item.text && item.verdict && item.rationale && item.nextStep, "every demo item has a verdict, reason and action");
+    }
+    assert.ok(triage.planReview.proposed.every((item) => item.verdict === "NOT TESTED"), "possible changes are never presented as tested by the baseline");
+    if (run.id === "example-tallyline") {
+      assert.match(triage.planReview.proposed.map((item) => item.text).join(" "), /AI-assisted workpaper review/i, "the example includes a realistic pivot to compare");
+    }
+    if (run.id === "fixture-pawsmatch") {
+      assert.deepEqual(
+        triage.planReview.current.map((item) => item.text),
+        ["Community posts", "Getting started", "Vet guidance", "Digital health records"],
+        "the example reviews actual product features and the first-use experience",
+      );
+      assert.equal(triage.planReview.current.find((item) => item.text === "Getting started")?.verdict, "FIX FIRST");
+      assert.match(triage.decision.reason, /Several example customers stopped for a similar reason/);
+      for (const name of ["Vet guidance", "Digital health records"]) {
+        const review = triage.planReview.current.find((item) => item.text === name);
+        assert.ok(review?.clue?.title, `${name} shows the example message that informed its review`);
+        assert.match(review.clue.detail, /example message.*not real customer feedback/i);
+      }
+    }
   }
 
   const kinds = [];
@@ -214,7 +239,9 @@ test("the studio ships exactly two examples, and both say what they are", async 
     kinds.push(view.startupName);
     assert.ok(view.series.length === 30, "each example has thirty days to read");
     assert.ok(view.agents.length > 0);
-    assert.ok(view.findings?.findings, "and findings computed when it was seeded");
+    assert.ok(view.brief.realWorldTestRule, `${view.startupName} includes an example real-customer decision rule`);
+    assert.ok(view.findings?.length, "and findings computed when it was seeded");
+    assert.ok(view.findings.every((finding) => Number.isInteger(finding.tick)), "each one names the day it happened");
   }
   assert.match(kinds.join(" "), /PawsMatch/);
   assert.match(kinds.join(" "), /Tallyline/);
@@ -229,7 +256,7 @@ test("the demonstration route runs the pipeline without writing evidence", async
   assert.equal(body.demo, true);
   assert.ok(body.items.length >= 4);
   assert.ok(body.series.length >= 1);
-  assert.ok(body.brief.coverage.statements[0].includes("Demonstration tape"));
+  assert.ok(body.brief.coverage.statements[0].includes("Sample search"));
   assert.equal(body.stored.added, 0);
   assert.equal(fs.existsSync(path.join(evidenceDir, "items.jsonl")), false, "a demonstration must not become evidence on disk");
 
@@ -246,6 +273,7 @@ test("findings are served from the run's own log and can be recomputed", async (
   assert.equal(cached.cached, true, "seeded findings are served without walking the log again");
   assert.ok(cached.findings.every((finding) => finding.eventSeqs.length > 0), "every finding points at events");
   assert.ok(cached.findings.every((finding) => typeof finding.nextTest === "string" && finding.nextTest.length > 20));
+  assert.ok(cached.findings.every((finding) => !/\ba\d+\b|led by/i.test(`${finding.title} ${finding.detail}`)), "saved examples hide internal customer IDs");
 
   const fresh = await (await fetch(`${base}/api/runs/fixture-pawsmatch/findings?recompute=1`)).json();
   assert.equal(fresh.cached, false);

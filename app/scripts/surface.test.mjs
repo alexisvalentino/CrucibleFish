@@ -173,8 +173,8 @@ test("the flow lens draws an ensemble on its own labelled axis, not over the sta
     assert.ok(classes.includes("flow-range"), "the 10th to 90th percentile is drawn");
     assert.ok(classes.includes("flow-median"), "the median is drawn");
     const captions = nodes.filter((child) => child.tagName === "TEXT").map((child) => child.textContent);
-    assert.ok(captions.some((text) => /5 runs/.test(text)), "the band names how many runs it rests on");
-    assert.ok(captions.some((text) => /p10/.test(text)), "the band says what its edges are");
+    assert.ok(captions.some((text) => /5 repeat runs/.test(text)), "the band names how many runs it rests on");
+    assert.ok(captions.some((text) => /shaded band covers most results/.test(text)), "the band explains its shaded range in plain language");
     assert.equal(node.attributes.viewBox, "0 0 1000 330", "the range gets its own strip, so the stack keeps its scale");
 
     // Without an ensemble the chart is exactly as tall as it was.
@@ -216,9 +216,11 @@ test("the compare strip plots the difference from the baseline and declares its 
     assert.equal(points[0][1], points[0][1], "the first day has no difference and sits on zero");
 
     const caption = nodes.filter((child) => child.tagName === "TEXT").map((child) => child.textContent).join(" | ");
-    assert.match(caption, /minus Parent Co/);
-    assert.match(caption, /axis /, "a zoomed axis must say where it starts");
-    assert.match(caption, /\+8\.0 pp/, "the last day's effect is stated in points");
+    const titles = nodes.filter((child) => child.tagName === "TITLE").map((child) => child.textContent);
+    assert.ok(titles.some((text) => /between Child Co and Parent Co/.test(text)), "the accessible description identifies both runs");
+    assert.match(caption, /Difference in customers still using it/);
+    assert.match(caption, /scale /, "the zoomed scale is stated in the caption");
+    assert.match(caption, /\+8\.0 percentage points/, "the last day's effect is stated in points");
   } finally {
     restore();
   }

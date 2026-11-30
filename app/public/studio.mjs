@@ -1,15 +1,17 @@
 // Simulation studio: one run at a time, a clock you can move, and a world you can
 // inspect. All state lives here; lenses and panels are pure renderers.
 
-import { renderSegments, renderFlow, renderNetwork, layoutNetwork, stageAt, stageCountsAt, STAGE_LABELS, el } from "./lens.mjs";
-import { renderTimeline, renderInspector, renderFeed, renderFeedFilters } from "./panels.mjs";
+import { renderSegments, renderNetwork, layoutNetwork, stageAt, stageCountsAt, STAGE_LABELS, STAGE_STYLE, STAGES, el } from "./lens.mjs";
+import { renderInspector, renderFeed, renderFeedFilters } from "./panels.mjs";
 import { lensTable } from "./tables.mjs";
 import { initSetup } from "./setup.mjs";
 import { renderPalette, runCommand, filterCommands } from "./palette.mjs";
 import { renderSignals } from "./signals.mjs";
 import { renderFindings } from "./findings.mjs";
+import { selectInitialRun, selectCompletedFallback } from "./run-selection.mjs";
 
 const $ = (selector) => document.querySelector(selector);
+let setupController = null;
 
 const state = {
   runs: [],
@@ -32,6 +34,8 @@ const state = {
   watchTimer: null,
   liveFollow: true,
   palette: { open: false, query: "", selected: 0 },
+  mobilePane: "world",
+  flowHost: null,
   compare: { on: false, data: null, loading: false },
   rail: "world",
   signals: { plan: null, result: null, loading: false, error: null, selected: null, tapes: [], examples: [] },
@@ -54,10 +58,15 @@ function startLiveWatch(id) {
     if (state.view?.id !== id) return stopLiveWatch();
     try {
       const view = await getJson(`/api/runs/${encodeURIComponent(id)}/view`);
+      const justFinished = state.view.status === "running" && view.status !== "running";
       if (view.status !== "running") stopLiveWatch();
       const wasFollowing = state.liveFollow;
       const previousTick = state.tick;
       state.view = view;
+      if (justFinished) {
+        state.findings = { data: null, loading: false, error: null };
+        state.triage = { data: null, loading: false, error: null };
+      }
       if (wasFollowing) {
         const latest = Math.max(0, (view.ticks?.completed || view.series.length || 1) - 1);
         state.tick = latest;
@@ -72,6 +81,10 @@ function startLiveWatch(id) {
         } catch { /* the feed keeps its last state */ }
       }
       renderAll();
+      if (justFinished && state.rail === "findings") {
+        void loadFindings();
+        void loadTriage();
+      }
     } catch {
       stopLiveWatch();
     }
@@ -97,7 +110,16 @@ async function loadRuns() {
 }
 
 async function loadView(id) {
+  const row = state.runs.find((run) => run.id === id);
+  if (row && row.status !== "complete") {
+    setupController?.resume(row);
+    return;
+  }
   const view = await getJson(`/api/runs/${encodeURIComponent(id)}/view`);
+  if (view.status !== "complete") {
+    setupController?.resume({ id, startupName: view.startupName, status: view.status, ticks: view.ticks });
+    return;
+  }
   state.view = view;
   state.tick = Math.max(0, Math.min(maxTick(), (view.ticks?.completed || 1) - 1));
   state.selectedAgentId = null;
@@ -109,6 +131,7 @@ async function loadView(id) {
   // Signals and findings belong to a run; opening another one clears them.
   state.signals = { plan: null, result: null, loading: false, error: null, selected: null, tapes: state.signals.tapes, examples: state.signals.examples };
   state.findings = { data: null, loading: false, error: null };
+  state.triage = { data: null, loading: false, error: null };
   state.events = [];
   state.liveFollow = true;
   try {
@@ -126,9 +149,24 @@ const maxTick = () => Math.max(0, (state.view?.ticks?.completed || state.view?.s
 
 // ── run bar and rail ────────────────────────────────────────────────────────
 
+function runStatusLabel(status) {
+  return ({
+    running: "In progress",
+    complete: "Finished",
+    cancelled: "Stopped",
+    error: "Stopped with an error",
+    interrupted: "Stopped early",
+  })[status] || "Saved";
+}
+
 function renderRunList() {
   const list = $("#runList");
   list.textContent = "";
+  const select = $("#runSelect");
+  select.textContent = "";
+  const placeholder = el("option", null, state.runs.length ? `Saved runs (${state.runs.length})` : "No saved runs yet");
+  placeholder.value = "";
+  select.append(placeholder);
   for (const run of state.runs) {
     const button = el("button", `run-item${state.view?.id === run.id ? " active" : ""}`);
     button.type = "button";
@@ -140,19 +178,23 @@ function renderRunList() {
       ? new Date(run.createdAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })
       : "—";
     const meta = el("small", null, run.parentRunId
-      ? `branch · day ${run.forkTick}${run.branchLabel ? ` · ${run.branchLabel}` : ""} · ${run.status}`
+      ? `changed from day ${run.forkTick}${run.branchLabel ? ` · ${run.branchLabel}` : ""} · ${runStatusLabel(run.status)}`
       : run.fixture
-        ? `${run.demoKind === "worked" ? "worked example" : "real-world example"} · ${when}`
+        ? `sample run · ${when}`
         : run.legacy
-          ? `legacy · ${when}`
+          ? `older run · ${when}`
           : run.demo
-            ? `demo · ${when}`
-            : `${run.status} · ${when}`);
+            ? `sample run · ${when}`
+            : `${runStatusLabel(run.status)} · ${when}`);
     button.append(name, meta);
     button.addEventListener("click", () => loadView(run.id).catch(showError));
     list.append(button);
+    const option = el("option", null, `${run.startupName} · ${runStatusLabel(run.status)}`);
+    option.value = run.id;
+    option.selected = state.view?.id === run.id;
+    select.append(option);
   }
-  if (!state.runs.length) list.append(el("p", "synthetic-note", "No runs yet."));
+  if (!state.runs.length) list.append(el("p", "synthetic-note", "No saved scenarios yet."));
 }
 
 // ── the tape ────────────────────────────────────────────────────────────────
@@ -181,16 +223,15 @@ function renderTape() {
   const delta = active - priorActive;
   const tone = state.tick === 0 || delta === 0 ? "" : delta > 0 ? "up" : "down";
   const arrow = tone ? (delta > 0 ? ` +${delta}` : ` ${delta}`) : "";
-  item("active", `${active}${arrow}`, tone);
+  item("using it", `${active}${arrow}`, tone);
   item("paying", counts.paying);
-  item("trial", counts.trial);
-  item("lapsed", counts.lapsed);
-  item("churned", counts.churned);
-  item("posts", entry.posts ?? 0);
-  item("exposure", entry.exposures ?? 0);
-  item("calls", entry.calls ?? 0);
-  item("seed", view.seed ?? "—");
-  if (view.ensemble?.count) item("runs", view.ensemble.count, "live");
+  item("trying it", counts.trial);
+  item("stopped for now", counts.lapsed);
+  item("left for good", counts.churned);
+  item("messages", entry.posts ?? 0);
+  item("people reached", entry.exposures ?? 0);
+  if (entry.calls) item("AI requests", entry.calls);
+  if (view.ensemble?.count) item("repeat runs", view.ensemble.count, "live");
 }
 
 function renderRunBar() {
@@ -198,19 +239,19 @@ function renderRunBar() {
   const identity = $("#runIdentity");
   identity.textContent = "";
   if (!view) {
-    identity.append(el("strong", null, "No run loaded"), el("span", null, "Pick a run"));
+    identity.append(el("strong", null, "No scenario open"), el("span", null, "Choose one from the list"));
     return;
   }
   identity.append(el("strong", null, view.startupName), el("span", null,
     view.status === "running"
-      ? (state.liveFollow ? "Live · following" : "Live · paused scrub")
-      : view.fixture ? "Example" : view.legacy ? "Legacy" : view.demo ? "Demo" : view.status === "error" ? "Stopped" : view.status === "cancelled" ? "Cancelled" : view.status === "complete" ? "Complete" : "Live"));
+      ? (state.liveFollow ? "Updating as it runs" : "Browsing earlier days")
+      : view.fixture ? "Sample run" : view.legacy ? "Older run" : view.demo ? "Sample run" : runStatusLabel(view.status)));
 
   // A branch says so in the bar, and the badge goes back to the run it came from.
   if (view.branch) {
-    const badge = el("button", "branch-badge", `branch · day ${view.branch.forkTick} ▸`);
+    const badge = el("button", "branch-badge", `Changed from day ${view.branch.forkTick} ▸`);
     badge.type = "button";
-    badge.title = `${view.branch.label || "No change"}. Open the run this branch came from.`;
+    badge.title = `${view.branch.label || "No change"}. Open the original run.`;
     badge.addEventListener("click", () => loadView(view.branch.parentRunId).catch(showError));
     identity.append(badge);
   }
@@ -222,12 +263,10 @@ function renderRunBar() {
     box.append(el("dt", null, label), el("dd", null, String(value)));
     facts.append(box);
   };
-  // Active and paying live on the tape; the bar carries what the tape does not.
-  add("Seed", view.seed ?? "—");
-  add("Events", view.eventCount || state.events.length);
-  if (view.branch) add("Fork day", view.branch.forkTick);
-  // The replicate count travels with every range, so a band is never anonymous.
-  if (view.ensemble?.count) add("Runs", view.ensemble.count);
+  // Customer activity is on the tape; the bar carries the remaining run details.
+  add("Activity updates", view.eventCount || state.events.length);
+  if (view.branch) add("Started from day", view.branch.forkTick);
+  if (view.ensemble?.count) add("Repeat runs", view.ensemble.count);
 
   $("#clock").textContent = `Day ${state.tick} / ${maxTick()}`;
   renderTape();
@@ -235,11 +274,11 @@ function renderRunBar() {
   if (!view.branch) { state.compare.on = false; state.compare.data = null; }
   $("#compareRun").hidden = !view.branch;
   $("#compareRun").setAttribute("aria-pressed", String(state.compare.on));
-  $("#compareRun").textContent = state.compare.loading ? "Comparing…" : "Compare";
+  $("#compareRun").textContent = state.compare.loading ? "Comparing…" : "Compare runs";
   $("#tPlay").innerHTML = `<svg><use href="#${state.playing ? "s-pause" : "s-play"}"/></svg>`;
   $("#tPlay").setAttribute("aria-label", state.playing ? "Pause" : "Play");
   $("#tPlay").disabled = view.status === "running";
-  $("#tPlay").title = view.status === "running" ? "The engine is running this day by day" : "Play";
+  $("#tPlay").title = view.status === "running" ? "The run is still in progress" : "Play";
 }
 
 // ── world ───────────────────────────────────────────────────────────────────
@@ -251,7 +290,7 @@ function renderRunBar() {
 const FORK_DEFAULTS = { price: -20, feature: 40, channel: 20, shock: -30 };
 
 function openFork() {
-  if (!state.view) return showError(new Error("Load a run before forking it."));
+  if (!state.view) return showError(new Error("Choose a scenario before trying a change."));
   const panel = $("#forkForm");
   panel.hidden = !panel.hidden;
   $("#forkOpen").setAttribute("aria-expanded", String(!panel.hidden));
@@ -264,7 +303,7 @@ function openFork() {
   $("#forkAmount").value = "0";
   $("#forkAmount").disabled = true;
   $("#forkAmountValue").textContent = "0%";
-  $("#forkHint").textContent = "The parent run stays exactly as it is. The branch continues from the chosen day with the same world and the same random streams.";
+  $("#forkHint").textContent = "Your original run stays unchanged. This copy starts on the day you chose and applies the change you enter.";
   $("#forkHint").classList.remove("error");
   $("#forkDay").focus();
 }
@@ -297,7 +336,7 @@ async function submitFork(event) {
     : [];
   button.disabled = true;
   hint.classList.remove("error");
-  hint.textContent = "Copying the world at that day…";
+  hint.textContent = "Starting a copy from that day…";
   try {
     const response = await fetch(`/api/runs/${encodeURIComponent(state.view.id)}/fork`, {
       method: "POST",
@@ -305,7 +344,7 @@ async function submitFork(event) {
       body: JSON.stringify({ tick: day, interventions, label: note || (kind ? "One change" : "No change") }),
     });
     const body = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(body.error || `The fork was refused (${response.status}).`);
+    if (!response.ok) throw new Error(body.error || "Could not start this change. Try again.");
     closeFork();
     await loadRuns();
     await loadView(body.id);
@@ -339,12 +378,12 @@ async function toggleCompare() {
 }
 
 async function runReplicates() {
-  if (!state.view) return showError(new Error("Load a run before running replicates."));
+  if (!state.view) return showError(new Error("Choose a scenario before repeating it."));
   const button = $("#ensembleRun");
   if (button.disabled) return;
   button.disabled = true;
   const label = button.textContent;
-  button.textContent = "Running…";
+  button.textContent = "Repeating…";
   try {
     const response = await fetch(`/api/runs/${encodeURIComponent(state.view.id)}/ensemble`, {
       method: "POST",
@@ -352,7 +391,7 @@ async function runReplicates() {
       body: JSON.stringify({ replicates: 5 }),
     });
     const body = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(body.error || `The replicates were refused (${response.status}).`);
+    if (!response.ok) throw new Error(body.error || "Could not repeat this scenario. Try again.");
     const id = state.view.id;
     await loadView(id);
     state.lens = "flow";
@@ -370,7 +409,12 @@ function renderWorld() {
   const stage = $("#worldStage");
   const legendBox = $("#stageLegend");
   const readout = $("#worldReadout");
-  stage.textContent = "";
+  const wantsFlow = Boolean(view && state.present !== "table" && state.lens === "flow");
+  if (state.flowHost && !wantsFlow) {
+    window.CrucibleCharts?.unmount(state.flowHost);
+    state.flowHost = null;
+  }
+  if (!wantsFlow || !state.flowHost) stage.textContent = "";
   // The stage styles itself per lens: a chart is centred, a grid starts at the top.
   stage.dataset.lens = state.present === "table" ? "table" : state.lens;
   legendBox.textContent = "";
@@ -382,14 +426,22 @@ function renderWorld() {
     stage.append(lensTable(view, state));
     result = { legend: [] };
   } else if (state.lens === "segments") result = renderSegments(view, state);
-  else if (state.lens === "flow") result = renderFlow(view, state);
+  else if (state.lens === "flow") {
+    if (!state.flowHost) {
+      state.flowHost = document.createElement("div");
+      state.flowHost.className = "flow-react-host";
+      stage.append(state.flowHost);
+    }
+    window.CrucibleCharts?.renderFlow(state.flowHost, { view, state });
+    result = { node: null, legend: STAGES.map((stage) => ({ stage, ...STAGE_STYLE[stage] })) };
+  }
   else {
     if (!state.netLayout) state.netLayout = layoutNetwork(view);
     result = renderNetwork(view, state, state.netLayout);
     state.netRedraw = result.redraw || null;
   }
 
-  stage.append(result.node);
+  if (result.node) stage.append(result.node);
   if (typeof result.redraw === "function") {
     state.netRedraw = result.redraw;
     requestAnimationFrame(result.redraw);
@@ -406,7 +458,7 @@ function renderWorld() {
 
   const counts = stageCountsAt(view, state.tick);
   const active = counts.active + counts.paying;
-  readout.innerHTML = `<strong>${active}</strong> active · <strong>${counts.paying}</strong> paying · <strong>${counts.churned}</strong> churned · day ${state.tick}`;
+  readout.innerHTML = `<strong>${active}</strong> using it · <strong>${counts.paying}</strong> paying · <strong>${counts.churned}</strong> left for good · day ${state.tick}`;
 
   for (const button of document.querySelectorAll("[data-lens]")) {
     const activeLens = button.dataset.lens === state.lens;
@@ -429,12 +481,15 @@ function renderPanels() {
   const feed = $("#feed");
   const filters = $("#feedFilters");
   inspector.textContent = "";
-  timeline.textContent = "";
   feed.textContent = "";
   filters.textContent = "";
-  if (!view) return;
+  if (!view) {
+    window.CrucibleCharts?.unmount(timeline);
+    timeline.textContent = "";
+    return;
+  }
 
-  timeline.append(renderTimeline(view, state, { onTick: setTick }));
+  window.CrucibleCharts?.renderTimeline(timeline, { view, state, onTick: setTick });
   inspector.append(renderInspector(view, state, { onClearSelection: clearSelection }));
   filters.append(renderFeedFilters(state, { onFeedType: (id) => { state.feedType = id; renderPanels(); } }));
   feed.append(renderFeed(state.events, state, { onSelectEvent: selectEvent }));
@@ -513,7 +568,7 @@ function renderAnalyst() {
   const log = $("#analystLog");
   log.textContent = "";
   if (!state.messages.length) {
-    log.append(el("p", "msg", "Ask about a day, a segment or a customer. Answers cite this run's own numbers."));
+    log.append(el("p", "msg", "Ask what happened on a day, to a customer, or across a group. Answers use the numbers from this scenario."));
   }
   for (const message of state.messages) {
     const node = el("p", `msg ${message.role === "user" ? "user" : ""}`);
@@ -526,18 +581,24 @@ function renderAnalyst() {
 
 /** Deterministic answer from the run's own numbers, used when no model key is set. */
 function localAnswer(question, view) {
-  if (!view) return "Load a run first.";
+  if (!view) return "Choose a scenario first.";
   const text = String(question || "").toLowerCase();
   const counts = stageCountsAt(view, state.tick);
   const active = counts.active + counts.paying;
   const series = view.series || [];
   const day14 = series[Math.min(13, series.length - 1)];
   if (/price|pay|revenue|convert/.test(text)) {
-    return `At day ${state.tick}, ${counts.paying} of ${view.agents.length} are paying. The run never reached a payment decision before it existed, so treat this as a shape, not a forecast.`;
+    return `By day ${state.tick}, ${counts.paying} of ${view.agents.length} customers were paying in this practice run. This is a rough scenario, not a sales forecast.`;
   }
   if (/churn|lapse|left|drop/.test(text)) {
     const lapsed = counts.lapsed;
-    return `${counts.churned} customers have churned and ${lapsed} have lapsed by day ${state.tick}. Churn is concentrated after day ${Math.max(0, Math.round(series.length * 0.6))}, where lapsed customers continue to drain.`;
+    const exitDays = view.agents
+      .map((agent) => agent.changes?.find((change) => change.stage === "churned" && change.tick <= state.tick)?.tick)
+      .filter(Number.isInteger)
+      .sort((a, b) => a - b);
+    const middleExitDay = exitDays.length ? exitDays[Math.floor((exitDays.length - 1) / 2)] : null;
+    const when = middleExitDay === null ? "No customers had left for good in this run." : `For customers who left, the middle exit day was day ${middleExitDay}.`;
+    return `By day ${state.tick}, ${counts.churned} customers had left for good and ${lapsed} had stopped using it for now. ${when}`;
   }
   if (/segment|who|which group/.test(text)) {
     const rows = view.segments.map((segment) => {
@@ -545,21 +606,21 @@ function localAnswer(question, view) {
       const alive = members.filter((agent) => ["active", "paying"].includes(stageAt(agent, state.tick))).length;
       return `${segment.name} ${alive}/${members.length}`;
     });
-    return `Active by segment at day ${state.tick}: ${rows.join(", ")}.`;
+    return `Customers still using it by group on day ${state.tick}: ${rows.join(", ")}.`;
   }
   if (/best|peak|when/.test(text)) {
     const peak = series.reduce((best, entry) => (entry.activeShare > (best?.activeShare ?? -1) ? entry : best), null);
-    return peak ? `Activity peaks at day ${peak.tick} with ${Math.round(peak.activeShare * 100)}% active, then settles at ${Math.round((active / Math.max(1, view.agents.length)) * 100)}% by day ${state.tick}.` : "This run has no series to compare.";
+    return peak ? `Most customers were still using it on day ${peak.tick} (${Math.round(peak.activeShare * 100)}%). By day ${state.tick}, ${Math.round((active / Math.max(1, view.agents.length)) * 100)}% were still using it.` : "There are no day-by-day results to compare in this scenario.";
   }
   if (day14) {
-    return `At day ${state.tick}: ${active} of ${view.agents.length} active, ${counts.paying} paying, ${counts.churned} churned. Day 14 activity was ${Math.round(day14.activeShare * 100)}%.`;
+    return `On day ${state.tick}, ${active} of ${view.agents.length} customers were still using it, ${counts.paying} were paying, and ${counts.churned} had left for good. On day 14, ${Math.round(day14.activeShare * 100)}% were still using it.`;
   }
-  return "This run has no ticks to summarise.";
+  return "This run has no day-by-day results to summarize.";
 }
 
 async function askAnalyst(question) {
   if (!question.trim() || state.streaming) return;
-  if (!state.view) { showError(new Error("Load a run before asking the analyst.")); return; }
+  if (!state.view) { showError(new Error("Choose a scenario before asking a question.")); return; }
   state.messages.push({ role: "user", content: question });
   const answer = { role: "assistant", content: "", cite: "" };
   state.messages.push(answer);
@@ -571,7 +632,7 @@ async function askAnalyst(question) {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ runId: state.view?.id, tick: state.tick, messages: state.messages.filter((m) => m.role).map(({ role, content }) => ({ role, content })) }),
     });
-    if (!response.ok || !response.body) throw new Error(`Analyst unavailable (${response.status}).`);
+    if (!response.ok || !response.body) throw new Error("The run guide could not answer just now. Try again.");
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
     let buffer = "";
@@ -597,12 +658,12 @@ async function askAnalyst(question) {
     }
   } catch (error) {
     answer.content = localAnswer(question, state.view);
-    answer.cite = "Answered locally from this run's numbers (no model configured).";
+    answer.cite = "Answered on this computer using this scenario's numbers.";
     void error;
   }
   if (!answer.content) {
     answer.content = localAnswer(question, state.view);
-    answer.cite = "Answered locally from this run's numbers.";
+    answer.cite = "Answered on this computer using this scenario's numbers.";
   }
   state.streaming = false;
   renderAnalyst();
@@ -649,7 +710,8 @@ function openPalette() {
 function closePalette() {
   state.palette = { ...state.palette, open: false };
   $("#palette").hidden = true;
-  $("#worldStage").focus();
+  if (!$("#setupPage").hidden) $("#startupName").focus();
+  else $("#worldStage").focus();
 }
 
 function choosePalette(index) {
@@ -692,7 +754,7 @@ function wirePalette() {
 
 function wire() {
   wirePalette();
-  for (const button of document.querySelectorAll("[data-view]")) {
+  for (const button of document.querySelectorAll("button[data-view]")) {
     button.addEventListener("click", () => openRail(button.dataset.view));
   }
 
@@ -709,6 +771,23 @@ function wire() {
       renderWorld();
     });
   }
+
+  for (const button of document.querySelectorAll("[data-pane]")) {
+    button.addEventListener("click", () => {
+      state.mobilePane = button.dataset.pane;
+      $("#shell").dataset.pane = state.mobilePane;
+      if (state.mobilePane === "ask") $("#analyst").hidden = false;
+      for (const tab of document.querySelectorAll("[data-pane]")) {
+        const active = tab === button;
+        tab.classList.toggle("active", active);
+        tab.setAttribute("aria-pressed", String(active));
+      }
+    });
+  }
+
+  $("#runSelect").addEventListener("change", (event) => {
+    if (event.target.value) loadView(event.target.value).catch(showError);
+  });
 
   $("#reportOpen").addEventListener("click", () => {
     if (!state.view) return showError(new Error("Load a run before opening the report."));
@@ -765,10 +844,15 @@ function wire() {
     const panel = $("#analyst");
     panel.hidden = !panel.hidden;
     $("#analystToggle").setAttribute("aria-expanded", String(!panel.hidden));
+    if (!panel.hidden && matchMedia("(max-width: 1060px)").matches) {
+      document.querySelector('[data-pane="ask"]')?.click();
+      $("#analystInput").focus();
+    }
   });
   $("#analystClose").addEventListener("click", () => {
     $("#analyst").hidden = true;
     $("#analystToggle").setAttribute("aria-expanded", "false");
+    if (matchMedia("(max-width: 1060px)").matches) document.querySelector('[data-pane="world"]')?.click();
   });
   $("#analystForm").addEventListener("submit", (event) => {
     event.preventDefault();
@@ -814,7 +898,7 @@ async function loadSignalPlan() {
     body: JSON.stringify({ brief: state.view.brief }),
   });
   const body = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(body.error || `The plan could not be built (${response.status}).`);
+  if (!response.ok) throw new Error(body.error || "Could not prepare a search. Try again.");
   state.signals.plan = body.plan;
   return body.plan;
 }
@@ -832,7 +916,7 @@ async function collectSignals() {
       body: JSON.stringify({ brief: state.view.brief, plan }),
     });
     const body = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(body.error || `Collection failed (${response.status}).`);
+    if (!response.ok) throw new Error(body.error || "Could not search public information. Check your internet connection and try again.");
     state.signals.result = { ...body, demo: false };
   } catch (error) {
     state.signals.error = error.message;
@@ -856,7 +940,7 @@ async function loadDemoSignals(key) {
       body: JSON.stringify({ example: key }),
     });
     const body = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(body.error || `The demonstration failed (${response.status}).`);
+    if (!response.ok) throw new Error(body.error || "Could not load this sample. Try again.");
     state.signals.result = body;
   } catch (error) {
     state.signals.error = error.message;
@@ -878,8 +962,21 @@ async function loadFindings({ recompute = false } = {}) {
     state.findings.error = error.message;
   } finally {
     state.findings.loading = false;
+    if (recompute) state.triage = { data: null, loading: false, error: null };
     renderAlt();
   }
+  if (recompute) await loadTriage();
+}
+
+async function loadTriage() {
+  if (!state.view || state.triage?.loading || state.triage?.data) return;
+  state.triage = { data: null, loading: true, error: null };
+  try {
+    state.triage = { data: await getJson(`/api/runs/${encodeURIComponent(state.view.id)}/triage`), loading: false, error: null };
+  } catch (error) {
+    state.triage = { data: null, loading: false, error: error.message };
+  }
+  if (state.rail === "findings") renderAlt();
 }
 
 function renderAlt() {
@@ -913,7 +1010,7 @@ function openRail(name) {
   state.rail = name;
   const shell = $("#shell");
   if (shell) shell.dataset.view = name;
-  for (const button of document.querySelectorAll("[data-view]")) {
+  for (const button of document.querySelectorAll("button[data-view]")) {
     const active = button.dataset.view === name;
     button.classList.toggle("active", active);
     button.setAttribute("aria-pressed", String(active));
@@ -927,6 +1024,7 @@ function openRail(name) {
     return;
   }
   if (name === "findings") {
+    if (!state.triage?.data) loadTriage();
     if (!state.findings.data) loadFindings();
     else renderAlt();
     return;
@@ -937,30 +1035,28 @@ function openRail(name) {
 async function boot() {
   wire();
   renderAnalyst();
-  initSetup({
+  setupController = initSetup({
     onStarted: async (id) => {
-      try {
-        await loadRuns();
-        await loadView(id);
-        showError(new Error("Run complete. Scrub the timeline to replay it day by day."));
-      } catch (error) { showError(error); }
+      await loadRuns();
+      await loadView(id);
     },
+    onStopped: () => loadRuns(),
     onError: showError,
   });
   try {
     const runs = await loadRuns();
     // A run can be linked to directly, the same way the report takes ?run=.
     const requested = new URLSearchParams(location.search).get("run");
-    // The fixture first, then the newest run that actually produced days. Opening
-    // a run that was interrupted on day zero is a blank screen with a rule on it.
-    const usable = runs.filter((run) => run.status !== "interrupted" && run.status !== "error");
-    const preferred = (requested && runs.some((run) => run.id === requested) ? requested : null)
-      || runs.find((run) => run.fixture)?.id
-      || usable.find((run) => !run.legacy)?.id
-      || usable[0]?.id
-      || runs[0]?.id;
-    if (preferred) await loadView(preferred);
-    else $("#worldStage").append(el("div", "empty-stage", "No runs yet. Start one from the setup page."));
+    const preferred = selectInitialRun(runs, requested);
+    if (preferred) {
+      const selected = runs.find((run) => run.id === preferred);
+      if (selected && ["interrupted", "error", "cancelled"].includes(selected.status)) {
+        const fallback = selectCompletedFallback(runs, preferred);
+        if (fallback) await loadView(fallback);
+      }
+      await loadView(preferred);
+    }
+    else $("#worldStage").append(el("div", "empty-stage", "No scenarios yet. Select New idea to get started."));
   } catch (error) {
     showError(error);
   }
