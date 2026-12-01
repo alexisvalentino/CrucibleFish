@@ -76,6 +76,17 @@ body{margin:0;background:var(--canvas);color:var(--ink);font:400 12.5px/1.6 Mont
 .rep-lead{margin:6px 0 0;font-size:14px;line-height:1.7;color:#1d3552;max-width:70ch}
 .rep-caveat-inline{margin:10px 0 12px;font-size:11px;display:inline-block}
 
+/* Founder actions: keep the decision visible before the detailed evidence. */
+.rep-action-summary .rep-note{max-width:76ch}
+.rep-action-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:9px}
+.rep-action-card{min-width:0;border:1px solid var(--line-strong);border-left:3px solid var(--blue);border-radius:4px;background:#fbfdff;padding:9px 10px;break-inside:avoid}
+.rep-action-label{margin:0 0 3px;color:#155eef;font-size:9px;font-weight:700;letter-spacing:.07em}
+.rep-action-card h3{margin:0;font-size:12px;line-height:1.4;color:var(--ink);overflow-wrap:anywhere}
+.rep-action-why{margin:4px 0 0;font-size:10.5px;line-height:1.5;color:#52657c}
+.rep-action-next{margin-top:6px;padding-top:5px;border-top:1px solid var(--line)}
+.rep-action-next strong{display:block;color:#52657c;font-size:9px;letter-spacing:.06em;text-transform:uppercase}
+.rep-action-next p{margin:2px 0 0;font-size:10.5px;line-height:1.5;color:#1d3552;overflow-wrap:anywhere}
+
 .rep-decision{padding:14px 16px;background:#edf4ff;border:1px solid var(--line-strong);border-radius:6px}
 .rep-decision-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .rep-decision-head h2{margin:0;padding:0;border:0;font-size:12px}
@@ -124,6 +135,7 @@ body{margin:0;background:var(--canvas);color:var(--ink);font:400 12.5px/1.6 Mont
   .print-button{grid-column:2;grid-row:1;white-space:nowrap;padding:8px 12px}
   .report-shell{padding:18px 18px 44px}
   .rep-head .rep-facts{grid-template-columns:1fr}
+  .rep-action-grid{grid-template-columns:1fr}
 }
 
 @page{size:A4;margin:14mm}
@@ -141,6 +153,10 @@ body{margin:0;background:var(--canvas);color:var(--ink);font:400 12.5px/1.6 Mont
   .rep-plan-item,.rep-finding{break-inside:avoid}
   .rep-customer-paths{break-inside:auto}
   .rep-path-grid{grid-template-columns:1fr}
+  .rep-action-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+  .rep-action-card{padding:7px 8px}
+  .rep-action-card h3{font-size:10pt}
+  .rep-action-why,.rep-action-next p{font-size:9pt}
   .rep-section{margin-bottom:14px}
   .rep-finding{margin:6px 0;padding:8px 10px}
   .rep-decision-word{background:#fff;color:#155eef;border:1px solid #155eef}

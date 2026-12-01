@@ -101,24 +101,23 @@ export function summaryParagraph(view, tick, findings = []) {
   const day = Number.isInteger(tick) ? tick + 1 : 1;
   const sentences = [];
 
-  sentences.push(`${view.startupName} was explored in a ${days}-day practice run with ${total} example customer${total === 1 ? "" : "s"} created by a computer.`);
-  const payingNote = counts.paying ? `including ${counts.paying} paying ${counts.paying === 1 ? "customer" : "customers"}` : "with no paying customers";
-  sentences.push(`By day ${day}, ${active} of them ${active === 1 ? "was" : "were"} still using it, ${payingNote}.`);
-  if (counts.churned || counts.lapsed) sentences.push(`${counts.lapsed} had stopped for now, and ${counts.churned} had left for good.`);
+  sentences.push(`The simulation followed ${total} computer-made customer profile${total === 1 ? "" : "s"} for ${days} days.`);
+  sentences.push(`By day ${day}, ${active} of ${total} were still using the idea, including ${counts.paying} paying.`);
 
   if (findings.length) {
-    const strongest = findings[0];
+    const strongest = findings.find((finding) => finding.kind === "friction") || findings[0];
     const where = Number.isInteger(strongest.tick) ? ` on day ${strongest.tick + 1}` : "";
     const title = String(strongest.title || "a pattern").replace(/^day\s+\d+:\s*/i, "");
     if (strongest.kind === "friction") {
-      const count = Number(strongest.title?.match(/^(\d+)/)?.[1]);
-      const people = count ? `${count} example customers` : "some example customers";
-      sentences.push(`The run showed ${findings.length} pattern${findings.length === 1 ? "" : "s"}. The clearest was that ${people} stopped for the same simulated reason${where}. This is not real customer feedback.`);
+      const count = Number(strongest.weight || strongest.title?.match(/^(\d+)/)?.[1]);
+      const reason = strongest.detail?.match(/[“\"]([^”\"]+)[”\"]/)?.[1];
+      const repeated = count ? `${count} profiles shared this stopping point` : "Profiles shared this stopping point";
+      sentences.push(reason ? `${repeated}${where}: “${reason}”.` : `${repeated}${where}.`);
     } else {
-      sentences.push(`The run showed ${findings.length} pattern${findings.length === 1 ? "" : "s"}. The clearest was ${KIND_WORD[strongest.kind] || "a pattern"}${where}: ${lowerFirst(title)}.`);
+      sentences.push(`The clearest clue was ${KIND_WORD[strongest.kind] || "a pattern"}${where}: ${lowerFirst(title)}.`);
     }
   } else {
-    sentences.push("This run did not show a clear pattern. That does not tell us whether the idea will work in the real world.");
+    sentences.push("No repeated behavior stood out in this run; that does not tell us whether the idea will work with real customers.");
   }
   return sentences.join(" ");
 }
@@ -241,6 +240,34 @@ function decisionSection(decision = DEFAULT_DECISION, { decisionRule = "", examp
   box.append(el("p", "rep-decision-limit", "This is a recommendation for what to test next, not a verdict from real customers."));
   return box;
 }
+
+function founderActionsSection(triage) {
+  if (!Array.isArray(triage?.actions) || !triage.actions.length) return null;
+  const box = section("What to keep, fix, and try", "A short plan from this simulation. Each item says what the run supports and what to check next.");
+  box.className += " rep-action-summary";
+  const grid = el("div", "rep-action-grid");
+  for (const action of triage.actions) {
+    const card = el("article", "rep-action-card");
+    card.append(el("p", "rep-action-label", action.label));
+    card.append(el("h3", null, action.title));
+    card.append(el("p", "rep-action-why", action.why));
+    const next = el("div", "rep-action-next");
+    next.append(el("strong", null, "Do next"), el("p", null, action.next));
+    card.append(next);
+    grid.append(card);
+  }
+  box.append(grid);
+  return box;
+}
+
+const PLAIN_VERDICT = Object.freeze({
+  "FIX FIRST": "CHECK THIS FIRST",
+  "FOCUS NEXT": "PROMISING CLUE",
+  "CHECK WITH CUSTOMERS": "TEST WITH PEOPLE",
+  "TEST BEFORE CUTTING": "NOT TESTED",
+  "SCENARIO ONLY": "WHAT-IF ONLY",
+  "NOT TESTED": "NOT TESTED",
+});
 
 function recommendationUnavailable() {
   const box = el("section", "rep-section rep-decision rep-decision-unavailable");
@@ -372,32 +399,21 @@ function triageSection(triage) {
       const item = el("li", "rep-plan-item");
       const head = el("div", "rep-plan-head");
       head.append(el("strong", null, line.text));
-      head.append(el("span", "rep-plan-verdict", line.verdict || "CHECK WITH CUSTOMERS"));
+      head.append(el("span", "rep-plan-verdict", PLAIN_VERDICT[line.verdict] || "CHECK WITH PEOPLE"));
       item.append(head);
       const rationale = el("div", "rep-plan-rationale");
-      rationale.append(el("strong", null, "Why we suggest this"));
       rationale.append(el("p", null, line.rationale || line.why || "The run does not give a clear answer for this item."));
       item.append(rationale);
       if (line.clue) {
         const clue = el("div", "rep-plan-clue");
-        clue.append(el("strong", null, "What happened in this run"));
+        clue.append(el("strong", null, "Simulation clue"));
         clue.append(el("p", null, line.clue.title || line.clue.detail || "A related pattern appeared in the run."));
         if (line.clue.detail && line.clue.title) clue.append(el("p", "rep-plan-detail", line.clue.detail));
         item.append(clue);
       }
       const next = el("div", "rep-plan-next");
-      next.append(el("strong", null, "Next step"), el("p", null, line.nextStep || "Check this with real target customers before deciding."));
+      next.append(el("strong", null, "Do next"), el("p", null, line.nextStep || "Check this with real target customers before deciding."));
       item.append(next);
-      if (line.measure) {
-        const measure = el("div", "rep-plan-next");
-        measure.append(el("strong", null, "What to track"), el("p", null, line.measure));
-        item.append(measure);
-      }
-      if (line.decisionRule) {
-        const rule = el("div", "rep-plan-next");
-        rule.append(el("strong", null, "How to decide"), el("p", null, line.decisionRule));
-        item.append(rule);
-      }
       list.append(item);
     }
     group.append(list);
@@ -536,6 +552,9 @@ function render(view, tick, extra = {}) {
       : "Starting numbers are estimates. Your data did not replace any of them."));
   }
   root.append(summary);
+
+  const founderActions = founderActionsSection(triage);
+  if (founderActions) root.append(founderActions);
 
   root.append(customerJourneysSection(extra.customerJourneys || [], tick));
 

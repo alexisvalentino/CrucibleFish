@@ -459,6 +459,44 @@ test("feature review turns matching simulation clues into cautious, actionable r
   assert.equal(triage.planReview.proposed[0].verdict, "NOT TESTED");
   assert.match(triage.planReview.proposed[0].nextStep, /compare/i);
   assert.equal(triage.decision.word, "FIX FIRST");
+  assert.equal(triage.actions[0].label, "KEEP TESTING");
+  assert.match(triage.actions[0].title, /community posts/i);
+  assert.equal(triage.actions[1].label, "FIX FIRST");
+  assert.match(triage.actions[1].title, /getting started/i);
+  assert.equal(triage.actions[2].label, "PROTOTYPE NEXT");
+  assert.match(triage.actions[2].title, /AI vet advice/i);
+  assert.equal(triage.actions[3].label, "DON'T CUT YET");
+});
+
+test("a repeated stopping reason leads a current-plus-pivot run, with a clear cut limit", () => {
+  const triage = planTriage({
+    run: {
+      population: { agents: [], segments: [] },
+      events: [],
+      findings: [{
+        kind: "friction",
+        title: "20 example customers stopped after getting started",
+        detail: "The simulation assigned this reason: “I did not get anything useful when I got started.” It is not real customer feedback.",
+        weight: 20,
+        tick: 29,
+        eventSeqs: [1, 2],
+      }],
+    },
+    brief: { currentPlan: "A guided setup", futurePlan: "AI suggestions" },
+  });
+
+  assert.equal(triage.decision.word, "CHECK FIRST");
+  assert.match(triage.decision.title, /repeated stopping point/i);
+  assert.match(triage.decision.next, /five real people/i);
+  assert.deepEqual(triage.actions.map((action) => action.label), ["KEEP TESTING", "FIX FIRST", "PROTOTYPE NEXT", "DON'T CUT YET"]);
+  assert.match(triage.actions[1].title, /20 example customers/i);
+  assert.match(triage.actions[1].title, /I did not get anything useful when I got started/i);
+  assert.match(triage.actions[1].why, /not proof/i);
+  assert.match(triage.actions[1].next, /five real people/i);
+  assert.match(triage.actions[2].title, /AI suggestions/i);
+  assert.match(triage.actions[2].why, /not tested/i);
+  assert.match(triage.actions[3].why, /feature-by-feature use/i);
+  assert.match(triage.actions[3].next, /before trimming or removing/i);
 });
 
 test("a proposed change stays untested even when similar words appear in the baseline run", () => {

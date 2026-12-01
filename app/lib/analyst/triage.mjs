@@ -319,6 +319,19 @@ function decisionFor(result, run) {
     };
   }
 
+  const topFriction = result.clicked?.find((finding) => finding.kind === "friction");
+  if (topFriction) {
+    const guidance = actionPlanFor(topFriction);
+    return {
+      word: "CHECK FIRST",
+      title: "Check the repeated stopping point before comparing or adding features.",
+      reason: topFriction.detail || "Several example customers stopped for a similar simulated reason. Check it with real people before changing the product.",
+      next: guidance.nextTest,
+      measure: guidance.measure,
+      decisionRule: guidance.decisionRule,
+    };
+  }
+
   if (current && future) {
     if (simulatedChange) {
       return {
@@ -430,6 +443,62 @@ function decisionFor(result, run) {
   return { word: "TEST", title: "Test the idea with real customers before committing.", reason: "This run can help choose what to check next, but it cannot prove what customers will do.", next: guidance.nextTest, measure: guidance.measure, decisionRule: guidance.decisionRule };
 }
 
+function founderActionsFor(result) {
+  const current = result.planReview?.current || [];
+  const proposed = result.planReview?.proposed || [];
+  const keep = current.find((item) => item.verdict === "FOCUS NEXT");
+  const fix = current.find((item) => item.verdict === "FIX FIRST");
+  const friction = result.clicked?.find((finding) => finding.kind === "friction");
+  const nextIdea = proposed[0];
+  const frictionPlan = friction ? actionPlanFor(friction) : null;
+  const frictionCount = Number(friction?.weight || friction?.title?.match(/^(\d+)/)?.[1] || 0);
+  const frictionReason = friction?.detail?.match(/[“\"]([^”\"]+)[”\"]/)?.[1];
+  const frictionTitle = frictionReason
+    ? `${frictionCount ? `${frictionCount} example customers` : "Example customers"}: “${frictionReason}”`
+    : friction?.title;
+
+  return [
+    {
+      label: "KEEP TESTING",
+      title: keep ? `Keep testing “${keep.text}”` : "No feature has a clear keep signal yet",
+      why: keep
+        ? "Related activity is a useful clue, but the run cannot prove this feature caused it."
+        : "This run tracks overall behavior, not which features each person used.",
+      next: keep?.nextStep || "Watch five real target customers use the current version before deciding what to keep.",
+    },
+    {
+      label: "FIX FIRST",
+      title: fix?.text
+        ? `Check “${fix.text}” first`
+        : frictionTitle || "No repeated stopping point stood out",
+      why: fix?.rationale || (friction
+        ? "This reason repeated among computer-made profiles. It is a lead to check, not proof that a feature caused the problem."
+        : "The run did not show a repeated reason for stopping."),
+      next: fix?.nextStep || frictionPlan?.nextTest || "Ask five real target customers to try the main task without help.",
+    },
+    {
+      label: "PROTOTYPE NEXT",
+      title: nextIdea
+        ? `Prototype “${nextIdea.text}” before building it`
+        : "No next idea was listed for this run",
+      why: nextIdea?.verdict === "SCENARIO ONLY"
+        ? "The what-if changed general responses; the feature itself was not tested."
+        : nextIdea
+          ? "This idea was not tested in the simulation, so its result is unknown."
+          : "Add one possible next change to compare it with the current offer.",
+      next: nextIdea
+        ? "Make a simple demo and compare it with the current version using five target customers."
+        : "Choose one small change and test it with real target customers before building it.",
+    },
+    {
+      label: "DON'T CUT YET",
+      title: "No feature cuts are supported by this run",
+      why: "The simulation does not record feature-by-feature use, so silence is not evidence that a feature fails.",
+      next: "Watch five real target customers use the current version before trimming or removing a feature.",
+    },
+  ];
+}
+
 /**
  * The triage itself.
  *
@@ -459,6 +528,7 @@ export function planTriage({ run, brief = {} } = {}) {
   if (!hasPivot) {
     result.buckets = { clicked: clicked.length, keep: 0, narrow: 0, remove: 0 };
     result.decision = decisionFor(result, run);
+    result.actions = founderActionsFor(result);
     return result;
   }
 
@@ -518,6 +588,7 @@ export function planTriage({ run, brief = {} } = {}) {
     remove: result.remove.length,
   };
   result.decision = decisionFor(result, run);
+  result.actions = founderActionsFor(result);
   return result;
 }
 

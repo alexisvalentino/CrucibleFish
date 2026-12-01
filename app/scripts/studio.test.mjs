@@ -485,9 +485,9 @@ test("the report renders from the view model with its limits and provenance", as
     assert.equal(reportTick(30, "14"), 14, "the report keeps an explicitly selected day");
     assert.equal(reportTick(30, "99"), 29, "a selected day is kept within the run");
     const frictionSummary = summaryParagraph(view, 14, [{ kind: "friction", tick: 9, title: "15 example customers stopped with the same simulated reason" }]);
-    assert.match(frictionSummary, /15 example customers stopped for the same simulated reason on day 10/);
-    assert.match(frictionSummary, /not real customer feedback/);
-    assert.doesNotMatch(frictionSummary, /same simulated reason.*same simulated reason/);
+    assert.match(frictionSummary, /15 profiles shared this stopping point on day 10/);
+    assert.match(frictionSummary, /computer-made customer profiles/);
+    assert.doesNotMatch(frictionSummary, /same simulated reason/);
 
     const pathView = { agents: [
       { id: "pay", name: "Pat Pay", segmentName: "Everyday customers", stage: "paying", changes: [{ tick: 1, stage: "aware" }, { tick: 4, stage: "paying" }] },
@@ -523,11 +523,17 @@ test("the report renders from the view model with its limits and provenance", as
       },
       planReview: {
         current: [
-          { text: "Community posts", verdict: "FOCUS NEXT", rationale: "Users rose after related activity; timing does not prove cause.", clue: { title: "Day 9: users rose after posts were shared", detail: "A simulated clue, not customer feedback.", tick: 8 }, nextStep: "Try this with five real target customers.", measure: "Count who finishes without help.", decisionRule: "Improve it if fewer than four finish." },
+          { text: "Community posts", verdict: "FOCUS NEXT", rationale: "Users rose after related activity; timing does not prove cause.", clue: { title: "Day 9: users rose after posts were shared", detail: "A simulated clue, not customer feedback.", tick: 8 }, nextStep: "Try this with five real target customers.", measure: "PER_FEATURE_MEASURE_HIDDEN", decisionRule: "PER_FEATURE_RULE_HIDDEN" },
           { text: "Offline mode", verdict: "TEST BEFORE CUTTING", rationale: "No clear related clue appeared in this run.", nextStep: "Ask customers to try it before deciding.", measure: "Record who finishes and where they get stuck.", decisionRule: "Do not remove it based on this simulation alone." },
         ],
         proposed: [{ text: "Hyperspace delivery", verdict: "NOT TESTED", rationale: "This proposed change was not applied.", nextStep: "Compare it with today's offer.", measure: "Record which version people choose.", decisionRule: "Build only if it improves the target behavior." }],
       },
+      actions: [
+        { label: "KEEP TESTING", title: "Keep testing “Community posts”", why: "A useful clue, but it does not prove cause.", next: "Try it with five real target customers." },
+        { label: "FIX FIRST", title: "15 profiles stopped at first value", why: "A repeated computer-made reason, not proof of cause.", next: "Watch five real people try the first task." },
+        { label: "PROTOTYPE NEXT", title: "Prototype “Hyperspace delivery” before building it", why: "This idea was not tested.", next: "Compare a demo with the current offer." },
+        { label: "DON'T CUT YET", title: "No feature cuts are supported by this run", why: "The simulation does not track feature-by-feature use.", next: "Watch five real customers use the current version." },
+      ],
     };
     render({
       ...view,
@@ -579,7 +585,11 @@ test("the report renders from the view model with its limits and provenance", as
 
     // The digestible front page: a paragraph, the findings, and the triage.
     assert.match(flat, /Summary/);
-    assert.match(flat, /By day 15, \d+ of them were still using it/);
+    assert.match(flat, /By day 15, \d+ of \d+ were still using the idea, including \d+ paying/);
+    assert.match(flat, /What to keep, fix, and try/);
+    assert.match(flat, /KEEP TESTING/);
+    assert.match(flat, /PROTOTYPE NEXT/);
+    assert.match(flat, /DON'T CUT YET/);
     assert.match(flat, /Example customer paths/);
     assert.match(flat, /Mia Reyes/);
     assert.match(flat, /Day 6 · Stopped for now/);
@@ -596,12 +606,11 @@ test("the report renders from the view model with its limits and provenance", as
     assert.match(flat, /What customers can use today/);
     assert.match(flat, /Ideas to try next · not tested/);
     assert.doesNotMatch(flat, /What looked promising/, "the report does not repeat the patterns in its triage section");
-    assert.match(flat, /FOCUS NEXT/);
-    assert.match(flat, /Why we suggest this/);
-    assert.match(flat, /What happened in this run/);
+    assert.match(flat, /PROMISING CLUE/);
+    assert.match(flat, /Simulation clue/);
+    assert.match(flat, /Do next/i);
     assert.match(flat, /Try this with five real target customers/);
-    assert.match(flat, /What to track/);
-    assert.match(flat, /How to decide/);
+    assert.doesNotMatch(flat, /PER_FEATURE_(MEASURE|RULE)_HIDDEN/, "the short per-feature cards do not repeat the measurement and decision plan");
     assert.match(flat, /No clear related clue appeared in this run/);
     assert.match(flat, /not enough reason to remove a feature/);
     assert.doesNotMatch(flat, /stale event count/, "the PDF uses the same current finding as the Patterns screen");
