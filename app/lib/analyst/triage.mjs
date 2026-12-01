@@ -14,6 +14,7 @@
 // of a market, and the report says so in the same breath.
 
 import { actionPlanFor } from "./findings.mjs";
+import { MAX_CURRENT_PLAN_ITEMS, MAX_FUTURE_PLAN_ITEMS } from "../brief.mjs";
 
 const STOPWORDS = new Set([
   "that", "this", "with", "from", "they", "them", "then", "than", "have", "has", "had", "will", "would",
@@ -171,9 +172,9 @@ function featureValidation(verdict, text = "this feature") {
     measure: "Count how many complete the main task without help. Note what they do next.",
     decisionRule: "Choose your pass mark before the test. If fewer customers complete the task than your mark, simplify or improve this feature before building more around it.",
   };
-  if (verdict === "TESTED IN SIMULATION") return {
+  if (verdict === "SCENARIO ONLY") return {
     measure: "For both versions, record who finishes the task and which one each person chooses.",
-    decisionRule: "Treat the simulated comparison as one clue. Keep working on the change only if real customers also complete the task more often or choose it over the current version.",
+    decisionRule: "This what-if is only one clue. Keep working on the change only if real customers also finish the task more often or choose it over the current version.",
   };
   if (verdict === "NOT TESTED") return {
     measure: "Record which version each person completes and chooses.",
@@ -277,10 +278,10 @@ function proposedPlanAction(item, hasCurrent, run) {
   if (applied) {
     return {
       text: item.text,
-      verdict: "TESTED IN SIMULATION",
-      rationale: "A separate practice run tried this change. This shows one possible outcome under the simulation's assumptions, not what real customers will do.",
-      nextStep: "Compare this run with the original, then test the same change with five real customers.",
-      ...featureValidation("TESTED IN SIMULATION", item.text),
+      verdict: "SCENARIO ONLY",
+      rationale: "This separate practice run changed general customer-response assumptions using this feature's name. It did not model the feature itself, so treat this as a what-if, not a feature test.",
+      nextStep: "Compare this what-if with the original, then show both versions to five real customers.",
+      ...featureValidation("SCENARIO ONLY", item.text),
       clue: { title: applied.label || item.text, detail: applied.detail || "This change was applied in the saved branch.", tick: Number.isInteger(applied.startTick) ? applied.startTick : null, kind: "intervention" },
     };
   }
@@ -301,7 +302,7 @@ function decisionFor(result, run) {
   const future = String(result.future || "").trim();
   const nextChange = planItems(future)[0]?.text;
   const fixFirst = result.planReview?.current.find((item) => item.verdict === "FIX FIRST");
-  const simulatedChange = result.planReview?.proposed.find((item) => item.verdict === "TESTED IN SIMULATION");
+  const simulatedChange = result.planReview?.proposed.find((item) => item.verdict === "SCENARIO ONLY");
 
   if (fixFirst) {
     return {
@@ -319,7 +320,7 @@ function decisionFor(result, run) {
       return {
         word: "COMPARE",
         title: "Compare the changed run with the original, then check with customers.",
-        reason: "A separate practice run tried this change. That is one computer-run result, not proof of what customers want.",
+        reason: "A separate practice run changed general response assumptions using this idea's name. It did not model the feature itself.",
         next: simulatedChange.nextStep,
         measure: simulatedChange.measure,
         decisionRule: simulatedChange.decisionRule,
@@ -424,7 +425,7 @@ export function planTriage({ run, brief = {} } = {}) {
 
   const vocab = runVocabulary(run);
 
-  for (const item of planItems(current)) {
+  for (const item of planItems(current, { max: MAX_CURRENT_PLAN_ITEMS })) {
     const found = assess(item, vocab);
     result.planReview.current.push(currentPlanAction(item, run, vocab));
     if (!found.exercised || found.friction) {
@@ -456,14 +457,14 @@ export function planTriage({ run, brief = {} } = {}) {
     }
   }
 
-  for (const item of planItems(future)) {
+  for (const item of planItems(future, { max: MAX_FUTURE_PLAN_ITEMS })) {
     const action = proposedPlanAction(item, Boolean(current), run);
     result.planReview.proposed.push(action);
     result.remove.push({
       bucket: "remove",
       source: "future",
       text: item.text,
-      signal: action.verdict === "TESTED IN SIMULATION" ? "tested-in-simulation" : "not-tested",
+      signal: action.verdict === "SCENARIO ONLY" ? "scenario-only" : "not-tested",
       positive: false,
       friction: false,
       why: action.rationale,
@@ -487,8 +488,8 @@ export function planTriage({ run, brief = {} } = {}) {
  */
 export function triageSentence(triage) {
   if (!triage?.hasPivot) return "";
-  if (triage.planReview?.proposed?.some((item) => item.verdict === "TESTED IN SIMULATION")) {
-    return "A separate practice run tried a matching change. Compare it with the original, then check the result with real customers. This does not prove people want the change.";
+  if (triage.planReview?.proposed?.some((item) => item.verdict === "SCENARIO ONLY")) {
+    return "A separate practice run changed general response assumptions using this idea's name; it did not model the feature itself. Compare this what-if with the original, then check both versions with real customers.";
   }
   if (triage.current && triage.future) {
     return "This run did not test each current feature separately or try the new ideas. Its clues can help you choose what to check next, but they cannot prove which features work. Compare one idea with the current version using real customers.";

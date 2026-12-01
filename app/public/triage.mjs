@@ -115,7 +115,7 @@ export function renderTriage(triage, context = {}) {
   }
 
   const review = triage.planReview || legacyPlanReview(triage);
-  const simulatedChange = (review.proposed || []).some((item) => item.verdict === "TESTED IN SIMULATION");
+  const simulatedChange = (review.proposed || []).some((item) => item.verdict === "SCENARIO ONLY");
   wrap.append(itemSection(
     "What customers can use today",
     "A clue in the run can point to something worth checking. It cannot prove that a feature caused a result.",
@@ -125,7 +125,7 @@ export function renderTriage(triage, context = {}) {
   wrap.append(itemSection(
     "Ideas to try next",
     simulatedChange
-      ? "A change was tried in a separate practice run. Compare it with the original, then check with real customers."
+      ? "This what-if changed general customer-response assumptions; it did not model the feature itself. Compare it with the original, then check with customers."
       : "These ideas were not tested in this run. Compare one at a time with today's offer before deciding to build it.",
     review.proposed || [],
     "No next ideas were listed.",

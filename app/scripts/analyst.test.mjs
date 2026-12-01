@@ -425,7 +425,7 @@ test("a proposed change stays untested even when similar words appear in the bas
   assert.equal(triage.decision.word, "TEST");
 });
 
-test("a proposed change applied in a branch is labelled as a simulation test, not real-customer proof", () => {
+test("a proposed change in a branch is labelled as a what-if assumption, not a test of the feature itself", () => {
   const run = {
     manifest: { parentRunId: "baseline", branch: { interventions: [{ kind: "feature", label: "Automatic receipt matching", detail: "Automatic receipt matching is enabled." }] } },
     population: { agents: [], segments: [] },
@@ -435,8 +435,8 @@ test("a proposed change applied in a branch is labelled as a simulation test, no
   };
   const triage = planTriage({ run, brief: { currentPlan: "Manual receipt follow-up", futurePlan: "Automatic receipt matching" } });
   const proposed = triage.planReview.proposed[0];
-  assert.equal(proposed.verdict, "TESTED IN SIMULATION");
-  assert.match(proposed.rationale, /computer-run|simulation/i);
+  assert.equal(proposed.verdict, "SCENARIO ONLY");
+  assert.match(proposed.rationale, /did not model the feature itself/i);
   assert.match(proposed.nextStep, /real customers/i);
   assert.match(triageSentence(triage), /separate practice run/i);
 });

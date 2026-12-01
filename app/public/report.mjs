@@ -197,8 +197,15 @@ function degradedPolicyNotice(events = []) {
   if ([...reasons].some((reason) => reason.includes("AI response incomplete"))) {
     details.push("Some AI replies were incomplete, so some customer choices were left unchanged.");
   }
-  if ([...reasons].some((reason) => reason.includes("call budget reached"))) {
+  if ([...reasons].some((reason) => reason.includes("AI service unavailable"))) {
+    details.push("The AI service stopped responding, so simple rules finished this run.");
+  } else if ([...reasons].some((reason) => reason.includes("AI request limit reached"))) {
+    details.push("The AI request limit was reached, so simple rules finished this run.");
+  } else if ([...reasons].some((reason) => reason.includes("call budget reached"))) {
     details.push("The AI request limit was reached, so the run continued without every planned AI reply.");
+  }
+  if ([...reasons].some((reason) => reason.includes("AI message writing unavailable"))) {
+    details.push("AI could not write some customer messages, so the simple messages were kept.");
   }
   const dayLabel = days ? " · " + days + " day" + (days === 1 ? "" : "s") : "";
   return el("p", "rep-caveat rep-degraded", "AI run note" + dayLabel + ": " + details.join(" ") + " Treat these patterns as questions to check with real customers, not a final verdict.");
@@ -310,10 +317,10 @@ function triageSection(triage) {
   }));
   const review = triage.planReview || { current: legacyCurrent, proposed: legacyProposed };
   box.append(bucket("What customers can use today", "These verdicts point to what is worth checking next. They do not prove that a feature works or fails.", review.current || [], "No current features were listed."));
-  const simulatedChange = (review.proposed || []).some((item) => item.verdict === "TESTED IN SIMULATION");
+  const simulatedChange = (review.proposed || []).some((item) => item.verdict === "SCENARIO ONLY");
   box.append(bucket(
-    simulatedChange ? "Ideas to try next · tested in a practice run" : "Ideas to try next · not tested",
-    simulatedChange ? "A change was tried in a separate practice run. Compare it with the original; it is still not proof from customers." : "These ideas were not tested in this run. Compare one with the current version before deciding whether to build it.",
+    simulatedChange ? "Ideas to try next · what-if only" : "Ideas to try next · not tested",
+    simulatedChange ? "The run changed general customer-response assumptions using this name; it did not model the feature itself. Compare this what-if with the original, then check it with customers." : "These ideas were not tested in this run. Compare one with the current version before deciding whether to build it.",
     review.proposed || [],
     "No next ideas were listed.",
   ));
