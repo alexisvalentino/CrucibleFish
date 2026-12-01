@@ -122,7 +122,10 @@ export function initSetup({ onStarted, onStopped, onError }) {
   let statusTimer = null;
   let statusAttempts = 0;
   let handlingCompletion = false;
-  const background = [$(".skip-link"), $(".runbar"), $("#tape"), $("#shell"), page, $("#palette")].filter(Boolean);
+  // The setup page is itself the dialog; inert only the content behind it.
+  // Including `page` here made the visible form unreachable to keyboard and
+  // assistive technology users.
+  const background = [$(".skip-link"), $(".runbar"), $("#tape"), $("#shell"), $("#palette")].filter(Boolean);
   const priorInert = new Map(background.map((node) => [node, node.inert]));
 
   const setBackgroundInert = (value) => {

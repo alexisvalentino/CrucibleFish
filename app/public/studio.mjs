@@ -12,6 +12,7 @@ import { selectInitialRun, selectCompletedFallback } from "./run-selection.mjs";
 
 const $ = (selector) => document.querySelector(selector);
 let setupController = null;
+let activeViewRequest = 0;
 
 const state = {
   runs: [],
@@ -110,18 +111,34 @@ async function loadRuns() {
 }
 
 async function loadView(id) {
+  const requestId = ++activeViewRequest;
   const row = state.runs.find((run) => run.id === id);
   if (row && row.status !== "complete") {
     setupController?.resume(row);
     return;
   }
-  const view = await getJson(`/api/runs/${encodeURIComponent(id)}/view`);
+  let view;
+  try {
+    view = await getJson(`/api/runs/${encodeURIComponent(id)}/view`);
+  } catch (error) {
+    if (requestId !== activeViewRequest) return;
+    throw error;
+  }
+  if (requestId !== activeViewRequest) return;
   if (view.status !== "complete") {
     setupController?.resume({ id, startupName: view.startupName, status: view.status, ticks: view.ticks });
     return;
   }
+  let events = [];
+  try {
+    const log = await getJson(`/api/runs/${encodeURIComponent(id)}/log?limit=50000`);
+    events = log.events || [];
+  } catch { events = []; }
+  if (requestId !== activeViewRequest) return;
+
   state.view = view;
-  state.tick = Math.max(0, Math.min(maxTick(), (view.ticks?.completed || 1) - 1));
+  const latestTick = Math.max(0, (view.ticks?.completed || view.series?.length || 1) - 1);
+  state.tick = latestTick;
   state.selectedAgentId = null;
   state.selectedSegmentId = null;
   state.selectedEvent = null;
@@ -132,17 +149,15 @@ async function loadView(id) {
   state.signals = { plan: null, result: null, loading: false, error: null, selected: null, tapes: state.signals.tapes, examples: state.signals.examples };
   state.findings = { data: null, loading: false, error: null };
   state.triage = { data: null, loading: false, error: null };
-  state.events = [];
+  state.events = events;
   state.liveFollow = true;
-  try {
-    const log = await getJson(`/api/runs/${encodeURIComponent(id)}/log?limit=50000`);
-    state.events = log.events || [];
-  } catch { state.events = []; }
   state.messages = [];
-  if (state.rail !== "world") renderAlt();
   if (view.status === "running") startLiveWatch(id);
   else stopLiveWatch();
   renderAll();
+  // Run-specific side panels are reset above. Reopen the active one so it
+  // requests evidence for this run instead of showing an empty stale panel.
+  if (state.rail !== "world") openRail(state.rail);
 }
 
 const maxTick = () => Math.max(0, (state.view?.ticks?.completed || state.view?.series?.length || 1) - 1);
@@ -178,7 +193,7 @@ function renderRunList() {
       ? new Date(run.createdAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })
       : "—";
     const meta = el("small", null, run.parentRunId
-      ? `changed from day ${run.forkTick}${run.branchLabel ? ` · ${run.branchLabel}` : ""} · ${runStatusLabel(run.status)}`
+      ? `changed from day ${run.forkTick + 1}${run.branchLabel ? ` · ${run.branchLabel}` : ""} · ${runStatusLabel(run.status)}`
       : run.fixture
         ? `sample run · ${when}`
         : run.legacy
@@ -219,7 +234,7 @@ function renderTape() {
     tape.append(node);
   };
 
-  item("day", `${state.tick}/${maxTick()}`);
+  item("day", `${state.tick + 1}/${maxTick() + 1}`);
   const delta = active - priorActive;
   const tone = state.tick === 0 || delta === 0 ? "" : delta > 0 ? "up" : "down";
   const arrow = tone ? (delta > 0 ? ` +${delta}` : ` ${delta}`) : "";
@@ -249,7 +264,7 @@ function renderRunBar() {
 
   // A branch says so in the bar, and the badge goes back to the run it came from.
   if (view.branch) {
-    const badge = el("button", "branch-badge", `Changed from day ${view.branch.forkTick} ▸`);
+    const badge = el("button", "branch-badge", `Changed from day ${view.branch.forkTick + 1} ▸`);
     badge.type = "button";
     badge.title = `${view.branch.label || "No change"}. Open the original run.`;
     badge.addEventListener("click", () => loadView(view.branch.parentRunId).catch(showError));
@@ -265,10 +280,10 @@ function renderRunBar() {
   };
   // Customer activity is on the tape; the bar carries the remaining run details.
   add("Activity updates", view.eventCount || state.events.length);
-  if (view.branch) add("Started from day", view.branch.forkTick);
+  if (view.branch) add("Started from day", view.branch.forkTick + 1);
   if (view.ensemble?.count) add("Repeat runs", view.ensemble.count);
 
-  $("#clock").textContent = `Day ${state.tick} / ${maxTick()}`;
+  $("#clock").textContent = `Day ${state.tick + 1} / ${maxTick() + 1}`;
   renderTape();
   $("#tPlay").setAttribute("aria-pressed", String(state.playing));
   if (!view.branch) { state.compare.on = false; state.compare.data = null; }
@@ -458,7 +473,7 @@ function renderWorld() {
 
   const counts = stageCountsAt(view, state.tick);
   const active = counts.active + counts.paying;
-  readout.innerHTML = `<strong>${active}</strong> using it · <strong>${counts.paying}</strong> paying · <strong>${counts.churned}</strong> left for good · day ${state.tick}`;
+  readout.innerHTML = `<strong>${active}</strong> using it · <strong>${counts.paying}</strong> paying · <strong>${counts.churned}</strong> left for good · day ${state.tick + 1}`;
 
   for (const button of document.querySelectorAll("[data-lens]")) {
     const activeLens = button.dataset.lens === state.lens;
@@ -588,7 +603,7 @@ function localAnswer(question, view) {
   const series = view.series || [];
   const day14 = series[Math.min(13, series.length - 1)];
   if (/price|pay|revenue|convert/.test(text)) {
-    return `By day ${state.tick}, ${counts.paying} of ${view.agents.length} customers were paying in this practice run. This is a rough scenario, not a sales forecast.`;
+    return `By day ${state.tick + 1}, ${counts.paying} of ${view.agents.length} customers were paying in this practice run. This is a rough scenario, not a sales forecast.`;
   }
   if (/churn|lapse|left|drop/.test(text)) {
     const lapsed = counts.lapsed;
@@ -597,8 +612,8 @@ function localAnswer(question, view) {
       .filter(Number.isInteger)
       .sort((a, b) => a - b);
     const middleExitDay = exitDays.length ? exitDays[Math.floor((exitDays.length - 1) / 2)] : null;
-    const when = middleExitDay === null ? "No customers had left for good in this run." : `For customers who left, the middle exit day was day ${middleExitDay}.`;
-    return `By day ${state.tick}, ${counts.churned} customers had left for good and ${lapsed} had stopped using it for now. ${when}`;
+    const when = middleExitDay === null ? "No customers had left for good in this run." : `For customers who left, the middle exit day was day ${middleExitDay + 1}.`;
+    return `By day ${state.tick + 1}, ${counts.churned} customers had left for good and ${lapsed} had stopped using it for now. ${when}`;
   }
   if (/segment|who|which group/.test(text)) {
     const rows = view.segments.map((segment) => {
@@ -606,14 +621,14 @@ function localAnswer(question, view) {
       const alive = members.filter((agent) => ["active", "paying"].includes(stageAt(agent, state.tick))).length;
       return `${segment.name} ${alive}/${members.length}`;
     });
-    return `Customers still using it by group on day ${state.tick}: ${rows.join(", ")}.`;
+    return `Customers still using it by group on day ${state.tick + 1}: ${rows.join(", ")}.`;
   }
   if (/best|peak|when/.test(text)) {
     const peak = series.reduce((best, entry) => (entry.activeShare > (best?.activeShare ?? -1) ? entry : best), null);
-    return peak ? `Most customers were still using it on day ${peak.tick} (${Math.round(peak.activeShare * 100)}%). By day ${state.tick}, ${Math.round((active / Math.max(1, view.agents.length)) * 100)}% were still using it.` : "There are no day-by-day results to compare in this scenario.";
+    return peak ? `Most customers were still using it on day ${peak.tick + 1} (${Math.round(peak.activeShare * 100)}%). By day ${state.tick + 1}, ${Math.round((active / Math.max(1, view.agents.length)) * 100)}% were still using it.` : "There are no day-by-day results to compare in this scenario.";
   }
   if (day14) {
-    return `On day ${state.tick}, ${active} of ${view.agents.length} customers were still using it, ${counts.paying} were paying, and ${counts.churned} had left for good. On day 14, ${Math.round(day14.activeShare * 100)}% were still using it.`;
+    return `On day ${state.tick + 1}, ${active} of ${view.agents.length} customers were still using it, ${counts.paying} were paying, and ${counts.churned} had left for good. On day 14, ${Math.round(day14.activeShare * 100)}% were still using it.`;
   }
   return "This run has no day-by-day results to summarize.";
 }
@@ -952,31 +967,43 @@ async function loadDemoSignals(key) {
 
 async function loadFindings({ recompute = false } = {}) {
   if (!state.view || state.findings.loading) return;
-  state.findings.loading = true;
-  state.findings.error = null;
+  const runId = state.view.id;
+  const requestState = state.findings;
+  requestState.loading = true;
+  requestState.error = null;
   renderAlt();
   try {
     const suffix = recompute ? "?recompute=1" : "";
-    state.findings.data = await getJson(`/api/runs/${encodeURIComponent(state.view.id)}/findings${suffix}`);
+    const data = await getJson(`/api/runs/${encodeURIComponent(runId)}/findings${suffix}`);
+    if (state.view?.id === runId && state.findings === requestState) requestState.data = data;
   } catch (error) {
-    state.findings.error = error.message;
+    if (state.view?.id === runId && state.findings === requestState) requestState.error = error.message;
   } finally {
-    state.findings.loading = false;
-    if (recompute) state.triage = { data: null, loading: false, error: null };
-    renderAlt();
+    if (state.view?.id === runId && state.findings === requestState) {
+      requestState.loading = false;
+      if (recompute) state.triage = { data: null, loading: false, error: null };
+      renderAlt();
+    }
   }
-  if (recompute) await loadTriage();
+  if (recompute && state.view?.id === runId && state.findings === requestState) await loadTriage();
 }
 
 async function loadTriage() {
   if (!state.view || state.triage?.loading || state.triage?.data) return;
-  state.triage = { data: null, loading: true, error: null };
+  const runId = state.view.id;
+  const requestState = { data: null, loading: true, error: null };
+  state.triage = requestState;
   try {
-    state.triage = { data: await getJson(`/api/runs/${encodeURIComponent(state.view.id)}/triage`), loading: false, error: null };
+    const data = await getJson(`/api/runs/${encodeURIComponent(runId)}/triage`);
+    if (state.view?.id === runId && state.triage === requestState) {
+      state.triage = { data, loading: false, error: null };
+    }
   } catch (error) {
-    state.triage = { data: null, loading: false, error: error.message };
+    if (state.view?.id === runId && state.triage === requestState) {
+      state.triage = { data: null, loading: false, error: error.message };
+    }
   }
-  if (state.rail === "findings") renderAlt();
+  if (state.view?.id === runId && state.rail === "findings") renderAlt();
 }
 
 function renderAlt() {

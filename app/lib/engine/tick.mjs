@@ -401,12 +401,13 @@ export function summariseSeries(series, events, agentCount) {
   const final = summariseRun(events, agentCount, series?.[last]?.tick ?? last);
   const day14 = series?.[Math.min(13, last)] || { activeShare: 0 };
 
-  const frictionCounts = new Map();
+  const frictionAgents = new Map();
   for (const event of events || []) {
     if (event.type !== "agent.decided") continue;
     if (!["lapse", "churn"].includes(event.payload?.action)) continue;
     const theme = event.payload.reason || "unspecified";
-    frictionCounts.set(theme, (frictionCounts.get(theme) || 0) + 1);
+    if (!frictionAgents.has(theme)) frictionAgents.set(theme, new Set());
+    if (event.actor) frictionAgents.get(theme).add(event.actor);
   }
 
   return {
@@ -415,7 +416,12 @@ export function summariseSeries(series, events, agentCount) {
     day30Active: Math.round(final.activeShare * 100),
     day30Paying: final.stageCounts.paying,
     statedWillingnessToPayMonthly: final.stageCounts.paying * 6,
-    topFrictions: [...frictionCounts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([theme, count]) => ({ theme, count, evidenceIds: [] })),
+    topFrictions: [...frictionAgents.entries()]
+      .map(([theme, agents]) => [theme, agents.size])
+      .filter(([, count]) => count > 0)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 5)
+      .map(([theme, count]) => ({ theme, count, evidenceIds: [] })),
     cleanliness: { consistent: true, reactivatedCount: 0, note: "" },
   };
 }

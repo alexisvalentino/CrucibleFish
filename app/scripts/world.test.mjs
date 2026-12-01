@@ -113,4 +113,11 @@ test("a summary agrees with the log and names one definition of active", async (
   const frictionTotal = summary.topFrictions.reduce((sum, entry) => sum + entry.count, 0);
   const lapses = engine.events.filter((event) => event.type === "agent.decided" && ["lapse", "churn"].includes(event.payload?.action)).length;
   assert.ok(frictionTotal <= lapses, "frictions are a subset of the losses recorded");
+
+  const repeatedReason = summariseSeries([{ tick: 0, activeShare: 0 }], [
+    { type: "agent.decided", actor: "customer-1", payload: { action: "lapse", reason: "same reason" } },
+    { type: "agent.decided", actor: "customer-1", payload: { action: "churn", reason: "same reason" } },
+    { type: "agent.decided", actor: "customer-2", payload: { action: "lapse", reason: "same reason" } },
+  ], 2);
+  assert.equal(repeatedReason.topFrictions[0]?.count, 2, "a repeated event from one customer is still one customer");
 });

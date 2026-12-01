@@ -202,6 +202,22 @@
             <small>Add a short description so the run has enough context.</small></label>
         </section>
 
+        <section class="setup-step" aria-labelledby="stepPivot">
+          <h2 id="stepPivot">Get feedback on each feature <em>Optional</em></h2>
+          <p class="setup-note">Add what customers can use today and one or two ideas you may try next. The report gives each a clear verdict, explains the clue, and suggests a test with real customers. The simulation does not test features one by one, so use these verdicts to choose what to validate.</p>
+          <div class="form-grid two">
+            <label class="field"><span>What can customers use today?</span>
+              <textarea id="currentPlan" rows="3" maxlength="4000" placeholder="One feature per line. Say what it helps a customer do."></textarea>
+              <small>List up to 12. For example: “Find a nearby vet” or “Save pet health records.”</small></label>
+            <label class="field"><span>What might you try next?</span>
+              <textarea id="futurePlan" rows="3" maxlength="4000" placeholder="One idea per line. Example: Let owners scan paper vet records."></textarea>
+              <small>List up to 12. New ideas are not tested in this run; the report will suggest how to compare one with today's offer.</small></label>
+          </div>
+          <label class="field"><span>How will you decide after the customer test? <em>Optional</em></span>
+            <textarea id="realWorldTestRule" rows="2" maxlength="1000" placeholder="Example: Keep it if 4 of 5 people finish the task without help."></textarea>
+            <small>This appears in the report as your own decision rule. It does not change the example customers.</small></label>
+        </section>
+
         <section class="setup-step" aria-labelledby="stepPlan">
           <h2 id="stepPlan">Choose how to run it</h2>
           <div class="run-choice" role="radiogroup" aria-label="How to run">
@@ -224,7 +240,7 @@
         </section>
 
         <details class="setup-more" id="setupMore">
-          <summary>Have more details? Add them (optional)</summary>
+          <summary>Add research, business details, or AI settings (optional)</summary>
           <div class="setup-more-body">
             <section class="setup-step" aria-labelledby="stepEvidence">
               <h2 id="stepEvidence">Research and notes</h2>
@@ -245,22 +261,6 @@
                 <input id="founderFile" type="file" accept=".csv,.tsv,.json,.txt,.md">
                 <small id="founderFileStatus">A CSV or JSON file can replace some starting estimates. Text files are saved as background notes. Files are read on this device and are not sent to an AI provider.</small>
               </div>
-            </section>
-
-            <section class="setup-step" aria-labelledby="stepPivot">
-              <h2 id="stepPivot">Review your features and next ideas</h2>
-              <p class="setup-note">Add each feature customers can use now and any change you are considering. The report gives each one a verdict, explains what the run does and does not show, and suggests a test with real customers.</p>
-              <div class="form-grid two">
-                <label class="field"><span>What can customers use today? <em>Optional</em></span>
-                  <textarea id="currentPlan" rows="4" maxlength="4000" placeholder="One feature per line. Say what it helps a customer do."></textarea>
-                  <small>List up to 12. The run does not test each feature separately, so its verdicts are clues to check with real customers.</small></label>
-                <label class="field"><span>What might you try next? <em>Optional</em></span>
-                  <textarea id="futurePlan" rows="4" maxlength="4000" placeholder="One idea per line. Example: Let owners scan paper vet records."></textarea>
-                  <small>List up to 12. These ideas are not tested in this run; the report will show how to compare one with today's offer.</small></label>
-              </div>
-              <label class="field"><span>How will you decide after the customer test? <em>Optional</em></span>
-                <textarea id="realWorldTestRule" rows="2" maxlength="1000" placeholder="Example: Keep it if 4 of 5 people finish the task without help."></textarea>
-                <small>This is for your check with real customers. It appears in the report but does not change the simulated customers.</small></label>
             </section>
 
             <section class="setup-step" aria-labelledby="stepContext">
