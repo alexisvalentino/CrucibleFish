@@ -109,7 +109,7 @@ export function summaryParagraph(view, tick, findings = []) {
   if (findings.length) {
     const strongest = findings[0];
     const where = Number.isInteger(strongest.tick) ? ` on day ${strongest.tick + 1}` : "";
-    const title = humanDayLabels(String(strongest.title || "a pattern")).replace(/^day\s+\d+:\s*/i, "");
+    const title = String(strongest.title || "a pattern").replace(/^day\s+\d+:\s*/i, "");
     if (strongest.kind === "friction") {
       const count = Number(strongest.title?.match(/^(\d+)/)?.[1]);
       const people = count ? `${count} example customers` : "some example customers";
@@ -166,10 +166,16 @@ function decisionSection(decision = DEFAULT_DECISION, { decisionRule = "", examp
   const next = el("div", "rep-decision-next");
   next.append(el("strong", null, "Next step"), el("p", null, result.next));
   box.append(next);
+  if (result.measure) {
+    const measure = el("div", "rep-decision-next");
+    measure.append(el("strong", null, "What to track"), el("p", null, result.measure));
+    box.append(measure);
+  }
   const rule = el("div", "rep-decision-next");
+  const ruleText = decisionRule || result.decisionRule || "Before testing, write down what result would make you keep, change, or pause this idea.";
   rule.append(
-    el("strong", null, decisionRule ? (example ? "Example: what to look for" : "What to look for with real customers") : "Before you test"),
-    el("p", null, decisionRule || "Write down what customer behavior would make you keep, change, or pause this plan. Five conversations can help you learn; they do not prove demand."),
+    el("strong", null, decisionRule ? (example ? "Example pass rule" : "Your pass rule") : "Decide before testing"),
+    el("p", null, ruleText),
   );
   box.append(rule);
   box.append(el("p", "rep-decision-limit", "This is a recommendation for what to test next, not a verdict from real customers."));
@@ -202,7 +208,7 @@ function findingCard(finding) {
   const card = el("article", "rep-finding");
   const head = el("div", "rep-finding-head");
   head.append(el("span", "rep-finding-kind", KIND_WORD[finding.kind] || "pattern"));
-  head.append(el("strong", null, humanDayLabels(finding.title || "Untitled pattern")));
+  head.append(el("strong", null, finding.title || "Untitled pattern"));
   card.append(head);
   if (finding.detail) card.append(el("p", "rep-finding-detail", finding.detail));
   const foot = el("div", "rep-finding-foot");
@@ -211,15 +217,19 @@ function findingCard(finding) {
   card.append(foot);
   if (finding.nextTest) {
     const test = el("div", "rep-finding-test");
-    test.append(el("b", null, "A real-world way to check"));
+    test.append(el("b", null, "Next customer check"));
     test.append(el("p", null, finding.nextTest));
+    if (finding.measure) {
+      test.append(el("b", "rep-guide-label", "What to track"));
+      test.append(el("p", null, finding.measure));
+    }
+    if (finding.decisionRule) {
+      test.append(el("b", "rep-guide-label", "Decide before testing"));
+      test.append(el("p", null, finding.decisionRule));
+    }
     card.append(test);
   }
   return card;
-}
-
-function humanDayLabels(text) {
-  return String(text).replace(/\bday\s+(\d+)\b/gi, (_match, day) => `Day ${Number(day) + 1}`);
 }
 
 function findingsSection(findings) {
@@ -257,19 +267,29 @@ function triageSection(triage) {
       head.append(el("span", "rep-plan-verdict", line.verdict || "CHECK WITH CUSTOMERS"));
       item.append(head);
       const rationale = el("div", "rep-plan-rationale");
-      rationale.append(el("strong", null, "Why this verdict"));
+      rationale.append(el("strong", null, "Why we suggest this"));
       rationale.append(el("p", null, line.rationale || line.why || "The run does not give a clear answer for this item."));
       item.append(rationale);
       if (line.clue) {
         const clue = el("div", "rep-plan-clue");
         clue.append(el("strong", null, "What happened in this run"));
-        clue.append(el("p", null, humanDayLabels(line.clue.title || line.clue.detail || "A related pattern appeared in the run.")));
+        clue.append(el("p", null, line.clue.title || line.clue.detail || "A related pattern appeared in the run."));
         if (line.clue.detail && line.clue.title) clue.append(el("p", "rep-plan-detail", line.clue.detail));
         item.append(clue);
       }
       const next = el("div", "rep-plan-next");
       next.append(el("strong", null, "Next step"), el("p", null, line.nextStep || "Check this with real target customers before deciding."));
       item.append(next);
+      if (line.measure) {
+        const measure = el("div", "rep-plan-next");
+        measure.append(el("strong", null, "What to track"), el("p", null, line.measure));
+        item.append(measure);
+      }
+      if (line.decisionRule) {
+        const rule = el("div", "rep-plan-next");
+        rule.append(el("strong", null, "How to decide"), el("p", null, line.decisionRule));
+        item.append(rule);
+      }
       list.append(item);
     }
     group.append(list);
@@ -425,11 +445,12 @@ function render(view, tick, extra = {}) {
   const peak = view.series.reduce((best, entry) => (entry.activeShare > (best?.activeShare ?? -1) ? entry : best), null);
   if (peak) figures.append(keyFigure("best day", peak.tick + 1, `${Math.round(peak.activeShare * 100)}% still using it, including paying customers`));
   numbers.append(figures);
-  const friction = view.summary?.topFrictions?.[0];
-  if (friction && friction.count >= 5) {
-    numbers.append(el("p", "rep-note", `The most common simulated reason for stopping: “${friction.theme}” (${friction.count} example customers). This is not a real customer quote.`));
+  const friction = findings.find((finding) => finding.kind === "friction");
+  const frictionCount = Number(friction?.weight || friction?.title?.match(/^(\d+)/)?.[1] || 0);
+  if (friction && frictionCount >= 5) {
+    numbers.append(el("p", "rep-note", `Most repeated simulated reason: ${friction.detail || friction.title}`));
   } else {
-    numbers.append(el("p", "rep-note", "There was no single main reason for stopping; people gave different reasons."));
+    numbers.append(el("p", "rep-note", "No reason was repeated by five or more example customers in this run. The simulation cannot tell us why real customers would stop."));
   }
   root.append(numbers);
 

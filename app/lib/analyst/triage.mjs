@@ -13,6 +13,8 @@
 // than inventing a verdict. A triage is a reading of one run, not a measurement
 // of a market, and the report says so in the same breath.
 
+import { actionPlanFor } from "./findings.mjs";
+
 const STOPWORDS = new Set([
   "that", "this", "with", "from", "they", "them", "then", "than", "have", "has", "had", "will", "would",
   "could", "should", "about", "into", "over", "more", "most", "some", "such", "only", "also", "just",
@@ -149,13 +151,45 @@ function relatedEventClue(item, found, run) {
     .sort((a, b) => b.overlap - a.overlap || (b.event.tick || 0) - (a.event.tick || 0));
   const match = candidates[0];
   if (!match) return null;
-  const day = Number.isInteger(match.event.tick) ? `Day ${match.event.tick}: ` : "";
+  const day = Number.isInteger(match.event.tick) ? `Day ${match.event.tick + 1}: ` : "";
   return {
     title: `${day}“${match.text}”`,
     detail: "An example message from this simulation, not real customer feedback.",
     tick: Number.isInteger(match.event.tick) ? match.event.tick : null,
     kind: "simulation-mention",
     eventSeqs: [match.event.seq],
+  };
+}
+
+function featureValidation(verdict, text = "this feature") {
+  const name = `“${text}”`;
+  if (verdict === "FIX FIRST") return {
+    measure: "For each person, record whether they get a useful result and where they need help.",
+    decisionRule: "If two or more hit the same real barrier, fix that step before adding features. If they do not, do not cut this feature based on the simulation alone.",
+  };
+  if (verdict === "FOCUS NEXT") return {
+    measure: "Count how many complete the main task without help. Note what they do next.",
+    decisionRule: "Choose your pass mark before the test. If fewer customers complete the task than your mark, simplify or improve this feature before building more around it.",
+  };
+  if (verdict === "TESTED IN SIMULATION") return {
+    measure: "For both versions, record who finishes the task and which one each person chooses.",
+    decisionRule: "Treat the simulated comparison as one clue. Keep working on the change only if real customers also complete the task more often or choose it over the current version.",
+  };
+  if (verdict === "NOT TESTED") return {
+    measure: "Record which version each person completes and chooses.",
+    decisionRule: "Set your pass mark before testing. Build the change only if it improves the target behavior; if there is no clear winner, keep the current version while you learn more.",
+  };
+  if (verdict === "CHECK WITH CUSTOMERS") return {
+    measure: "Count who completes the task and where anyone hesitates.",
+    decisionRule: "If two or more struggle at the same step, improve that step and test again. A mention in the simulation alone is not proof that the feature works.",
+  };
+  if (verdict === "TEST BEFORE CUTTING") return {
+    measure: "Record who finishes the main task and where anyone gets stuck.",
+    decisionRule: "If two or more people hit the same barrier, improve that step. Do not remove the feature based on this simulation alone.",
+  };
+  return {
+    measure: "Record who finishes without help and where anyone gets stuck.",
+    decisionRule: "Choose a pass mark before testing. If the feature misses it, improve the task and check again before deciding to keep or remove it.",
   };
 }
 
@@ -182,7 +216,8 @@ function currentPlanAction(item, run, vocab) {
       rationale: clue
         ? "Several example customers stopped for a similar reason. Check this part with real customers before changing it; the run cannot prove it made them stop."
         : "A similar reason for stopping appeared in the run. Check this part with real customers before changing it; the run cannot prove it made them stop.",
-      nextStep: `Ask five real customers to try “${item.text}” without help. Watch whether each person gets a useful result, then fix the point where they stop.`,
+      nextStep: `Test “${item.text}” with five real customers before changing it.`,
+      ...featureValidation("FIX FIRST", item.text),
       clue,
     };
   }
@@ -195,7 +230,8 @@ function currentPlanAction(item, run, vocab) {
       rationale: clue
         ? "More example customers started using the idea after related activity. That does not prove this feature caused the increase, but it is worth checking with real customers."
         : "The run has a positive clue related to this feature. Check whether it helps people get started or return; the run cannot prove it works.",
-      nextStep: `Show “${item.text}” to five real customers. Watch whether it helps them get started or return, then compare what they do with your current version.`,
+      nextStep: `Try “${item.text}” with five real customers and compare it with the current version.`,
+      ...featureValidation("FOCUS NEXT", item.text),
       clue,
     };
   }
@@ -208,7 +244,8 @@ function currentPlanAction(item, run, vocab) {
       rationale: mention
         ? "The run includes this example message, but it does not show whether the feature caused a result. Check it with real customers before deciding whether it helps."
         : "The run mentions something related, but it does not show that this feature caused a result. Ask real customers to use it before deciding whether it helps.",
-      nextStep: `Ask five real customers to use “${item.text}” without prompting. Record whether they finish the task and what gets in their way.`,
+      nextStep: `Ask five real customers to try “${item.text}” without help.`,
+      ...featureValidation("CHECK WITH CUSTOMERS", item.text),
       clue: mention,
     };
   }
@@ -218,7 +255,8 @@ function currentPlanAction(item, run, vocab) {
     verdict: "TEST BEFORE CUTTING",
     signal: found.signal,
     rationale: "The run did not show a clear result for this feature. That is not a reason to remove it; the run did not test it directly.",
-    nextStep: `Ask five real customers to try “${item.text}” as part of the main task. Watch whether they finish and where they get stuck before deciding what to change.`,
+    nextStep: `Test “${item.text}” during the main task before deciding whether to remove it.`,
+    ...featureValidation("TEST BEFORE CUTTING", item.text),
     clue: null,
   };
 }
@@ -242,6 +280,7 @@ function proposedPlanAction(item, hasCurrent, run) {
       verdict: "TESTED IN SIMULATION",
       rationale: "A separate practice run tried this change. This shows one possible outcome under the simulation's assumptions, not what real customers will do.",
       nextStep: "Compare this run with the original, then test the same change with five real customers.",
+      ...featureValidation("TESTED IN SIMULATION", item.text),
       clue: { title: applied.label || item.text, detail: applied.detail || "This change was applied in the saved branch.", tick: Number.isInteger(applied.startTick) ? applied.startTick : null, kind: "intervention" },
     };
   }
@@ -252,6 +291,7 @@ function proposedPlanAction(item, hasCurrent, run) {
     nextStep: hasCurrent
       ? `Compare the current version with one that changes only “${item.text}”. Ask five real customers to try both and watch what they choose.`
       : `Show “${item.text}” to five real customers and compare it with how they solve the problem today. Watch what they do before building it.`,
+    ...featureValidation("NOT TESTED", item.text),
     clue: null,
   };
 }
@@ -269,6 +309,8 @@ function decisionFor(result, run) {
       title: `Check “${fixFirst.text}” before adding another feature.`,
       reason: "Several example customers stopped for a similar reason. Check this part with real customers before changing it; the run cannot prove it made them stop.",
       next: fixFirst.nextStep,
+      measure: fixFirst.measure,
+      decisionRule: fixFirst.decisionRule,
     };
   }
 
@@ -279,6 +321,8 @@ function decisionFor(result, run) {
         title: "Compare the changed run with the original, then check with customers.",
         reason: "A separate practice run tried this change. That is one computer-run result, not proof of what customers want.",
         next: simulatedChange.nextStep,
+        measure: simulatedChange.measure,
+        decisionRule: simulatedChange.decisionRule,
       };
     }
     return {
@@ -286,6 +330,8 @@ function decisionFor(result, run) {
       title: "Compare the current version with one new idea.",
       reason: "This run did not compare the two versions, so it cannot show which one works better.",
       next: `Show the current version and one that changes “${nextChange || "your new idea"}” to five real customers. Ask each person to try both, then compare what they do.`,
+      measure: "Record which version each person finishes, which one they choose, and where they need help.",
+      decisionRule: "Before testing, choose what result would make you switch. If the results are mixed, keep the current version and test one change at a time.",
     };
   }
 
@@ -296,6 +342,8 @@ function decisionFor(result, run) {
         title: "Review the changed run before building the change.",
         reason: "A separate practice run tried this change. Check its result with real target customers before deciding.",
         next: simulatedChange.nextStep,
+        measure: simulatedChange.measure,
+        decisionRule: simulatedChange.decisionRule,
       };
     }
     return {
@@ -303,6 +351,8 @@ function decisionFor(result, run) {
       title: "Test the new idea before building it.",
       reason: "This idea was not tried in the run, so the results cannot show whether it helps or hurts.",
       next: `Try “${nextChange || "the new idea"}” with five real customers. Keep the rest of the product the same and watch whether they complete the main task.`,
+      measure: "Record who completes the task, what they choose, and what gets in the way compared with the current version.",
+      decisionRule: "Decide in advance what improvement would justify building it. If the test does not meet that mark, revise the idea or hold off.",
     };
   }
 
@@ -312,6 +362,8 @@ function decisionFor(result, run) {
       title: "Wait before changing direction.",
       reason: "This run did not test each current feature separately, so it cannot tell you what to keep or remove.",
       next: "Ask five real customers to try the current version. Watch what they use, where they get stuck, and what they would change before deciding what to build or remove.",
+      measure: "Record who finishes the main task without help, which features they use, and where they pause.",
+      decisionRule: "If two or more people hit the same barrier, work on that step first. Do not remove a feature until real customers have tried it.",
     };
   }
 
@@ -324,19 +376,18 @@ function decisionFor(result, run) {
       : topPositive
         ? `The clearest pattern in this simulation was ${topPositive.title.toLowerCase()}. It is a lead to check with real people, not proof that the idea will work.`
         : "This run did not show a clear repeated pattern, so it cannot give a go-or-no-go answer.";
-    const next = topFriction
-      ? "Give five target customers the first-use task. Watch where they get stuck, then ask what would make the result worth returning for."
-      : topPositive
-        ? "Try the same message or action with five real customers. Watch what they do instead of asking only whether they like it."
-        : "Show the idea to five real customers. Watch them try the main task before asking what they would pay for.";
+    const guidance = actionPlanFor(topFriction || topPositive || {});
     return {
       word: "TEST",
       title: "Test the idea with real customers before committing.",
       reason,
-      next,
+      next: guidance.nextTest,
+      measure: guidance.measure,
+      decisionRule: guidance.decisionRule,
     };
   }
-  return { word: "TEST", title: "Test the idea with real customers before committing.", reason: "This run can help choose what to check next, but it cannot prove what customers will do.", next: "Show the idea to five target customers and watch them try the main task." };
+  const guidance = actionPlanFor({});
+  return { word: "TEST", title: "Test the idea with real customers before committing.", reason: "This run can help choose what to check next, but it cannot prove what customers will do.", next: guidance.nextTest, measure: guidance.measure, decisionRule: guidance.decisionRule };
 }
 
 /**
@@ -353,6 +404,7 @@ export function planTriage({ run, brief = {} } = {}) {
   const hasPivot = Boolean(current || future);
 
   const clicked = (run?.findings || []).slice(0, 5).map((finding) => ({
+    ...actionPlanFor(finding),
     bucket: "clicked",
     title: finding.title,
     detail: finding.detail,

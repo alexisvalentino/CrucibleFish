@@ -82,7 +82,7 @@ export function renderFinding(finding, state, handlers) {
   const tick = firstTickOf(finding, state.events);
   const actions = el("div", "find-actions");
   if (Number.isInteger(tick)) {
-    const jump = el("button", "button secondary", "See day " + tick);
+    const jump = el("button", "button secondary", "See day " + (tick + 1));
     jump.type = "button";
     jump.addEventListener("click", () => handlers.onJump && handlers.onJump(tick));
     actions.append(jump);
@@ -106,8 +106,16 @@ export function renderFinding(finding, state, handlers) {
 
   if (finding.nextTest) {
     const test = el("div", "find-test");
-    test.append(el("b", null, "Try this with real customers"));
+    test.append(el("b", null, "Next customer check"));
     test.append(el("p", null, finding.nextTest));
+    if (finding.measure) {
+      test.append(el("b", "find-guide-label", "What to track"));
+      test.append(el("p", null, finding.measure));
+    }
+    if (finding.decisionRule) {
+      test.append(el("b", "find-guide-label", "Decide before testing"));
+      test.append(el("p", null, finding.decisionRule));
+    }
     card.append(test);
   }
   return card;
@@ -160,6 +168,7 @@ export function renderFindings(state, handlers) {
     segmentNames: Object.fromEntries((view?.segments || []).map((segment) => [String(segment.id).toLowerCase(), segment.name])),
   }));
   else if (state.triage?.error) wrap.append(el("div", "inline-error", state.triage.error));
+  else if (state.triage?.loading) wrap.append(el("p", "sig-hint", "Putting together your next-step guide…"));
 
   if (payload && findings.length) {
     const counts = findingsByKind(findings);

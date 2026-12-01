@@ -16,10 +16,16 @@ function decisionCard(decision = {}, { decisionRule = "", example = false } = {}
   const next = el("div", "tri-decision-next");
   next.append(el("b", null, "Next step"), el("p", null, decision.next || "Show the idea to five real customers and watch them try the main task."));
   box.append(next);
+  if (decision.measure) {
+    const measure = el("div", "tri-decision-next");
+    measure.append(el("b", null, "What to track"), el("p", null, decision.measure));
+    box.append(measure);
+  }
   const rule = el("div", "tri-decision-next");
+  const ruleText = decisionRule || decision.decisionRule || "Before testing, write down what result would make you keep, change, or pause this idea.";
   rule.append(
-    el("b", null, decisionRule ? (example ? "Example: what to look for" : "What to look for with real customers") : "Before you test"),
-    el("p", null, decisionRule || "Write down what customer behavior would make you keep, change, or pause this plan. Five conversations can help you learn; they do not prove demand."),
+    el("b", null, decisionRule ? (example ? "Example pass rule" : "Your pass rule") : "Decide before testing"),
+    el("p", null, ruleText),
   );
   box.append(rule);
   return box;
@@ -45,7 +51,7 @@ function itemSection(title, note, lines, emptyText) {
     itemHead.append(el("span", "tri-verdict", line.verdict || "CHECK WITH CUSTOMERS"));
     item.append(itemHead);
     const rationale = el("div", "tri-rationale");
-    rationale.append(el("b", null, "Why this verdict"));
+    rationale.append(el("b", null, "Why we suggest this"));
     rationale.append(el("p", null, line.rationale || line.why || "The run does not give a clear answer for this feature."));
     item.append(rationale);
 
@@ -60,6 +66,16 @@ function itemSection(title, note, lines, emptyText) {
     const next = el("div", "tri-next");
     next.append(el("b", null, "Next step"), el("p", null, line.nextStep || "Check this with real customers before deciding."));
     item.append(next);
+    if (line.measure) {
+      const measure = el("div", "tri-next");
+      measure.append(el("b", null, "What to track"), el("p", null, line.measure));
+      item.append(measure);
+    }
+    if (line.decisionRule) {
+      const rule = el("div", "tri-next");
+      rule.append(el("b", null, "How to decide"), el("p", null, line.decisionRule));
+      item.append(rule);
+    }
     list.append(item);
   }
   box.append(list);

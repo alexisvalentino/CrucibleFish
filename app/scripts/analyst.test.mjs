@@ -6,7 +6,7 @@ import { createRulePolicy } from "../lib/engine/policies/rule.mjs";
 import { buildPopulation, buildGraph } from "../lib/world/sample.mjs";
 import { neutralSegments } from "../lib/world/segments.mjs";
 import { agentsWhere, causeChain, compareBranches, eventsWhere, evidenceSearch, historyOf, reachTree, runTool, segmentSeries, validIds } from "../lib/analyst/tools.mjs";
-import { backfillFindingTicks, detectCascades, detectFindings, detectFrictions, detectSegmentDivergence, detectTippingPoints, humanizeFinding, nextTestFor } from "../lib/analyst/findings.mjs";
+import { actionPlanFor, backfillFindingTicks, detectCascades, detectFindings, detectFrictions, detectSegmentDivergence, detectTippingPoints, humanizeFinding, nextTestFor } from "../lib/analyst/findings.mjs";
 import { createAnalyst, localAnswer, validateAnswer, dayFromQuestion } from "../lib/analyst/answer.mjs";
 import { planItems, planTriage, runVocabulary, tokens, triageSentence } from "../lib/analyst/triage.mjs";
 
@@ -142,11 +142,60 @@ test("a friction finding counts the agents who gave the same reason", () => {
   }
 });
 
+test("repeat reasons from the same customer across days count once", () => {
+  const run = { events: [
+    { type: "agent.decided", seq: 1, tick: 2, actor: "customer-1", payload: { action: "lapse", reason: "Could not find a useful result" } },
+    { type: "agent.decided", seq: 2, tick: 5, actor: "customer-1", payload: { action: "churn", reason: "Could not find a useful result" } },
+    { type: "agent.decided", seq: 3, tick: 4, actor: "customer-2", payload: { action: "lapse", reason: "Could not find a useful result" } },
+  ] };
+  const [friction] = detectFrictions(run);
+  assert.match(friction.title, /^2 example customers/);
+  assert.match(friction.detail, /2 example customers/);
+  assert.deepEqual(friction.agentIds, ["customer-1", "customer-2"]);
+  assert.deepEqual(friction.eventSeqs, [1, 2, 3], "the evidence still includes the repeated event");
+});
+
+test("several similar jumps become one finding with all days and evidence", () => {
+  const run = {
+    metrics: { ticks: [
+      { tick: 1, stageCounts: { active: 4, paying: 0 } },
+      { tick: 2, stageCounts: { active: 10, paying: 0 } },
+      { tick: 3, stageCounts: { active: 10, paying: 0 } },
+      { tick: 4, stageCounts: { active: 16, paying: 0 } },
+    ] },
+    events: [
+      { seq: 1, tick: 2, type: "post.created", actor: "customer-a", payload: { text: "Try it" } },
+      { seq: 2, tick: 4, type: "post.created", actor: "customer-b", payload: { text: "Use it" } },
+    ],
+  };
+
+  const [finding] = detectTippingPoints(run);
+  assert.equal(detectTippingPoints(run).length, 1);
+  assert.match(finding.title, /2 different days/i);
+  assert.match(finding.detail, /day 3:.*from 4 to 10.*day 5:.*from 10 to 16/i);
+  assert.deepEqual(finding.eventSeqs, [1, 2], "the grouped finding keeps both supporting triggers");
+});
+
 test("next steps never ask founders to interview simulated customers", () => {
   const cascade = nextTestFor({ kind: "cascade" });
-  assert.match(cascade, /five real target customers/i);
+  assert.match(cascade, /five real people who fit your target group/i);
   assert.doesNotMatch(cascade, /interview the people who adopted/i);
-  assert.match(nextTestFor({ kind: "friction" }), /real target customers/i);
+  assert.match(nextTestFor({ kind: "friction" }), /five real people who fit your target group/i);
+});
+
+test("each pattern gives a concrete action, something to track, and a decision rule", () => {
+  for (const kind of ["cascade", "tipping-point", "segment-divergence", "friction"]) {
+    const plan = actionPlanFor({ kind, title: "More customers used it", detail: "A clue from the simulation." });
+    assert.match(plan.nextTest, /real (customers|people)/i, `${kind} gives a real-world action`);
+    assert.ok(plan.measure.length > 20, `${kind} says what to record`);
+    assert.ok(plan.decisionRule.length > 20, `${kind} says how to use the result`);
+    assert.match(plan.decisionRule, /before|if/i, `${kind} makes the decision rule practical`);
+  }
+
+  const friction = actionPlanFor({ kind: "friction" });
+  assert.match(friction.nextTest, /without help/i);
+  assert.match(friction.measure, /person's own words/i);
+  assert.match(friction.decisionRule, /not confirmed/i);
 });
 
 test("finding summaries hide internal customer IDs and explain results in everyday words", () => {
@@ -299,7 +348,7 @@ test("no plan means no pivot, and the triage says so instead of guessing", async
   assert.equal(triage.keep.length + triage.narrow.length + triage.remove.length, 0, "nothing is assessed without a plan");
   assert.match(triageSentence(triage), /^$/);
   assert.equal(triage.decision.word, "TEST", "a run without a pivot still gives a useful next action");
-  assert.match(triage.decision.next, /five .*customers/i);
+  assert.match(triage.decision.next, /five real people/i);
   assert.match(triage.decision.reason, /simulation/i);
 });
 
@@ -350,8 +399,12 @@ test("feature review turns matching simulation clues into cautious, actionable r
   assert.match(triage.planReview.current[0].rationale, /does not prove this feature caused/i);
   assert.match(triage.planReview.current[0].nextStep, /five real customers/i);
   assert.equal(triage.planReview.current[1].clue?.kind, "friction");
-  assert.match(triage.planReview.current[1].nextStep, /useful result/i);
+  assert.match(triage.planReview.current[1].measure, /useful result/i);
   assert.match(triage.planReview.current[2].rationale, /not a reason to remove/i);
+  for (const item of [...triage.planReview.current, ...triage.planReview.proposed]) {
+    assert.ok(item.measure?.length > 20, `${item.text} includes an observable measure`);
+    assert.ok(item.decisionRule?.length > 20, `${item.text} explains when to keep working or compare`);
+  }
   assert.equal(triage.planReview.proposed[0].verdict, "NOT TESTED");
   assert.match(triage.planReview.proposed[0].nextStep, /compare/i);
   assert.equal(triage.decision.word, "FIX FIRST");

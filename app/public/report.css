@@ -82,6 +82,7 @@ body{margin:0;background:var(--canvas);color:var(--ink);font:400 12.5px/1.6 Mont
 .rep-finding-foot{display:flex;gap:12px;margin-top:6px;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.03em}
 .rep-finding-test{margin-top:8px;padding-top:7px;border-top:1px dotted var(--line-strong)}
 .rep-finding-test b{display:block;font-size:9px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:3px}
+.rep-finding-test .rep-guide-label{margin-top:8px}
 .rep-finding-test p{margin:0;font-size:11px;line-height:1.65;color:#3c5573}
 
 /* Feature recommendations: verdict, reason, simulation clue and next step. */

@@ -91,7 +91,7 @@ test("the triage screen shows feature verdicts, reasons, customer actions and em
     assert.doesNotMatch(text, /What looked promising/, "patterns are listed on the Patterns screen, not repeated here");
     assert.match(text, /Community posts/);
     assert.match(text, /FOCUS NEXT/);
-    assert.match(text, /Why this verdict/);
+    assert.match(text, /Why we suggest this/);
     assert.match(text, /What happened in this run/);
     assert.match(text, /Next step/);
     assert.match(text, /Try this with five real target customers/);
@@ -103,7 +103,7 @@ test("the triage screen shows feature verdicts, reasons, customer actions and em
       example: true,
     });
     const ruleText = flatten(withRule).join(" | ");
-    assert.match(ruleText, /Example: what to look for/);
+    assert.match(ruleText, /Example pass rule/);
     assert.match(ruleText, /Review after five customer tests/);
 
     // A bucket with nothing in it still renders, with a sentence rather than a blank.

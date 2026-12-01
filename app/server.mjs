@@ -24,7 +24,7 @@ import { buildQueryPlan, editQueryPlan } from "./lib/signals/queryplan.mjs";
 import { createEvidenceStore } from "./lib/signals/store.mjs";
 import { collectForBrief } from "./lib/signals/collect.mjs";
 import { createTapeFetch, tapeFor, tapes, DEMO_TAPE_NOTE } from "./lib/signals/demo.mjs";
-import { backfillFindingTicks, detectFindings, humanizeFinding, nextTestFor } from "./lib/analyst/findings.mjs";
+import { actionPlanFor, backfillFindingTicks, detectFindings, FINDINGS_VERSION, humanizeFinding } from "./lib/analyst/findings.mjs";
 import { planTriage, triageSentence } from "./lib/analyst/triage.mjs";
 import { MAX_FILE_BYTES, parseFounderFile } from "./lib/signals/founderfile.mjs";
 import { createGuardedFetch } from "./lib/signals/safety.mjs";
@@ -197,8 +197,8 @@ export function createAppServer(options = {}) {
         await store.writeMetrics(example.id, run.metrics);
         await store.writeEvents(example.id, run.events);
         // Findings are computed once here, so the screen opens on real cards.
-        const findings = detectFindings(run).map((finding) => ({ ...finding, nextTest: nextTestFor(finding) }));
-        await store.writeFindings(example.id, { computedAt: new Date().toISOString(), count: findings.length, runStatus: "complete", findings });
+        const findings = detectFindings(run).map((finding) => ({ ...finding, ...actionPlanFor(finding) }));
+        await store.writeFindings(example.id, { version: FINDINGS_VERSION, computedAt: new Date().toISOString(), count: findings.length, runStatus: "complete", findings });
         for (const snapshot of run.snapshots || []) await store.writeSnapshot(example.id, snapshot.tick, snapshot.state);
       }
     })().catch((error) => { console.error(`Example seed failed: ${error.message}`); });
@@ -450,18 +450,18 @@ export function createAppServer(options = {}) {
           // list. A finished run that was never opened on the Findings screen has
           // none on disk yet: one pass over a log already in memory, written once.
           const provisional = Boolean(stored.manifest?.status && stored.manifest.status !== "complete");
-          const reusableFindings = stored.findings?.runStatus === "complete";
+          const reusableFindings = stored.findings?.runStatus === "complete" && stored.findings?.version === FINDINGS_VERSION;
           if (provisional) {
-            const findings = detectFindings(stored).map((finding) => ({ ...finding, nextTest: nextTestFor(finding) }));
+            const findings = detectFindings(stored).map((finding) => ({ ...finding, ...actionPlanFor(finding) }));
             view.findings = findings;
             view.findingsProvisional = true;
           } else if (!reusableFindings && stored.events?.length) {
-            const findings = detectFindings(stored).map((finding) => ({ ...finding, nextTest: nextTestFor(finding) }));
+            const findings = detectFindings(stored).map((finding) => ({ ...finding, ...actionPlanFor(finding) }));
             view.findings = findings;
-            await store.writeFindings(id, { computedAt: new Date().toISOString(), count: findings.length, runStatus: "complete", findings }).catch(() => {});
+            await store.writeFindings(id, { version: FINDINGS_VERSION, computedAt: new Date().toISOString(), count: findings.length, runStatus: "complete", findings }).catch(() => {});
           } else if (view.findings) {
             view.findings = backfillFindingTicks(view.findings, stored.events)
-              .map((finding) => ({ ...finding, nextTest: nextTestFor(finding) }));
+              .map((finding) => ({ ...finding, ...actionPlanFor(finding) }));
           }
           if (provisional && !stored.events?.length) view.findings = [];
           if (!provisional) view.findingsProvisional = false;
@@ -806,16 +806,17 @@ export function createAppServer(options = {}) {
         const stored = run.findings;
         const fresh = url.searchParams.get("recompute") === "1";
         const provisional = Boolean(run.manifest.status && run.manifest.status !== "complete");
-        if (stored?.findings && stored.runStatus === "complete" && !fresh && !provisional) {
+        if (stored?.findings && stored.runStatus === "complete" && stored.version === FINDINGS_VERSION && !fresh && !provisional) {
           // Findings written before findings carried a day are dated from their
           // own events, so an older run still marks its timeline.
           const dated = backfillFindingTicks(stored.findings, run.events)
-            .map((finding) => ({ ...humanizeFinding(finding), nextTest: nextTestFor(finding) }));
+            .map((finding) => ({ ...humanizeFinding(finding), ...actionPlanFor(finding) }));
           if (dated.some((finding, index) => finding.tick !== stored.findings[index]?.tick)) {
             await store.writeFindings(id, { ...stored, findings: dated }).catch(() => {});
           }
           return send(res, 200, {
             id,
+            version: stored.version,
             computedAt: stored.computedAt || null,
             count: dated.length,
             findings: dated,
@@ -827,8 +828,8 @@ export function createAppServer(options = {}) {
 
         // Detectors over the log, and nothing else: a run whose log is flat
         // returns an empty list rather than a plausible story.
-        const findings = detectFindings(run).map((finding) => ({ ...humanizeFinding(finding), nextTest: nextTestFor(finding) }));
-        const record = { computedAt: new Date().toISOString(), count: findings.length, runStatus: provisional ? "provisional" : "complete", findings };
+        const findings = detectFindings(run).map((finding) => ({ ...humanizeFinding(finding), ...actionPlanFor(finding) }));
+        const record = { version: FINDINGS_VERSION, computedAt: new Date().toISOString(), count: findings.length, runStatus: provisional ? "provisional" : "complete", findings };
         if (!provisional) await store.writeFindings(id, record).catch(() => {});
         return send(res, 200, { id, ...record, eventCount: run.events.length, cached: false, provisional });
       }
@@ -846,11 +847,11 @@ export function createAppServer(options = {}) {
         // stored exactly as the Findings screen would store them.
         const stored = run.findings;
         const provisional = Boolean(run.manifest.status && run.manifest.status !== "complete");
-        const reusableFindings = stored?.findings && stored.runStatus === "complete" && !provisional;
+        const reusableFindings = stored?.findings && stored.runStatus === "complete" && stored.version === FINDINGS_VERSION && !provisional;
         const findings = reusableFindings
-          ? backfillFindingTicks(stored.findings, run.events).map((finding) => ({ ...humanizeFinding(finding), nextTest: nextTestFor(finding) }))
-          : detectFindings(run).map((finding) => ({ ...humanizeFinding(finding), nextTest: nextTestFor(finding) }));
-        if (!provisional && !reusableFindings) await store.writeFindings(id, { computedAt: new Date().toISOString(), count: findings.length, runStatus: "complete", findings }).catch(() => {});
+          ? backfillFindingTicks(stored.findings, run.events).map((finding) => ({ ...humanizeFinding(finding), ...actionPlanFor(finding) }))
+          : detectFindings(run).map((finding) => ({ ...humanizeFinding(finding), ...actionPlanFor(finding) }));
+        if (!provisional && !reusableFindings) await store.writeFindings(id, { version: FINDINGS_VERSION, computedAt: new Date().toISOString(), count: findings.length, runStatus: "complete", findings }).catch(() => {});
         const triage = planTriage({ run: { ...run, findings }, brief: run.brief || {} });
         triage.sentence = triageSentence(triage);
         triage.provisional = provisional;

@@ -5,13 +5,14 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { createAppServer } from "../server.mjs";
+import { createRunStore } from "../lib/runstore.mjs";
 import { collectForBrief } from "../lib/signals/collect.mjs";
 import { createTapeFetch, tapeFor, tapes, DEMO_TAPE_NOTE } from "../lib/signals/demo.mjs";
 import { buildQueryPlan } from "../lib/signals/queryplan.mjs";
 import { exampleBrief, EXAMPLE_KEYS, EXAMPLE_IDS } from "../lib/fixture-run.mjs";
-import { detectFindings, nextTestFor } from "../lib/analyst/findings.mjs";
+import { detectFindings, FINDINGS_VERSION, nextTestFor } from "../lib/analyst/findings.mjs";
 import { sparklinePath, planLines, renderBriefText, tierLabel } from "../public/signals.mjs";
-import { findingsByKind, findingLabel, firstTickOf } from "../public/findings.mjs";
+import { findingsByKind, findingLabel, firstTickOf, renderFindings } from "../public/findings.mjs";
 
 // ── the smallest DOM the renderers need ────────────────────────────────────
 
@@ -158,6 +159,58 @@ test("findings group by kind and name the day they start", () => {
   assert.equal(firstTickOf({ eventSeqs: [99] }, events), null, "an unresolvable citation yields no day");
 });
 
+test("finding days use the same one-based labels as the report", () => {
+  const restore = installDom();
+  try {
+    const rendered = renderFindings({
+      view: { fixture: false },
+      events: [{ seq: 1, tick: 2 }],
+      findings: { data: { findings: [{
+        kind: "tipping-point",
+        title: "Day 3: 8 more people using it",
+        detail: "The number rose on day 3.",
+        tick: 2,
+        eventSeqs: [1],
+        agentIds: [],
+        nextTest: "Try this with real customers.",
+        measure: "Count who finishes the task without help.",
+        decisionRule: "If fewer than four finish, simplify the task and try again.",
+      }] }, loading: false },
+      triage: { data: null, loading: false },
+    });
+    const text = walk(rendered).map((node) => node.textContent || "").join(" ");
+    assert.match(text, /Day 3: 8 more people using it/);
+    assert.match(text, /The number rose on day 3/);
+    assert.match(text, /See day 3/);
+    assert.match(text, /What to track/);
+    assert.match(text, /Count who finishes the task/);
+    assert.match(text, /Decide before testing/);
+    assert.match(text, /fewer than four finish/i);
+  } finally { restore(); }
+});
+
+test("the patterns screen distinguishes loading from a run with no findings", () => {
+  const restore = installDom();
+  try {
+    const loading = renderFindings({
+      view: { fixture: true }, events: [],
+      findings: { data: null, loading: true },
+      triage: { data: null, loading: true },
+    });
+    const text = walk(loading).map((node) => node.textContent || "").join(" ");
+    assert.match(text, /Looking for clear patterns/i);
+    assert.match(text, /Putting together your next-step guide/i);
+    assert.doesNotMatch(text, /No clear patterns showed up/i);
+
+    const empty = renderFindings({
+      view: { fixture: false }, events: [],
+      findings: { data: { findings: [] }, loading: false },
+      triage: { data: null, loading: false },
+    });
+    assert.match(walk(empty).map((node) => node.textContent || "").join(" "), /No clear patterns showed up/i);
+  } finally { restore(); }
+});
+
 test("a detector over a flat log finds nothing, and every finding carries a next test", () => {
   const flat = {
     population: { agents: [{ id: "a1", segmentId: "s1" }, { id: "a2", segmentId: "s1" }] },
@@ -184,14 +237,15 @@ async function fixture(t) {
   const runsDir = fs.mkdtempSync(path.join(os.tmpdir(), "cf-screen-runs-"));
   const sessionsDir = fs.mkdtempSync(path.join(os.tmpdir(), "cf-screen-sessions-"));
   const evidenceDir = fs.mkdtempSync(path.join(os.tmpdir(), "cf-screen-evidence-"));
-  const server = createAppServer({ sessionsDir, runsDir, evidenceDir });
+  const store = createRunStore(runsDir);
+  const server = createAppServer({ sessionsDir, runsDir, evidenceDir, store });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   const base = `http://127.0.0.1:${server.address().port}`;
   t.after(async () => {
     await new Promise((resolve) => server.close(resolve));
     for (const dir of [runsDir, sessionsDir, evidenceDir]) fs.rmSync(dir, { recursive: true, force: true });
   });
-  return { base, evidenceDir };
+  return { base, evidenceDir, store };
 }
 
 const post = (base, route, body) => fetch(`${base}${route}`, {
@@ -281,6 +335,22 @@ test("findings are served from the run's own log and can be recomputed", async (
 
   assert.equal((await fetch(`${base}/api/runs/nope/findings`)).status, 404);
   assert.equal((await fetch(`${base}/api/runs/..%2Fetc/findings`)).status, 400);
+});
+
+test("saved findings from an older detector version refresh automatically", async (t) => {
+  const { base, store } = await fixture(t);
+  const initial = await (await fetch(`${base}/api/runs/fixture-pawsmatch/findings`)).json();
+  assert.equal(initial.version, FINDINGS_VERSION);
+  assert.equal(initial.cached, true, "example findings are already prepared for the first read");
+
+  const run = await store.readRun("fixture-pawsmatch");
+  await store.writeFindings("fixture-pawsmatch", { ...run.findings, version: FINDINGS_VERSION - 1 });
+  const refreshed = await (await fetch(`${base}/api/runs/fixture-pawsmatch/findings`)).json();
+  assert.equal(refreshed.cached, false, "an older count is not silently reused");
+  assert.equal(refreshed.version, FINDINGS_VERSION);
+
+  const cached = await (await fetch(`${base}/api/runs/fixture-pawsmatch/findings`)).json();
+  assert.equal(cached.cached, true, "the new result is reusable after refresh");
 });
 
 test("both examples have signal tapes that match their own briefs", async (t) => {

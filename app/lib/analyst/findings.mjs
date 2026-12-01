@@ -9,6 +9,9 @@
 import { eventsWhere } from "./tools.mjs";
 import { segmentLabel } from "../world/labels.mjs";
 
+// Bump when finding semantics change so saved results are refreshed.
+export const FINDINGS_VERSION = 5;
+
 /** Plain-language copy for stored findings made by older versions too. */
 export function humanizeFinding(finding = {}) {
   let title = String(finding.title || "");
@@ -117,7 +120,7 @@ export function detectCascades(run, { minReached = 4, limit = 5 } = {}) {
  */
 export function detectTippingPoints(run, { minJump = 3, limit = 3 } = {}) {
   const ticks = run?.metrics?.ticks || [];
-  const findings = [];
+  const candidates = [];
   for (let index = 1; index < ticks.length; index += 1) {
     const before = ticks[index - 1];
     const now = ticks[index];
@@ -138,17 +141,62 @@ export function detectTippingPoints(run, { minJump = 3, limit = 3 } = {}) {
       : eventsWhere(run, { from: now.tick, to: now.tick, type: "post.created" }).slice(0, 3);
     if (!triggers.length) continue;
 
-    findings.push({
-      kind: "tipping-point",
+    const trigger = triggers[0];
+    const triggerText = trigger.type === "signal.injected"
+      ? `A new event (“${trigger.payload?.label}”) happened`
+      : trigger.type === "intervention.applied"
+        ? `The change (“${trigger.payload?.detail}”) was made`
+        : "Posts were shared";
+    candidates.push({
+      metric,
       tick: now.tick,
-      title: `Day ${now.tick}: ${moved} more ${metric === "active" ? "people using it" : "people paying"}`,
-      detail: `${triggers[0].type === "signal.injected" ? `A new event (“${triggers[0].payload?.label}”) happened` : triggers[0].type === "intervention.applied" ? `The change (“${triggers[0].payload?.detail}”) was made` : "Posts were shared"} before the number of ${metric === "active" ? "people using it" : "people paying"} rose from ${from} to ${to}. Timing alone does not show what caused the rise.`,
+      day: now.tick + 1,
+      moved,
+      from,
+      to,
+      triggerText,
       eventSeqs: [...triggers.map((event) => event.seq)],
       agentIds: triggers.map((event) => event.actor).filter(Boolean),
       evidenceIds: triggers.flatMap((event) => event.evidenceRefs || []),
       weight: Math.abs(jump) + Math.abs(activeJump),
     });
   }
+
+  const byMetric = new Map();
+  for (const candidate of candidates) {
+    if (!byMetric.has(candidate.metric)) byMetric.set(candidate.metric, []);
+    byMetric.get(candidate.metric).push(candidate);
+  }
+
+  const findings = [...byMetric.entries()].map(([metric, entries]) => {
+    entries.sort((a, b) => a.tick - b.tick);
+    const label = metric === "active" ? "people using it" : "people paying";
+    if (entries.length === 1) {
+      const [entry] = entries;
+      return {
+        kind: "tipping-point",
+        tick: entry.tick,
+        title: `Day ${entry.day}: ${entry.moved} more ${label}`,
+        detail: `${entry.triggerText} before the number of ${label} rose from ${entry.from} to ${entry.to}. Timing alone does not show what caused the rise.`,
+        eventSeqs: entry.eventSeqs,
+        agentIds: entry.agentIds,
+        evidenceIds: entry.evidenceIds,
+        weight: entry.weight,
+      };
+    }
+
+    const days = entries.map((entry) => `day ${entry.day}: ${entry.triggerText} before the number of ${label} rose from ${entry.from} to ${entry.to}`).join("; ");
+    return {
+      kind: "tipping-point",
+      tick: entries[0].tick,
+      title: `The number of ${label} rose on ${entries.length} different days`,
+      detail: `${days}. Timing alone does not show what caused the rises.`,
+      eventSeqs: [...new Set(entries.flatMap((entry) => entry.eventSeqs))],
+      agentIds: [...new Set(entries.flatMap((entry) => entry.agentIds))],
+      evidenceIds: [...new Set(entries.flatMap((entry) => entry.evidenceIds))],
+      weight: entries.reduce((sum, entry) => sum + entry.weight, 0),
+    };
+  });
   return findings.sort((a, b) => b.weight - a.weight).slice(0, limit);
 }
 
@@ -202,14 +250,14 @@ export function detectFrictions(run, { limit = 5 } = {}) {
     if (event.type !== "agent.decided") continue;
     if (!["lapse", "churn"].includes(event.payload?.action)) continue;
     const theme = String(event.payload?.reason || "unspecified").trim();
-    if (!counts.has(theme)) counts.set(theme, { theme, count: 0, seqs: [], agents: [], ticks: [] });
+    if (!counts.has(theme)) counts.set(theme, { theme, agents: new Set(), seqs: [], ticks: [] });
     const entry = counts.get(theme);
-    entry.count += 1;
     entry.seqs.push(event.seq);
-    entry.agents.push(event.actor);
+    if (event.actor) entry.agents.add(event.actor);
     entry.ticks.push(event.tick);
   }
   return [...counts.values()]
+    .map((entry) => ({ ...entry, count: entry.agents.size, agents: [...entry.agents] }))
     .sort((a, b) => b.count - a.count)
     .slice(0, limit)
     .filter((entry) => entry.count >= 2)
@@ -273,12 +321,38 @@ export function detectFindings(run, options = {}) {
   return findings.sort((a, b) => b.weight - a.weight);
 }
 
-/** The one test that would settle a finding. A finding is a hypothesis, not a conclusion. */
-export function nextTestFor(finding) {
+/** A small, observable next check for a simulated clue. It is a first signal,
+ * not statistical proof or a forecast. */
+export function actionPlanFor(finding = {}) {
   const kind = finding?.kind;
-  if (kind === "cascade") return "Try the same message with five real target customers. Watch whether they share it or take the next step; simulated word of mouth is only a hypothesis.";
-  if (kind === "tipping-point") return "Repeat the run with a different random starting point, then test the same change with five real target customers. See whether both checks point the same way.";
-  if (kind === "segment-divergence") return "Recruit five real people who match this group description. Ask how they solve the problem now and whether the description fits.";
-  if (kind === "friction") return "Show the problem to five real target customers. Ask how they solve it today; do not present the simulation's wording as something a customer said.";
-  return "Repeat the practice run with one change, then test the strongest result with five real target customers.";
+  if (kind === "cascade") return {
+    nextTest: "Show the exact message in this finding to five real people who fit your target group. Ask each to explain it and what they would do next; do not coach them.",
+    measure: "For each person, note whether they can explain the benefit and choose the next step without help.",
+    decisionRule: "If at least 4 of 5 do both, keep testing this message. If fewer do, rewrite it and try again. This is an early check, not proof of demand.",
+  };
+  if (kind === "tipping-point") return {
+    nextTest: "Repeat the same simulation three times with different starting points. Then try the message or change above with five real customers who fit your target group.",
+    measure: "Choose one customer action before testing, such as trying the main task. Count completed actions for the current version and the changed version.",
+    decisionRule: "If the jump does not repeat, or real customers do not take the target action more often with the change, do not scale it from this clue alone.",
+  };
+  if (kind === "segment-divergence") return {
+    nextTest: "Find five real people from the customer group named above. Give each the same first task, without helping them through it.",
+    measure: "Record who finishes, where anyone gets stuck, and how each person solves the problem today.",
+    decisionRule: "If two or more people hit the same real barrier, fix that step and test again. Do not remove a feature based on a simulated group difference alone.",
+  };
+  if (kind === "friction") return {
+    nextTest: "Ask five real people who fit your target group how they solve this problem today. Then watch each try the main task without help. Do not read them the simulation's reason.",
+    measure: "Write down each person's own words, whether they finish, and the exact step where they pause or leave.",
+    decisionRule: "If two or more people hit the same barrier on their own, fix that step before adding another feature. If not, this reason is not confirmed by real customers.",
+  };
+  return {
+    nextTest: "Ask five real people who fit your target group to try the main task in your current version without help.",
+    measure: "Record who finishes, where anyone gets stuck, and what each person does next.",
+    decisionRule: "Before testing, write down what result would make you keep, change, or pause this idea. Five checks are an early signal, not proof of demand.",
+  };
+}
+
+/** Backwards-compatible helper for callers that only need the action sentence. */
+export function nextTestFor(finding) {
+  return actionPlanFor(finding).nextTest;
 }

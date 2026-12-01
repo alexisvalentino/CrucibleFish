@@ -98,6 +98,10 @@ test("browser modules and the app shell are served with executable MIME types", 
   assert.match(shellHtml, /id="setupPage"/);
   assert.match(shellHtml, /src="\/charts\.bundle\.js"/);
   assert.match(shellHtml, /id="runSelect"/);
+  const featureReview = shellHtml.indexOf('id="currentPlan"');
+  const optionalResearch = shellHtml.indexOf('<details class="setup-more" id="setupMore">');
+  assert.ok(featureReview >= 0 && featureReview < optionalResearch, "feature review is visible before optional research is opened");
+  assert.match(shellHtml, /Get feedback on each feature/);
   assert.match(shellHtml, /data-pane="activity"/);
   assert.match(shellHtml, /role="dialog" aria-modal="true"/);
   assert.doesNotMatch(shellHtml, /chat-panel|id="chatInput"|conversation/i);
@@ -964,7 +968,7 @@ test("a run with no plan has no pivot, and the triage says so rather than invent
   const triage = await (await fetch(`${base}/api/runs/${id}/triage`)).json();
   assert.equal(triage.hasPivot, false);
   assert.equal(triage.decision?.word, "TEST");
-  assert.match(triage.decision?.next || "", /five real customers/i);
+  assert.match(triage.decision?.next || "", /five real people/i);
   assert.deepEqual([triage.keep, triage.narrow, triage.remove], [[], [], []]);
   assert.equal(triage.sentence, "");
   assert.equal((await fetch(`${base}/api/runs/nope/triage`)).status, 404);
