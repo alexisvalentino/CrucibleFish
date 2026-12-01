@@ -17,7 +17,8 @@ const FIELDS = {
 };
 
 const CORE = ["startupName", "targetCustomer", "oneLinePitch"];
-const MAX_PLAN_ITEMS = 12;
+const MAX_CURRENT_PLAN_ITEMS = 5;
+const MAX_FUTURE_PLAN_ITEMS = 2;
 const MAX_PLAN_ITEM_LENGTH = 200;
 const RATE_NAMES = {
   awareness: "people hearing about the idea",
@@ -53,6 +54,11 @@ function runMode() {
   return document.querySelector('input[name="runMode"]:checked')?.value === "model" ? "model" : "rules";
 }
 
+function syncAISettings() {
+  const connection = $("#aiSetupInline");
+  if (connection) connection.hidden = runMode() !== "model";
+}
+
 /** How many plan items a textarea holds, using the same split the triage uses. */
 function countPlanItems(text) {
   return String(text || "")
@@ -68,7 +74,8 @@ function countPlanItems(text) {
 function pivotLine() {
   const current = countPlanItems($("#currentPlan")?.value);
   const future = countPlanItems($("#futurePlan")?.value);
-  if (current > MAX_PLAN_ITEMS || future > MAX_PLAN_ITEMS) return `Each list can include up to ${MAX_PLAN_ITEMS} items. Remove the extras before starting.`;
+  if (current > MAX_CURRENT_PLAN_ITEMS) return `Choose your top ${MAX_CURRENT_PLAN_ITEMS} current features before starting.`;
+  if (future > MAX_FUTURE_PLAN_ITEMS) return `Choose up to ${MAX_FUTURE_PLAN_ITEMS} ideas to try next.`;
   if (!current && !future) return "No features or ideas added. The run can still explore your main idea, but the report will not review features one by one.";
   return `${current} current feature${current === 1 ? "" : "s"} and ${future} next idea${future === 1 ? "" : "s"} saved. The report will give each one a verdict and next step; next ideas are not tested in this run.`;
 }
@@ -94,10 +101,14 @@ async function renderPlan() {
 
   if (mode === "model") {
     add("Customers", `${plan?.agents ?? 100} example customers created by a computer, over ${plan?.ticks ?? 30} days`);
-    add("AI requests", plan ? `About ${plan.estimatedCalls}; no more than ${plan.ceiling}. The run continues without AI after that.` : "Estimate unavailable");
+    add("AI requests", plan ? `About ${plan.estimatedCalls}; no more than ${plan.ceiling}. Simple rules finish the run if AI stops or reaches its limit.` : "Estimate unavailable");
     add("Cost", "Your AI provider sets the price. This app cannot estimate the dollar cost.");
     add("Customer groups", "General groups for now; your research and public information do not change them.");
     $("#setupCost").textContent = plan ? `About ${plan.estimatedCalls} AI requests · provider may charge · ${plan.ticks} days` : "AI requests · provider may charge";
+    const hasKey = Boolean($("#apiKey").value.trim() || plan?.providerReady);
+    $("#aiSetupStatus").textContent = hasKey
+      ? "An AI key is available. Your provider may charge for requests."
+      : "No AI key is set up yet. Add one here, or switch to the free practice run.";
   } else {
     add("Customers", "100 example customers created by a computer, over 30 days");
     add("How it works", "Simple rules; no AI requests");
@@ -134,6 +145,7 @@ export function initSetup({ onStarted, onStopped, onError }) {
 
   const open = () => {
     showError("");
+    syncAISettings();
     renderPlan();
     const active = document.activeElement;
     opener = active?.closest("#palette") ? $("#setupOpen") : active;
@@ -465,11 +477,12 @@ export function initSetup({ onStarted, onStopped, onError }) {
     }
     if (input.oneLinePitch.length < 20) { showError("Add a little more detail about the idea (at least 20 characters)."); $("#oneLinePitch").focus(); return; }
     for (const key of ["currentPlan", "futurePlan"]) {
+      const maxItems = key === "currentPlan" ? MAX_CURRENT_PLAN_ITEMS : MAX_FUTURE_PLAN_ITEMS;
       const items = input[key].split(/\r?\n|;|\u2022/)
         .map((part) => part.replace(/^\s*(?:[-*+\u2022]|\d+[.)])\s*/, "").trim())
         .filter((part) => part.length >= 3);
-      if (items.length > MAX_PLAN_ITEMS) {
-        showError(`List up to ${MAX_PLAN_ITEMS} ${key === "currentPlan" ? "current features" : "possible changes"}. Remove the extras before starting.`);
+      if (items.length > maxItems) {
+        showError(`List up to ${maxItems} ${key === "currentPlan" ? "current features" : "possible changes"}. Remove the extras before starting.`);
         $(FIELDS[key]).focus();
         return;
       }
@@ -491,6 +504,15 @@ export function initSetup({ onStarted, onStopped, onError }) {
     button.textContent = "Starting…";
     const mode = runMode();
     try {
+      if (mode === "model" && !settings().apiKey) {
+        const planResponse = await fetch("/api/runs/plan?preset=standard&policy=llm");
+        const plan = planResponse.ok ? await planResponse.json() : null;
+        if (!plan?.providerReady) {
+          showError("Add an AI service key above, or choose the free practice run.");
+          $("#apiKey").focus();
+          return;
+        }
+      }
       const payload = {
         brief: { ...input, founderRates },
         settings: settings(),
@@ -521,8 +543,14 @@ export function initSetup({ onStarted, onStopped, onError }) {
   });
 
   for (const radio of document.querySelectorAll('input[name="runMode"]')) {
-    radio.addEventListener("change", renderPlan);
+    radio.addEventListener("change", () => {
+      syncAISettings();
+      renderPlan();
+    });
   }
+  $("#apiKey")?.addEventListener("input", () => {
+    if (runMode() === "model") renderPlan();
+  });
 
   // Typing a plan item changes what the run will return, so the estimate says so
   // before the button is pressed rather than after the money is spent.

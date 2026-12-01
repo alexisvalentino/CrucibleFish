@@ -8,6 +8,7 @@
 // Contract: docs/interfaces.md I5.
 
 import { DECISION_SCHEMA, POST_SCHEMA } from "../../schemas.mjs";
+import { createRulePolicy } from "./rule.mjs";
 
 const ACTIONS = new Set(["engage", "trial", "adopt", "pay", "lapse", "churn", "ignore"]);
 
@@ -89,6 +90,9 @@ function toDecision(entry, agent) {
  */
 export function createModelPolicy({ requestJson, settings = {}, model, batchSize = 30, ceiling = null, concurrency = 1, temperature = 0.7, maxTokens = 4000, composePosts = false, signal } = {}) {
   if (typeof requestJson !== "function") throw new Error("createModelPolicy needs a requestJson function.");
+  const ruleFallback = createRulePolicy();
+  let usingRules = false;
+  let fallbackReason = null;
 
   const policy = {
     name: "llm",
@@ -98,20 +102,26 @@ export function createModelPolicy({ requestJson, settings = {}, model, batchSize
     degradedReason: null,
     batches: 0,
     async decide({ tick, engine, agents, feed, rng }) {
-      policy.degraded = false;
-      policy.degradedReason = null;
+      policy.degraded = usingRules;
+      policy.degradedReason = fallbackReason;
       policy.degradedAgents = [];
       const affected = new Set();
       const decisions = new Map();
       const queue = [];
       for (let index = 0; index < agents.length; index += batchSize) queue.push(agents.slice(index, index + batchSize));
 
-      const planned = queue.filter((batch) => batch.length).length;
-      const room = ceiling === null ? Number.POSITIVE_INFINITY : Math.max(0, ceiling - policy.calls);
-      const runnable = Number.isFinite(room) ? queue.slice(0, room) : queue;
-      if (runnable.length < planned) markDegraded("call budget reached");
+      const applyRules = async (batch) => {
+        const fallback = await ruleFallback.decide({ tick, engine, agents: batch, feed, rng });
+        for (const decision of fallback) decisions.set(decision.agentId, decision);
+      };
 
       const runBatch = async (batch) => {
+        if (usingRules) { await applyRules(batch); return; }
+        if (ceiling !== null && policy.calls >= ceiling) {
+          activateRuleFallback("AI request limit reached; simple rules finished the run");
+          await applyRules(batch);
+          return;
+        }
         const payload = batch.map((agent) => line(agent, tick, engine));
         const brief = engine?.brief || {};
         const prompt = JSON.stringify({
@@ -138,12 +148,11 @@ export function createModelPolicy({ requestJson, settings = {}, model, batchSize
             maxTokens, temperature, signal, onAdditionalAttempt: additionalAttempt,
           });
         } catch (error) {
-          if (error.code !== "CALL_BUDGET") throw error;
-          markDegraded("call budget reached");
-          for (const agent of batch) {
-            affected.add(agent.id);
-            decisions.set(agent.id, { agentId: agent.id, action: "ignore", propensity: 0, reason: "", post: null });
-          }
+          if (isCancellation(error, signal)) throw error;
+          activateRuleFallback(error.code === "CALL_BUDGET"
+            ? "AI request limit reached; simple rules finished the run"
+            : "AI service unavailable; simple rules finished the run");
+          await applyRules(batch);
           return;
         }
         const list = Array.isArray(response?.decisions) ? response.decisions : [];
@@ -174,10 +183,9 @@ export function createModelPolicy({ requestJson, settings = {}, model, batchSize
         }
       };
 
-      for (let index = 0; index < runnable.length; index += concurrency) {
-        await Promise.all(runnable.slice(index, index + concurrency).map(runBatch));
+      for (let index = 0; index < queue.length; index += concurrency) {
+        await Promise.all(queue.slice(index, index + concurrency).map(runBatch));
       }
-      // Agents beyond the budget do nothing, and the log will say why.
       for (const agent of agents) {
         if (!decisions.has(agent.id)) {
           affected.add(agent.id);
@@ -188,7 +196,7 @@ export function createModelPolicy({ requestJson, settings = {}, model, batchSize
 
       // A separate, cheap pass writes the words. Without it the crowd keeps the
       // templated line the decision already produced.
-      if (composePosts) await composeFor(decisions, agents, tick, engine);
+      if (composePosts && !usingRules) await composeFor(decisions, agents, tick, engine);
 
       void feed;
       void rng;
@@ -200,9 +208,14 @@ export function createModelPolicy({ requestJson, settings = {}, model, batchSize
     const reasons = new Set([...(policy.degradedReason || "").split("; ").filter(Boolean), reason]);
     policy.degradedReason = [...reasons].join("; ");
   };
+  const activateRuleFallback = (reason) => {
+    usingRules = true;
+    fallbackReason = reason;
+    policy.degraded = true;
+    policy.degradedReason = reason;
+  };
   const additionalAttempt = () => {
     if (ceiling !== null && policy.calls >= ceiling) {
-      markDegraded("call budget reached");
       const error = new Error("The AI request limit was reached.");
       error.code = "CALL_BUDGET";
       throw error;
@@ -218,7 +231,7 @@ export function createModelPolicy({ requestJson, settings = {}, model, batchSize
   async function composeFor(decisions, agents, tick, engine) {
     const speakers = agents.filter((agent) => decisions.get(agent.id)?.post);
     if (!speakers.length) return;
-    if (ceiling !== null && policy.calls >= ceiling) { markDegraded("call budget reached"); return; }
+    if (ceiling !== null && policy.calls >= ceiling) { markDegraded("AI request limit reached; simple messages kept"); return; }
     const queue = [];
     for (let index = 0; index < speakers.length; index += batchSize) queue.push(speakers.slice(index, index + batchSize));
     const room = ceiling === null ? Number.POSITIVE_INFINITY : Math.max(0, ceiling - policy.calls);
@@ -245,8 +258,10 @@ export function createModelPolicy({ requestJson, settings = {}, model, batchSize
           schema: POST_SCHEMA, schemaName: "day_posts", maxTokens: 1200, temperature: 0.8, signal, onAdditionalAttempt: additionalAttempt,
         });
       } catch (error) {
-        if (error.code !== "CALL_BUDGET") throw error;
-        markDegraded("call budget reached");
+        if (isCancellation(error, signal)) throw error;
+        markDegraded(error.code === "CALL_BUDGET"
+          ? "AI request limit reached; simple messages kept"
+          : "AI message writing unavailable; simple messages kept");
         return;
       }
       const byId = new Map(batch.map((agent) => [agent.id, agent]));
@@ -261,4 +276,8 @@ export function createModelPolicy({ requestJson, settings = {}, model, batchSize
     }
   }
   return policy;
+}
+
+function isCancellation(error, signal) {
+  return Boolean(signal?.aborted || error?.name === "AbortError" || error?.code === "ABORT_ERR" || error?.code === "ERR_CANCELED");
 }

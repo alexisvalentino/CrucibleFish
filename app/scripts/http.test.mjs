@@ -102,6 +102,7 @@ test("browser modules and the app shell are served with executable MIME types", 
   const optionalResearch = shellHtml.indexOf('<details class="setup-more" id="setupMore">');
   assert.ok(featureReview >= 0 && featureReview < optionalResearch, "feature review is visible before optional research is opened");
   assert.match(shellHtml, /Get feedback on each feature/);
+  assert.match(shellHtml, /up to five features customers can use today and two ideas to try next/i);
   assert.match(shellHtml, /data-pane="activity"/);
   assert.match(shellHtml, /role="dialog" aria-modal="true"/);
   assert.doesNotMatch(shellHtml, /chat-panel|id="chatInput"|conversation/i);
@@ -490,8 +491,9 @@ test("a model policy is accepted when a key is present, and the run records its 
   assert.ok(manifest.usage.calls <= 6, "the ceiling was respected");
 });
 
-test("a provider failure preserves the AI requests already attempted", async (t) => {
-  const { base, runsDir } = await fixture(t, { requestJson: async () => { throw new Error("provider unavailable"); } });
+test("a provider failure preserves attempted requests and finishes with simple rules", async (t) => {
+  const providerCalls = [];
+  const { base, runsDir } = await fixture(t, { requestJson: async () => { providerCalls.push(1); throw new Error("provider unavailable"); } });
   const started = await fetch(base + "/api/runs", {
     method: "POST", headers: { "content-type": "application/json" },
     body: JSON.stringify({
@@ -502,9 +504,12 @@ test("a provider failure preserves the AI requests already attempted", async (t)
   });
   const { id } = await started.json();
   const view = await waitForRun(base, id);
-  assert.equal(view.status, "error");
+  assert.equal(view.status, "complete", `run ended as ${view.status}: ${view.error || "no error recorded"}`);
+  assert.ok(view.degradedTicks >= 1, "the run discloses that AI stopped working");
+  assert.equal(providerCalls.length, 1, "the run does not keep retrying a provider that failed");
   const manifest = JSON.parse(fs.readFileSync(path.join(runsDir, id, "manifest.json"), "utf8"));
   assert.equal(manifest.usage.calls, 1);
+  assert.equal(manifest.status, "complete");
 });
 
 test("a zero ceiling means no provider call at all, and the run says it was degraded", async (t) => {
@@ -604,6 +609,7 @@ test("the plan endpoint resolves presets and estimates calls without spending", 
   const model = await (await fetch(`${base}/api/runs/plan?preset=standard&policy=llm`)).json();
   assert.ok(model.estimatedCalls > 0);
   assert.ok(model.estimatedCalls <= model.ceiling, "the estimate never exceeds its own cap");
+  assert.equal(typeof model.providerReady, "boolean", "setup can explain whether an AI key is already configured without exposing it");
 
   const deep = await (await fetch(`${base}/api/runs/plan?preset=deep&policy=hybrid`)).json();
   assert.equal(deep.agents, 300);

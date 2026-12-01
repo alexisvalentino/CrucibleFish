@@ -204,14 +204,14 @@
 
         <section class="setup-step" aria-labelledby="stepPivot">
           <h2 id="stepPivot">Get feedback on each feature <em>Optional</em></h2>
-          <p class="setup-note">Add what customers can use today and one or two ideas you may try next. The report gives each a clear verdict, explains the clue, and suggests a test with real customers. The simulation does not test features one by one, so use these verdicts to choose what to validate.</p>
+          <p class="setup-note">Choose up to five features customers can use today and two ideas to try next. The report gives each a clear verdict, explains the clue, and suggests a test with real customers. The simulation does not test features one by one, so use these suggestions to choose what to validate.</p>
           <div class="form-grid two">
             <label class="field"><span>What can customers use today?</span>
               <textarea id="currentPlan" rows="3" maxlength="4000" placeholder="One feature per line. Say what it helps a customer do."></textarea>
-              <small>List up to 12. For example: “Find a nearby vet” or “Save pet health records.”</small></label>
+              <small>Choose your top five. For example: “Find a nearby vet” or “Save pet health records.”</small></label>
             <label class="field"><span>What might you try next?</span>
               <textarea id="futurePlan" rows="3" maxlength="4000" placeholder="One idea per line. Example: Let owners scan paper vet records."></textarea>
-              <small>List up to 12. New ideas are not tested in this run; the report will suggest how to compare one with today's offer.</small></label>
+              <small>List up to two. New ideas are not tested in this run; the report will suggest how to compare one with today's offer.</small></label>
           </div>
           <label class="field"><span>How will you decide after the customer test? <em>Optional</em></span>
             <textarea id="realWorldTestRule" rows="2" maxlength="1000" placeholder="Example: Keep it if 4 of 5 people finish the task without help."></textarea>
@@ -229,8 +229,28 @@
             <label class="check-field">
               <input type="radio" name="runMode" value="model">
               <span><strong>AI-assisted run — provider may charge</strong>
-                <small>AI helps choose what example customers do each day. It uses the same general groups. Your provider may charge for up to 100 requests; the run continues without AI calls after that.</small></span>
+                <small>AI helps choose what example customers do each day. It uses the same general groups as the free run. Your provider may charge for up to 100 requests. If AI stops working or the limit is reached, simple rules finish the run and the report says so.</small></span>
             </label>
+          </div>
+          <div class="setup-ai-connection setup-step" id="aiSetupInline" hidden>
+            <h2>Connect an AI service</h2>
+            <p class="setup-note">Use a key already set up on this computer, or add one below. The free practice run never needs a key.</p>
+            <p class="setup-note" id="aiSetupStatus" role="status">Checking whether an AI key is already set up…</p>
+            <label class="field"><span>AI service key <em>Optional if already set up</em></span>
+              <input id="apiKey" type="password" autocomplete="off" placeholder="Paste your key here">
+              <small>Your key is sent to this app on this device and used to contact your AI service.</small></label>
+            <details class="setup-details">
+              <summary>Advanced AI settings</summary>
+              <div class="form-grid two">
+                <label class="field"><span>AI model</span>
+                  <input id="model" placeholder="For example, gpt-4o" autocomplete="off"></label>
+                <label class="field"><span>Faster AI model <em>Optional</em></span>
+                  <input id="fastModel" placeholder="For example, gpt-4o-mini" autocomplete="off"></label>
+              </div>
+              <label class="field"><span>Custom AI service address <em>Optional</em></span>
+                <input id="baseUrl" type="url" placeholder="https://api.openai.com/v1">
+                <small>Only change this if your AI service gave you a custom address.</small></label>
+            </details>
           </div>
           <details class="setup-details plan-details">
             <summary>Run details</summary>
@@ -240,7 +260,7 @@
         </section>
 
         <details class="setup-more" id="setupMore">
-          <summary>Add research, business details, or AI settings (optional)</summary>
+          <summary>Add research or business details (optional)</summary>
           <div class="setup-more-body">
             <section class="setup-step" aria-labelledby="stepEvidence">
               <h2 id="stepEvidence">Research and notes</h2>
@@ -276,25 +296,6 @@
                 <small>Location can affect prices and alternatives.</small></label>
             </section>
 
-            <section class="setup-step" aria-labelledby="stepProvider">
-              <h2 id="stepProvider">AI settings <em>Optional</em></h2>
-              <p class="setup-note">Only needed for the AI-assisted run. The free practice run does not need an AI key.</p>
-              <details class="setup-details">
-                <summary>Enter or change AI settings</summary>
-                <label class="field"><span>Key from your AI service</span>
-                  <input id="apiKey" type="password" autocomplete="off" placeholder="Paste your key here">
-                  <small>Your key is sent to the app on this device and used to contact your AI service.</small></label>
-                <div class="form-grid two">
-                  <label class="field"><span>AI model</span>
-                    <input id="model" placeholder="For example, gpt-4o" autocomplete="off"></label>
-                  <label class="field"><span>Faster AI model <em>Optional</em></span>
-                    <input id="fastModel" placeholder="For example, gpt-4o-mini" autocomplete="off"></label>
-                </div>
-                <label class="field"><span>Custom AI service URL <em>Optional</em></span>
-                  <input id="baseUrl" type="url" placeholder="https://api.openai.com/v1">
-                  <small>Only change this if your AI service gave you a custom address.</small></label>
-              </details>
-            </section>
           </div>
         </details>
       </div>

@@ -69,7 +69,8 @@ test("current and future plans are optional, and their absence is a complete ans
   assert.equal(pivot.futurePlan, "Tip split");
 
   assert.throws(() => validateStartupInput({ ...CORE, currentPlan: "x".repeat(4001) }), /current plan under 4,000/);
-  assert.throws(() => validateStartupInput({ ...CORE, currentPlan: Array.from({ length: 13 }, (_, index) => `Feature ${index + 1}`).join("\n") }), /up to 12/i);
+  assert.throws(() => validateStartupInput({ ...CORE, currentPlan: Array.from({ length: 6 }, (_, index) => `Feature ${index + 1}`).join("\n") }), /up to 5/i);
+  assert.throws(() => validateStartupInput({ ...CORE, futurePlan: Array.from({ length: 3 }, (_, index) => `Idea ${index + 1}`).join("\n") }), /up to 2/i);
   assert.throws(() => validateStartupInput({ ...CORE, futurePlan: "x".repeat(201) }), /to 200 characters or fewer/i);
   assert.throws(() => validateStartupInput({ ...CORE, futurePlan: 12 }), /must be text/i);
 });

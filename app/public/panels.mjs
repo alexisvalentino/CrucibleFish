@@ -66,6 +66,9 @@ function eventSummary(event) {
   if (event.type === "intervention.applied") return String(payload.detail || payload.label || "A change was applied").slice(0, 90);
   if (event.type === "policy.degraded") {
     const reason = String(payload.reason || "");
+    if (reason.includes("AI service unavailable")) return "The AI service stopped responding, so simple rules finished the run.";
+    if (reason.includes("AI request limit reached")) return "The AI request limit was reached, so simple rules finished the run.";
+    if (reason.includes("AI message writing unavailable")) return "AI could not write some customer messages, so simple messages were kept.";
     if (reason.includes("AI response incomplete") && reason.includes("call budget reached")) {
       return "The AI reply was incomplete and its request limit was reached; some customers were left unchanged.";
     }

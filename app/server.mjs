@@ -421,7 +421,7 @@ export function createAppServer(options = {}) {
           agents: url.searchParams.get("agents") ?? undefined,
           ticks: url.searchParams.get("ticks") ?? undefined,
         });
-        return send(res, 200, plan);
+        return send(res, 200, { ...plan, providerReady: Boolean(normalizeOpenAIConfig().apiKey) });
       }
       if (route === "/api/studio/runs" && req.method === "GET") {
         await ensureExamples();

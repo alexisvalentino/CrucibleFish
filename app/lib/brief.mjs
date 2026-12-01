@@ -10,7 +10,8 @@ const FIELD_LABELS = {
 const TEXT_FIELDS = ["websiteUrl", "businessModel", "targetGeography", "currentTraction", "unfairAdvantages", "proposedPricing", "seedMaterial", "currentPlan", "futurePlan", "realWorldTestRule"];
 const LIST_FIELDS = ["currentFeatures", "plannedRoadmapFeatures"];
 const PLAN_FIELDS = ["currentPlan", "futurePlan"];
-const MAX_PLAN_ITEMS = 12;
+export const MAX_CURRENT_PLAN_ITEMS = 5;
+export const MAX_FUTURE_PLAN_ITEMS = 2;
 const MAX_PLAN_ITEM_LENGTH = 200;
 const RATE_KEYS = ["awareness", "trial", "retention", "paid"];
 
@@ -49,7 +50,8 @@ export function validateStartupInput(input = {}) {
       .split(/\r?\n|;|\u2022/)
       .map((part) => part.replace(/^\s*(?:[-*+\u2022]|\d+[.)])\s*/, "").trim())
       .filter((part) => part.length >= 3);
-    if (items.length > MAX_PLAN_ITEMS) throw badRequest(`List up to ${MAX_PLAN_ITEMS} ${key === "currentPlan" ? "current features" : "possible changes"}.`);
+    const maxItems = key === "currentPlan" ? MAX_CURRENT_PLAN_ITEMS : MAX_FUTURE_PLAN_ITEMS;
+    if (items.length > maxItems) throw badRequest(`List up to ${maxItems} ${key === "currentPlan" ? "current features" : "possible changes"}.`);
     if (items.some((item) => item.length > MAX_PLAN_ITEM_LENGTH)) {
       throw badRequest(`Keep each ${key === "currentPlan" ? "feature" : "possible change"} to ${MAX_PLAN_ITEM_LENGTH} characters or fewer.`);
     }

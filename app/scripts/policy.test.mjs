@@ -127,7 +127,7 @@ test("the call ceiling is honoured and reported once per tick", async () => {
   assert.ok(calls.length <= 4, `ceiling must not be exceeded, saw ${calls.length}`);
   const degraded = engine.events.filter((event) => event.type === "policy.degraded");
   assert.ok(degraded.length >= 1, "the log says the budget ran out");
-  assert.equal(degraded[0].payload.reason, "call budget reached");
+  assert.equal(degraded[0].payload.reason, "AI request limit reached; simple rules finished the run");
   assert.equal(degraded[0].payload.ceiling, 4);
 });
 
@@ -143,8 +143,8 @@ test("provider retries count against the hard AI request ceiling", async () => {
   });
   const decisions = await policy.decide({ tick: 1, engine, agents: engine.agents, feed: new Map(), rng: engine.policyRng });
   assert.equal(policy.calls, 1, "a retry cannot spend beyond the configured ceiling");
-  assert.equal(policy.degradedReason, "call budget reached");
-  assert.ok(decisions.every((decision) => decision.action === "ignore"));
+  assert.equal(policy.degradedReason, "AI request limit reached; simple rules finished the run");
+  assert.ok(decisions.every((decision) => typeof decision.reason === "string" && decision.reason.length), "rule-based decisions fill the missing AI answer");
 });
 
 test("the hybrid policy spends its budget on the most connected agents", async () => {
