@@ -17,7 +17,7 @@ import { buildPopulation, buildGraph } from "./world/sample.mjs";
 export { buildPopulation, buildGraph };
 
 /** Bump whenever a generator changes, so a stored example is rebuilt rather than shown stale. */
-export const EXAMPLE_VERSION = 11;
+export const EXAMPLE_VERSION = 12;
 
 const PAWS_SEGMENTS = [
   { id: "seg_power_user", name: "Power users", share: 0.15, pains: ["loses the paper booklet", "wants the clinic to already know the history"], incumbents: ["Paper vet booklet"], channels: ["community:pet-owners-metro"], budgetBand: "mid", assumption: true, traits: { activity: 0.78, influence: 0.55, priceSensitivity: 0.45, skepticism: 0.3 } },
@@ -65,8 +65,8 @@ export const EXAMPLES = Object.freeze({
       targetGeography: "Metro Manila, Philippines",
       businessModel: "Free for owners; clinics and sitters pay for structured intake.",
       proposedPricing: "PHP 299 one-time vet e-consult",
-      currentPlan: "Community posts\nGetting started\nVet guidance\nDigital health records",
-      futurePlan: "Photo scan for paper health records\nVet guidance with a clinic handoff\nPaid clinic consultations",
+      currentPlan: "Community posts\nGetting started\nVet guidance\nDigital pet health records",
+      futurePlan: "Photo scan for paper health records\nBook a vet follow-up from the guidance screen",
       realWorldTestRule: "Review after five owner tests. If owners cannot add a pet record without help, fix that step before adding more features.",
       launchChannels: ["community:pet-owners-metro", "shortform:petcare-tips"],
       initialReach: 0.18,
@@ -102,8 +102,8 @@ export const EXAMPLES = Object.freeze({
       targetGeography: "Metro Manila, Philippines",
       businessModel: "Firms pay per seat; the partner approves the workpaper and the bookkeeper uses it daily.",
       proposedPricing: "PHP 2400 per seat per month",
-      currentPlan: "Spreadsheet month-end close\nManual receipt follow-up\nPartner workpaper review",
-      futurePlan: "Automatic receipt matching\nAI-assisted workpaper review\nClient document portal",
+      currentPlan: "Spreadsheet month-end close\nFirst useful receipt match\nManual receipt follow-up\nClient access controls",
+      futurePlan: "Automatic receipt matching\nFlag missing receipts before month-end",
       realWorldTestRule: "Review after five bookkeeper tests. Continue if they can reconcile a month and send a workpaper without retyping; fix the broken step before adding AI features if they cannot.",
       launchChannels: ["community:accounting-ph"],
       initialReach: 0.08,

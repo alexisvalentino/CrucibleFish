@@ -5,6 +5,8 @@ import { buildExampleRun, buildFixtureRun, FIXTURE_ID, buildPopulation, buildGra
 import { neutralSegments } from "../lib/world/segments.mjs";
 import { runToView, sessionToView } from "../lib/viewmodel.mjs";
 import { validateEvent, unjustifiedReturns } from "../lib/engine/eventlog.mjs";
+import { detectFindings } from "../lib/analyst/findings.mjs";
+import { planTriage } from "../lib/analyst/triage.mjs";
 import { createLegacySession } from "./fixtures/legacy.mjs";
 import { layoutNetwork, stageAt, stageCountsAt, STAGES, STAGE_STYLE, renderSegments, renderFlow, renderNetwork } from "../public/lens.mjs";
 import { renderTimeline, renderInspector, renderFeed, renderFeedFilters } from "../public/panels.mjs";
@@ -88,6 +90,28 @@ test("each worked example uses customer messages that fit its business", async (
   assert.doesNotMatch(tallyPosts, /pet|vet/i, "the accounting example does not inherit pet-care messages");
   const tallyReasons = tally.events.filter((event) => event.type === "agent.decided").map((event) => event.payload.reason).join(" ");
   assert.doesNotMatch(tallyReasons, /\b(pet|vet|clinic|record|vaccination)\b/i, "the accounting example's simulated choices use domain-neutral reasons");
+});
+
+test("each worked example demonstrates keep, fix, prototype and no-cut guidance", async () => {
+  const review = async (key) => {
+    const run = await buildExampleRun(key);
+    return planTriage({ run: { ...run, findings: detectFindings(run) }, brief: run.brief });
+  };
+
+  const paws = await review("pawsmatch");
+  assert.equal(paws.decision.word, "FIX FIRST");
+  assert.match(paws.actions[0].title, /Community posts/);
+  assert.match(paws.actions[1].title, /Getting started/);
+  assert.match(paws.actions[2].title, /paper health records/);
+  assert.equal(paws.actions[3].label, "DON'T CUT YET");
+
+  const tally = await review("tallyline");
+  assert.equal(tally.decision.word, "FIX FIRST");
+  assert.match(tally.actions[0].title, /Spreadsheet month-end close/);
+  assert.match(tally.actions[1].title, /First useful receipt match/);
+  assert.match(tally.actions[2].title, /Automatic receipt matching/);
+  assert.equal(tally.actions[3].label, "DON'T CUT YET");
+  assert.deepEqual(tally.planReview.current.map((item) => item.verdict), ["FOCUS NEXT", "FIX FIRST", "CHECK WITH CUSTOMERS", "TEST BEFORE CUTTING"]);
 });
 
 test("the fixture has a real graph, exact segment mix and 30 ticks", () => {
