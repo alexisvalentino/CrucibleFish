@@ -312,6 +312,10 @@ test("the studio lists runs and serves a view and a log for the seeded fixture",
   const log = await (await fetch(`${base}/api/runs/fixture-pawsmatch/log?limit=20&type=post.created`)).json();
   assert.ok(log.events.length > 0);
   assert.ok(log.events.every((event) => event.type === "post.created"));
+  const actor = log.events[0].actor;
+  const personLog = await (await fetch(`${base}/api/runs/fixture-pawsmatch/log?actor=${encodeURIComponent(actor)}&limit=500`)).json();
+  assert.ok(personLog.events.length > 0);
+  assert.ok(personLog.events.every((event) => event.actor === actor), "a report can load one customer's recorded path");
 
   assert.equal((await fetch(`${base}/api/runs/nope/view`)).status, 404);
   assert.equal((await fetch(`${base}/api/runs/..%2Fescape/view`)).status, 400);
@@ -973,7 +977,8 @@ test("a run with no plan has no pivot, and the triage says so rather than invent
   assert.equal(view.hasPivot, false);
   const triage = await (await fetch(`${base}/api/runs/${id}/triage`)).json();
   assert.equal(triage.hasPivot, false);
-  assert.equal(triage.decision?.word, "TEST");
+  assert.equal(triage.decision?.word, "UNCLEAR");
+  assert.match(triage.decision?.title || "", /No clear pattern/i);
   assert.match(triage.decision?.next || "", /five real people/i);
   assert.deepEqual([triage.keep, triage.narrow, triage.remove], [[], [], []]);
   assert.equal(triage.sentence, "");

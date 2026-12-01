@@ -86,6 +86,8 @@ test("each worked example uses customer messages that fit its business", async (
   const tallyPosts = tally.events.filter((event) => event.type === "post.created").map((event) => event.payload.text).join(" ");
   assert.match(tallyPosts, /receipt|workpaper|reconcil|month-end/i);
   assert.doesNotMatch(tallyPosts, /pet|vet/i, "the accounting example does not inherit pet-care messages");
+  const tallyReasons = tally.events.filter((event) => event.type === "agent.decided").map((event) => event.payload.reason).join(" ");
+  assert.doesNotMatch(tallyReasons, /\b(pet|vet|clinic|record|vaccination)\b/i, "the accounting example's simulated choices use domain-neutral reasons");
 });
 
 test("the fixture has a real graph, exact segment mix and 30 ticks", () => {
@@ -466,7 +468,7 @@ test("the report renders from the view model with its limits and provenance", as
     const previous = globalThis.document.querySelector;
     globalThis.document.querySelector = (selector) => (selector === "#reportRoot" ? reportRoot : selector === "#printReportBtn" ? printButton : null);
     globalThis.document.title = "";
-    const { render, reportTick, reportAvailability, summaryParagraph } = await import("../public/report.mjs");
+    const { render, reportTick, reportAvailability, summaryParagraph, selectCustomerPaths, customerJourneySteps } = await import("../public/report.mjs");
     const { view } = fixtureView();
     assert.equal(reportAvailability({ status: "complete" }), null, "finished runs can be reported");
     assert.match(reportAvailability({ status: "running" }), /still running/i);
@@ -486,6 +488,24 @@ test("the report renders from the view model with its limits and provenance", as
     assert.match(frictionSummary, /15 example customers stopped for the same simulated reason on day 10/);
     assert.match(frictionSummary, /not real customer feedback/);
     assert.doesNotMatch(frictionSummary, /same simulated reason.*same simulated reason/);
+
+    const pathView = { agents: [
+      { id: "pay", name: "Pat Pay", segmentName: "Everyday customers", stage: "paying", changes: [{ tick: 1, stage: "aware" }, { tick: 4, stage: "paying" }] },
+      { id: "use", name: "Uma User", segmentName: "People who try new ideas early", stage: "active", changes: [{ tick: 1, stage: "aware" }, { tick: 3, stage: "active" }] },
+      { id: "leave", name: "Lee Leaves", segmentName: "People on a tight budget", stage: "churned", changes: [{ tick: 1, stage: "aware" }, { tick: 2, stage: "trial" }, { tick: 7, stage: "churned" }] },
+      { id: "quiet", name: "Quinn Quiet", segmentName: "Everyday customers", stage: "unaware", changes: [] },
+    ] };
+    const selectedPaths = selectCustomerPaths(pathView, 10);
+    assert.deepEqual(selectedPaths.map((path) => path.stage), ["paying", "active", "churned"]);
+    const journeyEvents = [
+      { type: "agent.decided", actor: "leave", tick: 2, payload: { action: "trial", reason: "The first step seems easy." } },
+      { type: "agent.state_changed", actor: "leave", tick: 2, payload: { from: "aware", to: "trial" } },
+      { type: "agent.decided", actor: "leave", tick: 7, payload: { action: "churn", reason: "It took more effort than it saved." } },
+      { type: "agent.state_changed", actor: "leave", tick: 7, payload: { from: "lapsed", to: "churned" } },
+    ];
+    const journey = customerJourneySteps(selectedPaths[2].agent, journeyEvents, 10);
+    assert.deepEqual(journey.map((step) => [step.day, step.label]), [[3, "Tried it"], [8, "Left for good"]]);
+    assert.equal(journey[0].reason, "The first step seems easy.");
 
     // A run with findings, a pivot and one measured band: the report's whole front page.
     const findings = [
@@ -528,13 +548,20 @@ test("the report renders from the view model with its limits and provenance", as
       },
     }, 14, {
       triage,
+      customerJourneys: [{
+        agent: { id: "m1", name: "Mia Reyes", segmentName: "Everyday customers", city: "Makati", occupation: "Teacher" },
+        stage: "lapsed",
+        events: [
+          { type: "agent.decided", actor: "m1", tick: 5, payload: { action: "lapse", reason: "I could not find a useful result." } },
+          { type: "agent.state_changed", actor: "m1", tick: 5, payload: { from: "active", to: "lapsed" } },
+        ],
+      }],
       degradedEvents: [
         { tick: 10, payload: { reason: "AI response incomplete" } },
         { tick: 12, payload: { reason: "call budget reached" } },
       ],
     });
     assert.equal(printButton.disabled, false, "a finished run can be saved as a PDF");
-    const text = JSON.stringify(reportRoot, (key, value) => (key === "children" ? value : value));
     assert.ok(reportRoot.children.length > 4, "the report has sections");
     const serialised = [];
     const walk = (node) => { if (typeof node.textContent === "string" && node.textContent) serialised.push(node.textContent); for (const child of node.children) walk(child); };
@@ -553,6 +580,11 @@ test("the report renders from the view model with its limits and provenance", as
     // The digestible front page: a paragraph, the findings, and the triage.
     assert.match(flat, /Summary/);
     assert.match(flat, /By day 15, \d+ of them were still using it/);
+    assert.match(flat, /Example customer paths/);
+    assert.match(flat, /Mia Reyes/);
+    assert.match(flat, /Day 6 · Stopped for now/);
+    assert.match(flat, /Computer-generated reason/);
+    assert.match(flat, /I could not find a useful result/);
     assert.match(flat, /Patterns in this run/);
     assert.match(flat, /Decision for your next step/);
     assert.match(flat, /Compare the current version with one new idea/);
@@ -623,6 +655,5 @@ test("the report renders from the view model with its limits and provenance", as
     assert.match(noPlan.join(" | "), /TEST/);
     assert.match(noPlan.join(" | "), /Show the idea to five target customers/);
     assert.match(noPlan.join(" | "), /No features or new ideas were added for this run/);
-    void text;
   } finally { restore(); }
 });

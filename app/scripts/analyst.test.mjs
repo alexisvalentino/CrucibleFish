@@ -347,9 +347,60 @@ test("no plan means no pivot, and the triage says so instead of guessing", async
   assert.equal(triage.hasPivot, false);
   assert.equal(triage.keep.length + triage.narrow.length + triage.remove.length, 0, "nothing is assessed without a plan");
   assert.match(triageSentence(triage), /^$/);
-  assert.equal(triage.decision.word, "TEST", "a run without a pivot still gives a useful next action");
+  assert.notEqual(triage.decision.word, "TEST", "the decision headline should reflect the run's clearest pattern");
   assert.match(triage.decision.next, /five real people/i);
   assert.match(triage.decision.reason, /simulation/i);
+});
+
+test("a repeated simulated drop-off gets a direct first action without a feature list", () => {
+  const triage = planTriage({
+    run: {
+      population: { agents: [], segments: [] },
+      events: [],
+      findings: [{
+        kind: "friction",
+        title: "6 example customers stopped with the same simulated reason",
+        detail: "The simulation assigned this reason to 6 example customers who stopped: “It took too much effort.”",
+        eventSeqs: [1, 2, 3],
+        weight: 6,
+      }],
+    },
+    brief: {},
+  });
+
+  assert.equal(triage.decision.word, "CHECK FIRST");
+  assert.match(triage.decision.title, /stopping point/i);
+  assert.match(triage.decision.reason, /simulation/i);
+  assert.match(triage.decision.next, /five real people/i);
+});
+
+test("a positive simulated spread gets a repeatable next action without a feature list", () => {
+  const triage = planTriage({
+    run: {
+      population: { agents: [], segments: [] },
+      events: [],
+      findings: [{
+        kind: "cascade",
+        title: "One message reached 12 people; 5 later started using the idea",
+        detail: "A computer-made message was followed by more example customers starting to use the idea.",
+        eventSeqs: [1, 2],
+        weight: 12,
+      }],
+    },
+    brief: {},
+  });
+
+  assert.equal(triage.decision.word, "RETEST");
+  assert.match(triage.decision.title, /message/i);
+  assert.match(triage.decision.next, /five real people/i);
+  assert.match(triage.decision.reason, /simulation/i);
+});
+
+test("a run with no repeatable pattern says the signal is unclear", () => {
+  const triage = planTriage({ run: { population: { agents: [], segments: [] }, events: [], findings: [] }, brief: {} });
+  assert.equal(triage.decision.word, "UNCLEAR");
+  assert.match(triage.decision.title, /no clear pattern/i);
+  assert.match(triage.decision.next, /five real people/i);
 });
 
 test("repeated simulated friction is not presented as something to keep", () => {

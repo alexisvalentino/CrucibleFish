@@ -273,6 +273,10 @@ function matchingBranchChange(item, run) {
   }) || null;
 }
 
+function sentenceBody(text, fallback) {
+  return String(text || fallback).trim().replace(/[.!?]+$/, "");
+}
+
 function proposedPlanAction(item, hasCurrent, run) {
   const applied = matchingBranchChange(item, run);
   if (applied) {
@@ -371,17 +375,52 @@ function decisionFor(result, run) {
   if (!result.hasPivot) {
     const findings = result.clicked || [];
     const topFriction = findings.find((finding) => finding.kind === "friction");
+    const topGroup = findings.find((finding) => finding.kind === "segment-divergence");
     const topPositive = findings.find((finding) => POSITIVE_KINDS.has(finding.kind));
-    const reason = topFriction
-      ? `The clearest pattern was a repeated reason for stopping in this simulation: ${topFriction.title.toLowerCase()}. Treat it as a question for real customers, not as customer feedback.`
-      : topPositive
-        ? `The clearest pattern in this simulation was ${topPositive.title.toLowerCase()}. It is a lead to check with real people, not proof that the idea will work.`
-        : "This run did not show a clear repeated pattern, so it cannot give a go-or-no-go answer.";
     const guidance = actionPlanFor(topFriction || topPositive || {});
+
+    if (topFriction) {
+      return {
+        word: "CHECK FIRST",
+        title: "Check the repeated stopping point before adding features.",
+        reason: topFriction.detail || "Several example customers stopped for a similar simulated reason. Check it with real people before changing the product.",
+        next: guidance.nextTest,
+        measure: guidance.measure,
+        decisionRule: guidance.decisionRule,
+      };
+    }
+
+    if (topGroup) {
+      const group = String(topGroup.title || "the group that responded differently").replace(/ ended .*/i, "");
+      const groupGuidance = actionPlanFor(topGroup);
+      return {
+        word: "FOCUS",
+        title: `Check the next task with ${group.toLowerCase()} first.`,
+        reason: `${sentenceBody(topGroup.detail, "The example groups responded differently.")}. These groups are assumptions; confirm the difference with real customers.`,
+        next: groupGuidance.nextTest,
+        measure: groupGuidance.measure,
+        decisionRule: groupGuidance.decisionRule,
+      };
+    }
+
+    if (topPositive) {
+      const repeat = topPositive.kind === "tipping-point";
+      return {
+        word: repeat ? "REPEAT" : "RETEST",
+        title: repeat
+          ? "Repeat this jump before building around it."
+          : "Retest the message that spread before building around it.",
+        reason: `${sentenceBody(topPositive.detail, topPositive.title)}. This is a clue from the simulation, not proof that the change caused the result.`,
+        next: guidance.nextTest,
+        measure: guidance.measure,
+        decisionRule: guidance.decisionRule,
+      };
+    }
+
     return {
-      word: "TEST",
-      title: "Test the idea with real customers before committing.",
-      reason,
+      word: "UNCLEAR",
+      title: "No clear pattern yet. Test the main task with real customers.",
+      reason: "This run did not show a repeated behavior or a clear difference between groups, so it cannot point to a stronger next move yet.",
       next: guidance.nextTest,
       measure: guidance.measure,
       decisionRule: guidance.decisionRule,

@@ -167,7 +167,7 @@ export function createRunStore(rootDir) {
     return events.length;
   }
 
-  async function readEvents(runId, { from, to, type } = {}) {
+  async function readEvents(runId, { from, to, type, actor } = {}) {
     if (!validId(runId)) return [];
     let raw = "";
     try { raw = await fs.readFile(paths(runId).events, "utf8"); } catch { return []; }
@@ -179,7 +179,8 @@ export function createRunStore(rootDir) {
     return events.filter((event) =>
       (from === undefined || event.tick >= from) &&
       (to === undefined || event.tick <= to) &&
-      (!type || event.type === type));
+      (!type || event.type === type) &&
+      (!actor || event.actor === actor));
   }
 
   const writeMetrics = (runId, metrics) => writeJson(paths(runId).metrics, metrics, { indent: 0 });

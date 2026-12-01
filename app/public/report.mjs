@@ -130,6 +130,66 @@ export function reportTick(seriesLength, requestedDay) {
   return Number.isInteger(requested) ? Math.max(0, Math.min(requested, lastTick)) : lastTick;
 }
 
+const JOURNEY_LABELS = Object.freeze({
+  trial: "Tried it",
+  active: "Started using it",
+  paying: "Started paying",
+  lapsed: "Stopped for now",
+  churned: "Left for good",
+});
+
+/** Select distinct example paths from the outcomes visible on the chosen day. */
+export function selectCustomerPaths(view, tick, limit = 3) {
+  const candidates = (view?.agents || []).map((agent) => ({
+    agent,
+    stage: stageAt(agent, tick),
+    steps: (agent.changes || []).filter((change) => change.tick <= tick).length,
+  }));
+  const selected = [];
+  const used = new Set();
+  const addBest = (predicate) => {
+    if (selected.length >= limit) return;
+    const candidate = candidates
+      .filter((item) => !used.has(item.agent.id) && predicate(item.stage))
+      .sort((a, b) => b.steps - a.steps || String(a.agent.id).localeCompare(String(b.agent.id)))[0];
+    if (!candidate) return;
+    used.add(candidate.agent.id);
+    selected.push({ ...candidate, events: [] });
+  };
+
+  addBest((stage) => stage === "paying");
+  addBest((stage) => stage === "active");
+  addBest((stage) => stage === "lapsed" || stage === "churned");
+  while (selected.length < limit) {
+    addBest((stage) => stage !== "unaware");
+    if (selected.length >= limit || candidates.every((item) => used.has(item.agent.id) || item.stage === "unaware")) break;
+  }
+  return selected.map(({ agent, stage }) => ({ agent, stage, events: [] }));
+}
+
+/** Return the recorded stage changes and their matching simulated reasons. */
+export function customerJourneySteps(agent, events = [], tick = Number.POSITIVE_INFINITY) {
+  const relevant = (events || []).filter((event) => event.actor === agent?.id && event.tick <= tick);
+  const reasons = new Map(relevant
+    .filter((event) => event.type === "agent.decided" && event.payload?.action !== "ignore")
+    .map((event) => [event.tick, String(event.payload?.reason || "")]));
+  let changes = relevant
+    .filter((event) => event.type === "agent.state_changed" && JOURNEY_LABELS[event.payload?.to])
+    .sort((a, b) => a.tick - b.tick || (a.seq || 0) - (b.seq || 0))
+    .map((event) => ({ tick: event.tick, stage: event.payload.to, reason: reasons.get(event.tick) || "" }));
+
+  if (!changes.length) {
+    changes = (agent?.changes || [])
+      .filter((change) => change.tick <= tick && JOURNEY_LABELS[change.stage])
+      .map((change) => ({ tick: change.tick, stage: change.stage, reason: "" }));
+  }
+  return changes.slice(-4).map((change) => ({
+    day: change.tick + 1,
+    label: JOURNEY_LABELS[change.stage],
+    reason: change.reason,
+  }));
+}
+
 export function reportAvailability(view) {
   if (view?.status === "complete") return null;
   if (view?.status === "running") {
@@ -209,6 +269,47 @@ function degradedPolicyNotice(events = []) {
   }
   const dayLabel = days ? " · " + days + " day" + (days === 1 ? "" : "s") : "";
   return el("p", "rep-caveat rep-degraded", "AI run note" + dayLabel + ": " + details.join(" ") + " Treat these patterns as questions to check with real customers, not a final verdict.");
+}
+
+function customerJourneysSection(paths = [], tick = 0) {
+  const box = section("Example customer paths", "A few computer-made profiles from this run. Their names and reasons are generated, not interview feedback.");
+  box.className += " rep-customer-paths";
+  if (!paths.length) {
+    box.append(el("p", "rep-note", `No example customer moved beyond hearing about the idea by day ${tick + 1}.`));
+    return box;
+  }
+
+  const grid = el("div", "rep-path-grid");
+  for (const path of paths) {
+    const agent = path.agent || {};
+    const card = el("article", "rep-customer-path");
+    const head = el("div", "rep-path-head");
+    head.append(el("strong", null, agent.name || "Example customer"));
+    head.append(el("span", "rep-path-status", STAGE_LABELS[path.stage] || "Example path"));
+    card.append(head);
+    const context = [agent.segmentName, agent.city, agent.occupation].filter(Boolean).join(" · ");
+    if (context) card.append(el("p", "rep-path-context", context));
+
+    const steps = customerJourneySteps(agent, path.events, tick);
+    if (steps.length) {
+      const list = el("ol", "rep-journey-steps");
+      for (const step of steps) {
+        const item = el("li", "rep-journey-step");
+        item.append(el("strong", null, `Day ${step.day} · ${step.label}`));
+        if (step.reason) {
+          item.append(el("small", null, "Computer-generated reason"));
+          item.append(el("p", null, step.reason));
+        }
+        list.append(item);
+      }
+      card.append(list);
+    } else {
+      card.append(el("p", "rep-note", "No later change was recorded for this person by the selected day."));
+    }
+    grid.append(card);
+  }
+  box.append(grid);
+  return box;
 }
 
 function findingCard(finding) {
@@ -436,6 +537,8 @@ function render(view, tick, extra = {}) {
   }
   root.append(summary);
 
+  root.append(customerJourneysSection(extra.customerJourneys || [], tick));
+
   const triageBox = triageSection(triage);
   if (triageBox) root.append(triageBox);
 
@@ -579,7 +682,19 @@ async function boot() {
       triageError = true;
     }
     const tick = reportTick(view.series.length, params.get("tick"));
-    render(view, tick, { triage, triageError, degradedEvents });
+    const customerPaths = selectCustomerPaths(view, tick);
+    const customerJourneys = await Promise.all(customerPaths.map(async (path) => {
+      try {
+        const url = `/api/runs/${encodeURIComponent(runId)}/log?actor=${encodeURIComponent(path.agent.id)}&limit=500`;
+        const response = await fetch(url);
+        if (!response.ok) return path;
+        const data = await response.json();
+        return { ...path, events: data.events || [] };
+      } catch {
+        return path;
+      }
+    }));
+    render(view, tick, { triage, triageError, degradedEvents, customerJourneys });
   } catch (error) {
     root.setAttribute("aria-busy", "false");
     root.textContent = "";

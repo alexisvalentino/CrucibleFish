@@ -483,6 +483,7 @@ export function createAppServer(options = {}) {
           from: url.searchParams.has("from") ? Number(url.searchParams.get("from")) : undefined,
           to: url.searchParams.has("to") ? Number(url.searchParams.get("to")) : undefined,
           type: clean(url.searchParams.get("type"), 60) || undefined,
+          actor: clean(url.searchParams.get("actor"), 40) || undefined,
         });
         const limit = Math.min(50000, Math.max(1, Number(url.searchParams.get("limit")) || 400));
         const selected = events.length > limit ? events.slice(-limit) : events;
