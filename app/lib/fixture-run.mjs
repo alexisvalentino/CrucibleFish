@@ -17,7 +17,7 @@ import { buildPopulation, buildGraph } from "./world/sample.mjs";
 export { buildPopulation, buildGraph };
 
 /** Bump whenever a generator changes, so a stored example is rebuilt rather than shown stale. */
-export const EXAMPLE_VERSION = 10;
+export const EXAMPLE_VERSION = 11;
 
 const PAWS_SEGMENTS = [
   { id: "seg_power_user", name: "Power users", share: 0.15, pains: ["loses the paper booklet", "wants the clinic to already know the history"], incumbents: ["Paper vet booklet"], channels: ["community:pet-owners-metro"], budgetBand: "mid", assumption: true, traits: { activity: 0.78, influence: 0.55, priceSensitivity: 0.45, skepticism: 0.3 } },

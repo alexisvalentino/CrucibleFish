@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createModelPolicy } from "../lib/engine/policies/llm.mjs";
 import { createHybridPolicy, selectCore } from "../lib/engine/policies/hybrid.mjs";
+import { createRulePolicy } from "../lib/engine/policies/rule.mjs";
 import { createEngine, runTicks } from "../lib/engine/tick.mjs";
 import { neutralSegments } from "../lib/world/segments.mjs";
 import { buildPopulation, buildGraph } from "../lib/world/sample.mjs";
@@ -36,6 +37,27 @@ function stubProvider(answer = {}) {
   };
   return { requestJson, calls };
 }
+
+test("default rule feedback is suitable for different kinds of startups", async () => {
+  const agents = [
+    { id: "positive", state: { stage: "active" }, traits: { skepticism: 0.2, activity: 1, priceSensitivity: 0.5 } },
+    { id: "critical", state: { stage: "active" }, traits: { skepticism: 0.9, activity: 1, priceSensitivity: 0.5 } },
+    { id: "payer", state: { stage: "active" }, traits: { skepticism: 0.2, activity: 1, priceSensitivity: 0.1 } },
+  ];
+  const decisions = await createRulePolicy().decide({
+    agents,
+    feed: new Map(),
+    rng: { next: () => 0.05, pick: (items) => items[0] },
+    engine: { priceFit: 1, mods: {} },
+  });
+
+  assert.ok(decisions[0].post, "an active customer can share a positive experience");
+  assert.ok(decisions[1].post, "an active customer can share a complaint");
+  assert.equal(decisions[2].action, "pay", "the paid decision is represented too");
+  const customerWords = decisions.flatMap((decision) => [decision.reason, decision.post?.text].filter(Boolean)).join(" ");
+  assert.doesNotMatch(customerWords, /\b(pet|vet|clinic|record|vaccination)\b/i);
+  assert.match(customerWords, /useful|effort|value|work|problem/i);
+});
 
 test("the model policy maps answers onto decisions and batches by size", async () => {
   const engine = world({ count: 12 });

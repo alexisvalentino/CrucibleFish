@@ -38,14 +38,14 @@ export const DEFAULT_WEIGHTS = Object.freeze({
 const clamp01 = (value) => Math.min(1, Math.max(0, value));
 
 const PRAISE = [
-  "The record is finally in one place.",
-  "Check-in took ten seconds and then it was useful.",
-  "I showed it to my vet and they could actually read it.",
+  "It got me to a useful result without extra work.",
+  "I could tell what to do next.",
+  "It fit into the way I already work.",
 ];
 const COMPLAINT = [
-  "It wants me to type everything in every day.",
-  "Another app asking for the same information again.",
-  "I still cannot tell when to actually call the vet.",
+  "I had to enter the same information twice.",
+  "It took more effort than the problem it solves.",
+  "I still cannot see what I get from using it.",
 ];
 
 /**
@@ -98,7 +98,7 @@ export function createRulePolicy(weights = {}, phrases = {}) {
           const pay = W.payRate * (1 - priceSensitivity) * priceFit;
           const lapse = Math.min(1, (W.lapseBase + skepticism * W.lapseSkill) * (1 - habit * W.habitRelief) * factor("lapse"));
           propensity = clamp01(pay);
-          if (roll < pay) { action = "pay"; reason = "Paying because the record is worth keeping."; }
+          if (roll < pay) { action = "pay"; reason = "Paying because it saves enough time to be worth it."; }
           else if (roll > 1 - lapse) { action = "lapse"; reason = "Stopped using it once the novelty wore off."; }
           else reason = "Active and not asked to pay yet.";
         } else if (stage === "paying") {
