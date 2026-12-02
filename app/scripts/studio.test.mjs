@@ -729,6 +729,35 @@ test("the report renders from the view model with its limits and provenance", as
   } finally { restore(); }
 });
 
+test("a customer-data report prints its imported-mix limits instead of the general-sample note", async () => {
+  const restore = installDom();
+  try {
+    const reportRoot = makeNode("main");
+    const printButton = makeNode("button");
+    globalThis.document.querySelector = (selector) => (selector === "#reportRoot" ? reportRoot : selector === "#printReportBtn" ? printButton : null);
+    globalThis.document.title = "";
+    const { render } = await import("../public/report.mjs");
+    const { view } = fixtureView();
+    render({
+      ...view,
+      fixture: false,
+      assumptionOnly: false,
+      customerData: { recordCount: 10, fields: ["customer status", "recent activity"] },
+      sampling: { disclosure: "These profiles use your audience and location as labels; this is a general example sample." },
+    }, 29);
+
+    const text = [];
+    const walk = (node) => { if (node.textContent) text.push(node.textContent); for (const child of node.children || []) walk(child); };
+    walk(reportRoot);
+    const summary = text.join(" | ");
+    assert.match(summary, /Starting profiles use grouped customer status, recent activity from 10 customer records/);
+    assert.match(summary, /only grouped counts are saved with this run/i);
+    assert.match(summary, /All later customer choices are simulated/);
+    assert.doesNotMatch(summary, /general example sample/i, "the imported mix is not described as the default sample");
+    assert.equal(printButton.disabled, false, "the finished imported-data report is printable");
+  } finally { restore(); }
+});
+
 test("a pivot report puts baseline and changed outcomes beside each other", async () => {
   const restore = installDom();
   try {

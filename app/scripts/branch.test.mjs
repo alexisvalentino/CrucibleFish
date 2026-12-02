@@ -14,6 +14,7 @@ import { unjustifiedReturns } from "../lib/engine/eventlog.mjs";
 import { createRng } from "../lib/engine/rng.mjs";
 import { buildPopulation, buildGraph } from "../lib/world/sample.mjs";
 import { neutralSegments } from "../lib/world/segments.mjs";
+import { parseCustomerJson, customerDataSegments, applyCustomerDataToPopulation } from "../public/customer-data.mjs";
 
 // ── helpers ──────────────────────────────────────────────────────────────────
 
@@ -99,6 +100,37 @@ test("a fork at day zero needs no snapshot", async () => {
   const engine = createForkEngine(fork);
   assert.ok(engine.agents.length > 0, "the world was reconstructed from the seed");
   assert.ok(engine.events.some((event) => event.type === "run.forked"));
+});
+
+test("a day-zero customer-data fork preserves imported starting statuses without a new launch", async () => {
+  const store = await tempStore();
+  const sourceRows = [
+    ...Array.from({ length: 20 }, () => ({ status: "paying", ageBand: "25-34", region: "asia-pacific", activeDaysLast30: 30 })),
+    ...Array.from({ length: 20 }, () => ({ status: "unaware", ageBand: "45-54", region: "europe", activeDaysLast30: 30 })),
+  ];
+  const { summary } = parseCustomerJson(JSON.stringify({ schemaVersion: 1, customers: sourceRows }));
+  const seed = 7;
+  const segments = customerDataSegments(summary, { agents: 100 });
+  const population = applyCustomerDataToPopulation(
+    buildPopulation({ seed, count: 100, segments, cities: [] }), summary, seed,
+  );
+  const graph = buildGraph({ seed, agents: population.agents, channels: CHANNELS });
+  const manifest = {
+    id: "imported-parent", startupName: BRIEF.startupName, status: "complete", seed,
+    inputMode: "customer-data", ticks: { completed: 0, planned: 1 },
+    config: { policy: "rule", inputMode: "customer-data", agentCount: 100, initialReach: 0 },
+  };
+  await store.createRun({ manifest, brief: BRIEF });
+  await store.writePopulation(manifest.id, population);
+  await store.writeGraph(manifest.id, graph);
+
+  const fork = await forkRun({ store, parentId: manifest.id, tick: 0 });
+  const engine = createForkEngine(fork);
+  const stages = engine.agents.map((agent) => agent.state.stage);
+
+  assert.equal(stages.filter((stage) => stage === "paying").length, 50);
+  assert.equal(stages.filter((stage) => stage === "unaware").length, 50);
+  assert.equal(engine.events.some((event) => event.payload?.launch), false);
 });
 
 test("a fork at a day with no snapshot is refused rather than guessed", async () => {

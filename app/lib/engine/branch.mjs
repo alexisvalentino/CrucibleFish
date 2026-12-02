@@ -53,7 +53,10 @@ export async function forkRun({
     // Day 0 is reconstructible: a fresh world from the same seed, launched the
     // same way. No ancestor's memory or streams exist yet to lose.
     const engine = createEngine({ manifest: parent.manifest, brief: parent.brief, population: parent.population, graph: parent.graph, config: parent.manifest.config, seed: parent.manifest.seed });
-    seedLaunch(engine, { share: parent.manifest.config?.initialReach ?? DEFAULT_REACH });
+    const inputMode = parent.manifest.inputMode || parent.manifest.config?.inputMode || "synthetic";
+    if (inputMode !== "customer-data") {
+      seedLaunch(engine, { share: parent.manifest.config?.initialReach ?? DEFAULT_REACH });
+    }
     start = engine.snapshot(0);
   }
 
