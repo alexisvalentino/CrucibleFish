@@ -340,24 +340,41 @@ function includeCustomerTask(decision, brief = {}) {
 }
 
 function includeBuyerCheck(decision, brief = {}) {
-  const buyer = String(brief.buyerRole || "").replace(/\s+/g, " ").trim().slice(0, 200);
-  if (!buyer || !decision?.next) return decision;
-  if (decision.next.toLowerCase().includes(buyer.toLowerCase())) return decision;
+  if (!decision?.next) return decision;
+  const buyer = String(brief.buyerRole || "").replace(/\s+/g, " ").trim().replace(/[.,;:!?]+$/, "").trim().slice(0, 200);
   const enteredPrice = String(brief.proposedPricing || "").replace(/\s+/g, " ").trim().slice(0, 200);
   const unknownPrice = /^(?:tbd|unknown|not set|to be determined|n\/a)$/i.test(enteredPrice);
   const price = unknownPrice ? "" : enteredPrice;
   const freePrice = /^(?:free|no charge)\b/i.test(price);
-  const buyerStep = price && !freePrice
-    ? `Ask someone in the buyer role (“${buyer}”) whether they would approve a paid pilot at ${price}. Record the answer and reason.`
-    : freePrice
-      ? `Ask someone in the buyer role (“${buyer}”) whether they would approve a no-cost pilot and what budget decision would follow. Record the answer and reason.`
-      : `Ask someone in the buyer role (“${buyer}”) what proof or budget they need before approving a purchase; record who signs off.`;
-  const buyerMeasure = price && !freePrice
-    ? `Record the buyer decision and reason, including whether they approve a paid pilot at ${price}.`
-    : freePrice
-      ? "Record whether the buyer approves a no-cost pilot and what budget decision follows."
-      : "Record the buyer decision, who approves it, and what proof or budget they need.";
   const measure = String(decision.measure || "").trim();
+
+  if (!buyer) {
+    if (!price || freePrice) return decision;
+    const alreadyChecksPrice = decision.next.toLowerCase().includes(price.toLowerCase())
+      && /\b(?:book|booking|pay|payment|purchase|checkout)\b/i.test(decision.next);
+    if (alreadyChecksPrice) return decision;
+    return {
+      ...decision,
+      next: `${decision.next} Show the offer at ${price} before the test; count completed bookings or payments, not verbal interest.`,
+      measure: measure
+        ? `${measure} Count completed bookings or payments at ${price}; separate them from stated interest.`
+        : `Count completed bookings or payments at ${price}; separate them from stated interest.`,
+    };
+  }
+
+  const alreadyChecksBuyer = decision.next.toLowerCase().includes(buyer.toLowerCase())
+    && /\b(?:approve|budget|payment|purchase|signs off)\b/i.test(decision.next);
+  if (alreadyChecksBuyer) return decision;
+  const buyerStep = price && !freePrice
+    ? `Ask the ${buyer} whether they would approve a paid pilot at ${price}. Record the decision and reason.`
+    : freePrice
+      ? `Ask the ${buyer} to approve a no-cost pilot and say what budget decision would follow. Record the decision.`
+      : `Ask the ${buyer} what proof or budget they need before approving a purchase; record who signs off.`;
+  const buyerMeasure = price && !freePrice
+    ? `Record whether the ${buyer} approves a paid pilot at ${price}, and why.`
+    : freePrice
+      ? `Record whether the ${buyer} approves a no-cost pilot and what budget decision follows.`
+      : `Record the approver, their decision, and what proof or budget they need.`;
   return {
     ...decision,
     next: `${decision.next} ${buyerStep}`,

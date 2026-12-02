@@ -285,7 +285,7 @@ test("the studio ships exactly two examples, and both say what they are", async 
   const { runs } = await (await fetch(`${base}/api/studio/runs`)).json();
   assert.equal(runs.length, 2, "two examples and nothing else");
   assert.deepEqual(runs.map((run) => run.id).sort(), [...EXAMPLE_IDS].sort());
-  assert.equal(EXAMPLE_VERSION, 23);
+  assert.equal(EXAMPLE_VERSION, 24);
   assert.doesNotMatch(exampleBrief("pawsmatch").targetCustomer, /paper/i, "the target group and current workaround say different things");
   assert.match(exampleBrief("pawsmatch").currentWorkaround, /paper.*booklet/i);
   assert.match(exampleBrief("tallyline").currentWorkaround, /receipts.*email/i);

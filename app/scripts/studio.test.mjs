@@ -110,6 +110,8 @@ test("interactive PawsMatch and Tallyline demos use the same briefs as their fin
       assert.equal(demoBrief[field], finishedBrief[field], `${key} ${field} stays aligned across run modes`);
     }
   }
+  assert.equal(PAWSMATCH_DEMO_BRIEF.buyerRole, "", "the consumer user is also the payer, so there is no separate approver");
+  assert.match(TALLYLINE_AI_DEMO_BRIEF.buyerRole, /engagement partner/i, "Tallyline has a separate business approver");
 });
 
 test("example customer profiles stay inside their stated market and role", async () => {
@@ -136,6 +138,9 @@ test("each worked example demonstrates feature checks, prototype guidance and a 
 
   const paws = await review("pawsmatch");
   assert.equal(paws.decision.word, "CHECK FIRST");
+  assert.match(paws.decision.next, /show the offer at PHP 299 one-time vet e-consult.*completed bookings or payments, not verbal interest/i);
+  assert.match(paws.decision.measure, /completed bookings or payments at PHP 299 one-time vet e-consult/i);
+  assert.doesNotMatch(paws.decision.next, /buyer role|approver|paid pilot/i);
   assert.match(paws.actions[0].title, /Community posts/);
   assert.match(paws.actions[1].title, /Getting started/);
   assert.match(paws.actions[2].title, /paper health records/);
@@ -143,6 +148,7 @@ test("each worked example demonstrates feature checks, prototype guidance and a 
 
   const tally = await review("tallyline");
   assert.equal(tally.decision.word, "CHECK FIRST");
+  assert.match(tally.decision.next, /Engagement partner.*approve a paid pilot at PHP 2400 per seat per month/i);
   assert.match(tally.actions[0].title, /Bank feed reconciliation/);
   assert.match(tally.actions[1].title, /First useful receipt match/);
   assert.match(tally.actions[2].title, /Automatic receipt matching/);
@@ -616,7 +622,8 @@ test("the report renders from the view model with its limits and provenance", as
         word: "COMPARE",
         title: "Compare the current version with one new idea.",
         reason: "This run did not test the two versions separately.",
-        next: "Compare more community posts with the current version with five real target customers.",
+        next: "Test “Getting started” with five real customers. Show the offer at PHP 299 one-time vet e-consult before the test; count completed bookings or payments, not verbal interest.",
+        measure: "Track task completion, plus completed bookings or payments at PHP 299 one-time vet e-consult.",
       },
       direction: {
         word: "WAIT BEFORE PIVOT",
@@ -647,7 +654,7 @@ test("the report renders from the view model with its limits and provenance", as
         ...view.brief,
         decisionFocus: "pivot",
         firstUsefulTask: "Add one pet's health record and find a useful next step for care.",
-        buyerRole: "Clinic manager who approves paid e-consults.",
+        buyerRole: "",
         currentWorkaround: "Owners keep paper vaccination booklets and call clinics to ask about openings.",
         realWorldTestRule: "Review after five owner tests; fix the first-use step if people cannot add a pet record without help.",
       },
@@ -698,7 +705,8 @@ test("the report renders from the view model with its limits and provenance", as
     assert.match(flat, /PawsMatch/, "the example is identified by its business name");
     assert.match(flat, /Your focus \| Compare a possible pivot/, "the PDF makes the founder's requested decision visible");
     assert.match(flat, /First useful task \| Add one pet's health record and find a useful next step for care/);
-    assert.match(flat, /Buyer or approver \| Clinic manager who approves paid e-consults/);
+    assert.doesNotMatch(flat, /Buyer or approver \|/, "the consumer demo does not have a separate approver");
+    assert.match(flat, /Show the offer at PHP 299 one-time vet e-consult before the test; count completed bookings or payments, not verbal interest/);
     assert.match(flat, /Owners keep paper vaccination booklets and call clinics to ask about openings/);
     assert.match(flat, /Example pass rule/);
     assert.match(flat, /Review after five owner tests/);
@@ -720,7 +728,7 @@ test("the report renders from the view model with its limits and provenance", as
     assert.match(flat, /The proposed change was not tested in this run/);
     assert.match(flat, /What the run shows/);
     assert.match(flat, /Keep the current offer as the baseline/);
-    assert.match(flat, /Compare more community posts with the current version with five real target customers/);
+    assert.match(flat, /Test “Getting started” with five real customers/);
     assert.match(flat, /five real target customers/);
     assert.match(flat, /Day 9: 8 more people using it/);
     assert.match(flat, /Next customer check/);

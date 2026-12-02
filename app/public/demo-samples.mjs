@@ -6,7 +6,7 @@ export const PAWSMATCH_DEMO_BRIEF = Object.freeze({
   startupName: "PawsMatch",
   targetCustomer: "Pet owners in Metro Manila who already join offline pet events.",
   firstUsefulTask: "Add one pet's health record and find a useful next step for care.",
-  buyerRole: "Pet owner deciding whether to pay for a one-time vet e-consult.",
+  buyerRole: "",
   currentWorkaround: "Owners keep a paper veterinary booklet or phone photos and call clinics to ask about openings.",
   oneLinePitch: "A mobile pet-care app that helps owners keep health records, find vet guidance, and connect through local pet communities.",
   businessModel: "Pet records and community features are free; owners pay PHP 299 for a one-time vet e-consult. Clinic intake is unpriced and not tested in this example.",

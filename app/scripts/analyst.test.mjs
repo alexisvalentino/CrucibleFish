@@ -535,13 +535,15 @@ test("B2B recommendations include a real check with the named buyer", () => {
       currentPlan: "Bank feed reconciliation",
       futurePlan: "Automatic receipt matching",
       firstUsefulTask: "Match a bank line to its receipt and send the workpaper.",
-      buyerRole: "Engagement partner who approves the workpaper and software budget",
+      buyerRole: "Engagement partner who approves the workpaper and software budget.",
       proposedPricing: "PHP 2,400 per seat each month",
     },
   });
-  assert.match(triage.decision.next, /someone in the buyer role.*Engagement partner/i);
+  assert.match(triage.decision.next, /Ask the Engagement partner.*approve a paid pilot/i);
   assert.match(triage.decision.next, /approve a paid pilot.*PHP 2,400 per seat each month/i);
-  assert.match(triage.decision.measure, /buyer decision/i);
+  assert.doesNotMatch(triage.decision.next, /budget\.\s+whether/i);
+  assert.match(triage.decision.measure, /Engagement partner.*approves a paid pilot/i);
+  assert.doesNotMatch(triage.decision.measure, /budget\.\s+approves/i);
 
   const unknownPrice = planTriage({
     run: { population: { agents: [], segments: [] }, events: [], findings: [] },
@@ -549,6 +551,22 @@ test("B2B recommendations include a real check with the named buyer", () => {
   });
   assert.match(unknownPrice.decision.next, /what proof or budget they need/i);
   assert.doesNotMatch(unknownPrice.decision.next, /paid pilot at TBD/i);
+});
+
+test("consumer pricing advice tests customer commitment without inventing a separate approver", () => {
+  const triage = planTriage({
+    run: { population: { agents: [], segments: [] }, events: [], findings: [] },
+    brief: {
+      targetCustomer: "Pet owners who already attend local pet events",
+      firstUsefulTask: "Add one pet's health record and find a useful next step for care.",
+      proposedPricing: "PHP 299 one-time vet e-consult",
+    },
+  });
+
+  assert.match(triage.decision.next, /show.*PHP 299 one-time vet e-consult/i);
+  assert.match(triage.decision.next, /bookings or payments, not verbal interest/i);
+  assert.match(triage.decision.measure, /completed bookings or payments/i);
+  assert.doesNotMatch(triage.decision.next, /buyer role|approver|paid pilot/i);
 });
 
 test("a repeated stopping reason leads a current-plus-pivot run, with a clear cut limit", () => {
