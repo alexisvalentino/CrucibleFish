@@ -1,6 +1,8 @@
 # CrucibleFish
 
-CrucibleFish is a local tool for exploring a product idea. It runs a group of example customers created by a computer through a 30-day practice scenario and records what happens. Use the results to plan what to test with real people; they do not predict sales.
+CrucibleFish is a local research workbench for testing startup decisions with customer simulations. It lets a founder examine a defined offer, target group, current features, and possible change; inspect a day-by-day synthetic customer scenario; and choose a concrete test to run with real people.
+
+The platform is a research project, not a validated market forecaster. A decisive recommendation can tell a founder what to test, keep, change, or hold. It cannot turn synthetic choices into proof that real customers will buy.
 
 ## Run it locally
 
@@ -55,36 +57,64 @@ Open **AI settings** in the new idea form only if you choose the AI-assisted run
 
 Leave the model name and custom service URL alone unless your AI service asks you to change them. Actual cost and response time depend on the service and model.
 
-## Open source and contributions
+## Contribute and license
 
-CrucibleFish source code is available under the [MIT License](LICENSE). You may use, fork, edit, and redistribute it, including for commercial use, as long as you keep the copyright and license notice. You do not have to publish your modifications or send them upstream. Contributions are welcome — open an issue or pull request with a change you would like included.
+CrucibleFish source code is available under the [MIT License](LICENSE). You may use, fork, edit, and redistribute it, including for commercial use, as long as you keep the copyright and license notice. You do not have to publish your modifications or send them upstream. Contributions are welcome: report a problem, suggest a research improvement, or contribute code, tests, documentation, or usability fixes. Open an issue for a larger change, or send a focused pull request explaining what you changed and how you checked it.
 
-The bundled Montserrat font files are separately licensed under the SIL Open Font License 1.1; see [app/public/fonts/OFL.txt](app/public/fonts/OFL.txt). The project’s MIT license does not replace the font license.
+The bundled Montserrat font files are separately licensed under the SIL Open Font License 1.1; see [app/public/fonts/OFL.txt](app/public/fonts/OFL.txt). The project's MIT license does not replace the font license.
 
-## Why I built this
+## Why this is a research project
 
-I run a network of builders, and we catch ourselves reaching for AI too often. It is easy to generate a confident-looking plan and mistake it for real understanding. I wanted a place to explore an idea before anyone spends weeks building it: a group of example customers with different habits and budgets, a day-by-day view, and optional changes to compare when useful.
+I run a network of builders, and we catch ourselves reaching for AI too often. A polished answer can sound like evidence when it is only a plausible story. CrucibleFish is meant to help founders pressure-test one decision before they spend time and money: what to keep, fix, trim, test, or stop building.
 
-The open-source [MiroFish project](https://github.com/666ghj/MiroFish) helped inspire the idea of building a world from source material, giving its agents different perspectives, and observing how they interact. CrucibleFish applies that approach to startup and customer scenarios. The number of simulated customers describes the size of a scenario; it does not, by itself, show that those customers represent a real market or that the result is accurate.
+The research question is narrow: **when does a customer simulation help a founder make a better next decision for a defined product, audience, offer, and time window?** The goal is not to claim that software can predict people in general. The product must show its assumptions, sources, sample sizes, and uncertainty, then compare its saved predictions with outcomes that happen later.
 
-The practice run is a starting point for sharper questions, not a substitute for customer conversations. Add your own research notes for context. The tool suggests; you decide.
+### What the current product does
 
-## Research goal
+- **Rule-based practice run:** 100 fictional customer profiles over 30 days. The rules produce a traceable scenario, not a measured estimate of market demand.
+- **AI-assisted run:** the chosen AI service helps select actions for fictional profiles. It may cost money and does not become more accurate simply because it uses an LLM.
+- **Customer-data run:** a bounded JSON import is reduced to grouped counts and used to initialize 100 fictional profiles. Current status and activity shape the starting mix; broad age and region label groups; feature-use counts appear as observed data. The app does not replay named individuals, infer buying behavior from demographics, or send the source rows to an AI provider.
+- **Public information:** source-linked app, discussion, and article activity can add dated context. A post or listing is not an interview or proof of demand.
+- **Signals and repeat runs:** the signal module uses robust trend, spike, and change-point detection on supported time series. The simulator can repeat a scenario with different random seeds and report a median and a range. These ranges describe variation among those simulation runs, not a confidence interval for actual customers.
+- **Founder-facing report:** the report is designed to lead with a clear next action and feature-by-feature advice, then show the evidence and limits behind it. A firm action recommendation is different from a confident prediction.
 
-CrucibleFish is developing from a scenario tool into an empirical study of whether evidence-grounded customer simulations can help founders make better decisions. The long-term goal is to estimate a specific customer outcome for a defined audience, product or offer, and time window—for example, whether people in a particular group try a product within seven days.
+### How it differs from related methods
 
-This is a research goal, not a result we have established. Current runs use computer-created customers and assumptions. They can suggest questions and real-world tests; they are not validated forecasts of what actual customers will do.
+Multi-agent simulation, Monte Carlo sampling, and statistical forecasting are different methods that can be combined. They are not interchangeable, and a large agent count does not validate a model.
 
-### How we plan to test it
+The public [MiroFish project](https://github.com/666ghj/MiroFish) describes a general multi-agent workflow with graph construction, persona generation, social simulation, reporting, and agent interaction. That is useful inspiration for building an inspectable world. Its public project description is not evidence that its predictions are accurate, and CrucibleFish does not assume that MiroFish is a Monte Carlo engine.
 
-1. **Define the question precisely.** Say who the prediction concerns, what they were offered, what counts as an outcome, and when it should happen. Keep missing observations separate from “no.”
-2. **Use real observations responsibly.** Collect only data people have agreed to provide, record where it came from, and keep it separate from synthetic choices, founder estimates, and public-market signals.
-3. **Start with simple comparisons.** Compare the simulation with a basic rate or small statistical model. Save each prediction before the outcome is known, then test it on later customer groups that were not used to build it.
-4. **Report how well it did.** Include the number of observations, time period, uncertainty, probability accuracy, and errors across important customer groups. If evidence is thin or unlike past data, show that limitation or do not make a prediction.
-5. **Test changes carefully.** A prediction is not proof that a feature, price, or message caused an outcome. Use randomized tests or a sound comparison group when estimating the effect of a change.
-6. **Use neural models only if they earn their place.** Compare them with the simpler models on future data. Keep one only if it improves accuracy and decision quality; otherwise, use the simpler approach.
+CrucibleFish's proposed distinction is a **narrow founder workflow**: compare the current offer with one change, optionally start from the user's privacy-limited customer summaries, trace simulated events, and turn the result into a real customer test. This describes product scope, not a proven accuracy advantage over MiroFish or any other tool.
 
-The near-term work is to make assumptions and sources visible, define measurable outcomes, and build a record of predictions that can be checked against later results. The longer-term work is to learn which methods are useful for which customer groups, and when the evidence is too weak to recommend a decision. See the [customer prediction roadmap](docs/customer-prediction-roadmap.md) for the detailed plan.
+### Current methods and research gates
+
+| Method or claim | Current status |
+|---|---|
+| Agent-based customer scenario | Implemented with rule and optional AI policies; the simulated people and their later choices are fictional. |
+| Customer-data grounding | Implemented for a bounded JSON schema that produces grouped starting counts. It is not individual digital twins, raw CRM replay, or validated lookalike expansion. |
+| Monte Carlo-style repeat sampling | Implemented as a small ensemble of 2–12 seeded runs (5 by default). Its P10/P50/P90 summaries describe simulation variation; with few runs, tail estimates are rough and are not real-world forecast confidence. |
+| Public trend detection | Implemented for supported dated source series using robust slope, spike, and change-point checks. Coverage and sparse data must remain visible. |
+| Fear & Greed index | Not implemented or validated. It needs a published formula, source coverage, missing-data rules, bias checks, and tests against actual outcomes before it can influence a recommendation. |
+| Linear-regression adoption forecast | Not implemented. A fitted line is not causal evidence and must be compared with simple baselines on later, held-out observations before it is called predictive. |
+| 1,000–5,000 simulated agents | Not a current target or a promise. The current server limit is 400; performance, cost, and validity must be measured before considering more. |
+| Continuous scraping, raw support-ticket RAG, and automated PII removal | Not current capabilities. Source rights, data minimization, retention, injection handling, and safe failure need design and review first. |
+
+### Evidence that informs the research
+
+The discussion supplied with this project repeats Stanford HAI's earlier **85%** summary. The latest [version 4 of the Stanford-authored paper](https://arxiv.org/abs/2411.10109) reports **72.8%** accuracy for simulations combining interviews and surveys on General Social Survey items, compared with **79.5%** participant test-retest agreement. The authors also report no accuracy improvement for incentivized economic choices. The study uses rich self-reports and evaluates survey, personality, and experiment responses; it does **not** validate startup adoption, purchases, retention, or willingness to pay. The [Stanford HAI brief](https://hai.stanford.edu/policy/simulating-human-behavior-with-ai-agents) explains the study's original result and its privacy and over-reliance concerns.
+
+The practical lesson is limited but important: richer data can help a simulation represent people better than demographic prompts alone, yet representation is not the same as predicting a customer's next purchase. CrucibleFish must prove its own performance on its own defined outcomes.
+
+### How we will test the claim
+
+1. **Define one outcome before a run.** Specify the eligible group, offer and price, exposure, outcome, and observation window. Keep unknown outcomes separate from failures.
+2. **Record evidence with permission.** Preserve source, date, cohort, offer version, and denominator. Keep actual observations separate from synthetic behavior, founder estimates, and public chatter.
+3. **Save predictions before outcomes.** Compare cold-start, customer-data, and AI-assisted approaches with a simple historical-rate baseline on later cohorts that were not used to construct the model.
+4. **Measure probability quality and coverage.** Report sample size, time window, Brier score or log loss, calibration, subgroup errors, drift, and when the model abstains. Do not use a large synthetic population as a substitute for a real sample.
+5. **Separate prediction from cause.** A branch comparison can show what the simulator did under a changed scenario. A real claim that a price, feature, or message caused an outcome needs randomization or a defensible comparison group.
+6. **Keep the simplest model that works.** Add regression, neural models, or composite sentiment scores only when they improve later-cohort prediction or decision quality over a transparent baseline.
+
+The research stages and current gaps are tracked in [TODO.md](TODO.md), the [requirements-to-build tracker](docs/requirements-build-tracker.md), and the [customer prediction roadmap](docs/customer-prediction-roadmap.md). The reusable build prompt and acceptance criteria are in [SOLUTION_REQUIREMENTS.md](SOLUTION_REQUIREMENTS.md).
 
 ## Verify
 
@@ -109,6 +139,9 @@ qa/             Historical browser evidence and QA reports
 ROADMAP.md      Experimentation direction and phased plan
 PRODUCT.md      Product truth and constraints
 DESIGN.md       Design-system record
+TODO.md         Ordered work to continue the research build
+SOLUTION_REQUIREMENTS.md  Reusable product and research requirements
+docs/requirements-build-tracker.md  Detailed acceptance checks and evidence
 docs/customer-prediction-roadmap.md  Research plan for evidence, evaluation, and future prediction models
 ```
 

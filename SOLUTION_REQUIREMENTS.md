@@ -1,7 +1,7 @@
 # CrucibleFish — solution requirements
 
-**Purpose:** reusable product and engineering guide for continuing this repository or rebuilding the platform from scratch.  
-**Status:** living specification; research claims are not validated by the existence of a simulator.  
+**Purpose:** reusable product and engineering guide for continuing this repository or rebuilding the platform from scratch.
+**Status:** living specification; research claims are not validated by the existence of a simulator.
 **Inputs:** *Customer Simulation & Quantitative Sentiment Engine — Solution Requirements Document* (3 pages), the supplied founder/AI discussion, and the current CrucibleFish implementation reviewed on 2026-12-02.
 
 ## 1. Product objective
@@ -169,4 +169,3 @@ A feature is done only when its acceptance checks pass in the relevant mode, evi
 - [Stanford-authored paper, latest version](https://arxiv.org/abs/2411.10109).
 - [MiroFish source project](https://github.com/666ghj/MiroFish).
 - [CrucibleFish customer prediction roadmap](docs/customer-prediction-roadmap.md).
-

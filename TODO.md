@@ -35,4 +35,3 @@ These are implementation facts, not claims that the product has been validated a
 - [Customer Simulation Platform solution requirements](SOLUTION_REQUIREMENTS.md) — interpreted as a proposal and acceptance guide.
 - [Requirements-to-build tracker](docs/requirements-build-tracker.md) — status and evidence for every requirement.
 - [Customer prediction roadmap](docs/customer-prediction-roadmap.md) — outcome definitions, backtesting, and model gates.
-
