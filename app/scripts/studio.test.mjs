@@ -733,6 +733,7 @@ test("the report renders from the view model with its limits and provenance", as
     assert.match(flat, /No clear related clue appeared in this run/);
     assert.match(flat, /not enough reason to remove a feature/);
     assert.doesNotMatch(flat, /stale event count/, "the PDF uses the same current finding as the Patterns screen");
+    assert.doesNotMatch(flat, /Most repeated simulated reason:/, "the run-at-a-glance card does not repeat the reason already described in Summary and Patterns");
     assert.match(flat, /Hyperspace delivery/);
     assert.match(flat, /Results across 5 repeats of this change/);
     assert.match(flat, /52 of 100/);

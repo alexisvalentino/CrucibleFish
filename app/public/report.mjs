@@ -697,13 +697,6 @@ function render(view, tick, extra = {}) {
   const peak = view.series.reduce((best, entry) => (entry.activeShare > (best?.activeShare ?? -1) ? entry : best), null);
   if (peak) figures.append(keyFigure("best day", peak.tick + 1, `${Math.round(peak.activeShare * 100)}% still using it, including paying customers`));
   numbers.append(figures);
-  const friction = findings.find((finding) => finding.kind === "friction");
-  const frictionCount = Number(friction?.weight || friction?.title?.match(/^(\d+)/)?.[1] || 0);
-  if (friction && frictionCount >= 5) {
-    numbers.append(el("p", "rep-note", `Most repeated simulated reason: ${friction.detail || friction.title}`));
-  } else {
-    numbers.append(el("p", "rep-note", "No reason was repeated by five or more example customers in this run. The simulation cannot tell us why real customers would stop."));
-  }
   root.append(numbers);
 
   const repeats = repeatRangeSection(view);
