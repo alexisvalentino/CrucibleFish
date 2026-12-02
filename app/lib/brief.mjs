@@ -5,9 +5,10 @@ const FIELD_LABELS = {
   startupName: "Startup name",
   oneLinePitch: "One-line pitch",
   targetCustomer: "Target customer",
+  firstUsefulTask: "First useful customer task",
 };
 
-const TEXT_FIELDS = ["websiteUrl", "businessModel", "targetGeography", "currentTraction", "unfairAdvantages", "proposedPricing", "seedMaterial", "currentPlan", "futurePlan", "realWorldTestRule", "currentWorkaround"];
+const TEXT_FIELDS = ["websiteUrl", "businessModel", "targetGeography", "currentTraction", "unfairAdvantages", "proposedPricing", "seedMaterial", "currentPlan", "futurePlan", "realWorldTestRule", "currentWorkaround", "firstUsefulTask"];
 const LIST_FIELDS = ["currentFeatures", "plannedRoadmapFeatures"];
 const PLAN_FIELDS = ["currentPlan", "futurePlan"];
 const DECISION_FOCUSES = new Set(["idea", "features", "pivot"]);
@@ -50,6 +51,8 @@ export function validateStartupInput(input = {}) {
   if (normalized.realWorldTestRule.length > 1000) throw badRequest("Keep the real-customer decision rule under 1,000 characters.");
   normalized.currentWorkaround = normalized.currentWorkaround.trim();
   if (normalized.currentWorkaround.length > 500) throw badRequest("Keep the current workaround under 500 characters.");
+  normalized.firstUsefulTask = normalized.firstUsefulTask.trim();
+  if (normalized.firstUsefulTask.length > 240) throw badRequest("Keep the first useful task under 240 characters.");
   if (normalized.seedMaterial.length > 20000) throw badRequest("Describe the seed material in under 20,000 characters.");
   for (const key of PLAN_FIELDS) {
     if (normalized[key].length > 4000) throw badRequest(`Keep the ${key === "currentPlan" ? "current plan" : "future plan"} under 4,000 characters.`);
@@ -73,6 +76,9 @@ export function validateStartupInput(input = {}) {
   }
   if (normalized.decisionFocus === "pivot" && !planItemCount(normalized.futurePlan)) {
     throw badRequest("Add at least one new idea to compare with the current version.");
+  }
+  if (["features", "pivot"].includes(normalized.decisionFocus) && !normalized.firstUsefulTask) {
+    throw badRequest("Add the first useful customer task so the feature review can give a specific real-customer test.");
   }
 
   for (const key of LIST_FIELDS) {

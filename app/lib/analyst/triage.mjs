@@ -320,6 +320,54 @@ function includeWorkaroundCheck(decision, brief = {}) {
   };
 }
 
+function includeCustomerTask(decision, brief = {}) {
+  const task = String(brief.firstUsefulTask || "").replace(/\s+/g, " ").trim().slice(0, 240);
+  if (!task || !decision) return decision;
+  const quotedTask = `“${task}”`;
+  const specify = (value) => String(value || "").replace(/\b(?:(?:the|this) )?(?:main|first|customer) task\b/gi, quotedTask);
+  const next = specify(decision.next);
+  const measure = specify(decision.measure);
+  return {
+    ...decision,
+    title: specify(decision.title),
+    next: next.toLowerCase().includes(task.toLowerCase())
+      ? next
+      : `${next} During the test, ask each person to complete ${quotedTask} and note whether they finish without help.`,
+    ...(decision.measure ? { measure: measure.toLowerCase().includes(task.toLowerCase())
+      ? measure
+      : `${measure} Track who completes ${quotedTask} without help.` } : {}),
+  };
+}
+
+function includeTaskInAction(item, task, source) {
+  const quotedTask = `“${task}”`;
+  const specify = (value) => String(value || "").replace(/\b(?:(?:the|this) )?(?:main|first|customer) task\b/gi, quotedTask);
+  const next = specify(item.nextStep);
+  const measure = specify(item.measure);
+  return {
+    ...item,
+    nextStep: next.toLowerCase().includes(task.toLowerCase())
+      ? next
+      : source === "future"
+        ? `${next} Ask people to complete ${quotedTask} in both versions and record which one they finish and choose.`
+        : `${next} Have them complete ${quotedTask} using “${item.text}”; record whether they finish without help.`,
+    ...(item.measure ? { measure: measure.toLowerCase().includes(task.toLowerCase())
+      ? measure
+      : `${measure} Track who completes ${quotedTask} without help.` } : {}),
+  };
+}
+
+function includeTaskInFounderAction(action, task) {
+  const quotedTask = `“${task}”`;
+  const next = String(action.next || "").replace(/\b(?:(?:the|this) )?(?:main|first|customer) task\b/gi, quotedTask);
+  if (next.toLowerCase().includes(task.toLowerCase())) return { ...action, next };
+  const compare = action.label === "PROTOTYPE NEXT";
+  return {
+    ...action,
+    next: `${next} Ask five real customers to complete ${quotedTask}${compare ? " in both versions and note which they choose" : " and record whether they finish without help"}.`,
+  };
+}
+
 function proposedPlanAction(item, hasCurrent, run) {
   const applied = matchingBranchChange(item, run);
   if (applied) {
@@ -726,9 +774,10 @@ export function planTriage({ run, brief = {} } = {}) {
   const result = { hasPivot, current, future, clicked, profileCount: run?.population?.agents?.length || 0, keep: [], narrow: [], remove: [], planReview: { current: [], proposed: [] }, buckets: {} };
   if (!hasPivot) {
     result.buckets = { clicked: clicked.length, keep: 0, narrow: 0, remove: 0 };
-    result.decision = includeWorkaroundCheck(decisionFor(result, run, brief), brief);
+    result.decision = includeCustomerTask(includeWorkaroundCheck(decisionFor(result, run, brief), brief), brief);
     result.direction = directionFor(result);
-    result.actions = founderActionsFor(result);
+    const task = String(brief.firstUsefulTask || "").replace(/\s+/g, " ").trim().slice(0, 240);
+    result.actions = founderActionsFor(result).map((action) => task ? includeTaskInFounderAction(action, task) : action);
     return result;
   }
 
@@ -790,9 +839,14 @@ export function planTriage({ run, brief = {} } = {}) {
     narrow: result.narrow.length,
     remove: result.remove.length,
   };
-  result.decision = includeWorkaroundCheck(decisionFor(result, run, brief), brief);
+  const task = String(brief.firstUsefulTask || "").replace(/\s+/g, " ").trim().slice(0, 240);
+  if (task) {
+    result.planReview.current = result.planReview.current.map((item) => includeTaskInAction(item, task, "current"));
+    result.planReview.proposed = result.planReview.proposed.map((item) => includeTaskInAction(item, task, "future"));
+  }
+  result.decision = includeCustomerTask(includeWorkaroundCheck(decisionFor(result, run, brief), brief), brief);
   result.direction = directionFor(result);
-  result.actions = founderActionsFor(result);
+  result.actions = founderActionsFor(result).map((action) => task ? includeTaskInFounderAction(action, task) : action);
   return result;
 }
 

@@ -13,6 +13,7 @@ const $ = (selector) => document.querySelector(selector);
 const FIELDS = {
   startupName: "#startupName",
   targetCustomer: "#targetCustomer",
+  firstUsefulTask: "#firstUsefulTask",
   currentWorkaround: "#currentWorkaround",
   oneLinePitch: "#oneLinePitch",
   websiteUrl: "#websiteUrl",
@@ -70,6 +71,9 @@ export function missingInputNote(input = {}) {
   }
   if (!has("currentWorkaround")) {
     limits.push("No current alternative was entered, so the report cannot compare your idea with how people solve the problem today.");
+  }
+  if (!has("firstUsefulTask")) {
+    limits.push("No first task was entered, so the suggested customer test stays general rather than checking a specific result.");
   }
 
   if (!limits.length) return "";
@@ -144,20 +148,25 @@ function syncDecisionFocus() {
   const focus = document.querySelector('input[name="decisionFocus"]:checked')?.value || "idea";
   const currentRequired = focus === "features" || focus === "pivot";
   const futureRequired = focus === "pivot";
+  const taskRequired = currentRequired;
   const current = $("#currentPlan");
   const future = $("#futurePlan");
   const currentBadge = $("#currentPlanRequirement");
   const futureBadge = $("#futurePlanRequirement");
+  const task = $("#firstUsefulTask");
+  const taskBadge = $("#firstUsefulTaskRequirement");
   if (current) current.setAttribute("aria-required", String(currentRequired));
   if (future) future.setAttribute("aria-required", String(futureRequired));
+  if (task) task.setAttribute("aria-required", String(taskRequired));
   if (currentBadge) currentBadge.textContent = currentRequired ? "Required for this choice" : "Optional";
   if (futureBadge) futureBadge.textContent = futureRequired ? "Required for this choice" : "Optional";
+  if (taskBadge) taskBadge.textContent = taskRequired ? "Required for this choice" : "Optional";
   const help = $("#decisionFocusHelp");
   if (help) {
     help.textContent = focus === "features"
-      ? "Add at least one feature people can use today. A possible next idea is optional."
+      ? "Add the first useful customer task and at least one feature people can use today. A possible next idea is optional."
       : focus === "pivot"
-        ? "Add one current feature and one new idea so the report can compare what to keep with what to try."
+        ? "Add the first useful customer task, one current feature, and one new idea so the report can guide a real comparison."
         : "Start with the idea overall. Add features or a new idea only if you want them reviewed.";
   }
 }
@@ -230,6 +239,7 @@ async function renderPlan() {
   }
   add("Result", "A practice scenario to help plan real-world tests, not a sales forecast.");
   add("Features and ideas", pivotLine());
+  add("First useful task", $("#firstUsefulTask")?.value.trim() || "Not entered");
   add("Starting numbers", Object.keys(founderRates).length
     ? `Your file supplied numbers for ${Object.keys(founderRates).map((key) => RATE_NAMES[key] || key).join(", ")}; the others are still estimates`
     : "Starting numbers are estimates unless you add your own");
@@ -679,6 +689,11 @@ export function initSetup({ onStarted, onStopped, onError }) {
       $("#currentPlan").focus();
       return;
     }
+    if (["features", "pivot"].includes(input.decisionFocus) && !input.firstUsefulTask) {
+      showError("Describe the first useful thing a customer should do for this feature or pivot review.");
+      $("#firstUsefulTask").focus();
+      return;
+    }
     if (input.decisionFocus === "pivot" && !countPlanItems(input.futurePlan)) {
       showError("Add at least one new idea to compare with the current version.");
       $("#futurePlan").focus();
@@ -787,7 +802,7 @@ export function initSetup({ onStarted, onStopped, onError }) {
 
   // Typing a plan item changes what the run will return, so the estimate says so
   // before the button is pressed rather than after the money is spent.
-  for (const selector of ["#currentPlan", "#futurePlan"]) {
+  for (const selector of ["#currentPlan", "#futurePlan", "#firstUsefulTask"]) {
     $(selector)?.addEventListener("input", renderPlan);
   }
   for (const selector of ["#businessModel", "#proposedPricing", "#targetGeography", "#realWorldTestRule", "#currentWorkaround"]) {

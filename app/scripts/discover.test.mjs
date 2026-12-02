@@ -1,7 +1,7 @@
 import "./test-env.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { discoverIntake, extractIntake, htmlToText, mergeDiscoveredFields } from "../lib/discover.mjs";
+import { DISCOVERY_SCHEMA, DISCOVERY_SYSTEM_PROMPT, discoverIntake, extractIntake, htmlToText, mergeDiscoveredFields } from "../lib/discover.mjs";
 
 const html = `<html><head>
 <title>OrbitTools — Home</title>
@@ -38,9 +38,20 @@ test("discovery uses injected fetch and lookup", async () => {
 
 test("HTML text and AI suggestions fill gaps without overwriting known fields", () => {
   assert.match(htmlToText("<html><script>bad()</script><body>Hello <b>world</b></body></html>"), /Hello world/);
-  const merged = mergeDiscoveredFields({ oneLinePitch: "Known pitch" }, { oneLinePitch: "Guessed pitch", targetGeography: "Metro Manila" });
+  const merged = mergeDiscoveredFields({ oneLinePitch: "Known pitch" }, {
+    oneLinePitch: "Guessed pitch",
+    targetGeography: "Metro Manila",
+    firstUsefulTask: "Match one transaction to its receipt.",
+  });
   assert.equal(merged.oneLinePitch, "Known pitch");
   assert.equal(merged.targetGeography, "Metro Manila");
+  assert.equal(merged.firstUsefulTask, "Match one transaction to its receipt.");
+});
+
+test("website discovery only extracts a stated first task and buyer context", () => {
+  assert.ok(Object.hasOwn(DISCOVERY_SCHEMA.properties, "firstUsefulTask"));
+  assert.match(DISCOVERY_SYSTEM_PROMPT, /only if stated/i);
+  assert.match(DISCOVERY_SYSTEM_PROMPT, /who uses it and who approves payment/i);
 });
 
 test("thin pages use the AI enricher", async () => {

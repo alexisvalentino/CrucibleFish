@@ -625,9 +625,10 @@ function render(view, tick, extra = {}) {
   for (const [label, value] of [
     ["Your focus", decisionFocusLabel(view.brief.decisionFocus)],
     ["First customer", view.brief.targetCustomer],
+    ["First useful task", view.brief.firstUsefulTask],
     ["What customers do today", view.brief.currentWorkaround],
     ["Where", view.brief.targetGeography],
-    ["Who pays", view.brief.businessModel],
+    ["Who uses it and who pays", view.brief.businessModel],
     ["Price", view.brief.proposedPricing],
     ["Days in this run", view.ticks?.planned],
     ["Results through day", `${day} of ${lastTick + 1}`],
@@ -656,6 +657,7 @@ function render(view, tick, extra = {}) {
   const summary = section("Summary");
   summary.append(el("p", "rep-lead", summaryParagraph(view, tick, findings)));
   const sampleNotes = [];
+  if (!view.brief.firstUsefulTask) sampleNotes.push("No first task was entered, so the suggested customer test stays general rather than checking a specific result.");
   if (view.assumptionOnly) sampleNotes.push("Customer groups are general examples. Your research and public information do not change them yet.");
   if (!view.customerData && view.sampling?.disclosure) sampleNotes.push(view.sampling.disclosure);
   if (sampleNotes.length) summary.append(el("p", "rep-caveat", sampleNotes.join(" ")));

@@ -118,6 +118,7 @@ test("setup explains how missing inputs limit the founder's decision before laun
     decisionFocus: "pivot", futurePlan: "Scan vet records",
     businessModel: "Subscription", proposedPricing: "$12/month",
     targetGeography: "Singapore", realWorldTestRule: "Keep it if 4 of 5 finish unaided",
+    firstUsefulTask: "Add a pet health record and find a clinic.",
   });
   assert.match(pivotMissingCurrent, /compare a new idea.*add a feature customers can use today/i);
 
@@ -126,11 +127,12 @@ test("setup explains how missing inputs limit the founder's decision before laun
     businessModel: "Subscription", proposedPricing: "$12/month", targetGeography: "Singapore",
     currentWorkaround: "Owners keep a paper booklet",
     realWorldTestRule: "Keep it if 4 of 5 finish unaided",
+    firstUsefulTask: "Add a pet health record and find a clinic.",
   });
   assert.match(pivotMissingIdea, /compare a new idea.*add an idea you might try next/i);
   assert.doesNotMatch(pivotMissingIdea, /customers can use today/i);
 
-  const pivotMissingBoth = missingInputNote({ decisionFocus: "pivot" });
+  const pivotMissingBoth = missingInputNote({ decisionFocus: "pivot", firstUsefulTask: "Add a pet health record and find a clinic." });
   assert.match(pivotMissingBoth, /add a feature customers can use today and an idea you might try next/i);
   assert.equal((pivotMissingBoth.match(/To compare a new idea/g) || []).length, 1);
 
@@ -139,6 +141,7 @@ test("setup explains how missing inputs limit the founder's decision before laun
     realWorldTestRule: "Keep it if 4 of 5 finish unaided",
     currentWorkaround: "Owners keep a paper booklet",
     businessModel: "Subscription", proposedPricing: "$12/month", targetGeography: "Singapore",
+    firstUsefulTask: "Add a pet health record and find a clinic.",
   }), "");
 });
 
@@ -353,7 +356,7 @@ test("browser modules and the app shell are served with executable MIME types", 
   assert.match(setupScript, /Run sample scenario/);
   assert.match(shellHtml, /suggest a useful customer test.*does not change behavior in a free practice run.*shares it with the AI service you choose/i);
   assert.match(shellHtml, /100 example customers over 30 simulated days.*simple rules/i);
-  assert.match(shellHtml, /Use grouped totals from your file to shape 100 example customers.*simple rules, not AI/i);
+  assert.match(shellHtml, /Use grouped totals from your file to shape 100 example customers.*Later choices follow simple rules; the first task shapes your advice, not their behavior/i);
   assert.match(shellHtml, /Optional details: business model, price, location, and research/i);
   assert.match(shellHtml, /does not save the original rows/i);
   assert.match(shellHtml, /Optional feature use/i);
@@ -788,6 +791,22 @@ test("an invalid brief or an unavailable policy is refused before anything is wr
   });
   assert.equal(incompleteFocus.status, 400);
   assert.match((await incompleteFocus.json()).error, /add at least one new idea/i);
+
+  const missingTask = await fetch(`${base}/api/runs`, {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      brief: {
+        startupName: "OrbitTools",
+        oneLinePitch: "A planning tool that helps small teams coordinate customer work.",
+        targetCustomer: "Small product teams",
+        decisionFocus: "features",
+        currentPlan: "Customer planning",
+      },
+      config: { policy: "rule" },
+    }),
+  });
+  assert.equal(missingTask.status, 400);
+  assert.match((await missingTask.json()).error, /first useful customer task/i);
 
   const noKey = await fetch(`${base}/api/runs`, {
     method: "POST", headers: { "content-type": "application/json" },

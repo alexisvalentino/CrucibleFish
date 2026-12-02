@@ -197,7 +197,7 @@
             <input id="startupName" maxlength="100" placeholder="A working name is fine" required></label>
           <label class="field"><span>Who will try this first?</span>
             <input id="targetCustomer" maxlength="200" placeholder="A specific group, such as independent fitness coaches" required>
-            <small>Name the group most likely to try it first. We use this to choose suitable example customer types when possible.</small></label>
+            <small>Name the person or role most likely to try it first. For a business, name who uses it here and who approves payment in Business details.</small></label>
           <label class="field"><span>What are you offering, and what problem does it solve?</span>
             <textarea id="oneLinePitch" rows="3" minlength="20" maxlength="1200" placeholder="Describe what it does and the problem it solves." required></textarea>
             <small>Add a short description so the run has enough context.</small></label>
@@ -228,6 +228,9 @@
         <section class="setup-step" aria-labelledby="stepPivot">
           <h2 id="stepPivot">Features and ideas to review <em>Optional</em></h2>
           <p class="setup-note">Add up to five features people can use today and two ideas to try next. The report looks for clues and gives you a next step. It cannot prove a feature worked, and it does not test future ideas.</p>
+          <label class="field"><span>What is the first useful thing a customer should do? <em id="firstUsefulTaskRequirement">Optional</em></span>
+            <textarea id="firstUsefulTask" rows="2" maxlength="240" placeholder="For example: Match one bank line to its receipt and finish the month-end review."></textarea>
+            <small>For a feature or pivot review, describe one short task to test. This makes the advice specific; it does not mean the run measures task completion.</small></label>
           <div class="form-grid two">
             <label class="field"><span>What can customers use today? <em id="currentPlanRequirement">Optional</em></span>
               <textarea id="currentPlan" rows="3" maxlength="4000" placeholder="One feature per line. Say what it helps a customer do."></textarea>
@@ -247,17 +250,17 @@
             <label class="check-field">
               <input type="radio" name="runMode" value="rules" checked>
               <span><strong>Free practice run</strong>
-                <small>Free: 100 example customers over 30 simulated days, following simple rules. Your notes add context but do not change their behavior. Add past results below to replace some starting estimates.</small></span>
+                <small>Free: 100 example customers over 30 simulated days, following simple rules. Your idea, customer group, place, price, and any past results shape the starting assumptions. Your first task and current workaround make the advice more specific; this run does not track task completion.</small></span>
             </label>
             <label class="check-field">
               <input type="radio" name="runMode" value="model">
               <span><strong>AI-assisted run — provider may charge</strong>
-                <small>100 example customers over 30 simulated days. Your chosen AI service helps decide what they do and may bill you for up to 100 requests. If an AI request fails or reaches its limit, simple rules finish the run.</small></span>
+                <small>100 example customers over 30 simulated days. AI uses your idea, first task, customer group, buyer, and price to guide broad adoption choices; it does not track task completion. Your provider may bill you for up to 100 requests. If an AI request fails or reaches its limit, simple rules finish the run.</small></span>
             </label>
             <label class="check-field">
               <input type="radio" name="runMode" value="customer-data">
               <span><strong>Use existing customer data</strong>
-                <small>Use grouped totals from your file to shape 100 example customers. They make later choices using simple rules, not AI. You can also include which features each person used.</small></span>
+                <small>Use grouped totals from your file to shape 100 example customers. Later choices follow simple rules; the first task shapes your advice, not their behavior. You can also include which features each person used.</small></span>
             </label>
           </div>
           <section class="customer-data-panel setup-step" id="customerDataSetup" aria-labelledby="customerDataTitle" hidden>
@@ -334,8 +337,9 @@
             <section class="setup-step" aria-labelledby="stepContext">
               <h2 id="stepContext">Business details</h2>
               <div class="form-grid two">
-                <label class="field"><span>How will the business make money? <em>Optional</em></span>
-                  <textarea id="businessModel" rows="2" maxlength="800" placeholder="Who pays, and what do they pay for?"></textarea></label>
+                <label class="field"><span>Who uses it, and who approves payment? <em>Optional</em></span>
+                  <textarea id="businessModel" rows="2" maxlength="800" placeholder="For example: bookkeepers use it each day; a partner approves the monthly price."></textarea>
+                  <small>This helps separate the person using it from the person deciding to buy it.</small></label>
                 <label class="field"><span>Price <em>Optional</em></span>
                   <input id="proposedPricing" maxlength="200" placeholder="Amount, currency, and how often"></label>
               </div>

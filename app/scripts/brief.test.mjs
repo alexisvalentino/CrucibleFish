@@ -15,6 +15,7 @@ test("a brief needs only a name, a customer and a pitch long enough to be an ide
   assert.equal(minimal.businessModel, "");
   assert.equal(minimal.targetGeography, "");
   assert.equal(minimal.currentWorkaround, "");
+  assert.equal(minimal.firstUsefulTask, "", "a whole-idea check keeps the task optional");
   assert.equal(minimal.websiteUrl, "");
   assert.deepEqual(minimal.currentFeatures, []);
   assert.deepEqual(minimal.plannedRoadmapFeatures, []);
@@ -29,10 +30,21 @@ test("a brief needs only a name, a customer and a pitch long enough to be an ide
 test("the selected founder decision requires only the plan inputs it needs", () => {
   assert.throws(() => validateStartupInput({ ...CORE, decisionFocus: "something else" }), /choose a valid decision focus/i);
   assert.throws(() => validateStartupInput({ ...CORE, decisionFocus: "features" }), /at least one current feature/i);
-  assert.equal(validateStartupInput({ ...CORE, decisionFocus: "features", currentPlan: "Split by item" }).decisionFocus, "features");
+  assert.throws(() => validateStartupInput({ ...CORE, decisionFocus: "features", currentPlan: "Split by item" }), /first useful customer task/i);
+  assert.equal(validateStartupInput({ ...CORE, decisionFocus: "features", currentPlan: "Split by item", firstUsefulTask: "Split one bill and confirm each person's share" }).decisionFocus, "features");
   assert.throws(() => validateStartupInput({ ...CORE, decisionFocus: "pivot", currentPlan: "Split by item" }), /at least one new idea/i);
   assert.throws(() => validateStartupInput({ ...CORE, decisionFocus: "pivot", futurePlan: "Tip split" }), /current feature/i);
-  assert.equal(validateStartupInput({ ...CORE, decisionFocus: "pivot", currentPlan: "Split by item", futurePlan: "Tip split" }).decisionFocus, "pivot");
+  assert.equal(validateStartupInput({ ...CORE, decisionFocus: "pivot", currentPlan: "Split by item", futurePlan: "Tip split", firstUsefulTask: "Split one bill and confirm each person's share" }).decisionFocus, "pivot");
+});
+
+test("feature and pivot reviews need a concrete first customer task", () => {
+  const task = "Match one bank line to its receipt and finish the month-end review.";
+  assert.throws(() => validateStartupInput({ ...CORE, decisionFocus: "features", currentPlan: "Bank match" }), /first useful customer task/i);
+  assert.throws(() => validateStartupInput({ ...CORE, decisionFocus: "pivot", currentPlan: "Bank match", futurePlan: "Automatic match" }), /first useful customer task/i);
+  const accepted = validateStartupInput({ ...CORE, decisionFocus: "features", currentPlan: "Bank match", firstUsefulTask: ` ${task} ` });
+  assert.equal(accepted.firstUsefulTask, task);
+  assert.throws(() => validateStartupInput({ ...CORE, firstUsefulTask: "x".repeat(241) }), /first useful task.*240/i);
+  assert.throws(() => validateStartupInput({ ...CORE, firstUsefulTask: 42 }), /must be text/i);
 });
 
 test("a current workaround is optional, trimmed, and bounded", () => {

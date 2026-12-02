@@ -101,10 +101,11 @@ test("each worked example uses customer messages that fit its business", async (
 test("interactive PawsMatch and Tallyline demos use the same briefs as their finished examples", () => {
   const fields = [
     "decisionFocus", "startupName", "targetCustomer", "currentWorkaround", "oneLinePitch", "businessModel",
-    "proposedPricing", "targetGeography", "currentPlan", "futurePlan", "realWorldTestRule",
+    "proposedPricing", "targetGeography", "currentPlan", "futurePlan", "realWorldTestRule", "firstUsefulTask",
   ];
   for (const [key, demoBrief] of [["pawsmatch", PAWSMATCH_DEMO_BRIEF], ["tallyline", TALLYLINE_AI_DEMO_BRIEF]]) {
     const finishedBrief = exampleBrief(key);
+    assert.ok(demoBrief.firstUsefulTask, `${key} demo defines a concrete customer task`);
     for (const field of fields) {
       assert.equal(demoBrief[field], finishedBrief[field], `${key} ${field} stays aligned across run modes`);
     }
@@ -645,6 +646,7 @@ test("the report renders from the view model with its limits and provenance", as
       brief: {
         ...view.brief,
         decisionFocus: "pivot",
+        firstUsefulTask: "Add one pet's health record and find a useful next step for care.",
         currentWorkaround: "Owners keep paper vaccination booklets and call clinics to ask about openings.",
         realWorldTestRule: "Review after five owner tests; fix the first-use step if people cannot add a pet record without help.",
       },
@@ -694,6 +696,7 @@ test("the report renders from the view model with its limits and provenance", as
     assert.match(flat, /used its AI call allowance on day 13.*remaining planned replies used simple rules/i);
     assert.match(flat, /PawsMatch/, "the example is identified by its business name");
     assert.match(flat, /Your focus \| Compare a possible pivot/, "the PDF makes the founder's requested decision visible");
+    assert.match(flat, /First useful task \| Add one pet's health record and find a useful next step for care/);
     assert.match(flat, /Owners keep paper vaccination booklets and call clinics to ask about openings/);
     assert.match(flat, /Example pass rule/);
     assert.match(flat, /Review after five owner tests/);

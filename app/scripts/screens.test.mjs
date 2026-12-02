@@ -12,6 +12,7 @@ import { buildQueryPlan } from "../lib/signals/queryplan.mjs";
 import { exampleBrief, EXAMPLE_KEYS, EXAMPLE_IDS, EXAMPLE_VERSION } from "../lib/fixture-run.mjs";
 import { detectFindings, FINDINGS_VERSION, nextTestFor } from "../lib/analyst/findings.mjs";
 import { sparklinePath, planLines, renderBriefText, tierLabel } from "../public/signals.mjs";
+import { missingInputNote } from "../public/setup.mjs";
 import { findingsByKind, findingLabel, firstTickOf, renderFindings } from "../public/findings.mjs";
 
 test("setup copy says what the run can and cannot tell a founder", () => {
@@ -22,9 +23,16 @@ test("setup copy says what the run can and cannot tell a founder", () => {
   assert.match(html, /name="decisionFocus" value="pivot"/);
   assert.match(html, /id="currentPlanRequirement">Optional/);
   assert.match(html, /id="futurePlanRequirement">Optional/);
+  assert.match(html, /id="firstUsefulTask"/);
+  assert.match(html, /id="firstUsefulTaskRequirement">Optional/);
+  assert.match(html, /For a feature or pivot review.*one short task to test/i);
+  assert.match(html, /Your first task and current workaround make the advice more specific/i);
+  assert.match(html, /AI uses your idea, first task, customer group, buyer, and price/i);
+  assert.match(html, /first task shapes your advice, not their behavior/i);
+  assert.match(html, /who uses it, and who approves payment/i);
   assert.match(html, /The report looks for clues and gives you a next step/i);
   assert.match(html, /It cannot prove a feature worked, and it does not test future ideas/i);
-  assert.match(html, /Your notes add context but do not change their behavior/i);
+  assert.match(missingInputNote({ startupName: "Example", targetCustomer: "Owners", oneLinePitch: "An example idea with a clear customer task." }), /No first task was entered, so the suggested customer test stays general/i);
   assert.match(html, /does not save the original rows/i);
 });
 
@@ -275,7 +283,7 @@ test("the studio ships exactly two examples, and both say what they are", async 
   const { runs } = await (await fetch(`${base}/api/studio/runs`)).json();
   assert.equal(runs.length, 2, "two examples and nothing else");
   assert.deepEqual(runs.map((run) => run.id).sort(), [...EXAMPLE_IDS].sort());
-  assert.equal(EXAMPLE_VERSION, 21);
+  assert.equal(EXAMPLE_VERSION, 22);
   assert.doesNotMatch(exampleBrief("pawsmatch").targetCustomer, /paper/i, "the target group and current workaround say different things");
   assert.match(exampleBrief("pawsmatch").currentWorkaround, /paper.*booklet/i);
   assert.match(exampleBrief("tallyline").currentWorkaround, /receipts.*email/i);
@@ -287,6 +295,8 @@ test("the studio ships exactly two examples, and both say what they are", async 
     assert.ok(triage.decision?.word && triage.decision?.title && triage.decision?.next, "each example has a clear decision and a real-world next step");
     assert.equal(triage.direction?.word, "WAIT BEFORE PIVOT", `${run.startupName} separates a direction recommendation from feature clues`);
     assert.ok(triage.planReview?.current?.length && triage.planReview?.proposed?.length, "each example gives feature and pivot actions");
+    const demoBrief = exampleBrief(run.id === "fixture-pawsmatch" ? "pawsmatch" : "tallyline");
+    assert.ok(triage.planReview.current[0].nextStep.includes(demoBrief.firstUsefulTask), `${run.startupName} gives task-specific advice`);
     assert.deepEqual(triage.actions?.map((action) => action.label), ["KEEP TESTING", "CHECK FIRST", "PROTOTYPE NEXT", "DON'T CUT YET"], "each example leads to the same clear founder actions");
     for (const item of [...triage.planReview.current, ...triage.planReview.proposed]) {
       assert.ok(item.text && item.verdict && item.rationale && item.nextStep, "every demo item has a verdict, reason and action");

@@ -225,9 +225,10 @@ function runSummary(view, state) {
   list.append(
     fact("Idea", view.brief.oneLinePitch),
     fact("First customer", view.brief.targetCustomer),
+    fact("First useful task", view.brief.firstUsefulTask),
     fact("What they do today", view.brief.currentWorkaround),
     fact("Where", view.brief.targetGeography),
-    fact("Who pays", view.brief.businessModel),
+    fact("Who uses it and who pays", view.brief.businessModel),
     fact("Price", view.brief.proposedPricing),
     fact("Updates recorded", view.eventCount),
     fact("Days in this run", view.ticks?.planned),

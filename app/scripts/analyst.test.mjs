@@ -509,6 +509,25 @@ test("feature review turns matching simulation clues into cautious, actionable r
   assert.equal(triage.actions[3].label, "DON'T CUT YET");
 });
 
+test("feature and pivot recommendations name the task the founder needs customers to complete", () => {
+  const task = "Match one bank line to its receipt and finish the month-end review";
+  const triage = planTriage({
+    run: { population: { agents: [], segments: [] }, events: [], findings: [] },
+    brief: {
+      currentPlan: "First useful receipt match",
+      futurePlan: "Automatic receipt matching",
+      firstUsefulTask: task,
+    },
+  });
+
+  for (const item of [...triage.planReview.current, ...triage.planReview.proposed]) {
+    assert.match(item.nextStep, /Match one bank line to its receipt and finish the month-end review/i);
+    assert.match(item.measure, /Match one bank line to its receipt and finish the month-end review/i);
+  }
+  assert.match(triage.decision.next, /Match one bank line to its receipt and finish the month-end review/i);
+  assert.ok(triage.actions.every((action) => /Match one bank line to its receipt and finish the month-end review/i.test(action.next)));
+});
+
 test("a repeated stopping reason leads a current-plus-pivot run, with a clear cut limit", () => {
   const triage = planTriage({
     run: {
