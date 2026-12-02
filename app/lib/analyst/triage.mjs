@@ -302,6 +302,18 @@ function sentenceBody(text, fallback) {
 function includeWorkaroundCheck(decision, brief = {}) {
   const workaround = String(brief.currentWorkaround || "").replace(/\s+/g, " ").trim().slice(0, 240);
   if (!workaround || !decision?.next) return decision;
+  const asksAboutWorkaround = decision.next.match(/\b(Ask [^.]*?)\s+how they solve (?:this|the) problem today/i);
+  if (asksAboutWorkaround) {
+    const prefix = asksAboutWorkaround[1].trimEnd();
+    const hasActionVerb = /\b(?:show|explain|describe|tell)\s*$/i.test(prefix);
+    let next = decision.next.replace(
+      asksAboutWorkaround[0],
+      `${prefix}${hasActionVerb ? " " : " to show "}their current workaround (“${workaround}”)`,
+    );
+    if (!/compare what they choose and why/i.test(next)) next += " Compare what they choose and why.";
+    return { ...decision, next };
+  }
+  if (/\b(?:show|explain|describe)\b[^.]*\bhow they solve (?:this|the) problem today/i.test(decision.next)) return decision;
   return {
     ...decision,
     next: `${decision.next} Ask each person to show how they solve the problem today (“${workaround}”), then compare what they choose and why.`,

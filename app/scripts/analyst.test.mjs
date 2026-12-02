@@ -614,6 +614,36 @@ test("the next customer test compares the idea with the stated current workaroun
   assert.match(triage.decision.next, /compare what they choose and why/i);
 });
 
+test("a repeated-stopping-point recommendation includes the workaround once", () => {
+  const currentWorkaround = "Customers message groomers on Facebook and wait for a reply.";
+  const runWithRepeatedFriction = {
+    ...fixtures,
+    findings: [{
+      kind: "friction",
+      title: "26 profiles stopped at the first step",
+      detail: "I did not get anything useful when I got started.",
+      weight: 26,
+      tick: 29,
+      eventSeqs: [],
+      agentIds: [],
+    }],
+  };
+  const triage = planTriage({
+    run: runWithRepeatedFriction,
+    brief: {
+      targetCustomer: "Independent dog groomers in Quezon City",
+      currentWorkaround,
+      currentPlan: "Same-day appointment slots\nRepeat booking reminders",
+      futurePlan: "Group appointments by neighborhood",
+    },
+  });
+  assert.equal(triage.direction.word, "WAIT BEFORE PIVOT");
+  assert.equal((triage.decision.next.match(/show their current workaround/gi) || []).length, 1);
+  assert.doesNotMatch(triage.decision.next, /Ask each person to show how they solve/i);
+  assert.match(triage.decision.next, /Customers message groomers on Facebook and wait for a reply/);
+  assert.match(triage.decision.next, /compare what they choose and why/i);
+});
+
 test("a plan item the log never mentions is not treated as a reason to remove it", async () => {
   const run = { ...fixtures, findings: detectFindings(fixtures) };
   const triage = planTriage({
