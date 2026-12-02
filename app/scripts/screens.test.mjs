@@ -105,10 +105,13 @@ test("a real collection is not marked as a demonstration", async () => {
 test("the plan is readable before anything is fetched", () => {
   const plan = buildQueryPlan(exampleBrief("tallyline"));
   const lines = planLines(plan);
-  assert.deepEqual(lines.map((line) => line.label), ["Words we’ll search", "Main search", "Related pages", "App store country"]);
-  assert.ok(lines[0].value.length > 0, "the terms are shown, which is the point of a plan");
+  assert.deepEqual(lines.map((line) => line.label), ["Search phrase", "Possible Wikipedia pages"]);
+  const pawsLines = planLines(buildQueryPlan(exampleBrief("pawsmatch")));
+  assert.deepEqual(pawsLines.map((line) => line.label), ["Search phrase", "Possible Wikipedia pages", "App Store region"]);
+  assert.doesNotMatch(lines.map((line) => line.label).join(" "), /App Store/i, "B2B founders are not shown an unused source region");
+  assert.ok(lines[0].value.length > 0, "the planned search phrase is shown before collecting");
   const empty = planLines({});
-  assert.match(empty[0].value, /Add a little more detail/);
+  assert.equal(empty[0].value, "—");
   assert.equal(tierLabel("model_inferred"), "inferred");
   assert.equal(tierLabel(undefined), "unrated");
 });
@@ -273,7 +276,7 @@ test("the studio ships exactly two examples, and both say what they are", async 
       assert.match(triage.planReview.proposed.map((item) => item.text).join(" "), /Flag missing receipts before month-end/i, "the example includes a realistic pivot to compare");
       assert.equal(triage.decision.word, "FIX FIRST");
       assert.match(triage.actions[1].title, /First useful receipt match/i);
-      assert.deepEqual(triage.planReview.current.map((item) => item.verdict), ["FOCUS NEXT", "FIX FIRST", "CHECK WITH CUSTOMERS", "TEST BEFORE CUTTING"]);
+      assert.deepEqual(triage.planReview.current.map((item) => item.verdict), ["FOCUS NEXT", "FIX FIRST", "CHECK WITH CUSTOMERS", "CHECK WITH CUSTOMERS", "TEST BEFORE CUTTING"]);
     }
     if (run.id === "fixture-pawsmatch") {
       assert.deepEqual(

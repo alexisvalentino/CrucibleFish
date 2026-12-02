@@ -83,10 +83,15 @@ test("each worked example uses customer messages that fit its business", async (
   const paws = await buildExampleRun("pawsmatch");
   const pawsPosts = paws.events.filter((event) => event.type === "post.created").map((event) => event.payload.text).join(" ");
   assert.match(pawsPosts, /pet|vet|health record/i);
+  assert.doesNotMatch(pawsPosts, /booked a check-in|booking a check-in/i, "the baseline does not claim a future booking feature already exists");
+  assert.match(paws.brief.oneLinePitch, /mobile.*app/i, "the consumer example states the product form that its app-store search depends on");
+  assert.equal(paws.manifest.demoKind, "illustrative", "the example is not presented as real customer research");
 
   const tally = await buildExampleRun("tallyline");
   const tallyPosts = tally.events.filter((event) => event.type === "post.created").map((event) => event.payload.text).join(" ");
   assert.match(tallyPosts, /receipt|workpaper|reconcil|month-end/i);
+  assert.match(tally.brief.currentPlan, /Bank feed reconciliation/i);
+  assert.match(tally.brief.currentPlan, /Partner-ready workpaper/i);
   assert.doesNotMatch(tallyPosts, /pet|vet/i, "the accounting example does not inherit pet-care messages");
   const tallyReasons = tally.events.filter((event) => event.type === "agent.decided").map((event) => event.payload.reason).join(" ");
   assert.doesNotMatch(tallyReasons, /\b(pet|vet|clinic|record|vaccination)\b/i, "the accounting example's simulated choices use domain-neutral reasons");
@@ -107,11 +112,11 @@ test("each worked example demonstrates keep, fix, prototype and no-cut guidance"
 
   const tally = await review("tallyline");
   assert.equal(tally.decision.word, "FIX FIRST");
-  assert.match(tally.actions[0].title, /Spreadsheet month-end close/);
+  assert.match(tally.actions[0].title, /Bank feed reconciliation/);
   assert.match(tally.actions[1].title, /First useful receipt match/);
   assert.match(tally.actions[2].title, /Automatic receipt matching/);
   assert.equal(tally.actions[3].label, "DON'T CUT YET");
-  assert.deepEqual(tally.planReview.current.map((item) => item.verdict), ["FOCUS NEXT", "FIX FIRST", "CHECK WITH CUSTOMERS", "TEST BEFORE CUTTING"]);
+  assert.deepEqual(tally.planReview.current.map((item) => item.verdict), ["FOCUS NEXT", "FIX FIRST", "CHECK WITH CUSTOMERS", "CHECK WITH CUSTOMERS", "TEST BEFORE CUTTING"]);
 });
 
 test("the fixture has a real graph, exact segment mix and 30 ticks", () => {
@@ -562,7 +567,7 @@ test("the report renders from the view model with its limits and provenance", as
     render({
       ...view,
       summary: { ...view.summary, topFrictions: [{ theme: "stale event count", count: 99 }] },
-      demoKind: "real-world",
+      demoKind: "illustrative",
       fixture: true,
       brief: { ...view.brief, realWorldTestRule: "Review after five owner tests; fix the first-use step if people cannot add a pet record without help." },
       findings,
@@ -598,7 +603,8 @@ test("the report renders from the view model with its limits and provenance", as
     walk(reportRoot);
     const flat = serialised.join(" | ");
     assert.match(flat, /These are example customers created by a computer/);
-    assert.match(flat, /Real-world market example/i, "the report's label matches the kind of example");
+    assert.match(flat, /Illustrative example/i, "the report's label matches the kind of example");
+    assert.doesNotMatch(flat, /Real-world market example/i, "synthetic behavior is not labelled as real-world evidence");
     assert.match(flat, /No AI request was used to write it/);
     assert.match(flat, /AI run note · 2 days/);
     assert.match(flat, /Some AI replies were incomplete/);

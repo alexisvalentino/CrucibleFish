@@ -17,7 +17,7 @@ import { buildPopulation, buildGraph } from "./world/sample.mjs";
 export { buildPopulation, buildGraph };
 
 /** Bump whenever a generator changes, so a stored example is rebuilt rather than shown stale. */
-export const EXAMPLE_VERSION = 12;
+export const EXAMPLE_VERSION = 14;
 
 const PAWS_SEGMENTS = [
   { id: "seg_power_user", name: "Power users", share: 0.15, pains: ["loses the paper booklet", "wants the clinic to already know the history"], incumbents: ["Paper vet booklet"], channels: ["community:pet-owners-metro"], budgetBand: "mid", assumption: true, traits: { activity: 0.78, influence: 0.55, priceSensitivity: 0.45, skepticism: 0.3 } },
@@ -37,8 +37,8 @@ export const EXAMPLES = Object.freeze({
   pawsmatch: Object.freeze({
     key: "pawsmatch",
     id: "fixture-pawsmatch",
-    demoKind: "real-world",
-    demoNote: "A consumer idea in a real market, run on the engine with the rule policy.",
+    demoKind: "illustrative",
+    demoNote: "An illustrative mobile pet-care example. Customer profiles and messages are synthetic; this run uses simple rules.",
     seed: 20260101,
     ticks: 30,
     count: 100,
@@ -46,8 +46,8 @@ export const EXAMPLES = Object.freeze({
     channels: ["community:pet-owners-metro", "community:breed-clubs", "shortform:petcare-tips"],
     phrases: {
       praise: [
-        "The vaccination record is finally in one place.",
-        "Booking a check-in took ten seconds and it was useful.",
+        "I found the vaccination date quickly in the pet health record.",
+        "The community post helped me prepare a better question for my vet.",
         "My vet could read the health summary without me explaining it.",
       ],
       complaints: [
@@ -60,10 +60,10 @@ export const EXAMPLES = Object.freeze({
     segments: PAWS_SEGMENTS,
     brief: {
       startupName: "PawsMatch",
-      oneLinePitch: "A pet-care network that turns offline community events and health records into AI-guided veterinary support.",
+      oneLinePitch: "A mobile pet-care app that helps owners keep health records, find vet guidance, and connect through local pet communities.",
       targetCustomer: "Pet owners in Metro Manila who already join offline pet events and still keep a paper veterinary booklet.",
       targetGeography: "Metro Manila, Philippines",
-      businessModel: "Free for owners; clinics and sitters pay for structured intake.",
+      businessModel: "Pet records and community features are free; owners pay PHP 299 for a one-time vet e-consult. Clinic intake is unpriced and not tested in this example.",
       proposedPricing: "PHP 299 one-time vet e-consult",
       currentPlan: "Community posts\nGetting started\nVet guidance\nDigital pet health records",
       futurePlan: "Photo scan for paper health records\nBook a vet follow-up from the guidance screen",
@@ -76,7 +76,7 @@ export const EXAMPLES = Object.freeze({
     key: "tallyline",
     id: "example-tallyline",
     demoKind: "worked",
-    demoNote: "A worked example I wrote: software sold to small firms, where the reference class and the price behave nothing like a consumer app.",
+    demoNote: "A worked small-firm accounting example. Customer profiles and messages are synthetic; this run uses simple rules.",
     seed: 77,
     ticks: 30,
     count: 90,
@@ -85,7 +85,7 @@ export const EXAMPLES = Object.freeze({
     phrases: {
       praise: [
         "The receipt matched without another email.",
-        "The month-end close finished before partner review.",
+        "The bank feed reconciliation finished before partner review.",
         "The workpaper made an error easy to spot.",
       ],
       complaints: [
@@ -102,7 +102,7 @@ export const EXAMPLES = Object.freeze({
       targetGeography: "Metro Manila, Philippines",
       businessModel: "Firms pay per seat; the partner approves the workpaper and the bookkeeper uses it daily.",
       proposedPricing: "PHP 2400 per seat per month",
-      currentPlan: "Spreadsheet month-end close\nFirst useful receipt match\nManual receipt follow-up\nClient access controls",
+      currentPlan: "Bank feed reconciliation\nFirst useful receipt match\nManual receipt follow-up\nPartner-ready workpaper\nClient access controls",
       futurePlan: "Automatic receipt matching\nFlag missing receipts before month-end",
       realWorldTestRule: "Review after five bookkeeper tests. Continue if they can reconcile a month and send a workpaper without retyping; fix the broken step before adding AI features if they cannot.",
       launchChannels: ["community:accounting-ph"],

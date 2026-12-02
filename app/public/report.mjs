@@ -505,7 +505,7 @@ function render(view, tick, extra = {}) {
 
   // Header. Only what a reader needs to place the run; the rest is provenance.
   const head = el("header", "rep-head");
-  const exampleLabel = view.demoKind === "real-world" ? "Real-world market example" : "Worked example";
+  const exampleLabel = view.demoKind === "illustrative" ? "Illustrative example" : "Worked example";
   head.append(el("p", "rep-kicker", view.fixture ? exampleLabel : view.legacy ? "Older run" : view.demo ? "Sample run" : "Saved run"));
   head.append(el("h1", null, view.startupName));
   head.append(el("p", "rep-pitch", view.brief.oneLinePitch || "No pitch recorded."));
