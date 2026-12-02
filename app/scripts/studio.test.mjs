@@ -113,26 +113,26 @@ test("example customer profiles stay inside their stated market and role", async
   assert.doesNotMatch(tallyPosts, /receipt matched without another email/i, "the current manual follow-up flow must not sound like future automatic matching");
 });
 
-test("each worked example demonstrates keep, fix, prototype and no-cut guidance", async () => {
+test("each worked example demonstrates feature checks, prototype guidance and a no-cut limit", async () => {
   const review = async (key) => {
     const run = await buildExampleRun(key);
     return planTriage({ run: { ...run, findings: detectFindings(run) }, brief: run.brief });
   };
 
   const paws = await review("pawsmatch");
-  assert.equal(paws.decision.word, "FIX FIRST");
+  assert.equal(paws.decision.word, "CHECK FIRST");
   assert.match(paws.actions[0].title, /Community posts/);
   assert.match(paws.actions[1].title, /Getting started/);
   assert.match(paws.actions[2].title, /paper health records/);
   assert.equal(paws.actions[3].label, "DON'T CUT YET");
 
   const tally = await review("tallyline");
-  assert.equal(tally.decision.word, "FIX FIRST");
+  assert.equal(tally.decision.word, "CHECK FIRST");
   assert.match(tally.actions[0].title, /Bank feed reconciliation/);
   assert.match(tally.actions[1].title, /First useful receipt match/);
   assert.match(tally.actions[2].title, /Automatic receipt matching/);
   assert.equal(tally.actions[3].label, "DON'T CUT YET");
-  assert.deepEqual(tally.planReview.current.map((item) => item.verdict), ["FOCUS NEXT", "FIX FIRST", "CHECK WITH CUSTOMERS", "CHECK WITH CUSTOMERS", "TEST BEFORE CUTTING"]);
+  assert.deepEqual(tally.planReview.current.map((item) => item.verdict), ["FOCUS NEXT", "CHECK FIRST", "CHECK WITH CUSTOMERS", "CHECK WITH CUSTOMERS", "TEST BEFORE CUTTING"]);
 });
 
 test("the fixture has a real graph, exact segment mix and 30 ticks", () => {
@@ -541,6 +541,7 @@ test("the report renders from the view model with its limits and provenance", as
     globalThis.document.title = "";
     const { render, reportTick, reportAvailability, summaryParagraph, selectCustomerPaths, customerJourneySteps } = await import("../public/report.mjs");
     const { view } = fixtureView();
+    assert.match(summaryParagraph({ ...view, brief: { ...view.brief, proposedPricing: "" } }, 29, []), /No price was entered.*paying count.*not evidence/i);
     assert.equal(reportAvailability({ status: "complete" }), null, "finished runs can be reported");
     assert.match(reportAvailability({ status: "running" }), /still running/i);
     assert.match(reportAvailability({ status: "cancelled" }), /did not finish/i);
@@ -580,7 +581,7 @@ test("the report renders from the view model with its limits and provenance", as
 
     // A run with findings, a pivot and one measured band: the report's whole front page.
     const findings = [
-      { kind: "tipping-point", tick: 8, title: "Day 9: 8 more people using it", detail: "Posts were shared before the number using it rose from 11 to 19. Timing alone does not show what caused the rise.", eventSeqs: [1, 2], nextTest: "Repeat the same intervention on a second seed.", measure: "Compare task completion before and after the change.", decisionRule: "If it does not repeat, do not scale it from this clue alone." },
+      { kind: "tipping-point", tick: 8, title: "Day 9: 8 more people using it", detail: "Posts were shared before the number using it rose from 11 to 19. Timing alone does not show what caused the rise.", eventSeqs: [1, 2], nextTest: "Run the same setup three more times. Then show this message or change to five real people from your target group and watch what they do.", measure: "Compare task completion before and after the change.", decisionRule: "If it does not repeat, do not scale it from this clue alone." },
       { kind: "friction", tick: 29, weight: 15, title: "15 example customers stopped with the same simulated reason", detail: "The simulation assigned this reason to 15 example customers who stopped or left: “The trial never produced a payoff I could point at.” It is not real customer feedback.", eventSeqs: [3], nextTest: "Put the stated friction in front of five real people.", measure: "Record their own words and where they stop.", decisionRule: "If two hit the same barrier, fix it; otherwise this reason is not confirmed." },
     ];
     const triage = {
@@ -601,7 +602,7 @@ test("the report renders from the view model with its limits and provenance", as
       },
       actions: [
         { label: "KEEP TESTING", title: "Keep testing “Community posts”", why: "A useful clue, but it does not prove cause.", next: "Try it with five real target customers." },
-        { label: "FIX FIRST", title: "15 profiles stopped at first value", why: "A repeated computer-made reason, not proof of cause.", next: "Watch five real people try the first task." },
+        { label: "CHECK FIRST", title: "15 profiles stopped at first value", why: "A repeated computer-made reason, not proof of cause.", next: "Watch five real people try the first task." },
         { label: "PROTOTYPE NEXT", title: "Prototype “Hyperspace delivery” before building it", why: "This idea was not tested.", next: "Compare a demo with the current offer." },
         { label: "DON'T CUT YET", title: "No feature cuts are supported by this run", why: "The simulation does not track feature-by-feature use.", next: "Watch five real customers use the current version." },
       ],
@@ -636,7 +637,11 @@ test("the report renders from the view model with its limits and provenance", as
       }],
       degradedEvents: [
         { tick: 10, payload: { reason: "AI response incomplete" } },
+        { tick: 12, payload: { reason: "AI response incomplete" } },
         { tick: 12, payload: { reason: "call budget reached" } },
+        { tick: 27, payload: { reason: "AI request limit reached" } },
+        { tick: 28, payload: { reason: "AI request limit reached" } },
+        { tick: 29, payload: { reason: "AI request limit reached" } },
       ],
     });
     assert.equal(printButton.disabled, false, "a finished run can be saved as a PDF");
@@ -649,9 +654,10 @@ test("the report renders from the view model with its limits and provenance", as
     assert.match(flat, /Illustrative example/i, "the report's label matches the kind of example");
     assert.doesNotMatch(flat, /Real-world market example/i, "synthetic behavior is not labelled as real-world evidence");
     assert.match(flat, /No AI request was used to write it/);
-    assert.match(flat, /AI run note · 2 days/);
-    assert.match(flat, /Some AI replies were incomplete/);
-    assert.match(flat, /without every planned AI reply/);
+    assert.match(flat, /AI run note:/);
+    assert.match(flat, /AI replies were incomplete on days 11 and 13/);
+    assert.match(flat, /AI request limit was reached on days 28–30; simple rules finished those days/i);
+    assert.match(flat, /used its AI call allowance on day 13.*remaining planned replies used simple rules/i);
     assert.match(flat, /PawsMatch/, "the example is identified by its business name");
     assert.match(flat, /Example pass rule/);
     assert.match(flat, /Review after five owner tests/);
@@ -674,7 +680,7 @@ test("the report renders from the view model with its limits and provenance", as
     assert.match(flat, /five real target customers/);
     assert.match(flat, /Day 9: 8 more people using it/);
     assert.match(flat, /Next customer check/);
-    assert.match(flat, /Repeat the same intervention on a second seed/, "the report says what to do next");
+    assert.match(flat, /Run the same setup three more times/, "the report says what to do next without simulation jargon");
     assert.match(flat, /Feature and idea suggestions/);
     assert.match(flat, /What customers can use today/);
     assert.match(flat, /Ideas to try next · not tested/);
@@ -724,21 +730,46 @@ test("the report renders from the view model with its limits and provenance", as
     assert.match(unavailable.join(" | "), /Recommendation unavailable/);
     assert.doesNotMatch(unavailable.join(" | "), /Decision for your next step/);
 
-    // Even a run without a pivot plan gets a useful, honest next step in the PDF.
-    render({ ...view, hasPivot: false, brief: { ...view.brief, currentPlan: "", futurePlan: "", realWorldTestRule: "" } }, 14, {
-      triage: { hasPivot: false, decision: { word: "TEST", title: "Test the idea with real customers before committing.", reason: "The simulation cannot decide this for you.", next: "Show the idea to five target customers." } },
+    // A no-plan result states what it cannot judge and gives one real test instead of inventing feature verdicts.
+    const noPlanBrief = {
+      ...view.brief,
+      currentPlan: "",
+      futurePlan: "",
+      proposedPricing: "",
+      targetCustomer: "Homeowners and businesses in Metro Manila",
+      businessModel: "Customers book cleaning services and pay in cash after inspection.",
+      realWorldTestRule: "",
+    };
+    const noPlanTriage = planTriage({
+      run: {
+        population: { agents: Array.from({ length: 100 }, (_, index) => ({ id: `p${index}` })), segments: [] },
+        events: [],
+        findings: [{
+          kind: "friction",
+          title: "2 example customers stopped at booking",
+          detail: "The simulation assigned this reason to 2 example customers who stopped: “Booking took too much effort.”",
+          weight: 2,
+          eventSeqs: [1, 2],
+        }],
+      },
+      brief: noPlanBrief,
     });
+    render({ ...view, hasPivot: false, brief: noPlanBrief }, 14, { triage: noPlanTriage, findings: noPlanTriage.clicked });
     const noRule = [];
     const walkNoRule = (node) => { if (typeof node.textContent === "string" && node.textContent) noRule.push(node.textContent); for (const child of node.children) walkNoRule(child); };
     walkNoRule(reportRoot);
-    assert.match(noRule.join(" | "), /Decide before testing/);
-    assert.match(noRule.join(" | "), /write down what result would make you keep, change, or pause this idea/i);
+    assert.match(noRule.join(" | "), /Choose your pass mark before the test/);
+    assert.match(noRule.join(" | "), /If people complete the task and make the real commitment/i);
     const noPlan = [];
     const walkAgain = (node) => { if (typeof node.textContent === "string" && node.textContent) noPlan.push(node.textContent); for (const child of node.children) walkAgain(child); };
     walkAgain(reportRoot);
-    assert.match(noPlan.join(" | "), /TEST/);
-    assert.match(noPlan.join(" | "), /Show the idea to five target customers/);
-    assert.match(noPlan.join(" | "), /No features or new ideas were added for this run/);
+    assert.match(noPlan.join(" | "), /HOLD/);
+    assert.match(noPlan.join(" | "), /2 of 100 computer-made profiles shared this reason/);
+    assert.match(noPlan.join(" | "), /No price was entered/);
+    assert.match(noPlan.join(" | "), /Choose one customer group and a price, then watch five real customers try to book/i);
+    assert.match(noPlan.join(" | "), /Not assessed: no current features or next idea were listed/);
+    assert.match(noPlan.join(" | "), /cannot tell you what to keep, fix, build, trim, or cut/i);
+    assert.match(noPlan.join(" | "), /No current features or next idea were entered/);
   } finally { restore(); }
 });
 

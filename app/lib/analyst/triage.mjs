@@ -164,7 +164,7 @@ function relatedEventClue(item, found, run) {
 
 function featureValidation(verdict, text = "this feature") {
   const name = `“${text}”`;
-  if (verdict === "FIX FIRST") return {
+  if (verdict === "FIX FIRST" || verdict === "CHECK FIRST") return {
     measure: "For each person, record whether they get a useful result and where they need help.",
     decisionRule: "If two or more hit the same real barrier, fix that step before adding features. If they do not, do not cut this feature based on the simulation alone.",
   };
@@ -203,6 +203,7 @@ function currentPlanAction(item, run, vocab) {
     detail: finding.detail,
     tick: Number.isInteger(finding.tick) ? finding.tick : null,
     kind: finding.kind,
+    weight: finding.weight,
     eventSeqs: (finding.eventSeqs || []).slice(0, MAX_EVIDENCE),
   } : null;
   const mention = found.exercised && !found.friction && !found.positive
@@ -210,15 +211,15 @@ function currentPlanAction(item, run, vocab) {
     : null;
 
   if (found.friction) {
+    const count = Number(finding?.weight || finding?.title?.match(/^(\d+)/)?.[1] || 0);
+    const evidence = count ? `${count} computer-made profiles shared a similar stopping reason.` : "A similar stopping reason appeared among computer-made profiles.";
     return {
       text: item.text,
-      verdict: "FIX FIRST",
+      verdict: "CHECK FIRST",
       signal: found.signal,
-      rationale: clue
-        ? "Several example customers stopped for a similar reason. Check this part with real customers before changing it; the run cannot prove it made them stop."
-        : "A similar reason for stopping appeared in the run. Check this part with real customers before changing it; the run cannot prove it made them stop.",
+      rationale: `${evidence} Check this feature with real customers before changing it; the run cannot prove the feature caused them to stop.`,
       nextStep: `Test “${item.text}” with five real customers before changing it.`,
-      ...featureValidation("FIX FIRST", item.text),
+      ...featureValidation("CHECK FIRST", item.text),
       clue,
     };
   }
@@ -322,31 +323,55 @@ function proposedPlanAction(item, hasCurrent, run) {
   };
 }
 
-function decisionFor(result, run) {
+function decisionFor(result, run, brief = {}) {
   const current = String(result.current || "").trim();
   const future = String(result.future || "").trim();
   const nextChange = planItems(future)[0]?.text;
-  const fixFirst = result.planReview?.current.find((item) => item.verdict === "FIX FIRST");
+  const checkFirst = result.planReview?.current.find((item) => item.verdict === "CHECK FIRST");
   const simulatedChange = result.planReview?.proposed.find((item) => item.verdict === "SCENARIO ONLY");
 
-  if (fixFirst) {
+  if (checkFirst) {
     return {
-      word: "FIX FIRST",
-      title: `Check “${fixFirst.text}” before adding another feature.`,
-      reason: "Several example customers stopped for a similar reason. Check this part with real customers before changing it; the run cannot prove it made them stop.",
-      next: fixFirst.nextStep,
-      measure: fixFirst.measure,
-      decisionRule: fixFirst.decisionRule,
+      word: "CHECK FIRST",
+      title: `Check “${checkFirst.text}” with real customers before changing it.`,
+      reason: checkFirst.rationale,
+      next: checkFirst.nextStep,
+      measure: checkFirst.measure,
+      decisionRule: checkFirst.decisionRule,
     };
   }
 
   const topFriction = result.clicked?.find((finding) => finding.kind === "friction");
   if (topFriction) {
     const guidance = actionPlanFor(topFriction);
+    const count = Number(topFriction.weight || topFriction.title?.match(/^(\d+)/)?.[1] || 0);
+    if (!result.hasPivot && count < 5) {
+      const sampleSize = Number(result.profileCount || run?.population?.agents?.length || 0);
+      const support = count && sampleSize
+        ? `${count} of ${sampleSize} computer-made profiles shared this reason`
+        : "Only a small number of computer-made profiles shared this reason";
+      const noPrice = String(brief?.proposedPricing || "").trim()
+        ? ""
+        : " No price was entered, so the modeled paying count cannot show whether customers would pay at your price.";
+      const bookingPath = /\b(book|booking)\b/i.test(`${brief?.oneLinePitch || ""} ${brief?.businessModel || ""}`);
+      const next = bookingPath
+        ? "Choose one customer group and a price, then watch five real customers try to book and complete the real payment step. Record completed bookings, payments, and where anyone stops."
+        : "Choose one customer group, then watch five real customers complete the main task. Record who succeeds without help and where anyone stops.";
+      return {
+        word: "HOLD",
+        title: "Hold feature changes until you verify this small clue.",
+        reason: `${support}. That is a weak clue, not enough to name a first fix. No current features or next idea were listed, so this run cannot say what to keep or cut.${noPrice}`,
+        next,
+        measure: bookingPath
+          ? "Count completed bookings and actual payments at the price you choose. Note where each person needs help or drops out."
+          : "Count who completes the main task without help and note where each person stops.",
+        decisionRule: "Choose your pass mark before the test. If people complete the task and make the real commitment, keep testing this direction. If they do not, fix the step they struggled with before adding features or pivoting.",
+      };
+    }
     return {
       word: "CHECK FIRST",
-      title: "Check the repeated stopping point before comparing or adding features.",
-      reason: topFriction.detail || "Several example customers stopped for a similar simulated reason. Check it with real people before changing the product.",
+      title: "Check the repeated stopping point with customers before changing the product.",
+      reason: `The simulation found ${count || "several"} computer-made profiles sharing this stopping point. Treat it as a priority for real-world checking, not proof that it caused the problem.`,
       next: guidance.nextTest,
       measure: guidance.measure,
       decisionRule: guidance.decisionRule,
@@ -465,13 +490,55 @@ function decisionFor(result, run) {
 }
 
 function founderActionsFor(result) {
+  if (!result.hasPivot) {
+    const findings = result.clicked || [];
+    const positive = findings.find((item) => POSITIVE_KINDS.has(item.kind));
+    const friction = findings.find((item) => item.kind === "friction");
+    const sampleSize = Number(result.profileCount || 0);
+    const frictionCount = Number(friction?.weight || friction?.title?.match(/^(\d+)/)?.[1] || 0);
+    const frictionSupport = frictionCount && sampleSize
+      ? `${frictionCount} of ${sampleSize} computer-made profiles shared this stopping reason.`
+      : friction ? "A stopping reason repeated among computer-made profiles." : "No repeated stopping reason stood out.";
+    const decision = result.decision || {};
+    return [
+      {
+        label: "POSSIBLE WIN",
+        title: positive?.title || "No strong positive signal stood out",
+        why: positive
+          ? `${positive.detail || positive.title} This is a simulated clue, not proof that the message or strategy caused the result.`
+          : "The run did not show a repeated positive pattern. That does not prove the idea will fail with real customers.",
+        next: positive?.nextTest || "Test one message or customer path with five real people and record what they do.",
+      },
+      {
+        label: "POSSIBLE PROBLEM",
+        title: friction?.title || "No repeated stopping reason stood out",
+        why: friction
+          ? `${frictionSupport} This is not customer evidence and does not prove a feature caused the problem.`
+          : "The run did not find a repeated stopping reason. It cannot identify what needs fixing.",
+        next: friction?.nextTest || "Watch five real target customers try the main task before changing the product.",
+      },
+      {
+        label: "FEATURE DECISION",
+        title: "Not assessed: no current features or next idea were listed",
+        why: "This run tracked overall activity, not feature-by-feature use or impact. It cannot tell you what to keep, fix, build, trim, or cut.",
+        next: "List the features customers can use today and one possible next change. Say which customer task each should improve.",
+      },
+      {
+        label: "NEXT MOVE",
+        title: decision.title || "Hold feature changes until you test with real customers",
+        why: decision.reason || "The simulation can help choose a test, but it cannot prove what customers will do.",
+        next: decision.next || "Pick one customer group and watch five people complete the main task.",
+      },
+    ];
+  }
+
   const current = result.planReview?.current || [];
   const proposed = result.planReview?.proposed || [];
   const keep = current.find((item) => item.verdict === "FOCUS NEXT");
   const observedFeature = current.find((item) => item.observedUse?.status === "available")
     || current.find((item) => item.observedUse);
   const hasObservedFeatureUse = current.some((item) => item.observedUse);
-  const fix = current.find((item) => item.verdict === "FIX FIRST");
+  const check = current.find((item) => item.verdict === "CHECK FIRST");
   const friction = result.clicked?.find((finding) => finding.kind === "friction");
   const nextIdea = proposed[0];
   const frictionPlan = friction ? actionPlanFor(friction) : null;
@@ -501,14 +568,14 @@ function founderActionsFor(result) {
         : "Watch five real target customers use the current version before deciding what to keep."),
     },
     {
-      label: "FIX FIRST",
-      title: fix?.text
-        ? `Check “${fix.text}” first`
+      label: "CHECK FIRST",
+      title: check?.text
+        ? `Check “${check.text}” with customers before changing it`
         : frictionTitle || "No repeated stopping point stood out",
-      why: fix?.rationale || (friction
+      why: check?.rationale || (friction
         ? "This reason repeated among computer-made profiles. It is a lead to check, not proof that a feature caused the problem."
         : "The run did not show a repeated reason for stopping."),
-      next: fix?.nextStep || frictionPlan?.nextTest || "Ask five real target customers to try the main task without help.",
+      next: check?.nextStep || frictionPlan?.nextTest || "Ask five real target customers to try the main task without help.",
     },
     {
       label: "PROTOTYPE NEXT",
@@ -555,15 +622,16 @@ export function planTriage({ run, brief = {} } = {}) {
     detail: finding.detail,
     tick: Number.isInteger(finding.tick) ? finding.tick : null,
     kind: finding.kind,
+    weight: finding.weight,
     eventSeqs: (finding.eventSeqs || []).slice(0, MAX_EVIDENCE),
     agentIds: (finding.agentIds || []).slice(0, MAX_EVIDENCE),
     why: Number.isInteger(finding.tick) ? `Day ${finding.tick}, from ${(finding.eventSeqs || []).length} events in this log.` : "",
   }));
 
-  const result = { hasPivot, current, future, clicked, keep: [], narrow: [], remove: [], planReview: { current: [], proposed: [] }, buckets: {} };
+  const result = { hasPivot, current, future, clicked, profileCount: run?.population?.agents?.length || 0, keep: [], narrow: [], remove: [], planReview: { current: [], proposed: [] }, buckets: {} };
   if (!hasPivot) {
     result.buckets = { clicked: clicked.length, keep: 0, narrow: 0, remove: 0 };
-    result.decision = decisionFor(result, run);
+    result.decision = decisionFor(result, run, brief);
     result.actions = founderActionsFor(result);
     return result;
   }
@@ -626,7 +694,7 @@ export function planTriage({ run, brief = {} } = {}) {
     narrow: result.narrow.length,
     remove: result.remove.length,
   };
-  result.decision = decisionFor(result, run);
+  result.decision = decisionFor(result, run, brief);
   result.actions = founderActionsFor(result);
   return result;
 }

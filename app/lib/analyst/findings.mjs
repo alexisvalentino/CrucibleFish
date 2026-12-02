@@ -331,7 +331,7 @@ export function actionPlanFor(finding = {}) {
     decisionRule: "If at least 4 of 5 do both, keep testing this message. If fewer do, rewrite it and try again. This is an early check, not proof of demand.",
   };
   if (kind === "tipping-point") return {
-    nextTest: "Repeat the same simulation three times with different starting points. Then try the message or change above with five real customers who fit your target group.",
+    nextTest: "Run the same setup three more times. Then show this message or change to five real people from your target group and watch what they do.",
     measure: "Choose one customer action before testing, such as trying the main task. Count completed actions for the current version and the changed version.",
     decisionRule: "If the jump does not repeat, or real customers do not take the target action more often with the change, do not scale it from this clue alone.",
   };

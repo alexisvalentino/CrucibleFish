@@ -103,6 +103,9 @@ export function summaryParagraph(view, tick, findings = []) {
 
   sentences.push(`The simulation followed ${total} computer-made customer profile${total === 1 ? "" : "s"} for ${days} days.`);
   sentences.push(`By day ${day}, ${active} of ${total} were still using the idea, including ${counts.paying} paying.`);
+  sentences.push(String(view.brief?.proposedPricing || "").trim()
+    ? "The paying count is simulated, not an actual sale."
+    : "No price was entered, so the paying count is only a model assumption—not evidence anyone would pay.");
 
   if (findings.length) {
     const strongest = findings.find((finding) => finding.kind === "friction") || findings[0];
@@ -252,7 +255,13 @@ function decisionSection(decision = DEFAULT_DECISION, { decisionRule = "", examp
 
 function founderActionsSection(triage) {
   if (!Array.isArray(triage?.actions) || !triage.actions.length) return null;
-  const box = section("What to keep, fix, and try", "A short plan from this simulation. Each item says what the run supports and what to check next.");
+  const hasFeaturePlan = Boolean(triage.hasPivot);
+  const box = section(
+    hasFeaturePlan ? "What to keep, fix, and try" : "What the run suggests",
+    hasFeaturePlan
+      ? "Each feature has a clear next step. Simulated clues do not prove that a feature caused an outcome."
+      : "Possible wins and problems are simulated clues. With no feature list, this run cannot say what to keep, change, build, or remove.",
+  );
   box.className += " rep-action-summary";
   const grid = el("div", "rep-action-grid");
   for (const action of triage.actions) {
@@ -271,6 +280,7 @@ function founderActionsSection(triage) {
 
 const PLAIN_VERDICT = Object.freeze({
   "FIX FIRST": "CHECK THIS FIRST",
+  "CHECK FIRST": "CHECK WITH CUSTOMERS",
   "FOCUS NEXT": "PROMISING CLUE",
   "CHECK WITH CUSTOMERS": "TEST WITH PEOPLE",
   "TEST BEFORE CUTTING": "NOT TESTED",
@@ -287,24 +297,47 @@ function recommendationUnavailable() {
 
 function degradedPolicyNotice(events = []) {
   if (!events.length) return null;
-  const reasons = new Set(events.map((item) => String(item.payload?.reason || "")));
-  const days = new Set(events.map((item) => item.tick ?? item.payload?.tick).filter(Number.isInteger)).size;
+  const reasonEvents = (needle) => events.filter((item) => String(item.payload?.reason || "").includes(needle));
+  const dayDescription = (items) => {
+    const days = [...new Set(items
+      .map((item) => item.tick ?? item.payload?.tick)
+      .filter(Number.isInteger)
+      .map((tick) => tick + 1))].sort((a, b) => a - b);
+    if (!days.length) return "";
+    if (days.length > 1 && days.every((day, index) => index === 0 || day === days[index - 1] + 1)) {
+      return `on days ${days[0]}–${days[days.length - 1]}`;
+    }
+    if (days.length === 1) return `on day ${days[0]}`;
+    return `on days ${days.slice(0, -1).join(", ")} and ${days[days.length - 1]}`;
+  };
   const details = [];
-  if ([...reasons].some((reason) => reason.includes("AI response incomplete"))) {
-    details.push("Some AI replies were incomplete, so some customer choices were left unchanged.");
+  const incomplete = reasonEvents("AI response incomplete");
+  if (incomplete.length) {
+    const when = dayDescription(incomplete);
+    details.push(`Some AI replies were incomplete${when ? ` ${when}` : ""}; those customer choices stayed unchanged.`);
   }
-  if ([...reasons].some((reason) => reason.includes("AI service unavailable"))) {
-    details.push("The AI service stopped responding, so simple rules finished this run.");
-  } else if ([...reasons].some((reason) => reason.includes("AI request limit reached"))) {
-    details.push("The AI request limit was reached, so simple rules finished this run.");
-  } else if ([...reasons].some((reason) => reason.includes("call budget reached"))) {
-    details.push("The AI request limit was reached, so the run continued without every planned AI reply.");
+  const unavailable = reasonEvents("AI service unavailable");
+  if (unavailable.length) {
+    const when = dayDescription(unavailable);
+    details.push(`AI stopped responding${when ? ` ${when}` : ""}; simple rules finished those days.`);
   }
-  if ([...reasons].some((reason) => reason.includes("AI message writing unavailable"))) {
-    details.push("AI could not write some customer messages, so the simple messages were kept.");
+  const limited = reasonEvents("AI request limit reached");
+  if (limited.length) {
+    const when = dayDescription(limited);
+    details.push(`The AI request limit was reached${when ? ` ${when}` : ""}; simple rules finished those days.`);
   }
-  const dayLabel = days ? " · " + days + " day" + (days === 1 ? "" : "s") : "";
-  return el("p", "rep-caveat rep-degraded", "AI run note" + dayLabel + ": " + details.join(" ") + " Treat these patterns as questions to check with real customers, not a final verdict.");
+  const budget = reasonEvents("call budget reached");
+  if (budget.length) {
+    const when = dayDescription(budget);
+    details.push(`The run used its AI call allowance${when ? ` ${when}` : ""}; remaining planned replies used simple rules.`);
+  }
+  const messageWriting = reasonEvents("AI message writing unavailable");
+  if (messageWriting.length) {
+    const when = dayDescription(messageWriting);
+    details.push(`AI could not write some customer messages${when ? ` ${when}` : ""}; the run kept the simple messages.`);
+  }
+  if (!details.length) return null;
+  return el("p", "rep-caveat rep-degraded", "AI run note: " + details.join(" ") + " Treat these patterns as questions to check with real customers, not a final verdict.");
 }
 
 function customerJourneysSection(paths = [], tick = 0) {
@@ -392,7 +425,7 @@ function triageSection(triage) {
   const box = section("Feature and idea suggestions", triage.sentence || "");
   box.className += " rep-triage";
   if (!triage.hasPivot) {
-    box.append(el("p", "rep-note", "No features or new ideas were added for this run. Add them before the next run to get suggestions about what to keep, improve, or check with real customers."));
+    box.append(el("p", "rep-note", "No current features or next idea were entered. Add them in the next run to get advice on what to keep, change, or test."));
     return box;
   }
   const bucket = (title, note, lines, emptyText) => {

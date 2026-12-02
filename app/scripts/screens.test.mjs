@@ -268,16 +268,16 @@ test("the studio ships exactly two examples, and both say what they are", async 
     assert.equal(triage.hasPivot, true, `${run.startupName} includes an example plan to compare`);
     assert.ok(triage.decision?.word && triage.decision?.title && triage.decision?.next, "each example has a clear decision and a real-world next step");
     assert.ok(triage.planReview?.current?.length && triage.planReview?.proposed?.length, "each example gives feature and pivot actions");
-    assert.deepEqual(triage.actions?.map((action) => action.label), ["KEEP TESTING", "FIX FIRST", "PROTOTYPE NEXT", "DON'T CUT YET"], "each example leads to the same clear founder actions");
+    assert.deepEqual(triage.actions?.map((action) => action.label), ["KEEP TESTING", "CHECK FIRST", "PROTOTYPE NEXT", "DON'T CUT YET"], "each example leads to the same clear founder actions");
     for (const item of [...triage.planReview.current, ...triage.planReview.proposed]) {
       assert.ok(item.text && item.verdict && item.rationale && item.nextStep, "every demo item has a verdict, reason and action");
     }
     assert.ok(triage.planReview.proposed.every((item) => item.verdict === "NOT TESTED"), "possible changes are never presented as tested by the baseline");
     if (run.id === "example-tallyline") {
       assert.match(triage.planReview.proposed.map((item) => item.text).join(" "), /Flag missing receipts before month-end/i, "the example includes a realistic pivot to compare");
-      assert.equal(triage.decision.word, "FIX FIRST");
+      assert.equal(triage.decision.word, "CHECK FIRST");
       assert.match(triage.actions[1].title, /First useful receipt match/i);
-      assert.deepEqual(triage.planReview.current.map((item) => item.verdict), ["FOCUS NEXT", "FIX FIRST", "CHECK WITH CUSTOMERS", "CHECK WITH CUSTOMERS", "TEST BEFORE CUTTING"]);
+      assert.deepEqual(triage.planReview.current.map((item) => item.verdict), ["FOCUS NEXT", "CHECK FIRST", "CHECK WITH CUSTOMERS", "CHECK WITH CUSTOMERS", "TEST BEFORE CUTTING"]);
     }
     if (run.id === "fixture-pawsmatch") {
       assert.deepEqual(
@@ -285,10 +285,10 @@ test("the studio ships exactly two examples, and both say what they are", async 
         ["Community posts", "Getting started", "Vet guidance", "Digital pet health records"],
         "the example reviews actual product features and the first-use experience",
       );
-      assert.equal(triage.decision.word, "FIX FIRST");
+      assert.equal(triage.decision.word, "CHECK FIRST");
       assert.match(triage.actions[2].title, /Photo scan for paper health records/);
-      assert.equal(triage.planReview.current.find((item) => item.text === "Getting started")?.verdict, "FIX FIRST");
-      assert.match(triage.decision.reason, /Several example customers stopped for a similar reason/);
+      assert.equal(triage.planReview.current.find((item) => item.text === "Getting started")?.verdict, "CHECK FIRST");
+      assert.match(triage.decision.reason, /computer-made profiles shared a similar stopping reason/i);
       for (const name of ["Vet guidance", "Digital pet health records"]) {
         const review = triage.planReview.current.find((item) => item.text === name);
         assert.ok(review?.clue?.title, `${name} shows the example message that informed its review`);

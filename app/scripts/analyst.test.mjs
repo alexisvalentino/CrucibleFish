@@ -196,6 +196,10 @@ test("each pattern gives a concrete action, something to track, and a decision r
   assert.match(friction.nextTest, /without help/i);
   assert.match(friction.measure, /person's own words/i);
   assert.match(friction.decisionRule, /not confirmed/i);
+
+  const tipping = actionPlanFor({ kind: "tipping-point" });
+  assert.match(tipping.nextTest, /same setup three more times/i);
+  assert.doesNotMatch(tipping.nextTest, /seed|intervention/i, "founder actions use ordinary language");
 });
 
 test("finding summaries hide internal customer IDs and explain results in everyday words", () => {
@@ -374,6 +378,38 @@ test("a repeated simulated drop-off gets a direct first action without a feature
   assert.match(triage.decision.next, /five real people/i);
 });
 
+test("a two-profile friction clue holds changes instead of promoting it to the first fix", () => {
+  const triage = planTriage({
+    run: {
+      population: { agents: Array.from({ length: 100 }, (_, index) => ({ id: `p${index}` })), segments: [] },
+      events: [],
+      findings: [{
+        kind: "friction",
+        title: "2 example customers stopped with the same simulated reason",
+        detail: "The simulation assigned this reason to 2 example customers who stopped: “The booking took too much effort.”",
+        eventSeqs: [1, 2],
+        agentIds: ["p1", "p2"],
+        weight: 2,
+      }],
+    },
+    brief: { targetCustomer: "Homeowners and businesses in Metro Manila", businessModel: "Customers book cleaning services and pay in cash after inspection.", proposedPricing: "" },
+  });
+
+  assert.equal(triage.decision.word, "HOLD");
+  assert.match(triage.decision.title, /hold.*changes/i);
+  assert.match(triage.decision.reason, /2 of 100 computer-made profiles/i);
+  assert.match(triage.decision.reason, /weak clue/i);
+  assert.match(triage.decision.reason, /no price was entered/i);
+  assert.match(triage.decision.next, /one customer group/i);
+  assert.match(triage.decision.next, /five real customers/i);
+  assert.match(triage.decision.next, /booking/i);
+
+  assert.deepEqual(triage.actions.map((action) => action.label), ["POSSIBLE WIN", "POSSIBLE PROBLEM", "FEATURE DECISION", "NEXT MOVE"]);
+  assert.match(triage.actions.find((action) => action.label === "FEATURE DECISION").title, /not assessed/i);
+  assert.match(triage.actions.find((action) => action.label === "FEATURE DECISION").why, /keep.*fix.*build.*cut/i);
+  assert.match(triage.actions.find((action) => action.label === "POSSIBLE PROBLEM").why, /not customer evidence/i);
+});
+
 test("a positive simulated spread gets a repeatable next action without a feature list", () => {
   const triage = planTriage({
     run: {
@@ -445,7 +481,7 @@ test("feature review turns matching simulation clues into cautious, actionable r
     },
   });
 
-  assert.deepEqual(triage.planReview.current.map((item) => item.verdict), ["FOCUS NEXT", "FIX FIRST", "TEST BEFORE CUTTING"]);
+  assert.deepEqual(triage.planReview.current.map((item) => item.verdict), ["FOCUS NEXT", "CHECK FIRST", "TEST BEFORE CUTTING"]);
   assert.equal(triage.planReview.current[0].clue?.tick, 8);
   assert.match(triage.planReview.current[0].rationale, /does not prove this feature caused/i);
   assert.match(triage.planReview.current[0].nextStep, /five real customers/i);
@@ -458,10 +494,10 @@ test("feature review turns matching simulation clues into cautious, actionable r
   }
   assert.equal(triage.planReview.proposed[0].verdict, "NOT TESTED");
   assert.match(triage.planReview.proposed[0].nextStep, /compare/i);
-  assert.equal(triage.decision.word, "FIX FIRST");
+  assert.equal(triage.decision.word, "CHECK FIRST");
   assert.equal(triage.actions[0].label, "KEEP TESTING");
   assert.match(triage.actions[0].title, /community posts/i);
-  assert.equal(triage.actions[1].label, "FIX FIRST");
+  assert.equal(triage.actions[1].label, "CHECK FIRST");
   assert.match(triage.actions[1].title, /getting started/i);
   assert.equal(triage.actions[2].label, "PROTOTYPE NEXT");
   assert.match(triage.actions[2].title, /AI vet advice/i);
@@ -488,7 +524,7 @@ test("a repeated stopping reason leads a current-plus-pivot run, with a clear cu
   assert.equal(triage.decision.word, "CHECK FIRST");
   assert.match(triage.decision.title, /repeated stopping point/i);
   assert.match(triage.decision.next, /five real people/i);
-  assert.deepEqual(triage.actions.map((action) => action.label), ["KEEP TESTING", "FIX FIRST", "PROTOTYPE NEXT", "DON'T CUT YET"]);
+  assert.deepEqual(triage.actions.map((action) => action.label), ["KEEP TESTING", "CHECK FIRST", "PROTOTYPE NEXT", "DON'T CUT YET"]);
   assert.match(triage.actions[1].title, /20 example customers/i);
   assert.match(triage.actions[1].title, /I did not get anything useful when I got started/i);
   assert.match(triage.actions[1].why, /not proof/i);
