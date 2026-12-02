@@ -339,6 +339,32 @@ function includeCustomerTask(decision, brief = {}) {
   };
 }
 
+function includeBuyerCheck(decision, brief = {}) {
+  const buyer = String(brief.buyerRole || "").replace(/\s+/g, " ").trim().slice(0, 200);
+  if (!buyer || !decision?.next) return decision;
+  if (decision.next.toLowerCase().includes(buyer.toLowerCase())) return decision;
+  const enteredPrice = String(brief.proposedPricing || "").replace(/\s+/g, " ").trim().slice(0, 200);
+  const unknownPrice = /^(?:tbd|unknown|not set|to be determined|n\/a)$/i.test(enteredPrice);
+  const price = unknownPrice ? "" : enteredPrice;
+  const freePrice = /^(?:free|no charge)\b/i.test(price);
+  const buyerStep = price && !freePrice
+    ? `Ask someone in the buyer role (“${buyer}”) whether they would approve a paid pilot at ${price}. Record the answer and reason.`
+    : freePrice
+      ? `Ask someone in the buyer role (“${buyer}”) whether they would approve a no-cost pilot and what budget decision would follow. Record the answer and reason.`
+      : `Ask someone in the buyer role (“${buyer}”) what proof or budget they need before approving a purchase; record who signs off.`;
+  const buyerMeasure = price && !freePrice
+    ? `Record the buyer decision and reason, including whether they approve a paid pilot at ${price}.`
+    : freePrice
+      ? "Record whether the buyer approves a no-cost pilot and what budget decision follows."
+      : "Record the buyer decision, who approves it, and what proof or budget they need.";
+  const measure = String(decision.measure || "").trim();
+  return {
+    ...decision,
+    next: `${decision.next} ${buyerStep}`,
+    measure: measure ? `${measure} ${buyerMeasure}` : buyerMeasure,
+  };
+}
+
 function includeTaskInAction(item, task, source) {
   const quotedTask = `“${task}”`;
   const specify = (value) => String(value || "").replace(/\b(?:(?:the|this) )?(?:main|first|customer) task\b/gi, quotedTask);
@@ -774,7 +800,7 @@ export function planTriage({ run, brief = {} } = {}) {
   const result = { hasPivot, current, future, clicked, profileCount: run?.population?.agents?.length || 0, keep: [], narrow: [], remove: [], planReview: { current: [], proposed: [] }, buckets: {} };
   if (!hasPivot) {
     result.buckets = { clicked: clicked.length, keep: 0, narrow: 0, remove: 0 };
-    result.decision = includeCustomerTask(includeWorkaroundCheck(decisionFor(result, run, brief), brief), brief);
+    result.decision = includeBuyerCheck(includeCustomerTask(includeWorkaroundCheck(decisionFor(result, run, brief), brief), brief), brief);
     result.direction = directionFor(result);
     const task = String(brief.firstUsefulTask || "").replace(/\s+/g, " ").trim().slice(0, 240);
     result.actions = founderActionsFor(result).map((action) => task ? includeTaskInFounderAction(action, task) : action);
@@ -844,7 +870,7 @@ export function planTriage({ run, brief = {} } = {}) {
     result.planReview.current = result.planReview.current.map((item) => includeTaskInAction(item, task, "current"));
     result.planReview.proposed = result.planReview.proposed.map((item) => includeTaskInAction(item, task, "future"));
   }
-  result.decision = includeCustomerTask(includeWorkaroundCheck(decisionFor(result, run, brief), brief), brief);
+  result.decision = includeBuyerCheck(includeCustomerTask(includeWorkaroundCheck(decisionFor(result, run, brief), brief), brief), brief);
   result.direction = directionFor(result);
   result.actions = founderActionsFor(result).map((action) => task ? includeTaskInFounderAction(action, task) : action);
   return result;

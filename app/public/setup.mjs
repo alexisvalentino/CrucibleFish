@@ -14,6 +14,7 @@ const FIELDS = {
   startupName: "#startupName",
   targetCustomer: "#targetCustomer",
   firstUsefulTask: "#firstUsefulTask",
+  buyerRole: "#buyerRole",
   currentWorkaround: "#currentWorkaround",
   oneLinePitch: "#oneLinePitch",
   websiteUrl: "#websiteUrl",
@@ -240,6 +241,7 @@ async function renderPlan() {
   add("Result", "A practice scenario to help plan real-world tests, not a sales forecast.");
   add("Features and ideas", pivotLine());
   add("First useful task", $("#firstUsefulTask")?.value.trim() || "Not entered");
+  add("Buyer or approver", $("#buyerRole")?.value.trim() || "Not entered");
   add("Starting numbers", Object.keys(founderRates).length
     ? `Your file supplied numbers for ${Object.keys(founderRates).map((key) => RATE_NAMES[key] || key).join(", ")}; the others are still estimates`
     : "Starting numbers are estimates unless you add your own");
@@ -805,7 +807,7 @@ export function initSetup({ onStarted, onStopped, onError }) {
   for (const selector of ["#currentPlan", "#futurePlan", "#firstUsefulTask"]) {
     $(selector)?.addEventListener("input", renderPlan);
   }
-  for (const selector of ["#businessModel", "#proposedPricing", "#targetGeography", "#realWorldTestRule", "#currentWorkaround"]) {
+  for (const selector of ["#businessModel", "#buyerRole", "#proposedPricing", "#targetGeography", "#realWorldTestRule", "#currentWorkaround"]) {
     $(selector)?.addEventListener("input", renderPlan);
   }
 

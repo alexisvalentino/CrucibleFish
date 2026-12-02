@@ -50,8 +50,10 @@ test("HTML text and AI suggestions fill gaps without overwriting known fields", 
 
 test("website discovery only extracts a stated first task and buyer context", () => {
   assert.ok(Object.hasOwn(DISCOVERY_SCHEMA.properties, "firstUsefulTask"));
+  assert.ok(Object.hasOwn(DISCOVERY_SCHEMA.properties, "buyerRole"));
   assert.match(DISCOVERY_SYSTEM_PROMPT, /only if stated/i);
-  assert.match(DISCOVERY_SYSTEM_PROMPT, /who uses it and who approves payment/i);
+  assert.match(DISCOVERY_SYSTEM_PROMPT, /buyerRole.*only if stated/i);
+  assert.equal(mergeDiscoveredFields({}, { buyerRole: "An engagement partner approves purchases." }).buyerRole, "An engagement partner approves purchases.");
 });
 
 test("thin pages use the AI enricher", async () => {
@@ -60,7 +62,7 @@ test("thin pages use the AI enricher", async () => {
     fetchImpl: fetchThin, lookup,
     enrich: async (text) => {
       assert.match(text, /Acme helps clinics/);
-      return { startupName: "Acme", oneLinePitch: "Acme helps clinics manage intake.", targetGeography: "Metro Manila", businessModel: "", proposedPricing: "", currentTraction: "", unfairAdvantages: "", targetCustomer: "" };
+      return { startupName: "Acme", oneLinePitch: "Acme helps clinics manage intake.", targetGeography: "Metro Manila", businessModel: "", buyerRole: "", firstUsefulTask: "", proposedPricing: "", currentTraction: "", unfairAdvantages: "", targetCustomer: "" };
     },
   });
   assert.equal(result.usedAI, true);

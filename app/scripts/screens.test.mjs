@@ -25,11 +25,13 @@ test("setup copy says what the run can and cannot tell a founder", () => {
   assert.match(html, /id="futurePlanRequirement">Optional/);
   assert.match(html, /id="firstUsefulTask"/);
   assert.match(html, /id="firstUsefulTaskRequirement">Optional/);
+  assert.match(html, /id="buyerRole"/);
+  assert.match(html, /Who decides or approves payment\?/i);
   assert.match(html, /For a feature or pivot review.*one short task to test/i);
-  assert.match(html, /Your first task and current workaround make the advice more specific/i);
-  assert.match(html, /AI uses your idea, first task, customer group, buyer, and price/i);
-  assert.match(html, /first task shapes your advice, not their behavior/i);
-  assert.match(html, /who uses it, and who approves payment/i);
+  assert.match(html, /Your task and buyer role make advice more specific/i);
+  assert.match(html, /AI can consider your idea, first task, customer group, buyer role, and price/i);
+  assert.match(html, /your task and buyer role shape advice, not their behavior/i);
+  assert.match(html, /How will the business make money\?/i);
   assert.match(html, /The report looks for clues and gives you a next step/i);
   assert.match(html, /It cannot prove a feature worked, and it does not test future ideas/i);
   assert.match(missingInputNote({ startupName: "Example", targetCustomer: "Owners", oneLinePitch: "An example idea with a clear customer task." }), /No first task was entered, so the suggested customer test stays general/i);
@@ -283,7 +285,7 @@ test("the studio ships exactly two examples, and both say what they are", async 
   const { runs } = await (await fetch(`${base}/api/studio/runs`)).json();
   assert.equal(runs.length, 2, "two examples and nothing else");
   assert.deepEqual(runs.map((run) => run.id).sort(), [...EXAMPLE_IDS].sort());
-  assert.equal(EXAMPLE_VERSION, 22);
+  assert.equal(EXAMPLE_VERSION, 23);
   assert.doesNotMatch(exampleBrief("pawsmatch").targetCustomer, /paper/i, "the target group and current workaround say different things");
   assert.match(exampleBrief("pawsmatch").currentWorkaround, /paper.*booklet/i);
   assert.match(exampleBrief("tallyline").currentWorkaround, /receipts.*email/i);

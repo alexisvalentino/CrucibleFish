@@ -16,6 +16,7 @@ test("a brief needs only a name, a customer and a pitch long enough to be an ide
   assert.equal(minimal.targetGeography, "");
   assert.equal(minimal.currentWorkaround, "");
   assert.equal(minimal.firstUsefulTask, "", "a whole-idea check keeps the task optional");
+  assert.equal(minimal.buyerRole, "", "a separate buyer role is optional");
   assert.equal(minimal.websiteUrl, "");
   assert.deepEqual(minimal.currentFeatures, []);
   assert.deepEqual(minimal.plannedRoadmapFeatures, []);
@@ -45,6 +46,20 @@ test("feature and pivot reviews need a concrete first customer task", () => {
   assert.equal(accepted.firstUsefulTask, task);
   assert.throws(() => validateStartupInput({ ...CORE, firstUsefulTask: "x".repeat(241) }), /first useful task.*240/i);
   assert.throws(() => validateStartupInput({ ...CORE, firstUsefulTask: 42 }), /must be text/i);
+});
+
+test("buyer roles are kept separate from the business model and price", () => {
+  const input = validateStartupInput({
+    ...CORE,
+    businessModel: "The firm pays per seat.",
+    proposedPricing: "PHP 2,400 per seat each month",
+    buyerRole: " Engagement partner who approves the workpaper and software budget ",
+  });
+  assert.equal(input.businessModel, "The firm pays per seat.");
+  assert.equal(input.proposedPricing, "PHP 2,400 per seat each month");
+  assert.equal(input.buyerRole, "Engagement partner who approves the workpaper and software budget");
+  assert.throws(() => validateStartupInput({ ...CORE, buyerRole: "x".repeat(201) }), /buyer role.*200/i);
+  assert.throws(() => validateStartupInput({ ...CORE, buyerRole: 42 }), /must be text/i);
 });
 
 test("a current workaround is optional, trimmed, and bounded", () => {

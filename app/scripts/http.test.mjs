@@ -356,7 +356,7 @@ test("browser modules and the app shell are served with executable MIME types", 
   assert.match(setupScript, /Run sample scenario/);
   assert.match(shellHtml, /suggest a useful customer test.*does not change behavior in a free practice run.*shares it with the AI service you choose/i);
   assert.match(shellHtml, /100 example customers over 30 simulated days.*simple rules/i);
-  assert.match(shellHtml, /Use grouped totals from your file to shape 100 example customers.*Later choices follow simple rules; the first task shapes your advice, not their behavior/i);
+  assert.match(shellHtml, /Use grouped totals from your file to shape 100 example customers.*your task and buyer role shape advice, not their behavior/i);
   assert.match(shellHtml, /Optional details: business model, price, location, and research/i);
   assert.match(shellHtml, /does not save the original rows/i);
   assert.match(shellHtml, /Optional feature use/i);

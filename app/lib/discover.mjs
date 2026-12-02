@@ -5,12 +5,12 @@ import https from "node:https";
 const str = { type: "string" };
 const obj = (properties) => ({ type: "object", properties, required: Object.keys(properties), additionalProperties: false });
 
-export const DISCOVERY_SYSTEM_PROMPT = `You extract startup facts from a website's visible text for a founder intake form. Return only facts explicitly stated on the page. Never guess or infer. Use an empty string for anything not stated. Fields: startupName, oneLinePitch (one or two sentences), targetCustomer (who will try or use it first), firstUsefulTask (the first useful thing that person can do, only if stated), targetGeography, businessModel (who uses it and who approves payment), proposedPricing (amounts and currency if shown), currentTraction, unfairAdvantages. Return JSON matching the schema.`;
+export const DISCOVERY_SYSTEM_PROMPT = `You extract startup facts from a website's visible text for a founder intake form. Return only facts explicitly stated on the page. Never guess or infer. Use an empty string for anything not stated. Fields: startupName, oneLinePitch (one or two sentences), targetCustomer (who will try or use it first), firstUsefulTask (the first useful thing that person can do, only if stated), buyerRole (who decides or approves payment, only if stated), targetGeography, businessModel (how the business earns money), proposedPricing (amounts and currency if shown), currentTraction, unfairAdvantages. Return JSON matching the schema.`;
 
 export const buildDiscoveryPrompt = (text) => `Website text:\n${String(text || "").slice(0, 20000)}`;
 
 export const DISCOVERY_SCHEMA = obj({
-  startupName: str, oneLinePitch: str, targetCustomer: str, firstUsefulTask: str, targetGeography: str,
+  startupName: str, oneLinePitch: str, targetCustomer: str, firstUsefulTask: str, buyerRole: str, targetGeography: str,
   businessModel: str, proposedPricing: str, currentTraction: str, unfairAdvantages: str,
 });
 
@@ -40,7 +40,7 @@ async function relaxedFetch(url, options = {}) {
 
 const MAX_HTML = 500000;
 const LIMITS = {
-  startupName: 100, oneLinePitch: 1200, targetCustomer: 200, firstUsefulTask: 240, targetGeography: 120,
+  startupName: 100, oneLinePitch: 1200, targetCustomer: 200, firstUsefulTask: 240, buyerRole: 200, targetGeography: 120,
   businessModel: 800, proposedPricing: 200, currentTraction: 1200, unfairAdvantages: 1200,
 };
 

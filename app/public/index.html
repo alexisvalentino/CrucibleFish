@@ -250,17 +250,17 @@
             <label class="check-field">
               <input type="radio" name="runMode" value="rules" checked>
               <span><strong>Free practice run</strong>
-                <small>Free: 100 example customers over 30 simulated days, following simple rules. Your idea, customer group, place, price, and any past results shape the starting assumptions. Your first task and current workaround make the advice more specific; this run does not track task completion.</small></span>
+                <small>Free: 100 example customers over 30 simulated days, following simple rules. Your idea, customer group, place, price, and any past results shape the starting assumptions. Your task and buyer role make advice more specific; these rules do not model task completion or buyer decisions.</small></span>
             </label>
             <label class="check-field">
               <input type="radio" name="runMode" value="model">
               <span><strong>AI-assisted run — provider may charge</strong>
-                <small>100 example customers over 30 simulated days. AI uses your idea, first task, customer group, buyer, and price to guide broad adoption choices; it does not track task completion. Your provider may bill you for up to 100 requests. If an AI request fails or reaches its limit, simple rules finish the run.</small></span>
+                <small>100 example customers over 30 simulated days. AI can consider your idea, first task, customer group, buyer role, and price when making broad adoption choices; it does not track task completion or buyer approval. Your provider may bill you for up to 100 requests. If an AI request fails or reaches its limit, simple rules finish the run.</small></span>
             </label>
             <label class="check-field">
               <input type="radio" name="runMode" value="customer-data">
               <span><strong>Use existing customer data</strong>
-                <small>Use grouped totals from your file to shape 100 example customers. Later choices follow simple rules; the first task shapes your advice, not their behavior. You can also include which features each person used.</small></span>
+                <small>Use grouped totals from your file to shape 100 example customers. Later choices follow simple rules; your task and buyer role shape advice, not their behavior. You can also include which features each person used.</small></span>
             </label>
           </div>
           <section class="customer-data-panel setup-step" id="customerDataSetup" aria-labelledby="customerDataTitle" hidden>
@@ -337,9 +337,11 @@
             <section class="setup-step" aria-labelledby="stepContext">
               <h2 id="stepContext">Business details</h2>
               <div class="form-grid two">
-                <label class="field"><span>Who uses it, and who approves payment? <em>Optional</em></span>
-                  <textarea id="businessModel" rows="2" maxlength="800" placeholder="For example: bookkeepers use it each day; a partner approves the monthly price."></textarea>
-                  <small>This helps separate the person using it from the person deciding to buy it.</small></label>
+                <label class="field"><span>How will the business make money? <em>Optional</em></span>
+                  <textarea id="businessModel" rows="2" maxlength="800" placeholder="For example: free app, monthly subscription, per-seat fee, or payment per booking."></textarea></label>
+                <label class="field"><span>Who decides or approves payment? <em>Optional if different from the user</em></span>
+                  <textarea id="buyerRole" rows="2" maxlength="200" placeholder="For example: the accounting partner who controls the software budget."></textarea>
+                  <small>AI can consider this role; other run modes use it only in your report and customer-test advice.</small></label>
                 <label class="field"><span>Price <em>Optional</em></span>
                   <input id="proposedPricing" maxlength="200" placeholder="Amount, currency, and how often"></label>
               </div>

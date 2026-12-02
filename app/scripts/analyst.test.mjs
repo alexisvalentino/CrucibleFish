@@ -528,6 +528,29 @@ test("feature and pivot recommendations name the task the founder needs customer
   assert.ok(triage.actions.every((action) => /Match one bank line to its receipt and finish the month-end review/i.test(action.next)));
 });
 
+test("B2B recommendations include a real check with the named buyer", () => {
+  const triage = planTriage({
+    run: { population: { agents: [], segments: [] }, events: [], findings: [] },
+    brief: {
+      currentPlan: "Bank feed reconciliation",
+      futurePlan: "Automatic receipt matching",
+      firstUsefulTask: "Match a bank line to its receipt and send the workpaper.",
+      buyerRole: "Engagement partner who approves the workpaper and software budget",
+      proposedPricing: "PHP 2,400 per seat each month",
+    },
+  });
+  assert.match(triage.decision.next, /someone in the buyer role.*Engagement partner/i);
+  assert.match(triage.decision.next, /approve a paid pilot.*PHP 2,400 per seat each month/i);
+  assert.match(triage.decision.measure, /buyer decision/i);
+
+  const unknownPrice = planTriage({
+    run: { population: { agents: [], segments: [] }, events: [], findings: [] },
+    brief: { buyerRole: "Finance manager", proposedPricing: "TBD" },
+  });
+  assert.match(unknownPrice.decision.next, /what proof or budget they need/i);
+  assert.doesNotMatch(unknownPrice.decision.next, /paid pilot at TBD/i);
+});
+
 test("a repeated stopping reason leads a current-plus-pivot run, with a clear cut limit", () => {
   const triage = planTriage({
     run: {
