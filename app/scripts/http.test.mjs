@@ -457,6 +457,8 @@ test("the studio shell and its modules are served with the right types", async (
   assert.match(html, /id="worldStage"/);
   assert.match(html, /id="timeline"/);
   assert.match(html, /id="inspector"/);
+  assert.match(html, /id="tape"[^>]*tabindex="0"/i, "the narrow-screen figures strip can receive keyboard scrolling");
+  assert.match(html, /id="tape"[^>]*aria-label="[^"]*scroll sideways[^"]*"/i, "users are told that more figures are available sideways");
   assert.match(html, /example customers created by a computer/i);
 });
 
