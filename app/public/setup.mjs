@@ -77,7 +77,7 @@ function pivotLine() {
   if (current > MAX_CURRENT_PLAN_ITEMS) return `Choose your top ${MAX_CURRENT_PLAN_ITEMS} current features before starting.`;
   if (future > MAX_FUTURE_PLAN_ITEMS) return `Choose up to ${MAX_FUTURE_PLAN_ITEMS} ideas to try next.`;
   if (!current && !future) return "No features or ideas added. The run can still explore your main idea, but the report will not review features one by one.";
-  return `${current} current feature${current === 1 ? "" : "s"} and ${future} next idea${future === 1 ? "" : "s"} saved. The report will give each one a verdict and next step; next ideas are not tested in this run.`;
+  return `${current} current feature${current === 1 ? "" : "s"} and ${future} next idea${future === 1 ? "" : "s"} saved. The report compares them with computer-made customer activity and suggests what to keep, improve, or check with real people. These suggestions do not prove that a feature caused a result; next ideas are not tested directly.`;
 }
 
 async function renderPlan() {
@@ -117,7 +117,7 @@ async function renderPlan() {
     $("#setupCost").textContent = "Free · 30 days · no AI key needed";
   }
   add("Result", "A practice scenario to help plan real-world tests, not a sales forecast.");
-  add("Feature review", pivotLine());
+  add("Features and ideas", pivotLine());
   add("Starting numbers", Object.keys(founderRates).length
     ? `Your file supplied numbers for ${Object.keys(founderRates).map((key) => RATE_NAMES[key] || key).join(", ")}; the others are still estimates`
     : "Starting numbers are estimates unless you add your own");

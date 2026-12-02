@@ -662,7 +662,7 @@ test("the report renders from the view model with its limits and provenance", as
     assert.match(flat, /Day 9: 8 more people using it/);
     assert.match(flat, /Next customer check/);
     assert.match(flat, /Repeat the same intervention on a second seed/, "the report says what to do next");
-    assert.match(flat, /Feedback on each feature/);
+    assert.match(flat, /Feature and idea suggestions/);
     assert.match(flat, /What customers can use today/);
     assert.match(flat, /Ideas to try next · not tested/);
     assert.doesNotMatch(flat, /What looked promising/, "the report does not repeat the patterns in its triage section");

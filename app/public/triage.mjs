@@ -105,12 +105,12 @@ export function renderTriage(triage, context = {}) {
   const wrap = el("div", "tri");
   wrap.append(decisionCard(triage?.decision, context));
   const head = el("header", "tri-header");
-  head.append(el("h2", null, "Feedback on each feature"));
-  head.append(el("p", "tri-intro", triage?.hasPivot ? (triage?.sentence || NOTE) : "Add your current features or next ideas when starting a run to get a verdict and next step for each one."));
+  head.append(el("h2", null, "Feature and idea suggestions"));
+  head.append(el("p", "tri-intro", triage?.hasPivot ? (triage?.sentence || NOTE) : "Add current features or future ideas when you start a run to get suggestions about what to keep, improve, or check with real customers."));
   wrap.append(head);
 
   if (!triage?.hasPivot) {
-    wrap.append(el("p", "tri-empty", "No features or new ideas were added for this run. List them when you start the next run to get a verdict and next step for each one."));
+    wrap.append(el("p", "tri-empty", "No features or new ideas were added for this run. Add them before the next run to get suggestions about what to keep, improve, or check with real customers."));
     return wrap;
   }
 

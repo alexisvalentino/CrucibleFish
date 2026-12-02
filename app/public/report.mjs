@@ -380,10 +380,10 @@ function findingsSection(findings) {
 
 function triageSection(triage) {
   if (!triage) return null;
-  const box = section("Feedback on each feature", triage.sentence || "");
+  const box = section("Feature and idea suggestions", triage.sentence || "");
   box.className += " rep-triage";
   if (!triage.hasPivot) {
-    box.append(el("p", "rep-note", "No features or new ideas were added for this run. List them when you start the next run to get a verdict and next step for each one."));
+    box.append(el("p", "rep-note", "No features or new ideas were added for this run. Add them before the next run to get suggestions about what to keep, improve, or check with real customers."));
     return box;
   }
   const bucket = (title, note, lines, emptyText) => {

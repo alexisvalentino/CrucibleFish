@@ -169,7 +169,7 @@ test("the triage screen shows feature verdicts, reasons, customer actions and em
     const none = renderTriage({ hasPivot: false }, {});
     assert.match(flatten(none).join(" "), /Test the idea with real customers before committing/);
     assert.match(flatten(none).join(" "), /No features or new ideas were added for this run/);
-    assert.match(flatten(none).join(" "), /get a verdict and next step for each one/);
+    assert.match(flatten(none).join(" "), /suggestions about what to keep, improve, or check with real customers/i);
 
     const triage = {
       hasPivot: true,
@@ -182,7 +182,7 @@ test("the triage screen shows feature verdicts, reasons, customer actions and em
     };
     const node = renderTriage(triage, {});
     const text = flatten(node).join(" | ");
-    assert.match(text, /Feedback on each feature/);
+    assert.match(text, /Feature and idea suggestions/);
     assert.match(text, /This run did not test each item separately/);
     assert.match(text, /Decision for your next step/);
     assert.match(text, /Compare the current version with one new idea/);

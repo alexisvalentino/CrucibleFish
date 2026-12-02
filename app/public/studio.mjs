@@ -28,7 +28,7 @@ const state = {
   view: null,
   events: [],
   tick: 0,
-  lens: "segments",
+  lens: "flow",
   selectedAgentId: null,
   selectedSegmentId: null,
   selectedEvent: null,
@@ -540,22 +540,29 @@ function setTick(tick) {
 }
 
 function selectAgent(id) {
+  const closing = !state.selectedEvent && state.selectedAgentId === id;
   state.selectedEvent = null;
   state.selectedAgentId = state.selectedAgentId === id ? null : id;
+  const agent = state.view?.agents.find((entry) => entry.id === id);
+  $("#inspectorStatus").textContent = closing ? "Customer details closed." : `${agent?.name || "Customer"} details shown.`;
   renderPanels();
   const dot = document.querySelector(`[data-agent="${CSS.escape(id)}"]`);
   if (dot) dot.focus({ preventScroll: true });
 }
 
 function selectEvent(event) {
+  const closing = state.selectedEvent?.seq === event.seq;
   state.selectedEvent = state.selectedEvent?.seq === event.seq ? null : event;
   state.selectedAgentId = null;
+  const type = String(event.type || "Activity").replace(/[._-]+/g, " ");
+  $("#inspectorStatus").textContent = closing ? "Activity details closed." : `${type}, day ${event.tick}; details shown.`;
   renderPanels();
 }
 
 function clearSelection() {
   state.selectedAgentId = null;
   state.selectedEvent = null;
+  $("#inspectorStatus").textContent = "Customer details closed.";
   renderPanels();
 }
 

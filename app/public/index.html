@@ -70,11 +70,11 @@
     </nav>
 
     <nav class="mobile-pane-switch" aria-label="Customer workspace panels">
-      <button type="button" class="pane-btn active" data-pane="world" aria-pressed="true">Customers</button>
-      <button type="button" class="pane-btn" data-pane="timeline" aria-pressed="false">Timeline</button>
-      <button type="button" class="pane-btn" data-pane="details" aria-pressed="false">Details</button>
-      <button type="button" class="pane-btn" data-pane="activity" aria-pressed="false">Activity</button>
-      <button type="button" class="pane-btn" data-pane="ask" aria-pressed="false">Ask</button>
+      <button type="button" class="pane-btn active" data-pane="world" aria-pressed="true" aria-label="Customers" title="Customers"><span class="pane-label-full" aria-hidden="true">Customers</span><span class="pane-label-compact" aria-hidden="true">People</span></button>
+      <button type="button" class="pane-btn" data-pane="timeline" aria-pressed="false" aria-label="Timeline" title="Timeline"><span class="pane-label-full" aria-hidden="true">Timeline</span><span class="pane-label-compact" aria-hidden="true">Days</span></button>
+      <button type="button" class="pane-btn" data-pane="details" aria-pressed="false" aria-label="Details" title="Details">Details</button>
+      <button type="button" class="pane-btn" data-pane="activity" aria-pressed="false" aria-label="Activity" title="Activity"><span class="pane-label-full" aria-hidden="true">Activity</span><span class="pane-label-compact" aria-hidden="true">Events</span></button>
+      <button type="button" class="pane-btn" data-pane="ask" aria-pressed="false" aria-label="Ask about this run" title="Ask about this run">Ask</button>
     </nav>
 
     <main class="world" id="world" aria-label="Customer activity" tabindex="-1">
@@ -161,6 +161,7 @@
     </aside>
   </div>
 
+  <div id="inspectorStatus" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
   <div class="toast" id="toast" role="status" hidden></div>
 
   <section class="simulation-progress" id="simulationProgress" hidden role="dialog" aria-modal="true" aria-labelledby="simulationProgressTitle" aria-describedby="simulationProgressDescription" tabindex="-1">
@@ -203,12 +204,12 @@
         </section>
 
         <section class="setup-step" aria-labelledby="stepPivot">
-          <h2 id="stepPivot">Get feedback on each feature <em>Optional</em></h2>
-          <p class="setup-note">Choose up to five features customers can use today and two ideas to try next. The report gives each a clear verdict, explains the clue, and suggests a test with real customers. The simulation does not test features one by one, so use these suggestions to choose what to validate.</p>
+          <h2 id="stepPivot">Features and ideas to review <em>Optional</em></h2>
+          <p class="setup-note">List up to five things customers can use today and two ideas you may try next. The report compares these with computer-made customer activity and suggests what to keep, improve, or check with real people. These are suggestions, not proof that a feature caused a result; future ideas are not tested directly.</p>
           <div class="form-grid two">
             <label class="field"><span>What can customers use today?</span>
               <textarea id="currentPlan" rows="3" maxlength="4000" placeholder="One feature per line. Say what it helps a customer do."></textarea>
-              <small>Choose your top five. For example: “Find a nearby vet” or “Save pet health records.”</small></label>
+              <small>Choose up to five. For example: “Find a nearby vet” or “Save pet health records.”</small></label>
             <label class="field"><span>What might you try next?</span>
               <textarea id="futurePlan" rows="3" maxlength="4000" placeholder="One idea per line. Example: Let owners scan paper vet records."></textarea>
               <small>List up to two. New ideas are not tested in this run; the report will suggest how to compare one with today's offer.</small></label>
