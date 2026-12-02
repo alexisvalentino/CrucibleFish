@@ -228,6 +228,19 @@ test("stageAt resolves the stage at a tick from recorded changes", () => {
   assert.equal(stageAt({}, 5), "unaware");
 });
 
+test("customer status charts begin at the imported starting stage", () => {
+  const view = {
+    agents: [
+      { initialStage: "paying", changes: [] },
+      { initialStage: "unaware", changes: [{ tick: 2, stage: "aware" }] },
+    ],
+  };
+  assert.equal(stageAt(view.agents[0], 0), "paying");
+  assert.equal(stageCountsAt(view, 0).paying, 1);
+  assert.equal(stageCountsAt(view, 0).unaware, 1);
+  assert.equal(stageCountsAt(view, 2).aware, 1, "later recorded behavior still takes precedence over the imported start");
+});
+
 test("stage counts for a tick always add up to the population", () => {
   const { view } = fixtureView();
   for (const tick of [0, 5, 14, 29]) {
