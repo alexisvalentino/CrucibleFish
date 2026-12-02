@@ -105,6 +105,7 @@ test("example customer profiles stay inside their stated market and role", async
   const paws = await buildExampleRun("pawsmatch");
   const tally = await buildExampleRun("tallyline");
   assert.ok(paws.population.agents.every((agent) => metroManila.has(agent.attrs.city)), "PawsMatch profiles should match its Metro Manila target");
+  assert.ok(paws.population.agents.every((agent) => /dog owner|cat owner|multiple pets|pet owner/i.test(agent.attrs.occupation)), "PawsMatch profiles should reflect pet owners");
   assert.ok(tally.population.agents.every((agent) => metroManila.has(agent.attrs.city)), "Tallyline profiles should match its Metro Manila target");
   assert.ok(tally.population.agents.every((agent) => /account|bookkeep|audit|tax|partner/i.test(agent.attrs.occupation)), "Tallyline profiles should have accounting-related roles");
 
@@ -194,6 +195,7 @@ test("the view model carries every field the studio depends on", () => {
     assert.equal(typeof view.brief[key], "string");
   }
   assert.match(view.brief.realWorldTestRule, /Review after five/);
+  assert.ok("sampling" in view, "the view reports how customer profile labels were chosen");
   assert.equal(view.segments.length, 4);
   assert.equal(view.segments.reduce((sum, segment) => sum + segment.members, 0), 100);
   for (const agent of view.agents) {
@@ -364,6 +366,19 @@ test("timeline, inspector and feed render for both a fixture and a legacy run", 
     const agent = view.agents.find((entry) => entry.changes.length > 1);
     const detail = renderInspector(view, { ...state, selectedAgentId: agent.id }, {});
     assert.ok(count(detail) > 5, "the agent card has content");
+
+    const noMarketView = {
+      ...view,
+      agents: view.agents.map((entry) => entry.id === agent.id ? { ...entry, city: "" } : entry),
+    };
+    const noMarketDetail = renderInspector(noMarketView, { ...state, selectedAgentId: agent.id }, {});
+    const noMarketText = [];
+    const collectNoMarketText = (node) => {
+      if (node.textContent) noMarketText.push(node.textContent);
+      for (const child of node.children || []) collectNoMarketText(child);
+    };
+    collectNoMarketText(noMarketDetail);
+    assert.ok(noMarketText.includes(`${agent.segmentName} · Market not specified`));
 
     const event = { seq: 12, tick: 3, type: "agent.state_changed", actor: agent.id, payload: { from: "aware", to: "trial" } };
     const eventCard = renderInspector(view, { ...state, selectedEvent: event }, {});
@@ -580,6 +595,7 @@ test("the report renders from the view model with its limits and provenance", as
     };
     render({
       ...view,
+      sampling: { disclosure: "These profiles use your audience and location as labels. Group sizes and behavior are general assumptions; this is not a representative local sample." },
       summary: { ...view.summary, topFrictions: [{ theme: "stale event count", count: 99 }] },
       demoKind: "illustrative",
       fixture: true,
@@ -665,6 +681,8 @@ test("the report renders from the view model with its limits and provenance", as
     assert.match(flat, /price cut 20% from day 15/i);
     assert.match(flat, /not a range for real customers or the market/i);
     assert.match(flat, /Your numbers replaced the starting estimates for paying for it/);
+    assert.match(flat, /These profiles use your audience and location as labels/);
+    assert.match(flat, /not a representative local sample/);
     assert.match(flat, /Daily totals/, "the numbers are an appendix, not the opening");
     assert.match(flat, /Using, not paying/);
     assert.match(flat, /Still using, including paying/);

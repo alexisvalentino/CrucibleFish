@@ -111,6 +111,12 @@ test("browser modules and the app shell are served with executable MIME types", 
   const reportCss = await fetch(`${base}/report.css`).then((response) => response.text());
   assert.match(reportModule, /rep-detail-table/, "the customer status table is identified as supporting detail");
   assert.match(reportCss, /@media print[\s\S]*\.rep-detail-table[\s\S]*display:\s*none/, "the saved PDF keeps the decision summary readable without the dense tables");
+  assert.match(reportCss, /\.rep-path-grid\s+\.rep-customer-path:nth-child\(n\+2\)\s*\{[^}]*display:\s*none/, "the PDF keeps one example customer path instead of repeating every profile");
+  assert.match(reportCss, /\.rep-findings\s+\.rep-finding:nth-of-type\(n\+2\)\s*\{[^}]*display:\s*none/, "the concise PDF keeps only the strongest repeated pattern while the full report remains online");
+  assert.match(reportCss, /@media print[\s\S]*\.rep-caveat\s*\{[^}]*break-inside:\s*avoid/, "the PDF keeps an important caveat together instead of splitting it across pages");
+  assert.match(reportCss, /@media print[\s\S]*\.rep-limits\s*\{[^}]*display:\s*none/, "the PDF avoids a mostly empty final limits page because the same caveat is already on the front page");
+  assert.match(reportCss, /\.rep-customer-paths\s*>\s*\.rep-note\s*\{[^}]*break-after:\s*avoid/, "the PDF keeps the customer-path heading and note with its first example");
+  assert.match(reportCss, /\.rep-figures\s*\{[^}]*grid-template-columns:\s*repeat\(4,minmax\(0,1fr\)\)/, "the PDF keeps all four run metrics in one compact row");
 });
 
 test("a model run records its calls and never stores the browser key", async (t) => {
@@ -414,6 +420,35 @@ test("an engine run starts from a brief, completes with no model call, and is re
   })).json();
   const second = await waitForRun(base, again.id);
   assert.deepEqual(second.series.map((entry) => entry.activeShare), view.series.map((entry) => entry.activeShare));
+});
+
+test("a new run carries target-aware profile labels into the saved view", async (t) => {
+  const { base, runsDir } = await fixture(t, { streamChat: async () => { throw new Error("the free run must not call a model"); } });
+  const started = await fetch(`${base}/api/runs`, {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      brief: {
+        startupName: "LedgerLeaf",
+        oneLinePitch: "A clear enough pitch for a local bookkeeping helper.",
+        targetCustomer: "Independent bookkeepers at small accounting firms",
+        targetGeography: "Metro Manila, Philippines",
+      },
+      config: { ticks: 1, agents: 10, policy: "rule" }, seed: 24,
+    }),
+  });
+  assert.equal(started.status, 202);
+  const { id } = await started.json();
+  const view = await waitForRun(base, id);
+  assert.equal(view.status, "complete");
+  assert.ok(view.agents.every((agent) => [
+    "BGC, Taguig", "Ortigas, Pasig", "Quezon City", "Makati", "Marikina",
+    "Mandaluyong", "Alabang, Muntinlupa", "Pasay",
+  ].includes(agent.city)));
+  assert.ok(view.agents.every((agent) => /bookkeep|account|tax|audit/i.test(agent.occupation)));
+  assert.equal(view.sampling.geography.mode, "illustrative city mix");
+  assert.match(view.sampling.disclosure, /not a sample of local customers/i);
+  const population = JSON.parse(fs.readFileSync(path.join(runsDir, id, "population.json"), "utf8"));
+  assert.deepEqual(population.sampling, view.sampling, "profile assumptions survive storage and reload");
 });
 
 test("an explicit zero starting reach is not replaced by the default", async (t) => {

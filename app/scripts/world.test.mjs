@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { buildPopulation, buildGraph } from "../lib/world/sample.mjs";
 import { NEUTRAL_SEGMENTS, neutralSegments, isAssumptionOnly } from "../lib/world/segments.mjs";
+import { samplingProfileForBrief } from "../lib/world/targeting.mjs";
 import { createEngine, seedLaunch, summariseSeries, runTicks, replayTo } from "../lib/engine/tick.mjs";
 import { createRulePolicy } from "../lib/engine/policies/rule.mjs";
 import { stageCountsAfter, validateEvent } from "../lib/engine/eventlog.mjs";
@@ -58,6 +59,36 @@ test("traits stay in range and carry the segment's disposition", () => {
   const mean = (list, key) => list.reduce((sum, agent) => sum + agent.traits[key], 0) / list.length;
   assert.ok(mean(priceAgents, "priceSensitivity") > mean(skepticAgents, "priceSensitivity"), "the price-sensitive segment is more price sensitive");
   assert.ok(mean(skepticAgents, "skepticism") > mean(priceAgents, "skepticism"), "the skeptic segment is more skeptical");
+});
+
+test("sampling follows the founder's audience and location while disclosing broad assumptions", () => {
+  const manila = samplingProfileForBrief({
+    targetCustomer: "Independent bookkeepers",
+    targetGeography: "Metro Manila, Philippines",
+  });
+  assert.deepEqual(manila.cities, [
+    "BGC, Taguig", "Ortigas, Pasig", "Quezon City", "Makati", "Marikina",
+    "Mandaluyong", "Alabang, Muntinlupa", "Pasay",
+  ]);
+  assert.deepEqual(manila.occupations, ["Bookkeeper", "Staff accountant", "Tax preparer", "Audit associate"]);
+  assert.equal(manila.geography.mode, "illustrative city mix");
+  assert.equal(manila.audience.mode, "matched role examples");
+  assert.match(manila.disclosure, /mix and behavior are assumptions/i);
+  assert.match(manila.disclosure, /not a sample of local customers/i);
+
+  const international = samplingProfileForBrief({
+    targetCustomer: "Freelance travel photographers",
+    targetGeography: "Lisbon, Portugal",
+  });
+  assert.deepEqual(international.cities, ["Lisbon, Portugal"], "unrecognized markets keep the founder's label instead of using Philippine cities");
+  assert.ok(international.occupations.every((role) => /freelance|photograph|designer|creative/i.test(role)));
+
+  const broad = samplingProfileForBrief({ targetCustomer: "Remote-first teams choosing a note tool", targetGeography: "" });
+  assert.deepEqual(broad.cities, [], "a missing geography stays visibly unspecified");
+  assert.equal(broad.geography.mode, "not specified");
+  assert.deepEqual(broad.occupations, ["Remote-first teams choosing a note tool"], "an unsupported audience is kept as written instead of being assigned unrelated jobs");
+  assert.equal(broad.audience.mode, "founder audience label");
+  assert.match(broad.disclosure, /You did not give a location/i);
 });
 
 test("the graph only references real agents and reflects channel membership", () => {

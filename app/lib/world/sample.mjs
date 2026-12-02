@@ -28,9 +28,9 @@ function slotsFor(segments, count) {
  * Builds `count` agents with a documented, exact segment mix and unique names.
  * Segment traits drive the agent's traits, so a population is reproducible.
  */
-export function buildPopulation({ seed = 1, count = 100, segments, cities = CITIES } = {}) {
+export function buildPopulation({ seed = 1, count = 100, segments, cities = CITIES, sampling = null } = {}) {
   if (!Array.isArray(segments) || !segments.length) throw new Error("buildPopulation needs at least one segment.");
-  if (!Array.isArray(cities) || !cities.length) throw new Error("buildPopulation needs at least one city.");
+  if (!Array.isArray(cities)) throw new Error("buildPopulation cities must be a list.");
   const rng = createRng(seed, "population/agents");
   const slots = rng.shuffle(slotsFor(segments, count));
   const usedNames = new Set();
@@ -45,7 +45,8 @@ export function buildPopulation({ seed = 1, count = 100, segments, cities = CITI
     usedNames.add(name.toLowerCase());
     const jitter = () => rng.gaussian(0, 0.07);
     const base = segment.traits || {};
-    const city = rng.pick(cities);
+    const city = cities.length ? rng.pick(cities) : "";
+    const location = city ? " in " + city : "";
     return {
       id: `a${String(index + 1).padStart(3, "0")}`,
       segmentId: segment.id,
@@ -58,8 +59,8 @@ export function buildPopulation({ seed = 1, count = 100, segments, cities = CITI
         incumbents: [...(segment.incumbents || [])],
       },
       voice: segment.pains?.length
-        ? `${segment.name} in ${city}. Cares about ${segment.pains[0]}.`
-        : `${segment.name} in ${city}.`,
+        ? segment.name + location + ". Cares about " + segment.pains[0] + "."
+        : segment.name + location + ".",
       channels: [...(segment.channels || [])],
       traits: {
         activity: clamp01((base.activity ?? 0.5) + jitter()),
@@ -76,6 +77,7 @@ export function buildPopulation({ seed = 1, count = 100, segments, cities = CITI
     seed,
     segments: segments.map(({ traits, target, ...rest }) => ({ ...rest, evidenceIds: rest.evidenceIds || [], assumption: rest.assumption ?? true })),
     agents,
+    ...(sampling ? { sampling } : {}),
   };
 }
 

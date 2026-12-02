@@ -314,7 +314,7 @@ function customerJourneysSection(paths = [], tick = 0) {
     head.append(el("strong", null, agent.name || "Example customer"));
     head.append(el("span", "rep-path-status", STAGE_LABELS[path.stage] || "Example path"));
     card.append(head);
-    const context = [agent.segmentName, agent.city, agent.occupation].filter(Boolean).join(" · ");
+    const context = [agent.segmentName, agent.city, agent.customerType || agent.occupation].filter(Boolean).join(" · ");
     if (context) card.append(el("p", "rep-path-context", context));
 
     const steps = customerJourneySteps(agent, path.events, tick);
@@ -598,9 +598,10 @@ function render(view, tick, extra = {}) {
   // The paragraph a reader can quote without having read the rest.
   const summary = section("Summary");
   summary.append(el("p", "rep-lead", summaryParagraph(view, tick, findings)));
-  if (view.assumptionOnly) {
-    summary.append(el("p", "rep-caveat", "Customer groups are general examples. Your research and public information do not change them yet."));
-  }
+  const sampleNotes = [];
+  if (view.assumptionOnly) sampleNotes.push("Customer groups are general examples. Your research and public information do not change them yet.");
+  if (view.sampling?.disclosure) sampleNotes.push(view.sampling.disclosure);
+  if (sampleNotes.length) summary.append(el("p", "rep-caveat", sampleNotes.join(" ")));
   // Which rates were measured and which were assumed, said on the first page,
   // because it is the difference between a finding and a guess with a number.
   const reference = view.referenceClass;

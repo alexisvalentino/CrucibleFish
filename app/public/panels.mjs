@@ -328,7 +328,7 @@ function agentDetail(agent, view, state) {
   const head = el("div", "insp-head");
   const avatar = el("span", "insp-avatar", String(agent.name || "?").charAt(0).toUpperCase());
   const title = el("div", "insp-title");
-  title.append(el("strong", null, agent.name), el("small", null, `${agent.segmentName} · ${agent.city || "City not available"}`));
+  title.append(el("strong", null, agent.name), el("small", null, `${agent.segmentName} · ${agent.city || "Market not specified"}`));
   head.append(avatar, title);
 
   const section = el("section", "insp-section");
@@ -336,7 +336,7 @@ function agentDetail(agent, view, state) {
   const list = el("dl", "fact-list");
   list.append(
     fact("Current status", STAGE_LABELS[stageAt(agent, state.tick)]),
-    fact("Work", agent.occupation),
+    fact("Customer type", agent.customerType || agent.occupation || "Not specified"),
     fact("Likely budget", agent.budgetBand),
     fact("Alternatives they use", (agent.incumbents || []).join(" · ")),
   );

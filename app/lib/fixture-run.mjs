@@ -13,16 +13,12 @@
 import { createEngine, runTicks, summariseSeries, seedLaunch } from "./engine/tick.mjs";
 import { createRulePolicy } from "./engine/policies/rule.mjs";
 import { buildPopulation, buildGraph } from "./world/sample.mjs";
+import { samplingProfileForBrief, METRO_MANILA_CITIES } from "./world/targeting.mjs";
 
 export { buildPopulation, buildGraph };
 
 /** Bump whenever a generator changes, so a stored example is rebuilt rather than shown stale. */
-export const EXAMPLE_VERSION = 15;
-
-const METRO_MANILA_CITIES = [
-  "BGC, Taguig", "Ortigas, Pasig", "Quezon City", "Makati", "Marikina",
-  "Mandaluyong", "Alabang, Muntinlupa", "Pasay",
-];
+export const EXAMPLE_VERSION = 17;
 
 const PAWS_SEGMENTS = [
   { id: "seg_power_user", name: "Power users", share: 0.15, pains: ["loses the paper booklet", "wants the clinic to already know the history"], incumbents: ["Paper vet booklet"], channels: ["community:pet-owners-metro"], budgetBand: "mid", assumption: true, traits: { activity: 0.78, influence: 0.55, priceSensitivity: 0.45, skepticism: 0.3 } },
@@ -153,7 +149,12 @@ export async function buildExampleRun(key, { seed, ticks, count, weights = {} } 
   const resolvedCount = count ?? example.count;
   const brief = exampleBrief(key);
 
-  const population = buildPopulation({ seed: resolvedSeed, count: resolvedCount, segments: example.segments, cities: example.cities });
+  const sampling = samplingProfileForBrief(brief);
+  const segments = example.segments.map((segment) => ({
+    ...segment,
+    occupations: segment.occupations?.length ? segment.occupations : sampling.occupations,
+  }));
+  const population = buildPopulation({ seed: resolvedSeed, count: resolvedCount, segments, cities: example.cities, sampling });
   const graph = buildGraph({ seed: resolvedSeed, agents: population.agents, channels: example.channels });
   const manifest = {
     schemaVersion: 2,

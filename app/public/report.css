@@ -152,23 +152,36 @@ body{margin:0;background:var(--canvas);color:var(--ink);font:400 12.5px/1.6 Mont
   body{background:#fff;font-size:10.5pt}
   .report-toolbar{display:none}
   .report-shell{max-width:none;padding:0}
-  .rep-section{break-inside:avoid}
+  .rep-section{break-inside:auto;margin-bottom:10px}
+  .rep-section h2{break-after:avoid}
+  .rep-decision,.rep-action-card,.rep-compare-metric,.rep-customer-path,.rep-finding,.rep-plan-item{break-inside:avoid}
+  .rep-caveat{break-inside:avoid}
   .rep-detail-table,.rep-appendix{display:none!important}
+  /* The opening and summary already carry these limits; avoid a mostly empty last page. */
+  .rep-limits{display:none!important}
   .rep-triage,.rep-findings{break-inside:auto}
-  .rep-limits{break-inside:auto}
   .rep-bucket{break-inside:auto}
   .rep-bucket h3,.rep-bucket .rep-note{break-after:avoid}
   .rep-plan-item,.rep-finding{break-inside:avoid}
   .rep-customer-paths{break-inside:auto}
+  .rep-customer-paths>.rep-note{break-after:avoid}
   .rep-path-grid{grid-template-columns:1fr}
+  .rep-path-grid .rep-customer-path:nth-child(n+2){display:none!important}
+  .rep-findings .rep-finding:nth-of-type(n+2){display:none!important}
   .rep-action-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+  .rep-figures{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:6px}
   .rep-action-card{padding:7px 8px}
   .rep-action-card h3{font-size:10pt}
   .rep-action-why,.rep-action-next p{font-size:9pt}
   .rep-section{margin-bottom:14px}
-  .rep-finding{margin:6px 0;padding:8px 10px}
+  .rep-finding{margin:4px 0;padding:6px 8px}
+  .rep-finding-detail{margin-top:3px;line-height:1.5}
+  .rep-finding-foot{margin-top:4px}
+  .rep-finding-test{margin-top:5px;padding-top:4px}
+  .rep-finding-test .rep-guide-label{margin-top:5px}
+  .rep-finding-test p{line-height:1.5}
   .rep-decision-word{background:#fff;color:#155eef;border:1px solid #155eef}
-  .rep-foot{margin-top:0;padding-top:3px;font-size:8.5pt;break-inside:avoid}
+  .rep-foot{margin-top:8px;padding-top:3px;font-size:8.5pt;break-inside:avoid;break-before:avoid}
   .rep-head h1{font-size:20pt}
   a{color:inherit;text-decoration:none}
 }

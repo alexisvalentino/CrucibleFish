@@ -19,6 +19,7 @@ import { createHybridPolicy } from "./lib/engine/policies/hybrid.mjs";
 import { normalizeSeed } from "./lib/engine/rng.mjs";
 import { buildPopulation, buildGraph } from "./lib/world/sample.mjs";
 import { neutralSegments, NEUTRAL_CHANNELS } from "./lib/world/segments.mjs";
+import { samplingProfileForBrief } from "./lib/world/targeting.mjs";
 import { bandsFor } from "./lib/world/baserates.mjs";
 import { buildQueryPlan, editQueryPlan } from "./lib/signals/queryplan.mjs";
 import { createEvidenceStore } from "./lib/signals/store.mjs";
@@ -559,8 +560,9 @@ export function createAppServer(options = {}) {
         const initialReach = configuredReach === undefined || configuredReach === null || !Number.isFinite(numericReach)
           ? 0.14
           : Math.min(0.9, Math.max(0, numericReach));
-        const segments = neutralSegments();
-        const population = buildPopulation({ seed, count: agentCount, segments });
+        const sampling = samplingProfileForBrief(brief);
+        const segments = neutralSegments().map((segment) => ({ ...segment, occupations: sampling.occupations }));
+        const population = buildPopulation({ seed, count: agentCount, segments, cities: sampling.cities, sampling });
         const graph = buildGraph({ seed, agents: population.agents, channels: [...NEUTRAL_CHANNELS] });
         const reference = bandsFor(brief);
         const manifest = {
