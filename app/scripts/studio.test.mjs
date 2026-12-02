@@ -722,7 +722,8 @@ test("the report renders from the view model with its limits and provenance", as
     assert.match(flat, /What customers can use today/);
     assert.match(flat, /Ideas to try next · not tested/);
     assert.doesNotMatch(flat, /What looked promising/, "the report does not repeat the patterns in its triage section");
-    assert.match(flat, /PROMISING CLUE/);
+    assert.match(flat, /Community posts \| FOCUS NEXT/);
+    assert.match(flat, /Offline mode \| DON'T CUT YET/);
     assert.match(flat, /Simulation clue/);
     assert.match(flat, /Do next/i);
     assert.match(flat, /Try this with five real target customers/);

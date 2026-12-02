@@ -7,6 +7,7 @@
 // to an appendix where they cannot crowd the explanation.
 
 import { STAGES, STAGE_LABELS, stageAt, stageCountsAt } from "./lens.mjs";
+import { featureVerdictLabel } from "./decision-copy.mjs";
 
 const $ = (selector) => (typeof document === "undefined" ? null : document.querySelector(selector));
 const params = typeof location === "undefined" ? new URLSearchParams() : new URLSearchParams(location.search);
@@ -284,16 +285,6 @@ function founderActionsSection(triage) {
   return box;
 }
 
-const PLAIN_VERDICT = Object.freeze({
-  "FIX FIRST": "CHECK THIS FIRST",
-  "CHECK FIRST": "CHECK WITH CUSTOMERS",
-  "FOCUS NEXT": "PROMISING CLUE",
-  "CHECK WITH CUSTOMERS": "TEST WITH PEOPLE",
-  "TEST BEFORE CUTTING": "NOT TESTED",
-  "SCENARIO ONLY": "WHAT-IF ONLY",
-  "NOT TESTED": "NOT TESTED",
-});
-
 function recommendationUnavailable() {
   const box = el("section", "rep-section rep-decision rep-decision-unavailable");
   box.append(el("h2", null, "Recommendation unavailable"));
@@ -447,7 +438,7 @@ function triageSection(triage) {
       const item = el("li", "rep-plan-item");
       const head = el("div", "rep-plan-head");
       head.append(el("strong", null, line.text));
-      head.append(el("span", "rep-plan-verdict", PLAIN_VERDICT[line.verdict] || "CHECK WITH PEOPLE"));
+      head.append(el("span", "rep-plan-verdict", featureVerdictLabel(line.verdict)));
       item.append(head);
       const rationale = el("div", "rep-plan-rationale");
       rationale.append(el("p", null, line.rationale || line.why || "The run does not give a clear answer for this item."));

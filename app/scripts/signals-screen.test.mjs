@@ -177,7 +177,10 @@ test("the triage screen shows feature verdicts, reasons, customer actions and em
       decision: { word: "COMPARE", title: "Compare the current version with one new idea.", reason: "This is a simulation, not customer feedback.", next: "Try both versions with five real customers." },
       direction: { word: "WAIT BEFORE PIVOT", title: "Keep the current offer as the baseline.", reason: "The proposed change was not tested in this run." },
       planReview: {
-        current: [{ text: "Community posts", verdict: "FOCUS NEXT", rationale: "Users rose after related activity; timing does not prove cause.", clue: { title: "Day 8: users rose after posts were shared", detail: "This is a simulated clue.", tick: 8 }, nextStep: "Try this with five real target customers." }],
+        current: [
+          { text: "Community posts", verdict: "FOCUS NEXT", rationale: "Users rose after related activity; timing does not prove cause.", clue: { title: "Day 8: users rose after posts were shared", detail: "This is a simulated clue.", tick: 8 }, nextStep: "Try this with five real target customers." },
+          { text: "Offline mode", verdict: "TEST BEFORE CUTTING", rationale: "No clear related clue appeared in this run.", nextStep: "Ask customers to try it before deciding." },
+        ],
         proposed: [{ text: "Hyperspace delivery", verdict: "NOT TESTED", rationale: "This change was not applied in the simulation.", nextStep: "Compare it with today's offer." }],
       },
     };
@@ -193,6 +196,7 @@ test("the triage screen shows feature verdicts, reasons, customer actions and em
     assert.doesNotMatch(text, /What looked promising/, "patterns are listed on the Patterns screen, not repeated here");
     assert.match(text, /Community posts/);
     assert.match(text, /FOCUS NEXT/);
+    assert.match(text, /Offline mode \| DON'T CUT YET/, "the live feature review uses the same direct verdict as the PDF");
     assert.match(text, /Why we suggest this/);
     assert.match(text, /What happened in this run/);
     assert.match(text, /Next step/);

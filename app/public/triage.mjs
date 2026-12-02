@@ -2,6 +2,7 @@
 // next step visible without presenting simulation clues as customer proof.
 
 import { el } from "./lens.mjs";
+import { featureVerdictLabel } from "./decision-copy.mjs";
 
 const NOTE = "This run did not test each feature separately or try next ideas. Use these results to plan checks with real customers.";
 
@@ -53,7 +54,7 @@ function itemSection(title, note, lines, emptyText) {
     const item = el("li", "tri-item");
     const itemHead = el("div", "tri-item-head");
     itemHead.append(el("strong", null, line.text));
-    itemHead.append(el("span", "tri-verdict", line.verdict || "CHECK WITH CUSTOMERS"));
+    itemHead.append(el("span", "tri-verdict", featureVerdictLabel(line.verdict)));
     item.append(itemHead);
     const rationale = el("div", "tri-rationale");
     rationale.append(el("b", null, "Why we suggest this"));

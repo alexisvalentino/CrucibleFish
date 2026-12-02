@@ -341,7 +341,7 @@ test("browser modules and the app shell are served with executable MIME types", 
   assert.match(shellHtml, /100 example customers over 30 simulated days.*simple rules/i);
   assert.match(shellHtml, /Use grouped totals from your file to shape 100 example customers.*simple rules, not AI/i);
   assert.match(shellHtml, /Optional details: business model, price, location, and research/i);
-  assert.match(shellHtml, /The original rows are not saved/);
+  assert.match(shellHtml, /does not save the original rows/i);
   assert.match(shellHtml, /Optional feature use/i);
   assert.match(shellHtml, /featuresUsed/);
   assert.match(shellHtml, /at least five people are in each group/i);
