@@ -188,9 +188,34 @@ function renderRunList() {
   list.textContent = "";
   const select = $("#runSelect");
   select.textContent = "";
-  const placeholder = el("option", null, state.runs.length ? `Saved runs (${state.runs.length})` : "No saved runs yet");
+  select.setAttribute("aria-label", "Choose a saved run or start a demo");
+  const placeholder = el("option", null, state.runs.length ? "Runs or demo…" : "Choose a demo to begin");
   placeholder.value = "";
   select.append(placeholder);
+  const demoModes = [
+    { value: "demo:rules", label: "Rule-only · PawsMatch", meta: "Open the 30-day sample", action: () => loadView("fixture-pawsmatch").catch(showError) },
+    { value: "demo:customer-data", label: "Customer data · PawsMatch", meta: "20 fictional JSON rows", action: () => setupController?.openDemo("customer-data") },
+    { value: "demo:ai", label: "AI-assisted · Tallyline", meta: "Uses your AI provider", action: () => setupController?.openDemo("model") },
+  ];
+  list.append(el("div", "rail-label", "Try a demo"));
+  for (const demo of demoModes) {
+    const button = el("button", "run-item");
+    button.type = "button";
+    button.dataset.demo = demo.value;
+    button.setAttribute("aria-label", `${demo.label}. ${demo.meta}.`);
+    button.title = `${demo.label}. ${demo.meta}.`;
+    button.append(el("strong", null, demo.label), el("small", null, demo.meta));
+    button.addEventListener("click", demo.action);
+    list.append(button);
+  }
+  const demoOptions = document.createElement("optgroup");
+  demoOptions.label = "Try a demo";
+  for (const demo of demoModes) {
+    const option = el("option", null, demo.label);
+    option.value = demo.value;
+    demoOptions.append(option);
+  }
+  select.append(demoOptions);
   for (const run of state.runs) {
     const button = el("button", `run-item${state.view?.id === run.id ? " active" : ""}`);
     button.type = "button";
@@ -817,7 +842,20 @@ function wire() {
   }
 
   $("#runSelect").addEventListener("change", (event) => {
-    if (event.target.value) loadView(event.target.value).catch(showError);
+    const value = event.target.value;
+    if (value === "demo:rules") {
+      loadView("fixture-pawsmatch").catch(showError);
+      return;
+    }
+    if (value === "demo:customer-data") {
+      setupController?.openDemo("customer-data");
+      return;
+    }
+    if (value === "demo:ai") {
+      setupController?.openDemo("model");
+      return;
+    }
+    if (value) loadView(value).catch(showError);
   });
 
   $("#reportOpen").addEventListener("click", () => {

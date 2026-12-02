@@ -1,6 +1,12 @@
 // Setup page: a short path first, optional context when the founder has it.
 
 import { CUSTOMER_DATA_MAX_BYTES, customerFeatureLabels, parseCustomerJson, validateCustomerSummary } from "./customer-data.mjs";
+import {
+  CUSTOMER_JSON_DEMO_NOTE,
+  PAWSMATCH_CUSTOMER_JSON_DEMO,
+  PAWSMATCH_DEMO_BRIEF,
+  TALLYLINE_AI_DEMO_BRIEF,
+} from "./demo-samples.mjs";
 
 const $ = (selector) => document.querySelector(selector);
 
@@ -35,6 +41,7 @@ const RATE_NAMES = {
 let founderRates = {};
 let customerArchetypes = null;
 let customerFileReadToken = 0;
+let customerDataDemo = false;
 
 export function missingInputNote(input = {}) {
   const has = (key) => Boolean(String(input?.[key] ?? "").trim());
@@ -113,7 +120,11 @@ function syncAISettings() {
   const customerData = $("#customerDataSetup");
   if (customerData) customerData.hidden = runMode() !== "customer-data";
   const button = $("#setupStart");
-  if (button) button.textContent = runMode() === "model" ? "Start AI-assisted run" : runMode() === "customer-data" ? "Start from my data" : "Start practice run";
+  if (button) button.textContent = runMode() === "model"
+    ? "Start AI-assisted run"
+    : runMode() === "customer-data"
+      ? customerDataDemo ? "Run sample scenario" : "Start from my data"
+      : "Start practice run";
 }
 
 /** How many plan items a textarea holds, using the same split the triage uses. */
@@ -225,6 +236,39 @@ export function initSetup({ onStarted, onStopped, onError }) {
     page.hidden = false;
     setBackgroundInert(true);
     $("#startupName").focus();
+  };
+  const openDemo = (mode) => {
+    customerFileReadToken += 1;
+    const brief = mode === "model" ? TALLYLINE_AI_DEMO_BRIEF : PAWSMATCH_DEMO_BRIEF;
+    for (const [key, selector] of Object.entries(FIELDS)) {
+      const field = $(selector);
+      if (field) field.value = brief[key] || "";
+    }
+    founderRates = {};
+    customerArchetypes = null;
+    customerDataDemo = false;
+    $("#customerDataFile").value = "";
+    $("#customerDataConsent").checked = false;
+    $("#customerDataConsent").closest("label").hidden = false;
+    if (mode === "customer-data") {
+      customerArchetypes = parseCustomerJson(JSON.stringify(PAWSMATCH_CUSTOMER_JSON_DEMO), {
+        currentFeatures: customerFeatureLabels(brief.currentPlan),
+      }).summary;
+      customerDataDemo = true;
+      $("#customerDataConsent").closest("label").hidden = true;
+      const status = $("#customerDataStatus");
+      status.dataset.state = "ready";
+      status.textContent = CUSTOMER_JSON_DEMO_NOTE;
+    }
+    for (const radio of document.querySelectorAll('input[name="runMode"]')) {
+      radio.checked = radio.value === mode;
+    }
+    if (mode !== "customer-data") {
+      const status = $("#customerDataStatus");
+      status.dataset.state = "";
+      status.textContent = "Choose a file with at least 10 customer rows. Download the example to see the format.";
+    }
+    open();
   };
   const close = () => {
     if (starting) return;
@@ -528,6 +572,8 @@ export function initSetup({ onStarted, onStopped, onError }) {
     const file = event.target.files?.[0];
     const readToken = ++customerFileReadToken;
     customerArchetypes = null;
+    customerDataDemo = false;
+    $("#customerDataConsent").closest("label").hidden = false;
     if (!file) {
       status.dataset.state = "";
       status.textContent = "Choose a file with at least 10 customer rows. Download the example to see the format.";
@@ -612,7 +658,7 @@ export function initSetup({ onStarted, onStopped, onError }) {
         return;
       }
     }
-    if (mode === "customer-data" && !$("#customerDataConsent").checked) {
+    if (mode === "customer-data" && !customerDataDemo && !$("#customerDataConsent").checked) {
       showError("Confirm that you have permission to use this customer data for a local simulation.");
       $("#customerDataConsent").focus();
       return;
@@ -704,5 +750,5 @@ export function initSetup({ onStarted, onStopped, onError }) {
     $(selector)?.addEventListener("input", renderPlan);
   }
 
-  return { open, close, resume };
+  return { open, openDemo, close, resume };
 }

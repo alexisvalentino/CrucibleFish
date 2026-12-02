@@ -203,12 +203,12 @@
             <small>Add a short description so the run has enough context.</small></label>
           <label class="field"><span>How do customers solve this today? <em>Optional</em></span>
             <textarea id="currentWorkaround" rows="2" maxlength="500" placeholder="For example: keep paper records and call the clinic to ask about openings."></textarea>
-            <small>This helps us suggest a real-world check against what people do now. It does not change customer choices in a simple run. In an AI-assisted run, it is sent to your chosen AI service to help it consider what customers use today.</small></label>
+            <small>This helps us suggest a useful customer test. It does not change behavior in a free practice run. An AI-assisted run shares it with the AI service you choose.</small></label>
         </section>
 
         <section class="setup-step" aria-labelledby="stepPivot">
           <h2 id="stepPivot">Features and ideas to review <em>Optional</em></h2>
-          <p class="setup-note">List up to five things customers can use today and two ideas you may try next. The report compares these with computer-made customer activity and suggests what to keep, improve, or check with real people. These are suggestions, not proof that a feature caused a result; future ideas are not tested directly.</p>
+          <p class="setup-note">Add up to five features people can use today and two ideas to try next. The report looks for clues and gives you a next step. It cannot prove a feature worked, and it does not test future ideas.</p>
           <div class="form-grid two">
             <label class="field"><span>What can customers use today?</span>
               <textarea id="currentPlan" rows="3" maxlength="4000" placeholder="One feature per line. Say what it helps a customer do."></textarea>
@@ -228,30 +228,30 @@
             <label class="check-field">
               <input type="radio" name="runMode" value="rules" checked>
               <span><strong>Free practice run</strong>
-                <small>Free: 100 computer-made customers over 30 days, using simple rules. Your notes do not change the groups; measured totals can replace some starting estimates.</small></span>
+                <small>Free: 100 example customers over 30 simulated days, following simple rules. Your notes add context but do not change their behavior. Add past results below to replace some starting estimates.</small></span>
             </label>
             <label class="check-field">
               <input type="radio" name="runMode" value="model">
               <span><strong>AI-assisted run — provider may charge</strong>
-                <small>100 computer-made customers over 30 days. AI helps decide what they do; your provider may charge for up to 100 requests. If AI stops or reaches its limit, simple rules finish the run.</small></span>
+                <small>100 example customers over 30 simulated days. Your chosen AI service helps decide what they do and may bill you for up to 100 requests. If an AI request fails or reaches its limit, simple rules finish the run.</small></span>
             </label>
             <label class="check-field">
               <input type="radio" name="runMode" value="customer-data">
               <span><strong>Use existing customer data</strong>
-                <small>Starts 100 simulated profiles from the status, activity, age band, and broad region in your file. Later choices use simple rules; no AI requests. You can also include feature-use counts.</small></span>
+                <small>Use grouped totals from your file to shape 100 example customers. They make later choices using simple rules, not AI. You can also include which features each person used.</small></span>
             </label>
           </div>
           <section class="customer-data-panel setup-step" id="customerDataSetup" aria-labelledby="customerDataTitle" hidden>
             <h2 id="customerDataTitle">Add your customer file</h2>
-            <p class="setup-note">Use one row per customer. Status is required; recent activity, age band, and broad region are optional. You can also add which current features each person used. Names, IDs, contact details, messages, and other fields are rejected.</p>
+            <p class="setup-note">Use one row per customer. Status is required; recent activity, age range, and region are optional. You can also add which current features each person used. Names, email addresses, IDs, contact details, messages, and other fields are not allowed.</p>
             <label class="field"><span>Customer data file (JSON)</span>
               <input id="customerDataFile" type="file" accept=".json,application/json">
-              <small>Your browser reads the file and sends only grouped counts to this app on your computer. The original rows are not saved. Nothing is sent to an AI provider.</small>
+              <small>Your browser sends only grouped counts to this app. It does not save the original rows or send them to an AI provider.</small>
             </label>
             <details class="setup-details">
               <summary>See the choices for each field</summary>
               <p class="setup-note"><strong>Status:</strong> unaware, heard, trying, using, paying, stopped, or left. <strong>Age band:</strong> under-18, 18-24, 25-34, 35-44, 45-54, or 55-plus. <strong>Region:</strong> north-america, latin-america, europe, asia-pacific, or middle-east-africa. Age, region, and active days are optional.</p>
-              <p class="setup-note"><strong>Optional feature use:</strong> Add a <code>featuresUsed</code> list with the exact names from “What can customers use today?” Example: <code>"featuresUsed": ["Exact feature name from above"]</code>. Replace the example name. Leave the field out if unknown; an empty list means they used none of those features. Counts appear only when at least five people are in both groups. Use shows what people did, not whether the feature helped.</p>
+              <p class="setup-note"><strong>Optional feature use:</strong> Add a <code>featuresUsed</code> list using the exact feature names above. Leave it out if unknown; an empty list means they used none. We show counts only when at least five people are in each group. A count shows what people used, not whether it helped.</p>
             </details>
             <p class="customer-data-status setup-note" id="customerDataStatus" role="status" aria-live="polite">Choose a file with at least 10 customer rows. Download the example to see the format.</p>
             <a class="button secondary customer-data-template" href="/customer-data-template.json" download>Download example JSON</a>

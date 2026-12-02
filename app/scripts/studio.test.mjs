@@ -1,7 +1,7 @@
 import "./test-env.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { buildExampleRun, buildFixtureRun, FIXTURE_ID, buildPopulation, buildGraph } from "../lib/fixture-run.mjs";
+import { buildExampleRun, buildFixtureRun, exampleBrief, FIXTURE_ID, buildPopulation, buildGraph } from "../lib/fixture-run.mjs";
 import { neutralSegments } from "../lib/world/segments.mjs";
 import { runToView, sessionToView } from "../lib/viewmodel.mjs";
 import { validateEvent, unjustifiedReturns } from "../lib/engine/eventlog.mjs";
@@ -11,6 +11,7 @@ import { createLegacySession } from "./fixtures/legacy.mjs";
 import { layoutNetwork, stageAt, stageCountsAt, STAGES, STAGE_STYLE, renderSegments, renderFlow, renderNetwork } from "../public/lens.mjs";
 import { renderTimeline, renderInspector, renderFeed, renderFeedFilters } from "../public/panels.mjs";
 import { selectInitialRun, selectCompletedFallback } from "../public/run-selection.mjs";
+import { PAWSMATCH_DEMO_BRIEF, TALLYLINE_AI_DEMO_BRIEF } from "../public/demo-samples.mjs";
 
 test("the active real run resumes before the example", () => {
   const runs = [
@@ -95,6 +96,19 @@ test("each worked example uses customer messages that fit its business", async (
   assert.doesNotMatch(tallyPosts, /pet|vet/i, "the accounting example does not inherit pet-care messages");
   const tallyReasons = tally.events.filter((event) => event.type === "agent.decided").map((event) => event.payload.reason).join(" ");
   assert.doesNotMatch(tallyReasons, /\b(pet|vet|clinic|record|vaccination)\b/i, "the accounting example's simulated choices use domain-neutral reasons");
+});
+
+test("interactive PawsMatch and Tallyline demos use the same briefs as their finished examples", () => {
+  const fields = [
+    "startupName", "targetCustomer", "currentWorkaround", "oneLinePitch", "businessModel",
+    "proposedPricing", "targetGeography", "currentPlan", "futurePlan", "realWorldTestRule",
+  ];
+  for (const [key, demoBrief] of [["pawsmatch", PAWSMATCH_DEMO_BRIEF], ["tallyline", TALLYLINE_AI_DEMO_BRIEF]]) {
+    const finishedBrief = exampleBrief(key);
+    for (const field of fields) {
+      assert.equal(demoBrief[field], finishedBrief[field], `${key} ${field} stays aligned across run modes`);
+    }
+  }
 });
 
 test("example customer profiles stay inside their stated market and role", async () => {

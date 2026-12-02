@@ -13,6 +13,11 @@ import { neutralSegments } from "../lib/world/segments.mjs";
 import { exampleBrief } from "../lib/fixture-run.mjs";
 import { parseCustomerJson } from "../public/customer-data.mjs";
 import { missingInputNote } from "../public/setup.mjs";
+import {
+  PAWSMATCH_CUSTOMER_JSON_DEMO,
+  PAWSMATCH_DEMO_BRIEF,
+  TALLYLINE_AI_DEMO_BRIEF,
+} from "../public/demo-samples.mjs";
 
 async function fixture(t, dependencies = {}) {
   const sessionsDir = fs.mkdtempSync(path.join(os.tmpdir(), "cruciblefish-http-"));
@@ -204,6 +209,84 @@ test("customer-data feature use reaches the report as observed evidence, without
   assert.doesNotMatch(storedText, /featuresUsed/, "the source input field is not stored");
 });
 
+test("the customer JSON demo completes the normal run and recommendation path", async (t) => {
+  const { base, runsDir } = await fixture(t);
+  const summary = parseCustomerJson(
+    JSON.stringify(PAWSMATCH_CUSTOMER_JSON_DEMO),
+    { currentFeatures: PAWSMATCH_DEMO_BRIEF.currentPlan.split("\n") },
+  ).summary;
+  const started = await fetch(`${base}/api/runs`, {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      brief: PAWSMATCH_DEMO_BRIEF,
+      config: { inputMode: "customer-data", policy: "rule", ticks: 3, agents: 20 },
+      customerArchetypes: summary,
+      seed: 2451,
+    }),
+  });
+  assert.equal(started.status, 202);
+  const { id } = await started.json();
+  const view = await waitForRun(base, id);
+  assert.equal(view.status, "complete");
+  assert.equal(view.inputMode, "customer-data");
+  assert.equal(view.customerData.recordCount, 20);
+  assert.deepEqual(view.customerData.featureUsage.features.map(({ status }) => status), ["available", "available", "available", "available"]);
+  assert.equal(view.config.policy, "rule");
+  assert.equal(view.usage.calls, 0);
+
+  const triage = await (await fetch(`${base}/api/runs/${id}/triage`)).json();
+  const recordReview = triage.planReview.current.find((item) => item.text === "Digital pet health records");
+  assert.equal(recordReview.observedUse.usedCount, 9);
+  assert.equal(recordReview.observedUse.observedRecordCount, 20);
+  assert.match(recordReview.observedUse.note, /does not show satisfaction or prove/i);
+  assert.deepEqual(triage.actions.map((action) => action.label), ["KEEP TESTING", "CHECK FIRST", "PROTOTYPE NEXT", "DON'T CUT YET"]);
+  assert.match(triage.decision.next, /five real customers/i);
+
+  const storedText = fs.readdirSync(path.join(runsDir, id), { recursive: true })
+    .map((file) => path.join(runsDir, id, String(file)))
+    .filter((file) => fs.statSync(file).isFile())
+    .map((file) => fs.readFileSync(file, "utf8"))
+    .join("\n");
+  assert.doesNotMatch(storedText, /"customers"\s*:|featuresUsed/, "the fictional source rows are reduced before storage too");
+});
+
+test("the AI-assisted demo reaches the model policy and gets a normal report", async (t) => {
+  const providerCalls = [];
+  const { base } = await fixture(t, {
+    requestJson: async (options) => {
+      providerCalls.push(options);
+      const body = JSON.parse(options.prompt);
+      return {
+        decisions: body.customers.map((customer) => ({
+          id: customer.id, action: "ignore", propensity: 0.1, reason: "nothing changed today", postKind: "none", postText: "",
+        })),
+      };
+    },
+  });
+  const started = await fetch(`${base}/api/runs`, {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      brief: TALLYLINE_AI_DEMO_BRIEF,
+      settings: { apiKey: "your_api_key_here", model: "demo-test-model" },
+      config: { policy: "llm", inputMode: "synthetic", ticks: 2, agents: 10, decisionBatch: 10, ceiling: 8 },
+      seed: 77,
+    }),
+  });
+  assert.equal(started.status, 202);
+  const { id } = await started.json();
+  const view = await waitForRun(base, id);
+  assert.equal(view.status, "complete");
+  assert.equal(view.config.policy, "llm");
+  assert.ok(view.usage.calls > 0);
+  assert.ok(providerCalls.length > 0);
+  assert.match(JSON.parse(providerCalls[0].prompt).market.idea, /month-end close/i);
+  assert.equal(view.inputMode, "synthetic");
+
+  const triage = await (await fetch(`${base}/api/runs/${id}/triage`)).json();
+  assert.match(triage.planReview.current.map((item) => item.text).join(" "), /First useful receipt match/i);
+  assert.ok(triage.decision?.word && triage.actions?.length === 4);
+});
+
 test("customer-data mode rejects AI policy and raw or missing customer summaries", async (t) => {
   const { base } = await fixture(t);
   const brief = { startupName: "Cohort Co", oneLinePitch: "A sufficiently long pitch for the validator.", targetCustomer: "Existing customers" };
@@ -224,7 +307,7 @@ test("customer-data mode rejects AI policy and raw or missing customer summaries
 
 test("browser modules and the app shell are served with executable MIME types", async (t) => {
   const { base } = await fixture(t);
-  for (const file of ["studio.mjs", "lens.mjs", "panels.mjs", "tables.mjs", "setup.mjs", "report.mjs", "customer-data.mjs", "charts.bundle.js"]) {
+  for (const file of ["studio.mjs", "lens.mjs", "panels.mjs", "tables.mjs", "setup.mjs", "report.mjs", "customer-data.mjs", "demo-samples.mjs", "charts.bundle.js"]) {
     const response = await fetch(`${base}/${file}`);
     assert.equal(response.status, 200, file);
     assert.match(response.headers.get("content-type"), /^text\/javascript/, file);
@@ -243,14 +326,25 @@ test("browser modules and the app shell are served with executable MIME types", 
   assert.match(shellHtml, /Download example JSON/);
   assert.match(shellHtml, /id="setupAssumptionNote"[^>]*hidden/);
   assert.match(shellHtml, /id="currentWorkaround"/);
-  assert.match(shellHtml, /suggest a real-world check.*does not change customer choices in a simple run.*sent to your chosen AI service/i);
-  assert.match(shellHtml, /100 computer-made customers over 30 days/i);
-  assert.match(shellHtml, /100 simulated profiles from the status, activity, age band, and broad region/i);
+  const studioScript = await (await fetch(`${base}/studio.mjs`)).text();
+  assert.match(studioScript, /Choose a saved run or start a demo/);
+  assert.match(studioScript, /Rule-only · PawsMatch/);
+  assert.match(studioScript, /Customer data · PawsMatch/);
+  assert.match(studioScript, /AI-assisted · Tallyline/);
+  assert.match(studioScript, /openDemo\("customer-data"\)/);
+  assert.match(studioScript, /openDemo\("model"\)/);
+  const setupScript = await (await fetch(`${base}/setup.mjs`)).text();
+  assert.match(setupScript, /PAWSMATCH_CUSTOMER_JSON_DEMO/);
+  assert.match(setupScript, /CUSTOMER_JSON_DEMO_NOTE/);
+  assert.match(setupScript, /Run sample scenario/);
+  assert.match(shellHtml, /suggest a useful customer test.*does not change behavior in a free practice run.*shares it with the AI service you choose/i);
+  assert.match(shellHtml, /100 example customers over 30 simulated days.*simple rules/i);
+  assert.match(shellHtml, /Use grouped totals from your file to shape 100 example customers.*simple rules, not AI/i);
   assert.match(shellHtml, /Optional details: business model, price, location, and research/i);
   assert.match(shellHtml, /The original rows are not saved/);
   assert.match(shellHtml, /Optional feature use/i);
   assert.match(shellHtml, /featuresUsed/);
-  assert.match(shellHtml, /at least five people are in both groups/i);
+  assert.match(shellHtml, /at least five people are in each group/i);
   assert.match(shellHtml, /pane-label-compact/);
   assert.match(shellHtml, /aria-label="Ask about this run" title="Ask about this run"/);
   const studioModule = await fetch(`${base}/studio.mjs`).then((response) => response.text());
@@ -259,8 +353,8 @@ test("browser modules and the app shell are served with executable MIME types", 
   const optionalResearch = shellHtml.indexOf('<details class="setup-more" id="setupMore">');
   assert.ok(featureReview >= 0 && featureReview < optionalResearch, "feature review is visible before optional research is opened");
   assert.match(shellHtml, /Features and ideas to review/);
-  assert.match(shellHtml, /up to five things customers can use today and two ideas you may try next/i);
-  assert.match(shellHtml, /suggestions, not proof that a feature caused a result/i);
+  assert.match(shellHtml, /Add up to five features people can use today and two ideas to try next/i);
+  assert.match(shellHtml, /It cannot prove a feature worked, and it does not test future ideas/i);
   assert.match(shellHtml, /id="inspectorStatus"[^>]*role="status"[^>]*aria-live="polite"/);
   assert.match(shellHtml, /data-pane="activity"/);
   assert.match(shellHtml, /role="dialog" aria-modal="true"/);
@@ -613,6 +707,31 @@ test("a new run carries target-aware profile labels into the saved view", async 
   assert.match(view.sampling.disclosure, /not a sample of local customers/i);
   const population = JSON.parse(fs.readFileSync(path.join(runsDir, id, "population.json"), "utf8"));
   assert.deepEqual(population.sampling, view.sampling, "profile assumptions survive storage and reload");
+});
+
+test("a fresh run with a specific city keeps every saved profile in that city", async (t) => {
+  const { base, runsDir } = await fixture(t, { streamChat: async () => { throw new Error("the free run must not call a model"); } });
+  const started = await fetch(`${base}/api/runs`, {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      brief: {
+        startupName: "BarkRoute QA",
+        oneLinePitch: "A booking page that helps independent groomers fill cancelled appointments.",
+        targetCustomer: "Independent dog groomers in Quezon City",
+        targetGeography: "Quezon City, Philippines",
+      },
+      config: { ticks: 2, agents: 12, policy: "rule" }, seed: 241,
+    }),
+  });
+  assert.equal(started.status, 202);
+  const { id } = await started.json();
+  const view = await waitForRun(base, id);
+  assert.equal(view.status, "complete");
+  assert.deepEqual(view.sampling.geography.cities, ["Quezon City"]);
+  assert.ok(view.agents.every((agent) => agent.city === "Quezon City"));
+  const population = JSON.parse(fs.readFileSync(path.join(runsDir, id, "population.json"), "utf8"));
+  assert.ok(population.agents.every((agent) => agent.attrs.city === "Quezon City"));
+  assert.deepEqual(population.sampling.geography.cities, ["Quezon City"]);
 });
 
 test("an explicit zero starting reach is not replaced by the default", async (t) => {

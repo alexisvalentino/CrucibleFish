@@ -14,6 +14,14 @@ import { detectFindings, FINDINGS_VERSION, nextTestFor } from "../lib/analyst/fi
 import { sparklinePath, planLines, renderBriefText, tierLabel } from "../public/signals.mjs";
 import { findingsByKind, findingLabel, firstTickOf, renderFindings } from "../public/findings.mjs";
 
+test("setup copy says what the run can and cannot tell a founder", () => {
+  const html = fs.readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
+  assert.match(html, /The report looks for clues and gives you a next step/i);
+  assert.match(html, /It cannot prove a feature worked, and it does not test future ideas/i);
+  assert.match(html, /Your notes add context but do not change their behavior/i);
+  assert.match(html, /does not save the original rows/i);
+});
+
 // ── the smallest DOM the renderers need ────────────────────────────────────
 
 function makeNode(tag) {
@@ -261,7 +269,7 @@ test("the studio ships exactly two examples, and both say what they are", async 
   const { runs } = await (await fetch(`${base}/api/studio/runs`)).json();
   assert.equal(runs.length, 2, "two examples and nothing else");
   assert.deepEqual(runs.map((run) => run.id).sort(), [...EXAMPLE_IDS].sort());
-  assert.equal(EXAMPLE_VERSION, 19);
+  assert.equal(EXAMPLE_VERSION, 20);
   assert.doesNotMatch(exampleBrief("pawsmatch").targetCustomer, /paper/i, "the target group and current workaround say different things");
   assert.match(exampleBrief("pawsmatch").currentWorkaround, /paper.*booklet/i);
   assert.match(exampleBrief("tallyline").currentWorkaround, /receipts.*email/i);

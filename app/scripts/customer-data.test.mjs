@@ -12,8 +12,45 @@ import { clonePopulation, runEnsemble } from "../lib/engine/ensemble.mjs";
 import { customerDataDisclosure } from "../public/report.mjs";
 import { looksLikeCustomerRows } from "../public/setup.mjs";
 import { planTriage } from "../lib/analyst/triage.mjs";
+import {
+  CUSTOMER_JSON_DEMO_NOTE,
+  PAWSMATCH_CUSTOMER_JSON_DEMO,
+  PAWSMATCH_DEMO_BRIEF,
+  TALLYLINE_AI_DEMO_BRIEF,
+} from "../public/demo-samples.mjs";
 
 const makeJson = (customers) => JSON.stringify({ schemaVersion: 1, customers });
+
+test("the customer-data demo is safe fictional JSON with visible feature-use counts", () => {
+  const demoRows = PAWSMATCH_CUSTOMER_JSON_DEMO.customers;
+  assert.equal(demoRows.length, 20);
+  assert.ok(demoRows.every((row) => row.region === "asia-pacific"), "all example customers fit the stated Metro Manila geography");
+  assert.ok(demoRows
+    .filter((row) => ["heard", "unaware"].includes(row.status))
+    .every((row) => row.featuresUsed.length === 0), "customers who have not tried the product cannot have used its features");
+  const parsed = parseCustomerJson(
+    JSON.stringify(PAWSMATCH_CUSTOMER_JSON_DEMO),
+    { currentFeatures: PAWSMATCH_DEMO_BRIEF.currentPlan.split("\n") },
+  );
+  assert.equal(parsed.summary.recordCount, 20);
+  assert.deepEqual(parsed.summary.featureUsage.features.map(({ feature, status, usedCount, notUsedCount }) => ({ feature, status, usedCount, notUsedCount })), [
+    { feature: "Community posts", status: "available", usedCount: 8, notUsedCount: 12 },
+    { feature: "Getting started", status: "available", usedCount: 8, notUsedCount: 12 },
+    { feature: "Vet guidance", status: "available", usedCount: 7, notUsedCount: 13 },
+    { feature: "Digital pet health records", status: "available", usedCount: 9, notUsedCount: 11 },
+  ]);
+  assert.match(CUSTOMER_JSON_DEMO_NOTE, /20 made-up customer rows/i);
+  assert.doesNotMatch(JSON.stringify(parsed.summary), /customer-|email|name|featuresUsed/i);
+});
+
+test("the AI-assisted demo brief is complete enough to run without storing a key", () => {
+  assert.equal(TALLYLINE_AI_DEMO_BRIEF.startupName, "Tallyline");
+  assert.ok(TALLYLINE_AI_DEMO_BRIEF.oneLinePitch.length >= 20);
+  assert.ok(TALLYLINE_AI_DEMO_BRIEF.targetCustomer);
+  assert.match(TALLYLINE_AI_DEMO_BRIEF.currentPlan, /Bank feed reconciliation/);
+  assert.match(TALLYLINE_AI_DEMO_BRIEF.futurePlan, /Automatic receipt matching/);
+  assert.equal(Object.hasOwn(TALLYLINE_AI_DEMO_BRIEF, "apiKey"), false);
+});
 
 test("customer import becomes safe demographic, status, and activity counts", () => {
   const rows = Array.from({ length: 12 }, (_, index) => ({
