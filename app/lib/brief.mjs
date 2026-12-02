@@ -10,6 +10,7 @@ const FIELD_LABELS = {
 const TEXT_FIELDS = ["websiteUrl", "businessModel", "targetGeography", "currentTraction", "unfairAdvantages", "proposedPricing", "seedMaterial", "currentPlan", "futurePlan", "realWorldTestRule", "currentWorkaround"];
 const LIST_FIELDS = ["currentFeatures", "plannedRoadmapFeatures"];
 const PLAN_FIELDS = ["currentPlan", "futurePlan"];
+const DECISION_FOCUSES = new Set(["idea", "features", "pivot"]);
 export const MAX_CURRENT_PLAN_ITEMS = 5;
 export const MAX_FUTURE_PLAN_ITEMS = 2;
 const MAX_PLAN_ITEM_LENGTH = 200;
@@ -27,6 +28,10 @@ export function badRequest(message) {
  */
 export function validateStartupInput(input = {}) {
   const normalized = input && typeof input === "object" ? structuredClone(input) : {};
+  normalized.decisionFocus = normalized.decisionFocus ?? "idea";
+  if (typeof normalized.decisionFocus !== "string" || !DECISION_FOCUSES.has(normalized.decisionFocus)) {
+    throw badRequest("Choose a valid decision focus before running the simulation.");
+  }
 
   for (const key of ["startupName", "oneLinePitch", "targetCustomer"]) {
     if (typeof normalized[key] !== "string" || normalized[key].trim().length < 2) {
@@ -57,6 +62,17 @@ export function validateStartupInput(input = {}) {
     if (items.some((item) => item.length > MAX_PLAN_ITEM_LENGTH)) {
       throw badRequest(`Keep each ${key === "currentPlan" ? "feature" : "possible change"} to ${MAX_PLAN_ITEM_LENGTH} characters or fewer.`);
     }
+  }
+
+  const planItemCount = (value) => value
+    .split(/\r?\n|;|\u2022/)
+    .map((part) => part.replace(/^\s*(?:[-*+\u2022]|\d+[.)])\s*/, "").trim())
+    .filter((part) => part.length >= 3).length;
+  if (["features", "pivot"].includes(normalized.decisionFocus) && !planItemCount(normalized.currentPlan)) {
+    throw badRequest("Add at least one current feature for the decision you selected.");
+  }
+  if (normalized.decisionFocus === "pivot" && !planItemCount(normalized.futurePlan)) {
+    throw badRequest("Add at least one new idea to compare with the current version.");
   }
 
   for (const key of LIST_FIELDS) {

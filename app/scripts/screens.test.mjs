@@ -16,6 +16,12 @@ import { findingsByKind, findingLabel, firstTickOf, renderFindings } from "../pu
 
 test("setup copy says what the run can and cannot tell a founder", () => {
   const html = fs.readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
+  assert.match(html, /What do you need to decide\?/i);
+  assert.match(html, /name="decisionFocus" value="idea" checked/);
+  assert.match(html, /name="decisionFocus" value="features"/);
+  assert.match(html, /name="decisionFocus" value="pivot"/);
+  assert.match(html, /id="currentPlanRequirement">Optional/);
+  assert.match(html, /id="futurePlanRequirement">Optional/);
   assert.match(html, /The report looks for clues and gives you a next step/i);
   assert.match(html, /It cannot prove a feature worked, and it does not test future ideas/i);
   assert.match(html, /Your notes add context but do not change their behavior/i);
@@ -269,7 +275,7 @@ test("the studio ships exactly two examples, and both say what they are", async 
   const { runs } = await (await fetch(`${base}/api/studio/runs`)).json();
   assert.equal(runs.length, 2, "two examples and nothing else");
   assert.deepEqual(runs.map((run) => run.id).sort(), [...EXAMPLE_IDS].sort());
-  assert.equal(EXAMPLE_VERSION, 20);
+  assert.equal(EXAMPLE_VERSION, 21);
   assert.doesNotMatch(exampleBrief("pawsmatch").targetCustomer, /paper/i, "the target group and current workaround say different things");
   assert.match(exampleBrief("pawsmatch").currentWorkaround, /paper.*booklet/i);
   assert.match(exampleBrief("tallyline").currentWorkaround, /receipts.*email/i);

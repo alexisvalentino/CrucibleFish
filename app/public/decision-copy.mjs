@@ -9,6 +9,16 @@ export const FEATURE_VERDICT_LABELS = Object.freeze({
   "NOT TESTED": "NOT TESTED",
 });
 
+export const DECISION_FOCUS_LABELS = Object.freeze({
+  idea: "Check the whole idea",
+  features: "Review current features",
+  pivot: "Compare a possible pivot",
+});
+
 export function featureVerdictLabel(verdict) {
   return FEATURE_VERDICT_LABELS[verdict] || verdict || "CHECK WITH CUSTOMERS";
+}
+
+export function decisionFocusLabel(value) {
+  return DECISION_FOCUS_LABELS[value] || DECISION_FOCUS_LABELS.idea;
 }

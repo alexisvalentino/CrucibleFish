@@ -7,7 +7,7 @@
 // to an appendix where they cannot crowd the explanation.
 
 import { STAGES, STAGE_LABELS, stageAt, stageCountsAt } from "./lens.mjs";
-import { featureVerdictLabel } from "./decision-copy.mjs";
+import { decisionFocusLabel, featureVerdictLabel } from "./decision-copy.mjs";
 
 const $ = (selector) => (typeof document === "undefined" ? null : document.querySelector(selector));
 const params = typeof location === "undefined" ? new URLSearchParams() : new URLSearchParams(location.search);
@@ -609,6 +609,7 @@ function render(view, tick, extra = {}) {
   head.append(el("p", "rep-caveat rep-caveat-inline", "These are example customers created by a computer. This is not customer research, a sales forecast, or a measure of the market."));
   const facts = el("dl", "rep-facts");
   for (const [label, value] of [
+    ["Your focus", decisionFocusLabel(view.brief.decisionFocus)],
     ["First customer", view.brief.targetCustomer],
     ["What customers do today", view.brief.currentWorkaround],
     ["Where", view.brief.targetGeography],

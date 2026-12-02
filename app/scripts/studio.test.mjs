@@ -100,7 +100,7 @@ test("each worked example uses customer messages that fit its business", async (
 
 test("interactive PawsMatch and Tallyline demos use the same briefs as their finished examples", () => {
   const fields = [
-    "startupName", "targetCustomer", "currentWorkaround", "oneLinePitch", "businessModel",
+    "decisionFocus", "startupName", "targetCustomer", "currentWorkaround", "oneLinePitch", "businessModel",
     "proposedPricing", "targetGeography", "currentPlan", "futurePlan", "realWorldTestRule",
   ];
   for (const [key, demoBrief] of [["pawsmatch", PAWSMATCH_DEMO_BRIEF], ["tallyline", TALLYLINE_AI_DEMO_BRIEF]]) {
@@ -205,6 +205,7 @@ test("the view model carries every field the studio depends on", () => {
   assert.equal(view.fixture, true);
   assert.equal(view.series.length, view.ticks.planned);
   assert.deepEqual(view.capabilities, { network: true, playback: true, scrub: true, chat: true });
+  assert.equal(view.brief.decisionFocus, "pivot", "the report view retains the founder's requested decision");
   for (const key of ["oneLinePitch", "targetCustomer", "targetGeography", "businessModel", "proposedPricing"]) {
     assert.equal(typeof view.brief[key], "string");
   }
@@ -643,6 +644,7 @@ test("the report renders from the view model with its limits and provenance", as
       fixture: true,
       brief: {
         ...view.brief,
+        decisionFocus: "pivot",
         currentWorkaround: "Owners keep paper vaccination booklets and call clinics to ask about openings.",
         realWorldTestRule: "Review after five owner tests; fix the first-use step if people cannot add a pet record without help.",
       },
@@ -691,6 +693,7 @@ test("the report renders from the view model with its limits and provenance", as
     assert.match(flat, /AI request limit was reached on days 28–30; simple rules finished those days/i);
     assert.match(flat, /used its AI call allowance on day 13.*remaining planned replies used simple rules/i);
     assert.match(flat, /PawsMatch/, "the example is identified by its business name");
+    assert.match(flat, /Your focus \| Compare a possible pivot/, "the PDF makes the founder's requested decision visible");
     assert.match(flat, /Owners keep paper vaccination booklets and call clinics to ask about openings/);
     assert.match(flat, /Example pass rule/);
     assert.match(flat, /Review after five owner tests/);

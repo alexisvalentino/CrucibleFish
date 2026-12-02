@@ -11,6 +11,7 @@ const CORE = {
 
 test("a brief needs only a name, a customer and a pitch long enough to be an idea", () => {
   const minimal = validateStartupInput(CORE);
+  assert.equal(minimal.decisionFocus, "idea", "older clients default to the quick idea check");
   assert.equal(minimal.businessModel, "");
   assert.equal(minimal.targetGeography, "");
   assert.equal(minimal.currentWorkaround, "");
@@ -23,6 +24,15 @@ test("a brief needs only a name, a customer and a pitch long enough to be an ide
   assert.throws(() => validateStartupInput({ ...CORE, startupName: "" }), /Startup name/i);
   assert.throws(() => validateStartupInput({ ...CORE, targetCustomer: "x" }), /Target customer/i);
   assert.throws(() => validateStartupInput({ ...CORE, oneLinePitch: "Too short." }), /at least 20 characters/i);
+});
+
+test("the selected founder decision requires only the plan inputs it needs", () => {
+  assert.throws(() => validateStartupInput({ ...CORE, decisionFocus: "something else" }), /choose a valid decision focus/i);
+  assert.throws(() => validateStartupInput({ ...CORE, decisionFocus: "features" }), /at least one current feature/i);
+  assert.equal(validateStartupInput({ ...CORE, decisionFocus: "features", currentPlan: "Split by item" }).decisionFocus, "features");
+  assert.throws(() => validateStartupInput({ ...CORE, decisionFocus: "pivot", currentPlan: "Split by item" }), /at least one new idea/i);
+  assert.throws(() => validateStartupInput({ ...CORE, decisionFocus: "pivot", futurePlan: "Tip split" }), /current feature/i);
+  assert.equal(validateStartupInput({ ...CORE, decisionFocus: "pivot", currentPlan: "Split by item", futurePlan: "Tip split" }).decisionFocus, "pivot");
 });
 
 test("a current workaround is optional, trimmed, and bounded", () => {

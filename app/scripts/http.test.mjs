@@ -93,35 +93,49 @@ test("website discovery fills only what the page provides and maps bad URLs to 4
 test("setup explains how missing inputs limit the founder's decision before launch", () => {
   const missing = missingInputNote({});
   assert.match(missing, /You can run now/i);
-  assert.match(missing, /keep, improve, or cut/i);
-  assert.match(missing, /compare a proposed pivot/i);
+  assert.doesNotMatch(missing, /keep, improve, or cut/i);
+  assert.doesNotMatch(missing, /compare a proposed pivot/i);
   assert.match(missing, /payment interest.*assumption/i);
-  assert.match(missing, /your own pass rule|success threshold/i);
-  assert.match(missing, /location.*broad/i);
-  assert.match(missing, /today's workaround.*compare/i);
+  assert.match(missing, /success target.*what to measure/i);
+  assert.match(missing, /location.*general/i);
+  assert.match(missing, /current alternative.*compare/i);
 
   const noPrice = missingInputNote({ businessModel: "Subscription", targetGeography: "Singapore", currentWorkaround: "Paper forms" });
   assert.match(noPrice, /price/i);
   assert.match(noPrice, /payment interest.*assumption/i);
   assert.doesNotMatch(noPrice, /without a location/i);
 
-  const noPivot = missingInputNote({
-    currentPlan: "Save pet health records",
+  const featureFocusMissing = missingInputNote({
+    decisionFocus: "features",
     businessModel: "Subscription", proposedPricing: "$12/month", targetGeography: "Singapore",
     currentWorkaround: "Owners keep a paper booklet",
     realWorldTestRule: "Keep it if 4 of 5 finish unaided",
   });
-  assert.match(noPivot, /without a next idea.*cannot compare a proposed pivot/i);
-  assert.doesNotMatch(noPivot, /keep, improve, or cut/i);
+  assert.match(featureFocusMissing, /for a feature review.*add at least one thing customers can use today/i);
+  assert.doesNotMatch(featureFocusMissing, /new idea|pivot/i);
 
-  const tooShortPlan = missingInputNote({
-    currentPlan: "x", businessModel: "Subscription", proposedPricing: "$12/month",
+  const pivotMissingCurrent = missingInputNote({
+    decisionFocus: "pivot", futurePlan: "Scan vet records",
+    businessModel: "Subscription", proposedPricing: "$12/month",
     targetGeography: "Singapore", realWorldTestRule: "Keep it if 4 of 5 finish unaided",
   });
-  assert.match(tooShortPlan, /without current features or a next idea/i);
+  assert.match(pivotMissingCurrent, /compare a new idea.*add a feature customers can use today/i);
+
+  const pivotMissingIdea = missingInputNote({
+    decisionFocus: "pivot", currentPlan: "Save pet health records",
+    businessModel: "Subscription", proposedPricing: "$12/month", targetGeography: "Singapore",
+    currentWorkaround: "Owners keep a paper booklet",
+    realWorldTestRule: "Keep it if 4 of 5 finish unaided",
+  });
+  assert.match(pivotMissingIdea, /compare a new idea.*add an idea you might try next/i);
+  assert.doesNotMatch(pivotMissingIdea, /customers can use today/i);
+
+  const pivotMissingBoth = missingInputNote({ decisionFocus: "pivot" });
+  assert.match(pivotMissingBoth, /add a feature customers can use today and an idea you might try next/i);
+  assert.equal((pivotMissingBoth.match(/To compare a new idea/g) || []).length, 1);
 
   assert.equal(missingInputNote({
-    currentPlan: "Save pet health records", futurePlan: "Scan vet records",
+    decisionFocus: "pivot", currentPlan: "Save pet health records", futurePlan: "Scan vet records",
     realWorldTestRule: "Keep it if 4 of 5 finish unaided",
     currentWorkaround: "Owners keep a paper booklet",
     businessModel: "Subscription", proposedPricing: "$12/month", targetGeography: "Singapore",
@@ -307,7 +321,7 @@ test("customer-data mode rejects AI policy and raw or missing customer summaries
 
 test("browser modules and the app shell are served with executable MIME types", async (t) => {
   const { base } = await fixture(t);
-  for (const file of ["studio.mjs", "lens.mjs", "panels.mjs", "tables.mjs", "setup.mjs", "report.mjs", "customer-data.mjs", "demo-samples.mjs", "charts.bundle.js"]) {
+  for (const file of ["studio.mjs", "lens.mjs", "panels.mjs", "tables.mjs", "setup.mjs", "report.mjs", "customer-data.mjs", "demo-samples.mjs", "decision-copy.mjs", "charts.bundle.js"]) {
     const response = await fetch(`${base}/${file}`);
     assert.equal(response.status, 200, file);
     assert.match(response.headers.get("content-type"), /^text\/javascript/, file);
@@ -758,6 +772,22 @@ test("an invalid brief or an unavailable policy is refused before anything is wr
   });
   assert.equal(bad.status, 400);
   assert.match((await bad.json()).error, /pitch|Complete/i);
+
+  const incompleteFocus = await fetch(`${base}/api/runs`, {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      brief: {
+        startupName: "OrbitTools",
+        oneLinePitch: "A planning tool that helps small teams coordinate customer work.",
+        targetCustomer: "Small product teams",
+        decisionFocus: "pivot",
+        currentPlan: "Customer planning",
+      },
+      config: { policy: "rule" },
+    }),
+  });
+  assert.equal(incompleteFocus.status, 400);
+  assert.match((await incompleteFocus.json()).error, /add at least one new idea/i);
 
   const noKey = await fetch(`${base}/api/runs`, {
     method: "POST", headers: { "content-type": "application/json" },

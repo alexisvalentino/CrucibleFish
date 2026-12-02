@@ -206,14 +206,33 @@
             <small>This helps us suggest a useful customer test. It does not change behavior in a free practice run. An AI-assisted run shares it with the AI service you choose.</small></label>
         </section>
 
+        <section class="setup-step" aria-labelledby="stepDecisionFocus">
+          <h2 id="stepDecisionFocus">What do you need to decide?</h2>
+          <div class="run-choice" role="radiogroup" aria-labelledby="stepDecisionFocus" aria-describedby="decisionFocusHelp">
+            <label class="check-field">
+              <input type="radio" name="decisionFocus" value="idea" checked>
+              <span><strong>Check the whole idea</strong><small>See how the idea and first customer group fare in one practice run.</small></span>
+            </label>
+            <label class="check-field">
+              <input type="radio" name="decisionFocus" value="features">
+              <span><strong>Review current features</strong><small>Get suggestions on what to keep, improve, or test with people.</small></span>
+            </label>
+            <label class="check-field">
+              <input type="radio" name="decisionFocus" value="pivot">
+              <span><strong>Compare a possible pivot</strong><small>Review today's offer and one new idea side by side.</small></span>
+            </label>
+          </div>
+          <p class="setup-note" id="decisionFocusHelp" role="status" aria-live="polite">Start with the idea overall. Add features or a new idea only if you want them reviewed.</p>
+        </section>
+
         <section class="setup-step" aria-labelledby="stepPivot">
           <h2 id="stepPivot">Features and ideas to review <em>Optional</em></h2>
           <p class="setup-note">Add up to five features people can use today and two ideas to try next. The report looks for clues and gives you a next step. It cannot prove a feature worked, and it does not test future ideas.</p>
           <div class="form-grid two">
-            <label class="field"><span>What can customers use today?</span>
+            <label class="field"><span>What can customers use today? <em id="currentPlanRequirement">Optional</em></span>
               <textarea id="currentPlan" rows="3" maxlength="4000" placeholder="One feature per line. Say what it helps a customer do."></textarea>
               <small>Choose up to five. For example: “Find a nearby vet” or “Save pet health records.”</small></label>
-            <label class="field"><span>What might you try next?</span>
+            <label class="field"><span>What might you try next? <em id="futurePlanRequirement">Optional</em></span>
               <textarea id="futurePlan" rows="3" maxlength="4000" placeholder="One idea per line. Example: Let owners scan paper vet records."></textarea>
               <small>List up to two. New ideas are not tested in this run; the report will suggest how to compare one with today's offer.</small></label>
           </div>

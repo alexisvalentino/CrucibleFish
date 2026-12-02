@@ -2,6 +2,7 @@
 // not customer research, and never include real customer rows or credentials.
 
 export const PAWSMATCH_DEMO_BRIEF = Object.freeze({
+  decisionFocus: "pivot",
   startupName: "PawsMatch",
   targetCustomer: "Pet owners in Metro Manila who already join offline pet events.",
   currentWorkaround: "Owners keep a paper veterinary booklet or phone photos and call clinics to ask about openings.",
@@ -15,6 +16,7 @@ export const PAWSMATCH_DEMO_BRIEF = Object.freeze({
 });
 
 export const TALLYLINE_AI_DEMO_BRIEF = Object.freeze({
+  decisionFocus: "pivot",
   startupName: "Tallyline",
   targetCustomer: "Accounting and bookkeeping firms with three to fifteen staff in Metro Manila.",
   currentWorkaround: "Bookkeepers match bank lines to emailed receipts and chase missing receipts by email.",

@@ -49,25 +49,27 @@ export function missingInputNote(input = {}) {
   const hasCurrentFeatures = countPlanItems(input?.currentPlan) > 0;
   const hasNextIdea = countPlanItems(input?.futurePlan) > 0;
 
-  if (!hasCurrentFeatures && !hasNextIdea) {
-    limits.push("Without current features or a next idea, the report cannot say what to keep, improve, or cut, or compare a proposed pivot.");
-  } else if (!hasCurrentFeatures) {
-    limits.push("Without current features, the report cannot recommend what to keep, improve, or cut.");
-  } else if (!hasNextIdea) {
-    limits.push("Without a next idea, the report cannot compare a proposed pivot with today's offer.");
+  if (input?.decisionFocus === "features" && !hasCurrentFeatures) {
+    limits.push("For a feature review, add at least one thing customers can use today.");
+  }
+  if (input?.decisionFocus === "pivot" && (!hasCurrentFeatures || !hasNextIdea)) {
+    const missing = [];
+    if (!hasCurrentFeatures) missing.push("a feature customers can use today");
+    if (!hasNextIdea) missing.push("an idea you might try next");
+    limits.push(`To compare a new idea, add ${missing.join(" and ")}.`);
   }
 
   if (!has("businessModel") || !has("proposedPricing")) {
-    limits.push("Without a business model and price, payment interest stays an assumption.");
+    limits.push("No way to make money or price was entered, so payment interest stays an assumption.");
   }
   if (!has("realWorldTestRule")) {
-    limits.push("Without your own pass rule, the report can suggest what to measure but cannot apply your success threshold.");
+    limits.push("No success target was entered. The report can suggest what to measure but cannot tell whether your target was met.");
   }
   if (!has("targetGeography")) {
-    limits.push("Without a location, customer examples stay broad.");
+    limits.push("No location was entered, so the customer examples stay general.");
   }
   if (!has("currentWorkaround")) {
-    limits.push("Without today's workaround, the report cannot compare your offer with how customers solve the problem now.");
+    limits.push("No current alternative was entered, so the report cannot compare your idea with how people solve the problem today.");
   }
 
   if (!limits.length) return "";
@@ -100,7 +102,10 @@ export function looksLikeCustomerRows(file, content) {
 }
 
 function collect() {
-  return Object.fromEntries(Object.entries(FIELDS).map(([key, selector]) => [key, $(selector).value.trim()]));
+  return {
+    ...Object.fromEntries(Object.entries(FIELDS).map(([key, selector]) => [key, $(selector).value.trim()])),
+    decisionFocus: document.querySelector('input[name="decisionFocus"]:checked')?.value || "idea",
+  };
 }
 
 function showError(message) {
@@ -135,6 +140,28 @@ function countPlanItems(text) {
     .filter((part) => part.length >= 3).length;
 }
 
+function syncDecisionFocus() {
+  const focus = document.querySelector('input[name="decisionFocus"]:checked')?.value || "idea";
+  const currentRequired = focus === "features" || focus === "pivot";
+  const futureRequired = focus === "pivot";
+  const current = $("#currentPlan");
+  const future = $("#futurePlan");
+  const currentBadge = $("#currentPlanRequirement");
+  const futureBadge = $("#futurePlanRequirement");
+  if (current) current.setAttribute("aria-required", String(currentRequired));
+  if (future) future.setAttribute("aria-required", String(futureRequired));
+  if (currentBadge) currentBadge.textContent = currentRequired ? "Required for this choice" : "Optional";
+  if (futureBadge) futureBadge.textContent = futureRequired ? "Required for this choice" : "Optional";
+  const help = $("#decisionFocusHelp");
+  if (help) {
+    help.textContent = focus === "features"
+      ? "Add at least one feature people can use today. A possible next idea is optional."
+      : focus === "pivot"
+        ? "Add one current feature and one new idea so the report can compare what to keep with what to try."
+        : "Start with the idea overall. Add features or a new idea only if you want them reviewed.";
+  }
+}
+
 /**
  * What the pivot block will do, said before the run rather than after it. An
  * empty block is a complete answer: a new idea, and nothing to compare.
@@ -149,6 +176,7 @@ function pivotLine() {
 }
 
 async function renderPlan() {
+  syncDecisionFocus();
   const missingNote = $("#setupAssumptionNote");
   if (missingNote) {
     missingNote.textContent = missingInputNote(collect());
@@ -262,6 +290,9 @@ export function initSetup({ onStarted, onStopped, onError }) {
     }
     for (const radio of document.querySelectorAll('input[name="runMode"]')) {
       radio.checked = radio.value === mode;
+    }
+    for (const radio of document.querySelectorAll('input[name="decisionFocus"]')) {
+      radio.checked = radio.value === (brief.decisionFocus || "idea");
     }
     if (mode !== "customer-data") {
       const status = $("#customerDataStatus");
@@ -643,6 +674,16 @@ export function initSetup({ onStarted, onStopped, onError }) {
       if (!input[key]) { showError(`Complete the ${key === "oneLinePitch" ? "one-line pitch" : key === "targetCustomer" ? "first customer" : "startup name"} field before running.`); $(FIELDS[key]).focus(); return; }
     }
     if (input.oneLinePitch.length < 20) { showError("Add a little more detail about the idea (at least 20 characters)."); $("#oneLinePitch").focus(); return; }
+    if (["features", "pivot"].includes(input.decisionFocus) && !countPlanItems(input.currentPlan)) {
+      showError("Add at least one feature customers can use today for this review.");
+      $("#currentPlan").focus();
+      return;
+    }
+    if (input.decisionFocus === "pivot" && !countPlanItems(input.futurePlan)) {
+      showError("Add at least one new idea to compare with the current version.");
+      $("#futurePlan").focus();
+      return;
+    }
     const mode = runMode();
     if (mode === "customer-data" && !customerArchetypes) {
       showError("Choose a valid customer JSON file before running.");
@@ -736,6 +777,9 @@ export function initSetup({ onStarted, onStopped, onError }) {
       syncAISettings();
       renderPlan();
     });
+  }
+  for (const radio of document.querySelectorAll('input[name="decisionFocus"]')) {
+    radio.addEventListener("change", () => renderPlan());
   }
   $("#apiKey")?.addEventListener("input", () => {
     if (runMode() === "model") renderPlan();

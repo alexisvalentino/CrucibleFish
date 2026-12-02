@@ -90,6 +90,7 @@ function build({ manifest, brief, population, graph, metrics, findings, threads,
     usage: manifest.usage || {},
     brief: {
       startupName: brief?.startupName || "",
+      decisionFocus: brief?.decisionFocus || "idea",
       oneLinePitch: brief?.oneLinePitch || "",
       targetCustomer: brief?.targetCustomer || "",
       currentWorkaround: brief?.currentWorkaround || "",
