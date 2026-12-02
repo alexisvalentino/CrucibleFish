@@ -37,7 +37,7 @@ The source panel can check app listings, public discussions, and Wikimedia artic
 
 ### Run size and reports
 
-The current form starts a free run with 100 computer-made customer profiles over 30 days, using simple rules and no AI requests. The AI-assisted form uses the same default scenario and shows an estimate and a limit of no more than 100 AI requests before it starts; your provider sets the price. Larger population and duration limits are server-side safeguards, not a claim that a larger run is more accurate.
+The current form starts a free run with 100 computer-made customer profiles over 30 days, using simple rules and no AI requests. The AI-assisted form uses the same default scenario and shows an estimate and a limit of no more than 100 AI requests before it starts; your provider sets the price. These figures describe the scenario size; using more profiles or days does not make the results more accurate.
 
 The report is built from the saved run. **Save as PDF** opens the browser’s print flow with a short decision summary and next steps; the full customer-group and day-by-day tables remain in the report page.
 
