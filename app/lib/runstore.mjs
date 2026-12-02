@@ -56,6 +56,7 @@ export function createRunStore(rootDir) {
     parentRunId: manifest.parentRunId || null,
     demoKind: manifest.demoKind || null,
     policy: manifest.config?.policy || null,
+    inputMode: manifest.inputMode || manifest.config?.inputMode || "synthetic",
     forkTick: manifest.forkTick ?? null,
     branchLabel: manifest.branch?.label || null,
     ...(Number.isInteger(manifest.ownerPid) ? { ownerPid: manifest.ownerPid } : {}),
@@ -80,7 +81,7 @@ export function createRunStore(rootDir) {
     const index = await readJson(indexFile);
     // An index written before a field existed is re-read from the manifests once,
     // rather than answering with a shape the caller cannot trust.
-    if (Array.isArray(index) && index.every((row) => "fixture" in row && "parentRunId" in row && "demoKind" in row && "policy" in row)) return index;
+    if (Array.isArray(index) && index.every((row) => "fixture" in row && "parentRunId" in row && "demoKind" in row && "policy" in row && "inputMode" in row)) return index;
     return rebuildIndex();
   }
 

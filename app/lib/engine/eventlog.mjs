@@ -9,6 +9,7 @@ export const EVENT_TYPES = new Set([
   "signal.injected",
   "agent.exposed",
   "agent.decided",
+  "agent.state_initialized",
   "agent.state_changed",
   "agent.reflected",
   "post.created",
@@ -45,6 +46,9 @@ export function validateEvent(event, { previousSeq = 0 } = {}) {
   if (event.type === "agent.state_changed") {
     const { from, to } = event.payload || {};
     if (!STAGES.includes(from) || !STAGES.includes(to)) throw new Error(`Event ${event.seq} state change ${from}->${to} is not a valid stage transition.`);
+  }
+  if (event.type === "agent.state_initialized" && !STAGES.includes(event.payload?.stage)) {
+    throw new Error(`Event ${event.seq} has an invalid initial stage ${event.payload?.stage}.`);
   }
   return event;
 }
@@ -107,6 +111,7 @@ export function stageCountsAfter(events, agentCount = 0) {
   const current = new Map();
   for (const event of events || []) {
     if (event.type === "agent.state_changed" && event.actor) current.set(event.actor, event.payload?.to);
+    if (event.type === "agent.state_initialized" && event.actor) current.set(event.actor, event.payload?.stage);
   }
   const counts = Object.fromEntries(STAGES.map((stage) => [stage, 0]));
   for (const stage of current.values()) if (counts[stage] !== undefined) counts[stage] += 1;

@@ -14,10 +14,10 @@ const clamp01 = (value) => Math.min(1, Math.max(0, value));
 
 /** Allocates the exact segment mix to slots, then shuffles so IDs are not striped. */
 function slotsFor(segments, count) {
-  const total = segments.reduce((sum, segment) => sum + (Number(segment.share) || 0), 0) || 1;
+  const total = segments.reduce((sum, segment) => sum + (Number(segment.samplingShare ?? segment.share) || 0), 0) || 1;
   const slots = [];
   for (const segment of segments) {
-    const size = Math.round(((Number(segment.share) || 0) / total) * count);
+    const size = Math.round(((Number(segment.samplingShare ?? segment.share) || 0) / total) * count);
     for (let index = 0; index < size; index += 1) slots.push(segment);
   }
   while (slots.length < count) slots.push(segments[0]);

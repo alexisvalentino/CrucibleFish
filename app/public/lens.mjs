@@ -29,7 +29,7 @@ export const ACCENT = "#ffb02e";
 
 /** The stage an agent was in at the end of a given tick. */
 export function stageAt(agent, tick) {
-  let stage = "unaware";
+  let stage = agent?.initialStage || "unaware";
   for (const change of agent.changes || []) {
     if (change.tick > tick) break;
     stage = change.stage;

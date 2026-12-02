@@ -150,7 +150,7 @@ export async function runEnsemble({
     // would start where replicate one stopped and cite events that never existed.
     const world = clonePopulation(population);
     const engine = createEngine({ brief, population: world, graph, config, seed: replicateSeed });
-    seedLaunch(engine, { share: launchShare });
+    if (config.inputMode !== "customer-data") seedLaunch(engine, { share: launchShare });
     const policy = makePolicy({ seed: replicateSeed });
 
     // Repeat the branch as a full scenario with fresh random streams. Run the
@@ -186,13 +186,14 @@ export async function runEnsemble({
 /**
  * A clean copy of a population for one replicate.
  *
- * Two things are deliberately dropped. Stage, memory and reflection belong to
- * the run that produced the file, not to the world: a replicate starts at day
- * zero. And a memory entry carries a sequence number from that run's log, so
+ * State, memory and reflection are reset for ordinary runs. Customer-data
+ * runs keep their imported starting stage, since that is the baseline each
+ * repeat is supposed to share. A memory entry carries a sequence number from that run's log, so
  * carrying it forward makes the new log cite events that never happened in it —
  * which the event validator catches, loudly, as it did the first time.
  */
 export function clonePopulation(population) {
+  const preserveImportedStartingStages = population?.inputMode === "customer-data";
   return {
     ...population,
     segments: (population?.segments || []).map((segment) => ({ ...segment })),
@@ -200,7 +201,7 @@ export function clonePopulation(population) {
       ...agent,
       attrs: { ...(agent.attrs || {}) },
       traits: { ...(agent.traits || {}) },
-      state: { stage: "unaware" },
+      state: { stage: preserveImportedStartingStages ? (agent.state?.stage || "unaware") : "unaware" },
       memory: [],
       reflection: null,
     })),

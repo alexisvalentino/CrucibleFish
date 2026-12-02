@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "customers": [
+    { "status": "paying", "ageBand": "35-44", "region": "asia-pacific", "activeDaysLast30": 18 },
+    { "status": "using", "ageBand": "25-34", "region": "asia-pacific", "activeDaysLast30": 12 },
+    { "status": "using", "ageBand": "25-34", "region": "asia-pacific", "activeDaysLast30": 9 },
+    { "status": "trying", "ageBand": "18-24", "region": "asia-pacific", "activeDaysLast30": 4 },
+    { "status": "heard", "ageBand": "35-44", "region": "asia-pacific", "activeDaysLast30": 0 },
+    { "status": "unaware", "ageBand": "25-34", "region": "asia-pacific", "activeDaysLast30": 0 },
+    { "status": "stopped", "ageBand": "45-54", "region": "europe", "activeDaysLast30": 2 },
+    { "status": "using", "ageBand": "35-44", "region": "europe", "activeDaysLast30": 16 },
+    { "status": "paying", "ageBand": "45-54", "region": "europe", "activeDaysLast30": 25 },
+    { "status": "left", "ageBand": "25-34", "region": "asia-pacific", "activeDaysLast30": 1 }
+  ]
+}

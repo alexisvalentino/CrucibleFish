@@ -209,7 +209,7 @@ function renderRunList() {
           ? `older run · ${when}`
           : run.demo
             ? `sample run · ${when}`
-            : `${runStatusLabel(run.status)} · ${when}`);
+            : `${run.inputMode === "customer-data" ? "customer data · " : ""}${runStatusLabel(run.status)} · ${when}`);
     button.append(name, meta);
     button.addEventListener("click", () => loadView(run.id).catch(showError));
     list.append(button);

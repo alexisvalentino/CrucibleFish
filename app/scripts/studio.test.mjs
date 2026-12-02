@@ -385,7 +385,7 @@ test("timeline, inspector and feed render for both a fixture and a legacy run", 
     assert.ok(count(eventCard) > 3);
 
     const filters = renderFeedFilters(state, {});
-    assert.equal(filters.children.length, 4);
+    assert.equal(filters.children.length, 5);
   } finally { restore(); }
 });
 

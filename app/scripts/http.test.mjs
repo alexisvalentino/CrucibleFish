@@ -11,6 +11,7 @@ import { createRulePolicy } from "../lib/engine/policies/rule.mjs";
 import { buildPopulation, buildGraph } from "../lib/world/sample.mjs";
 import { neutralSegments } from "../lib/world/segments.mjs";
 import { exampleBrief } from "../lib/fixture-run.mjs";
+import { parseCustomerJson } from "../public/customer-data.mjs";
 
 async function fixture(t, dependencies = {}) {
   const sessionsDir = fs.mkdtempSync(path.join(os.tmpdir(), "cruciblefish-http-"));
@@ -83,9 +84,65 @@ test("website discovery fills only what the page provides and maps bad URLs to 4
   assert.equal(bad.status, 400);
 });
 
+test("customer-data runs store only a validated aggregate and start from its observed status mix", async (t) => {
+  const providerCalls = [];
+  const { base, runsDir } = await fixture(t, {
+    requestJson: async (...args) => { providerCalls.push(args); throw new Error("the data-based mode must never call AI"); },
+    streamChat: async (...args) => { providerCalls.push(args); throw new Error("the data-based mode must never call AI"); },
+  });
+  const sourceRows = Array.from({ length: 10 }, () => ({ status: "paying", ageBand: "25-34", region: "asia-pacific", activeDaysLast30: 24 }));
+  const summary = parseCustomerJson(JSON.stringify({ schemaVersion: 1, customers: sourceRows })).summary;
+  const started = await fetch(`${base}/api/runs`, {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      brief: { startupName: "Cohort Co", oneLinePitch: "A sufficiently long pitch for the validator.", targetCustomer: "Existing customers" },
+      config: { inputMode: "customer-data", policy: "rule", ticks: 2, agents: 10 },
+      customerArchetypes: summary,
+      seed: 3,
+    }),
+  });
+  assert.equal(started.status, 202);
+  const { id } = await started.json();
+  const view = await waitForRun(base, id);
+  assert.equal(view.status, "complete");
+  assert.equal(view.inputMode, "customer-data");
+  assert.equal(view.customerData.recordCount, 10);
+  assert.deepEqual(view.customerData.fields, ["customer status", "recent activity", "age band", "broad region"]);
+  assert.ok(view.agents.every((agent) => agent.initialStage === "paying"));
+  const log = await (await fetch(`${base}/api/runs/${id}/log?limit=100`)).json();
+  assert.ok(log.events.some((event) => event.type === "agent.state_initialized"));
+  assert.equal(providerCalls.length, 0);
+
+  const storedText = fs.readdirSync(path.join(runsDir, id), { recursive: true })
+    .map((file) => path.join(runsDir, id, String(file)))
+    .filter((file) => fs.statSync(file).isFile())
+    .map((file) => fs.readFileSync(file, "utf8"))
+    .join("\n");
+  assert.doesNotMatch(storedText, /"customers"\s*:/, "the original customer rows are never stored");
+  assert.doesNotMatch(storedText, /activeDaysLast30|"email"|person@example\.test/i, "the uploaded fields are reduced to aggregate archetypes");
+});
+
+test("customer-data mode rejects AI policy and raw or missing customer summaries", async (t) => {
+  const { base } = await fixture(t);
+  const brief = { startupName: "Cohort Co", oneLinePitch: "A sufficiently long pitch for the validator.", targetCustomer: "Existing customers" };
+  const post = (config, extra = {}) => fetch(`${base}/api/runs`, {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ brief, config: { inputMode: "customer-data", ...config }, ...extra }),
+  });
+  const ai = await post({ policy: "llm" }, { customerArchetypes: { schemaVersion: 1, recordCount: 10, groups: [] } });
+  assert.equal(ai.status, 400);
+  assert.match((await ai.json()).error, /simple rules/i);
+  const raw = await post({ policy: "rule" }, { customers: Array(10).fill({ status: "paying" }) });
+  assert.equal(raw.status, 400);
+  assert.match((await raw.json()).error, /summary/i);
+  const missing = await post({ policy: "rule" });
+  assert.equal(missing.status, 400);
+  assert.match((await missing.json()).error, /summary/i);
+});
+
 test("browser modules and the app shell are served with executable MIME types", async (t) => {
   const { base } = await fixture(t);
-  for (const file of ["studio.mjs", "lens.mjs", "panels.mjs", "tables.mjs", "setup.mjs", "report.mjs", "charts.bundle.js"]) {
+  for (const file of ["studio.mjs", "lens.mjs", "panels.mjs", "tables.mjs", "setup.mjs", "report.mjs", "customer-data.mjs", "charts.bundle.js"]) {
     const response = await fetch(`${base}/${file}`);
     assert.equal(response.status, 200, file);
     assert.match(response.headers.get("content-type"), /^text\/javascript/, file);
@@ -99,6 +156,10 @@ test("browser modules and the app shell are served with executable MIME types", 
   assert.match(shellHtml, /id="setupPage"/);
   assert.match(shellHtml, /src="\/charts\.bundle\.js"/);
   assert.match(shellHtml, /id="runSelect"/);
+  assert.match(shellHtml, /value="customer-data"/);
+  assert.match(shellHtml, /id="customerDataFile"/);
+  assert.match(shellHtml, /Download example JSON/);
+  assert.match(shellHtml, /The original rows are not saved/);
   assert.match(shellHtml, /pane-label-compact/);
   assert.match(shellHtml, /aria-label="Ask about this run" title="Ask about this run"/);
   const studioModule = await fetch(`${base}/studio.mjs`).then((response) => response.text());
@@ -113,6 +174,10 @@ test("browser modules and the app shell are served with executable MIME types", 
   assert.match(shellHtml, /data-pane="activity"/);
   assert.match(shellHtml, /role="dialog" aria-modal="true"/);
   assert.doesNotMatch(shellHtml, /chat-panel|id="chatInput"|conversation/i);
+  const sample = await fetch(`${base}/customer-data-template.json`);
+  assert.equal(sample.status, 200);
+  const sampleText = await sample.text();
+  assert.equal(parseCustomerJson(sampleText).summary.recordCount, 10, "the example file follows the import format");
   const reportModule = await fetch(`${base}/report.mjs`).then((response) => response.text());
   const reportCss = await fetch(`${base}/report.css`).then((response) => response.text());
   assert.match(reportModule, /rep-detail-table/, "the customer status table is identified as supporting detail");

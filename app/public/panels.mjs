@@ -5,6 +5,7 @@ import { STAGES, STAGE_LABELS, STAGE_STYLE, stageAt, stageCountsAt, el } from ".
 const FEED_TYPES = [
   { id: "all", label: "All" },
   { id: "agent.state_changed", label: "Status changes" },
+  { id: "agent.state_initialized", label: "Starting status" },
   { id: "post.created", label: "Messages" },
   { id: "agent.exposed", label: "Heard about it" },
 ];
@@ -15,6 +16,7 @@ const EVENT_LABELS = {
   "agent.exposed": "Heard about it",
   "agent.decided": "Customer choice",
   "agent.state_changed": "Status changed",
+  "agent.state_initialized": "Starting status",
   "agent.reflected": "What they thought",
   "post.created": "Message shared",
   "signal.injected": "Information added",
@@ -49,6 +51,7 @@ function eventSummary(event) {
   if (event.type === "tick.started") return "A new day began.";
   if (event.type === "tick.ended") return "The day's activity is complete.";
   if (event.type === "agent.state_changed") return `${readableValue(payload.from)} → ${readableValue(payload.to)}`;
+  if (event.type === "agent.state_initialized") return `Started this run as ${readableValue(payload.stage)} based on grouped customer data.`;
   if (event.type === "agent.decided") {
     const action = ACTION_LABELS[String(payload.action || "").toLowerCase()] || readableValue(payload.action);
     const reason = readableValue(payload.reason);
@@ -206,6 +209,9 @@ function runSummary(view, state) {
   section.append(el("p", "insp-hint", view.fixture
     ? "Computer-made customers, not interviewees. This example uses simple rules."
     : "These are computer-made examples, not people we interviewed. Use the run to plan what to check with real people."));
+  if (view.customerData) {
+    section.append(el("p", "insp-hint", `Their starting status and activity use grouped data from ${view.customerData.recordCount} existing customers. Later choices are simulated with rules; no AI was used.`));
+  }
 
   const caveat = view.summary?.cleanliness;
   if (caveat && caveat.consistent === false) {
@@ -225,6 +231,13 @@ function runSummary(view, state) {
     fact("Updates recorded", view.eventCount),
     fact("Days in this run", view.ticks?.planned),
   );
+  if (view.customerData) {
+    list.append(
+      fact("Customer records used", view.customerData.recordCount),
+      fact("Fields used", (view.customerData.fields || []).join(", ")),
+      fact("Run mode", "Simple rules · no AI"),
+    );
+  }
   facts.append(el("div", "insp-head"), list);
   wrap.append(facts);
 
@@ -328,7 +341,8 @@ function agentDetail(agent, view, state) {
   const head = el("div", "insp-head");
   const avatar = el("span", "insp-avatar", String(agent.name || "?").charAt(0).toUpperCase());
   const title = el("div", "insp-title");
-  title.append(el("strong", null, agent.name), el("small", null, `${agent.segmentName} · ${agent.city || "Market not specified"}`));
+  const place = agent.region ? `Region: ${agent.region.replaceAll("-", " ")}` : agent.city || "Market not specified";
+  title.append(el("strong", null, agent.name), el("small", null, `${agent.segmentName} · ${place}`));
   head.append(avatar, title);
 
   const section = el("section", "insp-section");

@@ -197,6 +197,12 @@ export function reportAvailability(view) {
   return "This simulation did not finish, so it has no final results or PDF.";
 }
 
+export function customerDataDisclosure(customerData) {
+  if (!customerData?.recordCount) return "";
+  const fields = (customerData.fields || []).join(", ") || "customer status";
+  return `Starting profiles use grouped ${fields} from ${customerData.recordCount} customer records. The original rows were not kept; only grouped counts are saved with this run. All later customer choices are simulated, including feature feedback; the file did not include feature-by-feature use. Age and broad region label groups only—they do not predict how those groups buy.`;
+}
+
 function showUnavailableReport(view) {
   const root = $("#reportRoot");
   if (!root) return;
@@ -314,7 +320,7 @@ function customerJourneysSection(paths = [], tick = 0) {
     head.append(el("strong", null, agent.name || "Example customer"));
     head.append(el("span", "rep-path-status", STAGE_LABELS[path.stage] || "Example path"));
     card.append(head);
-    const context = [agent.segmentName, agent.city, agent.customerType || agent.occupation].filter(Boolean).join(" · ");
+    const context = [agent.segmentName, agent.region ? `Region: ${agent.region.replaceAll("-", " ")}` : agent.city, agent.customerType || agent.occupation].filter(Boolean).join(" · ");
     if (context) card.append(el("p", "rep-path-context", context));
 
     const steps = customerJourneySteps(agent, path.events, tick);
@@ -600,8 +606,9 @@ function render(view, tick, extra = {}) {
   summary.append(el("p", "rep-lead", summaryParagraph(view, tick, findings)));
   const sampleNotes = [];
   if (view.assumptionOnly) sampleNotes.push("Customer groups are general examples. Your research and public information do not change them yet.");
-  if (view.sampling?.disclosure) sampleNotes.push(view.sampling.disclosure);
+  if (!view.customerData && view.sampling?.disclosure) sampleNotes.push(view.sampling.disclosure);
   if (sampleNotes.length) summary.append(el("p", "rep-caveat", sampleNotes.join(" ")));
+  if (view.customerData) summary.append(el("p", "rep-caveat", customerDataDisclosure(view.customerData)));
   // Which rates were measured and which were assumed, said on the first page,
   // because it is the difference between a finding and a guess with a number.
   const reference = view.referenceClass;

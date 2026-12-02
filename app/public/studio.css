@@ -267,6 +267,26 @@
 .studio .run-choice .check-field>span{display:grid;gap:3px;min-width:0}
 .studio .run-choice strong{font-size:13px;font-weight:600;color:var(--ink)}
 .studio .run-choice small{font-size:12px;line-height:1.55;color:var(--muted)}
+.studio .customer-data-panel[hidden]{display:none}
+.studio .customer-data-panel .customer-data-template{justify-self:start;text-decoration:none}
+.studio .customer-data-status{min-height:1.4em}
+.studio .customer-data-status[data-state="ready"]{color:var(--green)}
+.studio .customer-data-status[data-state="error"]{color:#ffb3b3}
+.studio .customer-data-consent{align-items:flex-start;gap:10px;color:var(--ink);font-size:12px;line-height:1.5}
+.studio .customer-data-consent input{flex:0 0 auto;width:17px;height:17px;margin:2px 0 0;accent-color:var(--accent)}
+.studio .customer-data-consent>span{display:grid;gap:3px;min-width:0}
+.studio .customer-data-consent strong{font-size:12px;font-weight:600;color:var(--ink)}
+.studio .customer-data-consent small{font-size:12px;line-height:1.55;color:var(--muted)}
+.studio .customer-data-panel[hidden]{display:none}
+.studio .customer-data-panel .customer-data-template{justify-self:start;text-decoration:none}
+.studio .customer-data-status{min-height:1.4em}
+.studio .customer-data-status[data-state="ready"]{color:var(--green)}
+.studio .customer-data-status[data-state="error"]{color:#ffb3b3}
+.studio .customer-data-consent{align-items:flex-start;gap:10px;color:var(--ink);font-size:12px;line-height:1.5}
+.studio .customer-data-consent input{flex:0 0 auto;width:17px;height:17px;margin:2px 0 0;accent-color:var(--accent)}
+.studio .customer-data-consent>span{display:grid;gap:3px;min-width:0}
+.studio .customer-data-consent strong{font-size:12px;font-weight:600;color:var(--ink)}
+.studio .customer-data-consent small{font-size:12px;line-height:1.55;color:var(--muted)}
 .studio .setup-details summary,.studio .setup-more summary{min-height:32px;display:flex;align-items:center;font-size:12px;line-height:1.45;color:var(--ink);cursor:pointer}
 .studio .setup-details summary:focus-visible,.studio .setup-more summary:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 .studio .setup-more{border:1px solid var(--line);border-radius:2px;background:var(--paper);padding:8px 14px}

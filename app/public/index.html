@@ -232,7 +232,31 @@
               <span><strong>AI-assisted run — provider may charge</strong>
                 <small>AI helps choose what example customers do each day. It uses the same general groups as the free run. Your provider may charge for up to 100 requests. If AI stops working or the limit is reached, simple rules finish the run and the report says so.</small></span>
             </label>
+            <label class="check-field">
+              <input type="radio" name="runMode" value="customer-data">
+              <span><strong>Use existing customer data</strong>
+                <small>Start with fictional profiles shaped by your customers’ current status and recent activity. The next 30 days are simulated with simple rules. No AI requests.</small></span>
+            </label>
           </div>
+          <section class="customer-data-panel setup-step" id="customerDataSetup" aria-labelledby="customerDataTitle" hidden>
+            <h2 id="customerDataTitle">Add your customer file</h2>
+            <p class="setup-note">Use one row per customer. Add their current status and, if you have them, recent activity, age band, or broad region. Names, IDs, contact details, messages, and extra fields are rejected. Groups with fewer than five people are combined as “Other.”</p>
+            <label class="field"><span>Customer data file (JSON)</span>
+              <input id="customerDataFile" type="file" accept=".json,application/json">
+              <small>Your browser reads the file and sends only grouped counts to this app on your computer. The original rows are not saved. Nothing is sent to an AI provider.</small>
+            </label>
+            <details class="setup-details">
+              <summary>See the choices for each field</summary>
+              <p class="setup-note"><strong>Status:</strong> unaware, heard, trying, using, paying, stopped, or left. <strong>Age band:</strong> under-18, 18-24, 25-34, 35-44, 45-54, or 55-plus. <strong>Region:</strong> north-america, latin-america, europe, asia-pacific, or middle-east-africa. Age, region, and active days are optional.</p>
+            </details>
+            <p class="customer-data-status setup-note" id="customerDataStatus" role="status" aria-live="polite">Choose a file with at least 10 customer rows. Download the example to see the format.</p>
+            <a class="button secondary customer-data-template" href="/customer-data-template.json" download>Download example JSON</a>
+            <label class="check-field customer-data-consent">
+              <input id="customerDataConsent" type="checkbox">
+              <span><strong>I have permission to use this data</strong>
+                <small>I can use an anonymous summary of these customer records for a local simulation.</small></span>
+            </label>
+          </section>
           <div class="setup-ai-connection setup-step" id="aiSetupInline" hidden>
             <h2>Connect an AI service</h2>
             <p class="setup-note">Use a key already set up on this computer, or add one below. The free practice run never needs a key.</p>
@@ -278,9 +302,9 @@
                 <textarea id="seedMaterial" rows="3" maxlength="20000" placeholder="What people said, competing options, or other context."></textarea>
                 <small>Saved with the run, but not used to change the example customers. Add the source, sample size, and date; the app does not check those details.</small></label>
               <div class="field">
-                <span>Numbers you collected <em>Optional</em></span>
+                <span>Measured rates or totals <em>Optional</em></span>
                 <input id="founderFile" type="file" accept=".csv,.tsv,.json,.txt,.md">
-                <small id="founderFileStatus">A CSV or JSON file can replace some starting estimates. Text files are saved as background notes. Files are read on this device and are not sent to an AI provider.</small>
+                <small id="founderFileStatus">Use totals such as how many people tried or paid. Do not put customer-by-customer rows here; choose “Use existing customer data” above. Text files are saved with the run, so leave out personal details.</small>
               </div>
             </section>
 

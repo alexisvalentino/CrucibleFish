@@ -1,5 +1,7 @@
 // Setup page: a short path first, optional context when the founder has it.
 
+import { CUSTOMER_DATA_MAX_BYTES, parseCustomerJson } from "./customer-data.mjs";
+
 const $ = (selector) => document.querySelector(selector);
 
 const FIELDS = {
@@ -30,6 +32,8 @@ const RATE_NAMES = {
 // Rates read from a founder file, held until the run is started. Empty means
 // every band stays an assumption, and the run says so.
 let founderRates = {};
+let customerArchetypes = null;
+let customerFileReadToken = 0;
 
 function settings() {
   return {
@@ -38,6 +42,22 @@ function settings() {
     fastModel: $("#fastModel").value.trim(),
     baseUrl: $("#baseUrl").value.trim(),
   };
+}
+
+export function looksLikeCustomerRows(file, content) {
+  const extension = String(file?.name || "").split(".").at(-1)?.toLowerCase();
+  if (extension === "json" || String(content).trimStart().startsWith("{")) {
+    try {
+      const parsed = JSON.parse(content);
+      if (Array.isArray(parsed)) return parsed.some((row) => row && typeof row === "object");
+      return ["customers", "users", "people", "contacts", "profiles"].some((key) => Array.isArray(parsed?.[key]));
+    } catch { return false; }
+  }
+  if (!["csv", "tsv"].includes(extension)) return false;
+  const header = String(content || "").split(/\r?\n/, 1)[0];
+  const columns = header.split(extension === "tsv" ? "\t" : ",").map((value) => value.trim().toLowerCase().replace(/\s+/g, "_"));
+  const customerFields = new Set(["id", "customer_id", "user_id", "name", "first_name", "last_name", "email", "phone", "address", "age", "age_band", "ageband", "region", "status", "active_days_last30"]);
+  return columns.some((column) => customerFields.has(column));
 }
 
 function collect() {
@@ -51,12 +71,17 @@ function showError(message) {
 }
 
 function runMode() {
-  return document.querySelector('input[name="runMode"]:checked')?.value === "model" ? "model" : "rules";
+  const selected = document.querySelector('input[name="runMode"]:checked')?.value;
+  return ["model", "customer-data"].includes(selected) ? selected : "rules";
 }
 
 function syncAISettings() {
   const connection = $("#aiSetupInline");
   if (connection) connection.hidden = runMode() !== "model";
+  const customerData = $("#customerDataSetup");
+  if (customerData) customerData.hidden = runMode() !== "customer-data";
+  const button = $("#setupStart");
+  if (button) button.textContent = runMode() === "model" ? "Start AI-assisted run" : runMode() === "customer-data" ? "Start from my data" : "Start practice run";
 }
 
 /** How many plan items a textarea holds, using the same split the triage uses. */
@@ -96,7 +121,7 @@ async function renderPlan() {
   const policy = mode === "model" ? "llm" : "rule";
   let plan = null;
   try {
-    plan = await (await fetch(`/api/runs/plan?preset=standard&policy=${policy}`)).json();
+    if (mode !== "customer-data") plan = await (await fetch(`/api/runs/plan?preset=standard&policy=${policy}`)).json();
   } catch { plan = null; }
 
   if (mode === "model") {
@@ -109,6 +134,17 @@ async function renderPlan() {
     $("#aiSetupStatus").textContent = hasKey
       ? "An AI key is available. Your provider may charge for requests."
       : "No AI key is set up yet. Add one here, or switch to the free practice run.";
+  } else if (mode === "customer-data") {
+    add("Starting mix", customerArchetypes
+      ? `100 fictional profiles shaped by grouped data from ${customerArchetypes.recordCount} of your customers`
+      : "Choose your customer JSON file to set the starting mix");
+    add("What carries forward", "Starting customer status and recent activity. Age and broad region label groups only.");
+    add("How it runs", "Simple rules for 30 days; no AI requests");
+    add("Data saved", "Only grouped counts. The original customer rows are not kept.");
+    add("Cost", "Free");
+    $("#setupCost").textContent = customerArchetypes
+      ? `${customerArchetypes.recordCount} customer records summarized · 30 days · no AI`
+      : "Customer JSON needed · 30 days · no AI";
   } else {
     add("Customers", "100 example customers created by a computer, over 30 days");
     add("How it works", "Simple rules; no AI requests");
@@ -224,8 +260,11 @@ export function initSetup({ onStarted, onStopped, onError }) {
     $("#simulationProgressStartup").textContent = startupName || "Your startup idea";
     $("#simulationProgressMode").textContent = mode === "model"
       ? "AI-assisted practice run"
-      : mode === "rules" ? "Free practice run" : "Simulation in progress";
-    $("#simulationProgressDescription").textContent = `We’re simulating ${total} days of activity from example customers. Your results will appear when the run is complete.`;
+      : mode === "customer-data" ? "Starting mix from your data · no AI"
+        : mode === "rules" ? "Free practice run" : "Simulation in progress";
+    $("#simulationProgressDescription").textContent = mode === "customer-data"
+      ? `Your data sets the starting mix. We’re simulating what those groups may do over the next ${total} days; your actual customers are not replayed.`
+      : `We’re simulating ${total} days of activity from example customers. Your results will appear when the run is complete.`;
     $("#simulationProgressBar").max = total;
     $("#simulationProgressBar").value = 0;
     $("#simulationProgressBar").hidden = false;
@@ -366,7 +405,7 @@ export function initSetup({ onStarted, onStopped, onError }) {
 
   const resume = (run) => {
     if (run.status === "running") {
-      const mode = run.policy === "llm" || run.policy === "hybrid" ? "model" : run.policy === "rule" ? "rules" : null;
+      const mode = run.inputMode === "customer-data" ? "customer-data" : run.policy === "llm" || run.policy === "hybrid" ? "model" : run.policy === "rule" ? "rules" : null;
       return watch(run.id, mode, run.ticks?.planned || 30, run.startupName);
     }
     const reason = run.status === "cancelled"
@@ -421,6 +460,13 @@ export function initSetup({ onStarted, onStopped, onError }) {
     status.textContent = "Reading the file…";
     try {
       const content = await file.text();
+      if (looksLikeCustomerRows(file, content)) {
+        status.textContent = "That file looks like individual customer rows. Use “Use existing customer data” above; it summarizes the file in your browser before the run starts.";
+        event.target.value = "";
+        founderRates = {};
+        renderPlan();
+        return;
+      }
       const response = await fetch("/api/intake/file", {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -438,6 +484,44 @@ export function initSetup({ onStarted, onStopped, onError }) {
       status.textContent = error.message;
       founderRates = {};
     }
+  });
+
+  $("#customerDataFile")?.addEventListener("change", async (event) => {
+    const status = $("#customerDataStatus");
+    const file = event.target.files?.[0];
+    const readToken = ++customerFileReadToken;
+    customerArchetypes = null;
+    if (!file) {
+      status.dataset.state = "";
+      status.textContent = "Choose a file with at least 10 customer rows. Download the example to see the format.";
+      renderPlan();
+      return;
+    }
+    if (file.size > CUSTOMER_DATA_MAX_BYTES) {
+      status.dataset.state = "error";
+      status.textContent = "That file is over 1 MB. Choose a smaller JSON file.";
+      event.target.value = "";
+      renderPlan();
+      return;
+    }
+    status.dataset.state = "";
+    status.textContent = "Checking the file on this device…";
+    try {
+      const content = await file.text();
+      if (readToken !== customerFileReadToken) return;
+      const parsed = parseCustomerJson(content);
+      customerArchetypes = parsed.summary;
+      status.dataset.state = "ready";
+      status.textContent = `${parsed.summary.recordCount} customer rows summarized. Uses ${parsed.fieldsUsed.join(", ")}. ${parsed.warnings.join(" ")} The original rows stay in this browser.`;
+      event.target.value = "";
+    } catch (error) {
+      if (readToken !== customerFileReadToken) return;
+      customerArchetypes = null;
+      status.dataset.state = "error";
+      status.textContent = error.message || "That file could not be read. Download the example JSON and try again.";
+      event.target.value = "";
+    }
+    renderPlan();
   });
 
   $("#discoverBtn").addEventListener("click", async () => {
@@ -476,6 +560,17 @@ export function initSetup({ onStarted, onStopped, onError }) {
       if (!input[key]) { showError(`Complete the ${key === "oneLinePitch" ? "one-line pitch" : key === "targetCustomer" ? "first customer" : "startup name"} field before running.`); $(FIELDS[key]).focus(); return; }
     }
     if (input.oneLinePitch.length < 20) { showError("Add a little more detail about the idea (at least 20 characters)."); $("#oneLinePitch").focus(); return; }
+    const mode = runMode();
+    if (mode === "customer-data" && !customerArchetypes) {
+      showError("Choose a valid customer JSON file before running.");
+      $("#customerDataFile").focus();
+      return;
+    }
+    if (mode === "customer-data" && !$("#customerDataConsent").checked) {
+      showError("Confirm that you have permission to use this customer data for a local simulation.");
+      $("#customerDataConsent").focus();
+      return;
+    }
     for (const key of ["currentPlan", "futurePlan"]) {
       const maxItems = key === "currentPlan" ? MAX_CURRENT_PLAN_ITEMS : MAX_FUTURE_PLAN_ITEMS;
       const items = input[key].split(/\r?\n|;|\u2022/)
@@ -502,7 +597,6 @@ export function initSetup({ onStarted, onStopped, onError }) {
     $("#setupCancel").disabled = true;
     page.setAttribute("aria-busy", "true");
     button.textContent = "Starting…";
-    const mode = runMode();
     try {
       if (mode === "model" && !settings().apiKey) {
         const planResponse = await fetch("/api/runs/plan?preset=standard&policy=llm");
@@ -515,10 +609,13 @@ export function initSetup({ onStarted, onStopped, onError }) {
       }
       const payload = {
         brief: { ...input, founderRates },
-        settings: settings(),
+        settings: mode === "model" ? settings() : {},
         config: mode === "model"
-          ? { ticks: 30, agents: 100, policy: "llm", decisionBatch: 30, ceiling: 100, initialReach: 0.14 }
-          : { ticks: 30, agents: 100, policy: "rule", initialReach: 0.14 },
+          ? { ticks: 30, agents: 100, policy: "llm", inputMode: "synthetic", decisionBatch: 30, ceiling: 100, initialReach: 0.14 }
+          : mode === "customer-data"
+            ? { ticks: 30, agents: 100, policy: "rule", inputMode: "customer-data", initialReach: 0 }
+            : { ticks: 30, agents: 100, policy: "rule", inputMode: "synthetic", initialReach: 0.14 },
+        ...(mode === "customer-data" ? { customerArchetypes } : {}),
       };
       const response = await fetch("/api/runs", {
         method: "POST",

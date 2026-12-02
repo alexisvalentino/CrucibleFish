@@ -29,7 +29,7 @@ The app opens with two worked examples, PawsMatch and Tallyline. Choose one unde
 7. **Try a change** — continue from a day with one change, repeat the simple run, and compare the results.
 8. **Read or save a report** — the report is made from the saved run and can be printed as a PDF.
 
-The customer groups are general examples for now; your research and public information do not change them yet. The customers are examples created by a computer, and results are not customer research, a sales forecast, verified market sizing, or evidence of investor interest. Use them to plan real tests.
+The free and AI-assisted runs use general example customers; research and public information do not change their starting groups. A third option can use an anonymous summary of your own customer data to set the starting status and activity mix. Every customer shown in the simulation is still a fictional profile, and what happens next is simulated. These results are not customer research, a sales forecast, verified market sizing, or evidence of investor interest. Use them to plan real tests.
 
 ### Public information
 
@@ -37,9 +37,15 @@ The source panel can check app listings, public discussions, and Wikimedia artic
 
 ### Run size and reports
 
-The current form starts a free run with 100 computer-made customer profiles over 30 days, using simple rules and no AI requests. The AI-assisted form uses the same default scenario and shows an estimate and a limit of no more than 100 AI requests before it starts; your provider sets the price. These figures describe the scenario size; using more profiles or days does not make the results more accurate.
+The current form starts a free run with 100 computer-made customer profiles over 30 days, using simple rules and no AI requests. The AI-assisted form uses the same default scenario and shows an estimate and a limit of no more than 100 AI requests before it starts; your provider sets the price. The customer-data option also starts 100 fictional profiles over 30 days, using simple rules and no AI requests. These figures describe the scenario size; using more profiles or days does not make the results more accurate.
 
 The report is built from the saved run. **Save as PDF** opens the browser’s print flow with a short decision summary and next steps; the full customer-group and day-by-day tables remain in the report page.
+
+### Use your own customer data
+
+Choose **Use existing customer data** and download the example JSON file. Use one row per customer with a required `status` (`unaware`, `heard`, `trying`, `using`, `paying`, `stopped`, or `left`). Broad `ageBand`, `region`, and `activeDaysLast30` are optional. The file accepts up to 10,000 rows and must be smaller than 1 MB; at least 10 rows are needed. Groups smaller than five people are combined as **Other**.
+
+The browser turns the rows into grouped counts before the run starts. Names, IDs, contact details, messages, and extra fields are rejected. Only the grouped counts and fictional profiles are saved with the run on this computer; the original rows are not kept or sent to an AI provider. Customer status and recent activity set the starting mix. Age and region only label groups. The simulator does not replay actual people or learn local buying habits from demographics.
 
 ## Using an AI service (optional)
 

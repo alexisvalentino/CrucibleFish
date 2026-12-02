@@ -144,6 +144,18 @@ export function createEngine({ manifest = {}, brief = {}, population, graph = nu
     /** Applies a structured change to the world and records it as a cause. */
     applyInterventions(list, options = {}) { return applyInterventions(engine, list, options); },
   };
+  if ((manifest.inputMode || config.inputMode) === "customer-data") {
+    for (const agent of agents) {
+      if (agent.state.stage === "unaware") continue;
+      engine.record({
+        tick: 0,
+        type: "agent.state_initialized",
+        actor: agent.id,
+        payload: { stage: agent.state.stage, source: "customer-data" },
+        cause: [],
+      });
+    }
+  }
   return engine;
 }
 

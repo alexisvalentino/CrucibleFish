@@ -1,0 +1,174 @@
+import "./test-env.mjs";
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import {
+  parseCustomerJson,
+  validateCustomerSummary,
+  customerDataSegments,
+  applyCustomerDataToPopulation,
+} from "../public/customer-data.mjs";
+import { buildPopulation } from "../lib/world/sample.mjs";
+import { clonePopulation, runEnsemble } from "../lib/engine/ensemble.mjs";
+import { customerDataDisclosure } from "../public/report.mjs";
+import { looksLikeCustomerRows } from "../public/setup.mjs";
+
+const makeJson = (customers) => JSON.stringify({ schemaVersion: 1, customers });
+
+test("customer import becomes safe demographic, status, and activity counts", () => {
+  const rows = Array.from({ length: 12 }, (_, index) => ({
+    status: index < 4 ? "paying" : index < 8 ? "using" : "trying",
+    ageBand: index < 6 ? "25-34" : "35-44",
+    region: index < 6 ? "asia-pacific" : "europe",
+    activeDaysLast30: index + 1,
+  }));
+  const result = parseCustomerJson(makeJson(rows));
+
+  assert.equal(result.summary.recordCount, 12);
+  assert.equal(result.summary.groups.length, 2);
+  assert.ok(result.summary.groups.every((group) => group.count === 6));
+  assert.deepEqual(result.summary.groups[0].stageCounts, {
+    unaware: 0, aware: 0, trial: 0, active: 2, paying: 4, lapsed: 0, churned: 0,
+  });
+  assert.equal(result.summary.groups[0].averageActiveDays, 3.5);
+  assert.deepEqual(result.fieldsUsed, ["customer status", "recent activity", "age band", "broad region"]);
+  assert.doesNotMatch(JSON.stringify(result.summary), /customer-|email|name/i);
+});
+
+test("small demographic groups are folded into a broad other group", () => {
+  const rows = [
+    ...Array.from({ length: 6 }, () => ({ status: "using", ageBand: "25-34", region: "asia-pacific" })),
+    ...Array.from({ length: 4 }, () => ({ status: "heard", ageBand: "55-plus", region: "europe" })),
+  ];
+  const { summary, warnings } = parseCustomerJson(makeJson(rows));
+
+  assert.equal(summary.groups.length, 2);
+  assert.ok(summary.groups.some((group) => group.ageBand === "other" && group.region === "other" && group.count === 4));
+  assert.match(warnings.join(" "), /fewer than 5/i);
+});
+
+test("customer import rejects personal identifiers and unsupported fields", () => {
+  const rows = (row) => makeJson(Array.from({ length: 10 }, () => row));
+  assert.throws(
+    () => parseCustomerJson(rows({ id: "c-1", status: "paying" })),
+    /unsupported field.*id/i,
+  );
+  assert.throws(
+    () => parseCustomerJson(rows({ email: "person@example.test", status: "paying" })),
+    /unsupported field.*email/i,
+  );
+});
+
+test("the separate rates upload catches obvious row-based customer files before sending them", () => {
+  assert.equal(looksLikeCustomerRows({ name: "customers.json" }, JSON.stringify({ customers: [{ status: "paying" }] })), true);
+  assert.equal(looksLikeCustomerRows({ name: "customers.csv" }, "customer_id,email,status\n1,a@example.test,paying"), true);
+  assert.equal(looksLikeCustomerRows({ name: "rates.json" }, JSON.stringify({ rates: { awareness: 0.3, paid: 0.1 } })), false);
+  assert.equal(looksLikeCustomerRows({ name: "rates.csv" }, "metric,value\nawareness,0.3"), false);
+});
+
+test("customer import validates size, row count, status, and activity bounds", () => {
+  assert.throws(() => parseCustomerJson(" "), /empty/i);
+  assert.throws(() => parseCustomerJson(makeJson([{ status: "using" }])), /at least 10/i);
+  assert.throws(() => parseCustomerJson(makeJson(Array.from({ length: 10 }, () => ({ status: "maybe" })))), /status/i);
+  assert.throws(() => parseCustomerJson(makeJson(Array.from({ length: 10 }, () => ({ status: "using", activeDaysLast30: 31 })))), /0 and 30/i);
+  assert.throws(() => parseCustomerJson("x".repeat(1_000_001)), /1 MB/i);
+});
+
+test("server accepts only bounded aggregate summaries and rejects raw customer rows", () => {
+  const { summary } = parseCustomerJson(makeJson(Array.from({ length: 10 }, () => ({ status: "using" }))));
+  assert.deepEqual(validateCustomerSummary(summary), summary);
+  assert.throws(() => validateCustomerSummary({ ...summary, customers: [{ status: "paying" }] }), /unsupported field/i);
+  assert.throws(() => validateCustomerSummary({ ...summary, recordCount: 0 }), /between 10 and 10000/i);
+});
+
+test("customer archetypes set starting stages and activity without preserving source rows", () => {
+  const { summary } = parseCustomerJson(makeJson([
+    ...Array.from({ length: 10 }, () => ({ status: "paying", ageBand: "25-34", region: "asia-pacific", activeDaysLast30: 30 })),
+    ...Array.from({ length: 10 }, () => ({ status: "unaware", ageBand: "35-44", region: "europe", activeDaysLast30: 0 })),
+  ]));
+  const segments = customerDataSegments(summary);
+  const population = buildPopulation({ seed: 7, count: 100, segments, cities: [] });
+  const shaped = applyCustomerDataToPopulation(population, summary, 7);
+  const payingGroup = shaped.agents.filter((agent) => agent.segmentId === segments[0].id);
+  const unawareGroup = shaped.agents.filter((agent) => agent.segmentId === segments[1].id);
+
+  assert.ok(payingGroup.every((agent) => agent.state.stage === "paying"));
+  assert.ok(unawareGroup.every((agent) => agent.state.stage === "unaware"));
+  assert.ok(payingGroup.every((agent) => agent.attrs.ageBand === "25-34" && agent.attrs.region === "asia-pacific"));
+  assert.ok(payingGroup.every((agent) => agent.traits.activity > 0.8));
+  assert.ok(unawareGroup.every((agent) => agent.traits.activity < 0.2));
+  assert.equal(JSON.stringify(shaped).includes("customers"), false, "row-level source data is not retained");
+});
+
+test("repeated runs keep imported starting stages, while ordinary repeats still start fresh", () => {
+  const { summary } = parseCustomerJson(makeJson([
+    ...Array.from({ length: 6 }, () => ({ status: "paying", ageBand: "25-34", region: "asia-pacific" })),
+    ...Array.from({ length: 6 }, () => ({ status: "using", ageBand: "25-34", region: "asia-pacific" })),
+  ]));
+  const segments = customerDataSegments(summary);
+  const customerPopulation = applyCustomerDataToPopulation(
+    buildPopulation({ seed: 3, count: 100, segments, cities: [] }), summary, 3,
+  );
+  const repeat = clonePopulation(customerPopulation);
+  const ordinary = clonePopulation(buildPopulation({ seed: 3, count: 100, segments }));
+  const countStage = (agents, stage) => agents.filter((agent) => agent.state.stage === stage).length;
+
+  assert.equal(countStage(repeat.agents, "paying"), 50);
+  assert.equal(countStage(repeat.agents, "active"), 50);
+  assert.equal(countStage(ordinary.agents, "paying"), 0);
+  assert.equal(countStage(ordinary.agents, "unaware"), 100);
+});
+
+test("customer-data repeats report the imported starting status mix in their first day", async () => {
+  const { summary } = parseCustomerJson(makeJson([
+    ...Array.from({ length: 6 }, () => ({ status: "paying", ageBand: "25-34", region: "asia-pacific" })),
+    ...Array.from({ length: 6 }, () => ({ status: "using", ageBand: "25-34", region: "asia-pacific" })),
+  ]));
+  const segments = customerDataSegments(summary);
+  const population = applyCustomerDataToPopulation(
+    buildPopulation({ seed: 4, count: 100, segments, cities: [] }), summary, 4,
+  );
+  const ensemble = await runEnsemble({
+    population,
+    graph: { edges: [], communities: [] },
+    config: { inputMode: "customer-data" },
+    ticks: 1,
+    replicates: 2,
+    launchShare: 0,
+    makePolicy: () => ({ name: "hold", decide: async () => [] }),
+  });
+
+  assert.equal(ensemble.count, 2);
+  assert.ok(ensemble.runs.every((run) => run.series[0].payingShare === 0.5));
+  assert.ok(ensemble.runs.every((run) => run.series[0].activeShare === 1));
+});
+
+test("the imported age and region groups are balanced across a 100-profile sample", () => {
+  const ageBands = ["under-18", "18-24", "25-34", "35-44", "45-54", "55-plus", "unknown"];
+  const regions = ["north-america", "latin-america", "europe", "asia-pacific", "middle-east-africa", "unknown"];
+  const combinations = ageBands.flatMap((ageBand) => regions.map((region) => ({ ageBand, region })));
+  const rows = combinations.slice(0, 34).flatMap(({ ageBand, region }) =>
+    Array.from({ length: 5 }, () => ({ status: "using", ageBand, region })));
+  const { summary } = parseCustomerJson(makeJson(rows));
+  const segments = customerDataSegments(summary, { agents: 100 });
+  const population = buildPopulation({ seed: 9, count: 100, segments, cities: [] });
+  const counts = new Map(segments.map((segment) => [segment.id, 0]));
+  for (const agent of population.agents) counts.set(agent.segmentId, counts.get(agent.segmentId) + 1);
+
+  assert.equal(population.agents.length, 100);
+  assert.equal([...counts.values()].reduce((sum, value) => sum + value, 0), 100);
+  assert.ok([...counts.values()].every((value) => value >= 2 && value <= 3));
+});
+
+test("the report explains the imported starting data and keeps later behavior labeled as simulated", () => {
+  const copy = customerDataDisclosure({
+    recordCount: 42,
+    fields: ["customer status", "recent activity", "age band", "broad region"],
+  });
+  assert.match(copy, /42 customer records/);
+  assert.match(copy, /original rows were not kept/i);
+  assert.match(copy, /later customer choices are simulated/i);
+  assert.match(copy, /including feature feedback/i);
+  assert.match(copy, /did not include feature-by-feature use/i);
+  assert.match(copy, /do not predict how those groups buy/i);
+  assert.equal(customerDataDisclosure(null), "");
+});

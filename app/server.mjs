@@ -32,6 +32,7 @@ import { MAX_FILE_BYTES, parseFounderFile } from "./lib/signals/founderfile.mjs"
 import { createGuardedFetch } from "./lib/signals/safety.mjs";
 import { createAnalyst, localAnswer } from "./lib/analyst/answer.mjs";
 import { runToView, sessionToView } from "./lib/viewmodel.mjs";
+import { applyCustomerDataToPopulation, customerDataFields, customerDataSegments, validateCustomerSummary } from "./public/customer-data.mjs";
 
 const PUBLIC = path.join(APP_ROOT, "public");
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".webp": "image/webp", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".ico": "image/x-icon", ".json": "application/json", ".ttf": "font/ttf", ".txt": "text/plain; charset=utf-8" };
@@ -275,7 +276,8 @@ export function createAppServer(options = {}) {
       // at. A run may ask for a coarser grid, and then a fork is refused rather
       // than approximated.
       if (snapshotEvery > 0 && (tick + 1) % snapshotEvery === 0) await store.writeSnapshot(id, tick + 1, engine.snapshot(tick + 1));
-      emit(run, { phase: "tick", tick, completed: tick + 1, total: ticks, label: `Day ${tick + 1} complete · ${Math.round(entry.activeShare * 100)}% of example customers are using it` });
+      const customerLabel = run.inputMode === "customer-data" ? "simulated customers" : "example customers";
+      emit(run, { phase: "tick", tick, completed: tick + 1, total: ticks, label: `Day ${tick + 1} complete · ${Math.round(entry.activeShare * 100)}% of ${customerLabel} are using it` });
     }
 
     const metrics = { ticks: series, summary: summariseSeries(series, engine.events, agentCount) };
@@ -529,6 +531,21 @@ export function createAppServer(options = {}) {
         const body = await readJson(req);
         const brief = validateStartupInput(body.brief);
         const requestedPolicy = clean(body.config?.policy, 20) || "rule";
+        const inputMode = clean(body.config?.inputMode, 30) || "synthetic";
+        if (!["synthetic", "customer-data"].includes(inputMode)) {
+          return send(res, 400, { error: "Choose a supported customer source for this run." });
+        }
+        if (inputMode === "customer-data" && requestedPolicy !== "rule") {
+          return send(res, 400, { error: "Customer-data runs use simple rules and never call an AI provider. Choose the AI-assisted mode separately." });
+        }
+        if (inputMode !== "customer-data" && (body.customerArchetypes !== undefined || body.customers !== undefined)) {
+          return send(res, 400, { error: "Choose the customer-data run mode and provide its grouped summary. Raw customer rows are not accepted." });
+        }
+        let customerSummary = null;
+        if (inputMode === "customer-data") {
+          try { customerSummary = validateCustomerSummary(body.customerArchetypes); }
+          catch (error) { return send(res, 400, { error: error.message || "Customer summary is not valid." }); }
+        }
         if (!["rule", "llm", "hybrid"].includes(requestedPolicy)) {
           return send(res, 400, { error: `Unknown policy ${requestedPolicy}. Use rule, llm or hybrid.` });
         }
@@ -543,7 +560,7 @@ export function createAppServer(options = {}) {
         const ticks = requested.ticks;
         const agentCount = requested.agents;
         const policyName = requested.policy;
-        const providerSettings = settingsFrom(body);
+        const providerSettings = inputMode === "customer-data" ? {} : settingsFrom(body);
         const providerConfig = normalizeOpenAIConfig(providerSettings);
         if (policyName !== "rule" && !providerConfig.apiKey) {
           return send(res, 503, { error: "This AI-assisted run needs a key from your AI service. Add it under AI settings, or choose the free simple run." });
@@ -557,12 +574,26 @@ export function createAppServer(options = {}) {
         // world the same way the parent did.
         const configuredReach = body.config?.initialReach;
         const numericReach = Number(configuredReach);
-        const initialReach = configuredReach === undefined || configuredReach === null || !Number.isFinite(numericReach)
-          ? 0.14
-          : Math.min(0.9, Math.max(0, numericReach));
-        const sampling = samplingProfileForBrief(brief);
-        const segments = neutralSegments().map((segment) => ({ ...segment, occupations: sampling.occupations }));
-        const population = buildPopulation({ seed, count: agentCount, segments, cities: sampling.cities, sampling });
+        const initialReach = inputMode === "customer-data"
+          ? 0
+          : configuredReach === undefined || configuredReach === null || !Number.isFinite(numericReach)
+            ? 0.14
+            : Math.min(0.9, Math.max(0, numericReach));
+        const baseSampling = samplingProfileForBrief(brief);
+        const sampling = inputMode === "customer-data"
+          ? {
+              ...baseSampling,
+              cities: [],
+              audience: { ...baseSampling.audience, mode: "grouped customer profiles" },
+              geography: { ...baseSampling.geography, mode: "broad customer regions" },
+              disclosure: "Starting profiles use grouped status and recent activity from your uploaded customer data. Age and region only describe groups; they do not teach the simulation local buying habits. Future choices are computer-simulated.",
+            }
+          : baseSampling;
+        const segments = inputMode === "customer-data"
+          ? customerDataSegments(customerSummary, { agents: agentCount })
+          : neutralSegments().map((segment) => ({ ...segment, occupations: sampling.occupations }));
+        let population = buildPopulation({ seed, count: agentCount, segments, cities: sampling.cities, sampling });
+        if (inputMode === "customer-data") population = applyCustomerDataToPopulation(population, customerSummary, seed);
         const graph = buildGraph({ seed, agents: population.agents, channels: [...NEUTRAL_CHANNELS] });
         const reference = bandsFor(brief);
         const manifest = {
@@ -571,13 +602,15 @@ export function createAppServer(options = {}) {
           ownerPid: process.pid, ownerInstanceId,
           parentRunId: null, forkTick: null, seed,
           ticks: { completed: 0, planned: ticks },
-          config: { preset: requested.preset, policy: policyName, model: policyName === "rule" ? null : providerConfig.model, fastModel: providerConfig.fastModel, agentCount, decisionBatch, callCeiling: policyName === "rule" ? 0 : ceiling, initialReach },
+          config: { preset: requested.preset, policy: policyName, inputMode, model: policyName === "rule" ? null : providerConfig.model, fastModel: providerConfig.fastModel, agentCount, decisionBatch, callCeiling: policyName === "rule" ? 0 : ceiling, initialReach },
+          inputMode,
+          ...(customerSummary ? { customerData: { recordCount: customerSummary.recordCount, fields: customerDataFields(customerSummary), rulesBased: true } } : {}),
           usage: { calls: 0, promptTokens: 0, completionTokens: 0, costUsd: null },
           // The band every day's rates are anchored to, with its own honesty flag.
           referenceClass: { id: reference.id, label: reference.label, assumptionOnly: reference.assumptionOnly, measured: reference.measured || [] },
           evidenceDigest: null, scorecard: null,
         };
-        const run = { id, status: "running", input: brief, createdAt, result: null, events: [], subscribers: new Set(), cancelled: false, providerSettings, engine: null, abortController: new AbortController(), policy: null, signals: [] };
+        const run = { id, status: "running", input: brief, inputMode, createdAt, result: null, events: [], subscribers: new Set(), cancelled: false, providerSettings, engine: null, abortController: new AbortController(), policy: null, signals: [] };
         runs.set(id, run);
 
         // The run is readable the moment the id is returned; only the days are
@@ -598,7 +631,7 @@ export function createAppServer(options = {}) {
             run.engine = engine;
             // A signal submitted before the run reached this day is honoured now.
             for (const queued of run.signals.splice(0, run.signals.length)) engine.injectSignal(queued);
-            seedLaunch(engine, { share: initialReach });
+            if (inputMode !== "customer-data") seedLaunch(engine, { share: initialReach });
             const policy = policyFor(policyName, { providerSettings, providerConfig, decisionBatch, ceiling, signal: run.abortController.signal });
             run.policy = policy;
             const snapshotEvery = boundedInt(body.config?.snapshotEvery, 1, 0, 60);
@@ -675,7 +708,7 @@ export function createAppServer(options = {}) {
           return send(res, 400, { error: clean(error.message, 400) || "That fork is not possible." });
         }
 
-        const run = { id: fork.id, status: "running", input: fork.brief, createdAt: fork.manifest.createdAt, result: null, events: [], subscribers: new Set(), cancelled: false, providerSettings, engine: null, abortController: new AbortController(), policy: null, signals: [] };
+        const run = { id: fork.id, status: "running", input: fork.brief, inputMode: fork.manifest.inputMode || fork.manifest.config?.inputMode || "synthetic", createdAt: fork.manifest.createdAt, result: null, events: [], subscribers: new Set(), cancelled: false, providerSettings, engine: null, abortController: new AbortController(), policy: null, signals: [] };
         runs.set(fork.id, run);
         const ticks = fork.manifest.ticks?.planned ?? fork.manifest.ticks?.completed ?? 0;
 
