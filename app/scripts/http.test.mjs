@@ -85,13 +85,39 @@ test("website discovery fills only what the page provides and maps bad URLs to 4
   assert.equal(bad.status, 400);
 });
 
-test("setup calls out missing price, business model, and location before launch", () => {
+test("setup explains how missing inputs limit the founder's decision before launch", () => {
   const missing = missingInputNote({});
-  assert.match(missing, /Not provided: business model, price, and location/i);
-  assert.match(missing, /broad assumptions/i);
-  assert.match(missing, /Optional details/i);
-  assert.match(missingInputNote({ businessModel: "Subscription" }), /price and location/i);
-  assert.equal(missingInputNote({ businessModel: "Subscription", proposedPricing: "$12/month", targetGeography: "Singapore" }), "");
+  assert.match(missing, /You can run now/i);
+  assert.match(missing, /keep, improve, or cut/i);
+  assert.match(missing, /compare a proposed pivot/i);
+  assert.match(missing, /payment interest.*assumption/i);
+  assert.match(missing, /your own pass rule|success threshold/i);
+  assert.match(missing, /location.*broad/i);
+
+  const noPrice = missingInputNote({ businessModel: "Subscription", targetGeography: "Singapore" });
+  assert.match(noPrice, /price/i);
+  assert.match(noPrice, /payment interest.*assumption/i);
+  assert.doesNotMatch(noPrice, /without a location/i);
+
+  const noPivot = missingInputNote({
+    currentPlan: "Save pet health records",
+    businessModel: "Subscription", proposedPricing: "$12/month", targetGeography: "Singapore",
+    realWorldTestRule: "Keep it if 4 of 5 finish unaided",
+  });
+  assert.match(noPivot, /without a next idea.*cannot compare a proposed pivot/i);
+  assert.doesNotMatch(noPivot, /keep, improve, or cut/i);
+
+  const tooShortPlan = missingInputNote({
+    currentPlan: "x", businessModel: "Subscription", proposedPricing: "$12/month",
+    targetGeography: "Singapore", realWorldTestRule: "Keep it if 4 of 5 finish unaided",
+  });
+  assert.match(tooShortPlan, /without current features or a next idea/i);
+
+  assert.equal(missingInputNote({
+    currentPlan: "Save pet health records", futurePlan: "Scan vet records",
+    realWorldTestRule: "Keep it if 4 of 5 finish unaided",
+    businessModel: "Subscription", proposedPricing: "$12/month", targetGeography: "Singapore",
+  }), "");
 });
 
 test("customer-data runs store only a validated aggregate and start from its observed status mix", async (t) => {

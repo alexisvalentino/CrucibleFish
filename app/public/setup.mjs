@@ -35,20 +35,32 @@ let founderRates = {};
 let customerArchetypes = null;
 let customerFileReadToken = 0;
 
-function naturalList(items) {
-  if (items.length < 2) return items[0] || "";
-  if (items.length === 2) return `${items[0]} and ${items[1]}`;
-  return `${items.slice(0, -1).join(", ")}, and ${items.at(-1)}`;
-}
-
 export function missingInputNote(input = {}) {
-  const missing = [
-    ["businessModel", "business model"],
-    ["proposedPricing", "price"],
-    ["targetGeography", "location"],
-  ].filter(([key]) => !String(input?.[key] ?? "").trim()).map(([, label]) => label);
-  if (!missing.length) return "";
-  return `Not provided: ${naturalList(missing)}. The run uses broad assumptions for these details. Add them under Optional details if they matter.`;
+  const has = (key) => Boolean(String(input?.[key] ?? "").trim());
+  const limits = [];
+  const hasCurrentFeatures = countPlanItems(input?.currentPlan) > 0;
+  const hasNextIdea = countPlanItems(input?.futurePlan) > 0;
+
+  if (!hasCurrentFeatures && !hasNextIdea) {
+    limits.push("Without current features or a next idea, the report cannot say what to keep, improve, or cut, or compare a proposed pivot.");
+  } else if (!hasCurrentFeatures) {
+    limits.push("Without current features, the report cannot recommend what to keep, improve, or cut.");
+  } else if (!hasNextIdea) {
+    limits.push("Without a next idea, the report cannot compare a proposed pivot with today's offer.");
+  }
+
+  if (!has("businessModel") || !has("proposedPricing")) {
+    limits.push("Without a business model and price, payment interest stays an assumption.");
+  }
+  if (!has("realWorldTestRule")) {
+    limits.push("Without your own pass rule, the report can suggest what to measure but cannot apply your success threshold.");
+  }
+  if (!has("targetGeography")) {
+    limits.push("Without a location, customer examples stay broad.");
+  }
+
+  if (!limits.length) return "";
+  return `You can run now. ${limits.join(" ")} Fill in the missing details in their sections. Anything left blank stays an assumption.`;
 }
 
 function settings() {
@@ -684,7 +696,7 @@ export function initSetup({ onStarted, onStopped, onError }) {
   for (const selector of ["#currentPlan", "#futurePlan"]) {
     $(selector)?.addEventListener("input", renderPlan);
   }
-  for (const selector of ["#businessModel", "#proposedPricing", "#targetGeography"]) {
+  for (const selector of ["#businessModel", "#proposedPricing", "#targetGeography", "#realWorldTestRule"]) {
     $(selector)?.addEventListener("input", renderPlan);
   }
 
