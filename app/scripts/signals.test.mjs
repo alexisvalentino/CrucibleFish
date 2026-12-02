@@ -9,12 +9,13 @@ import { createEvidenceStore, evidenceDigest } from "../lib/signals/store.mjs";
 import { looksLikeInjection, safeQuote, scrubText, wrapUntrusted } from "../lib/signals/scrub.mjs";
 import { buildSignalBrief, evidenceShare, incumbentsFrom, renderBrief, themesFrom } from "../lib/signals/brief.mjs";
 import { buildQueryPlan, countryFrom, editQueryPlan, termsFrom } from "../lib/signals/queryplan.mjs";
-import { collectForBrief, collectSignals } from "../lib/signals/collect.mjs";
+import { collectForBrief, collectSignals, connectorQuery, connectorsForBrief } from "../lib/signals/collect.mjs";
 import * as wikimedia from "../lib/signals/connectors/wikimedia.mjs";
 import * as itunes from "../lib/signals/connectors/itunes-search.mjs";
 import * as hackernews from "../lib/signals/connectors/hackernews.mjs";
 import { parseFounderFile } from "../lib/signals/founderfile.mjs";
 import { bandsFor } from "../lib/world/baserates.mjs";
+import { exampleBrief } from "../lib/fixture-run.mjs";
 
 const FIXTURES = path.join(path.dirname(fileURLToPath(import.meta.url)), "fixtures", "signals");
 const fixture = async (name) => JSON.parse(await fs.readFile(path.join(FIXTURES, `${name}.json`), "utf8"));
@@ -57,9 +58,38 @@ test("a plan is derived from the brief without a model, and can be corrected", (
   assert.equal(edited.edited, true);
   assert.equal(editQueryPlan(plan, { storefront: "SINGAPORE" }).storefront, plan.storefront, "a bad edit is ignored");
 
+  const corrected = editQueryPlan(plan, { search: "bill splitting app" });
+  assert.equal(corrected.search, "bill splitting app");
+  assert.deepEqual(corrected.articles, ["Bill_Splitting_App"], "an edited phrase replaces stale article guesses");
+  assert.match(corrected.webSearch, /^bill splitting app /, "the broader search follows the edited phrase");
+  assert.deepEqual(connectorQuery("itunes-search", corrected), { term: "bill splitting app", country: "ph" });
+  assert.deepEqual(connectorQuery("hackernews", corrected).terms, ["bill", "splitting", "app"]);
+  assert.equal(connectorQuery("wikimedia", {}).article, "", "an empty plan never falls back to an unrelated mobile-payments trend");
+
+  const cleared = editQueryPlan(plan, { search: "  " });
+  assert.equal(cleared.search, "", "clearing the phrase does not silently restore the old query");
+  assert.deepEqual(cleared.articles, []);
+
   assert.equal(countryFrom("Metro Manila, Philippines"), "Philippines");
   assert.equal(countryFrom(""), "");
   assert.deepEqual(termsFrom({ oneLinePitch: "the a an of" }), []);
+});
+
+test("example search plans use a specific current product feature and the right market", () => {
+  const paws = buildQueryPlan(exampleBrief("pawsmatch"));
+  assert.match(paws.search, /pet health records/i);
+  assert.match(paws.storeQuery, /pet health records app/i);
+  assert.equal(paws.storeSearchEnabled, true);
+  assert.equal(paws.storefront, "ph");
+  assert.match(paws.webSearch, /pet owners.*Philippines/i);
+
+  const tally = buildQueryPlan(exampleBrief("tallyline"));
+  assert.match(tally.search, /bank feed reconciliation/i);
+  assert.equal(tally.storefront, "ph");
+  assert.match(tally.webSearch, /accounting.*Philippines/i);
+  assert.equal(tally.storeSearchEnabled, false, "the B2B example is not sent to an irrelevant consumer app store");
+  assert.doesNotMatch(JSON.stringify(connectorsForBrief(exampleBrief("tallyline")).map((connector) => connector.meta.id)), /itunes-search/i);
+  assert.match(JSON.stringify(connectorsForBrief(exampleBrief("pawsmatch")).map((connector) => connector.meta.id)), /itunes-search/i);
 });
 
 // ── P2-04/P2-05 · connectors against recorded fixtures ─────────────────────
@@ -81,19 +111,76 @@ test("the wikimedia connector turns pageviews into a series with a source", asyn
   assert.match(empty.status.note, /no views|empty/);
 });
 
+test("Wikimedia searches for a related article when a guessed title does not exist", async () => {
+  const asked = [];
+  const fetch = async (url) => {
+    asked.push(String(url));
+    if (String(url).includes("w/api.php")) {
+      return { status: 200, headers: {}, body: JSON.stringify({ query: { search: [{ title: "Pet health" }, { title: "Veterinary medicine" }] } }) };
+    }
+    if (String(url).includes("Pet_health_records")) return { status: 404, headers: {}, body: "" };
+    if (String(url).includes("Pet_health")) return { status: 200, headers: {}, body: JSON.stringify({ items: [{ timestamp: "2025080100", views: 10 }, { timestamp: "2025090100", views: 14 }] }) };
+    return { status: 404, headers: {}, body: "" };
+  };
+  const result = await wikimedia.collect({ article: "Pet_health_records", search: "pet health records", project: "en.wikipedia", start: "20250801", end: "20250930" }, { fetch });
+  assert.equal(result.status.ok, true);
+  assert.match(result.series[0].label, /Pet health/);
+  assert.match(result.status.note, /related topic page.*not demand/i);
+  assert.ok(asked.some((url) => url.includes("srsearch=pet%20health%20records")), "the public search phrase discovers real article titles after a 404");
+});
+
+test("Wikimedia does not turn an unrelated search result into a topic trend", async () => {
+  const asked = [];
+  const fetch = async (url) => {
+    asked.push(String(url));
+    if (String(url).includes("w/api.php")) {
+      return { status: 200, headers: {}, body: JSON.stringify({ query: { search: [
+        { title: "Canada", snippet: "A country in North America." },
+        { title: "Bank", snippet: "A bank page that mentions feed reconciliation in passing." },
+      ] } }) };
+    }
+    if (String(url).includes("Bank_Feed_Reconciliation")) return { status: 404, headers: {}, body: "" };
+    return { status: 200, headers: {}, body: JSON.stringify({ items: [{ timestamp: "2025080100", views: 9000 }] }) };
+  };
+  const result = await wikimedia.collect({ article: "Bank_Feed_Reconciliation", search: "bank feed reconciliation", project: "en.wikipedia" }, { fetch });
+  assert.equal(result.series.length, 0);
+  assert.equal(result.status.ok, false);
+  assert.match(result.status.note, /no closely related Wikipedia topic/i);
+  assert.equal(asked.some((url) => url.includes("pageviews/per-article") && (/\/Canada\//.test(url) || /\/Bank\//.test(url))), false, "unrelated article views are never requested, even when a snippet contains the terms");
+});
+
 test("the itunes connector reports incumbents with their real prices", async () => {
   const { fetch } = fixtureFetch({ "itunes.apple.com/search": await fixture("itunes-search") });
   const result = await itunes.collect({ term: "bill split", country: "ph" }, { fetch });
   assert.equal(result.status.ok, true);
-  assert.equal(result.items.length, 3, "the result with no name is dropped, not stored");
-  const paid = result.items.find((item) => item.proof.incumbent === "TabTally");
-  assert.equal(paid.proof.price, 249);
-  assert.equal(paid.proof.currency, "PHP");
-  assert.match(paid.text, /costs 249 PHP/);
+  assert.equal(result.items.length, 3, "only store listings that match the phrase are retained");
+  assert.equal(result.status.skipped, 1, "the nameless listing is counted");
   const free = result.items.find((item) => item.proof.incumbent === "Splitly — bill splitting");
   assert.match(free.text, /free to download/);
   assert.equal(free.tier, "platform");
   assert.ok(result.items.every((item) => /^https:\/\//.test(item.url)));
+
+  const tally = await itunes.collect({ term: "tally", country: "ph" }, { fetch });
+  const paid = tally.items.find((item) => item.proof.incumbent.startsWith("TabTally"));
+  assert.equal(paid.proof.price, 249);
+  assert.equal(paid.proof.currency, "PHP");
+  assert.match(paid.text, /costs 249 PHP/);
+});
+
+test("the App Store search drops generic apps returned for a specific pet feature", async () => {
+  const { fetch } = fixtureFetch({
+    "itunes.apple.com/search": {
+      results: [
+        { trackName: "Pet Health Records", sellerName: "PawCare", primaryGenreName: "Medical", price: 0, currency: "USD", trackViewUrl: "https://apps.apple.com/pet-health" },
+        { trackName: "Pet Translator", sellerName: "Pet Tools", primaryGenreName: "Utilities", price: 0, currency: "USD", trackViewUrl: "https://apps.apple.com/pet-translator" },
+        { trackName: "WhatsApp Messenger", sellerName: "WhatsApp LLC", primaryGenreName: "Social Networking", price: 0, currency: "USD", trackViewUrl: "https://apps.apple.com/whatsapp" },
+      ],
+    },
+  });
+  const result = await itunes.collect({ term: "pet health records app", country: "ph" }, { fetch });
+  assert.deepEqual(result.items.map((item) => item.title), ["Pet Health Records"]);
+  assert.equal(result.status.skipped, 2);
+  assert.match(result.status.note, /2 store listings.*did not closely match/i);
 });
 
 test("the hackernews connector drops unrelated threads and scrubs the people in them", async () => {
@@ -109,6 +196,9 @@ test("the hackernews connector drops unrelated threads and scrubs the people in 
   assert.match(ask.text, /\[email removed\]/);
   assert.equal(ask.tier, "community");
   assert.ok(ask.proof.points > 0);
+
+  const none = await hackernews.collect({ terms: ["pet", "health", "records"] }, { fetch: async () => ({ status: 200, headers: {}, body: JSON.stringify({ hits: [] }) }) });
+  assert.match(none.status.note, /no matching discussions/i);
 });
 
 test("a connector that throws is degraded, not fatal", async () => {
@@ -297,7 +387,11 @@ test("a brief collects from every source and builds a citable brief with no mode
     "hn.algolia.com": await fixture("hackernews-search"),
   });
 
-  const outcome = await collectForBrief({ brief: BRIEF, fetch, store, connectors: [wikimedia, itunes, hackernews] });
+  const plan = buildQueryPlan(BRIEF);
+  plan.search = "bill split";
+  plan.storeQuery = "bill split";
+  plan.articles = ["Bill_Splitting"];
+  const outcome = await collectForBrief({ brief: BRIEF, plan, fetch, store, connectors: [wikimedia, itunes, hackernews] });
   assert.equal(asked.length, 3, "one request per connector, no more");
   assert.equal(outcome.sources.filter((source) => source.ok).length, 3);
   assert.ok(outcome.brief.coverage.citable >= 5);

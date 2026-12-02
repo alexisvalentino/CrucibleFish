@@ -1,7 +1,7 @@
 import "./test-env.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { chatCompletionsUrl, normalizeOpenAIConfig, requestJson, streamChat } from "../lib/openai.mjs";
+import { chatCompletionsUrl, normalizeOpenAIConfig, requestJson, requestOpenAIWebSearch, streamChat } from "../lib/openai.mjs";
 
 test("OpenAI-compatible base URLs normalize without duplicate paths", () => {
   assert.equal(chatCompletionsUrl(""), "https://api.openai.com/v1/chat/completions");
@@ -76,6 +76,45 @@ test("a guide stream that stops sending data times out instead of hanging", asyn
 test("missing credentials fail before a provider request", async () => {
   let called = false;
   await assert.rejects(() => requestJson({ settings: { apiKey: "" }, system: "", prompt: "", fetchImpl: async () => { called = true; } }), /API key/i);
+  assert.equal(called, false);
+});
+
+test("OpenAI web search returns linked results from the Responses API citations", async () => {
+  let request;
+  const result = await requestOpenAIWebSearch({
+    settings: { apiKey: "test-key" },
+    model: "gpt-4o-mini",
+    query: "pet health records pet owners Philippines competitors",
+    limit: 3,
+    fetchImpl: async (url, options) => {
+      request = { url, options, body: JSON.parse(options.body) };
+      return Response.json({
+        output: [
+          { type: "web_search_call", action: { type: "search", sources: [{ type: "url", title: "Pet records product", url: "https://pets.example/records" }] } },
+          { type: "message", content: [{ type: "output_text", text: "A cited product offers digital pet records.", annotations: [{ type: "url_citation", start_index: 0, end_index: 44, title: "Pet records product", url: "https://pets.example/records" }] }] },
+        ],
+      });
+    },
+  });
+  assert.equal(request.url, "https://api.openai.com/v1/responses");
+  assert.equal(request.options.headers.Authorization, "Bearer test-key");
+  assert.equal(request.body.model, "gpt-4o-mini");
+  assert.equal(request.body.tool_choice, "required");
+  assert.deepEqual(request.body.tools, [{ type: "web_search", search_context_size: "low" }]);
+  assert.ok(request.body.include.includes("web_search_call.action.sources"));
+  assert.equal(result.results.length, 1);
+  assert.equal(result.results[0].title, "Pet records product");
+  assert.equal(result.results[0].url, "https://pets.example/records");
+  assert.match(result.results[0].snippet, /digital pet records/i);
+});
+
+test("web search refuses credentials for custom OpenAI-compatible endpoints", async () => {
+  let called = false;
+  await assert.rejects(() => requestOpenAIWebSearch({
+    settings: { apiKey: "test-key", baseUrl: "https://gateway.example/v1" },
+    query: "accounting software",
+    fetchImpl: async () => { called = true; },
+  }), /only available with OpenAI/i);
   assert.equal(called, false);
 });
 

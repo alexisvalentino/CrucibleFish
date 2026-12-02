@@ -10,6 +10,7 @@ import { createEngine, runTicks, seedLaunch } from "../lib/engine/tick.mjs";
 import { createRulePolicy } from "../lib/engine/policies/rule.mjs";
 import { buildPopulation, buildGraph } from "../lib/world/sample.mjs";
 import { neutralSegments } from "../lib/world/segments.mjs";
+import { exampleBrief } from "../lib/fixture-run.mjs";
 
 async function fixture(t, dependencies = {}) {
   const sessionsDir = fs.mkdtempSync(path.join(os.tmpdir(), "cruciblefish-http-"));
@@ -637,7 +638,7 @@ test("a plan is served before anything is fetched, and collection cites what it 
     asked.push(String(url));
     const body = String(url).includes("pageviews/per-article")
       ? { items: [{ timestamp: "2025080100", views: 100 }, { timestamp: "2025090100", views: 120 }, { timestamp: "2025100100", views: 150 }, { timestamp: "2025110100", views: 190 }, { timestamp: "2025120100", views: 240 }] }
-      : { results: [{ trackName: "TabTally", price: 249, currency: "PHP", trackViewUrl: "https://apps.apple.com/ph/app/tabtally/id1", averageUserRating: 3.9, userRatingCount: 240 }] };
+      : { results: [{ trackName: "Restaurant Calculator", price: 249, currency: "PHP", trackViewUrl: "https://apps.apple.com/ph/app/restaurant-calculator/id1", averageUserRating: 3.9, userRatingCount: 240 }] };
     return { status: 200, headers: {}, body: JSON.stringify(body) };
   };
   const { base } = await fixture(t, { signalFetch, evidenceDir, streamChat: async () => { throw new Error("not used"); } });
@@ -675,6 +676,71 @@ test("a plan is served before anything is fetched, and collection cites what it 
     method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ brief: { startupName: "X" } }),
   });
   assert.equal(bad.status, 400);
+});
+
+test("public-source search applies edits, keeps AI search opt-in, and caches cited results", async (t) => {
+  const publicRequests = [];
+  const webRequests = [];
+  const brief = exampleBrief("tallyline");
+  const signalFetch = async (url) => {
+    publicRequests.push(String(url));
+    if (String(url).includes("pageviews/per-article")) {
+      return { status: 200, headers: {}, body: JSON.stringify({ items: [{ timestamp: "2025080100", views: 100 }, { timestamp: "2025090100", views: 110 }, { timestamp: "2025100100", views: 130 }] }) };
+    }
+    return { status: 200, headers: {}, body: JSON.stringify({ hits: [] }) };
+  };
+  const { base } = await fixture(t, {
+    signalFetch,
+    webSearchRequest: async (request) => {
+      webRequests.push(request);
+      return { results: [{ title: "Bank-feed reconciliation", url: "https://example.test/bank-feed", snippet: "AI summary, not a direct quote: Firms compare bank-feed reconciliation tools." }] };
+    },
+  });
+
+  const post = (route, body) => fetch(`${base}${route}`, {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+  });
+  const planned = await post("/api/signals/plan", { brief, settings: { apiKey: "test-key" } });
+  assert.equal(planned.status, 200);
+  const { plan, webSearchAvailable } = await planned.json();
+  assert.equal(webSearchAvailable, true);
+  assert.match(plan.search, /bank feed reconciliation/i);
+
+  const editedPlan = { ...plan, search: "receipt reconciliation software" };
+  const first = await post("/api/signals/collect", { brief, plan: editedPlan });
+  assert.equal(first.status, 200);
+  const firstBody = await first.json();
+  assert.equal(webRequests.length, 0, "general web search is off unless the user checks it");
+  assert.ok(!firstBody.sources.some((source) => source.id === "web-search"));
+  assert.ok(!publicRequests.some((url) => url.includes("itunes.apple.com")), "non-mobile B2B research skips the app store");
+
+  const withWeb = await post("/api/signals/collect", {
+    brief,
+    plan: editedPlan,
+    useWebSearch: true,
+    settings: { apiKey: "test-key" },
+  });
+  assert.equal(withWeb.status, 200);
+  const withWebBody = await withWeb.json();
+  assert.equal(webRequests.length, 1);
+  assert.match(webRequests[0].query, /receipt reconciliation software.*accounting.*Philippines/i);
+  assert.equal(withWebBody.sources.find((source) => source.id === "web-search").fetched, 1);
+  assert.ok(withWebBody.brief.coverage.citable >= 1, "linked public findings join the cited brief");
+
+  const repeated = await post("/api/signals/collect", {
+    brief,
+    plan: editedPlan,
+    useWebSearch: true,
+    settings: { apiKey: "test-key" },
+  });
+  assert.equal(repeated.status, 200);
+  assert.equal(webRequests.length, 1, "a repeated identical query uses the evidence cache");
+
+  const blank = await post("/api/signals/collect", { brief, plan: { ...plan, search: " " } });
+  assert.equal(blank.status, 400, "an empty edit is explained instead of silently collecting stale results");
+  const unavailable = await post("/api/signals/collect", { brief, plan, useWebSearch: true });
+  assert.equal(unavailable.status, 503, "the optional provider path explains when no OpenAI key is configured");
+  assert.equal(webRequests.length, 1);
 });
 
 

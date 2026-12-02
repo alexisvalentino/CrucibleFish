@@ -4,7 +4,7 @@ import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { APP_ROOT, REPO_ROOT, env } from "./lib/env.mjs";
-import { normalizeOpenAIConfig, streamChat, listProviderModels, requestJson } from "./lib/openai.mjs";
+import { normalizeOpenAIConfig, openAIWebSearchAvailable, requestOpenAIWebSearch, streamChat, listProviderModels, requestJson } from "./lib/openai.mjs";
 import { validateStartupInput } from "./lib/brief.mjs";
 import { discoverIntake, DISCOVERY_SYSTEM_PROMPT, buildDiscoveryPrompt, DISCOVERY_SCHEMA } from "./lib/discover.mjs";
 import { createRunStore } from "./lib/runstore.mjs";
@@ -22,7 +22,8 @@ import { neutralSegments, NEUTRAL_CHANNELS } from "./lib/world/segments.mjs";
 import { bandsFor } from "./lib/world/baserates.mjs";
 import { buildQueryPlan, editQueryPlan } from "./lib/signals/queryplan.mjs";
 import { createEvidenceStore } from "./lib/signals/store.mjs";
-import { collectForBrief } from "./lib/signals/collect.mjs";
+import { collectForBrief, connectorsForBrief } from "./lib/signals/collect.mjs";
+import { createSearchConnector } from "./lib/signals/connectors/websearch.mjs";
 import { createTapeFetch, tapeFor, tapes, DEMO_TAPE_NOTE } from "./lib/signals/demo.mjs";
 import { actionPlanFor, backfillFindingTicks, detectFindings, FINDINGS_VERSION, humanizeFinding } from "./lib/analyst/findings.mjs";
 import { planTriage, triageSentence } from "./lib/analyst/triage.mjs";
@@ -143,6 +144,7 @@ export function createAppServer(options = {}) {
   const intakeDiscovery = options.intakeDiscovery || discoverIntake;
   // Injected so a policy can be exercised without a provider.
   const policyRequest = options.requestJson || requestJson;
+  const webSearchRequest = options.webSearchRequest || requestOpenAIWebSearch;
   const runs = new Map();
   const ownerInstanceId = randomUUID();
   activeServerInstances.add(ownerInstanceId);
@@ -359,16 +361,47 @@ export function createAppServer(options = {}) {
         const body = await readJson(req);
         const brief = validateStartupInput(body.brief);
         const plan = buildQueryPlan(brief);
-        return send(res, 200, { plan, note: "Nothing has been fetched. Edit the plan, then collect." });
+        return send(res, 200, {
+          plan,
+          webSearchAvailable: openAIWebSearchAvailable(settingsFrom(body)),
+          note: "Nothing has been fetched. Check the search phrase, then choose which sources to use.",
+        });
       }
       if (route === "/api/signals/collect" && req.method === "POST") {
         const body = await readJson(req);
         const brief = validateStartupInput(body.brief);
         // A founder may correct the plan before it is used, and collection uses
         // exactly what was shown.
-        const plan = body.plan ? editQueryPlan({ ...buildQueryPlan(brief), ...body.plan }, body.plan) : buildQueryPlan(brief);
+        const plan = body.plan ? editQueryPlan({ ...buildQueryPlan(brief), ...body.plan }, body.plan, brief) : buildQueryPlan(brief);
+        if (!plan.search) return send(res, 400, { error: "Add a search phrase before searching public information." });
+        const settings = settingsFrom(body);
+        const providerConfig = normalizeOpenAIConfig(settings);
+        const includeWebSearch = body.useWebSearch === true;
+        if (includeWebSearch && !openAIWebSearchAvailable(settings)) {
+          return send(res, 503, { error: "General web search needs an OpenAI key. You can still search the free public sources." });
+        }
+        const webConnector = includeWebSearch ? createSearchConnector({
+          provider: "openai-web-search",
+          apiKey: providerConfig.apiKey,
+          request: async ({ query, limit }) => {
+            const cacheKey = `web-search:v1:${providerConfig.fastModel}:${query}`;
+            const cached = await evidence.cached(cacheKey, () => webSearchRequest({
+              settings,
+              model: providerConfig.fastModel,
+              query,
+              limit,
+            }));
+            return cached.value;
+          },
+        }) : null;
         try {
-          const outcome = await collectForBrief({ brief, plan, fetch: signalFetch, store: evidence });
+          const outcome = await collectForBrief({
+            brief,
+            plan,
+            fetch: signalFetch,
+            store: evidence,
+            connectors: connectorsForBrief(brief, { webSearch: webConnector }),
+          });
           return send(res, 200, {
             plan: outcome.plan,
             sources: outcome.sources,

@@ -5,6 +5,7 @@
 // platform-reported fact, not a demand estimate.
 
 import { failedStatus, okStatus, readJson } from "./contract.mjs";
+import { isSearchRelevant } from "../search-relevance.mjs";
 
 export const meta = {
   id: "itunes-search",
@@ -59,9 +60,21 @@ export async function collect(query = {}, { fetch } = {}) {
   catch (error) { return { items: [], series: [], status: failedStatus(error) }; }
 
   const results = Array.isArray(body?.results) ? body.results : [];
-  const items = results
-    .filter((result) => result?.trackName)
+  const named = results.filter((result) => result?.trackName);
+  const matching = named
+    .filter((result) => isSearchRelevant(query.term, `${result.trackName} ${result.sellerName || ""}`));
+  const items = matching
     .map((result) => itemFromResult(result, { country }));
+  const skipped = results.length - items.length;
+  const unrelated = named.length - items.length;
+  const unnamed = results.length - named.length;
+  const note = !results.length
+    ? "no apps matched that phrase"
+    : !items.length
+      ? `None of the ${results.length} App Store listings closely matched “${String(query.term).slice(0, 80)}”.${unnamed ? ` ${unnamed} had no name to check.` : ""} Try a shorter or broader phrase.`
+      : skipped
+        ? `${unrelated ? `${unrelated} store listings did not closely match “${String(query.term).slice(0, 80)}” and were left out.` : ""}${unnamed ? ` ${unnamed} listing${unnamed === 1 ? " had" : "s had"} no name and was left out.` : ""}`
+        : "";
 
-  return { items, series: [], status: okStatus(items.length, { note: results.length ? "" : "no apps matched the term" }) };
+  return { items, series: [], status: okStatus(items.length, { skipped, note }) };
 }

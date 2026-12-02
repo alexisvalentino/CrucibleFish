@@ -9,7 +9,8 @@ function makeNode(tag) {
     tagName: String(tag).toUpperCase(), className: "", textContent: "", children: [], attributes: {}, dataset: {},
     append(...items) { node.children.push(...items); },
     setAttribute(name, value) { node.attributes[name] = String(value); },
-    addEventListener() {},
+    listeners: {},
+    addEventListener(type, callback) { node.listeners[type] = callback; },
   };
   return node;
 }
@@ -47,11 +48,63 @@ test("example coverage names the source count unit clearly", () => {
   } finally { globalThis.document = previous; }
 });
 
+test("the live source screen explains filtered results without repeating the count", () => {
+  const previous = globalThis.document;
+  globalThis.document = { createElement: makeNode, createElementNS: (_ns, tag) => makeNode(tag) };
+  try {
+    const note = "9 store listings did not closely match “pet health records app” and were left out.";
+    const node = renderSignals({ signals: {
+      plan: null,
+      loading: false,
+      error: null,
+      tapes: [],
+      result: {
+        demo: false,
+        sources: [{ id: "itunes-search", ok: true, fetched: 15, skipped: 9, note }],
+        items: [], series: [],
+        brief: { coverage: { statements: [], citable: 0, series: 0, distinctSources: 0 }, trends: [], themes: [], incumbents: [], quotes: [], markdown: "" },
+      },
+    } }, { tapes: [] });
+    const text = flatten(node).join(" ");
+    assert.match(text, /15 items found/);
+    assert.match(text, /9 store listings did not closely match/);
+    assert.doesNotMatch(text, /9 unrelated items skipped/, "the number is not repeated in vague wording");
+  } finally { globalThis.document = previous; }
+});
+
+test("the source search phrase is editable and optional AI search is clearly gated", () => {
+  const previous = globalThis.document;
+  globalThis.document = { createElement: makeNode, createElementNS: (_ns, tag) => makeNode(tag) };
+  try {
+    let edited = "";
+    const node = renderSignals({ signals: {
+      plan: { search: "pet health records", terms: ["pet", "health", "records"], storefront: "ph", articles: ["Pet_Health_Records"] },
+      loading: false,
+      error: null,
+      tapes: [],
+      result: null,
+    } }, { tapes: [], webSearchAvailable: false, onSearchChange: (value) => { edited = value; } });
+    const elements = [];
+    const visit = (entry) => { elements.push(entry); for (const child of entry.children || []) visit(child); };
+    visit(node);
+    const phrase = elements.find((entry) => entry.tagName === "INPUT" && entry.type === "search");
+    const aiSearch = elements.find((entry) => entry.tagName === "INPUT" && entry.type === "checkbox");
+    assert.ok(phrase, "a founder can correct the planned product search");
+    assert.equal(phrase.value, "pet health records");
+    assert.equal(phrase.required, true, "the collection cannot be started with a blank phrase");
+    assert.equal(aiSearch.disabled, true, "general web search is disabled without a supported provider");
+    assert.match(flatten(node).join(" "), /free public sources still work/i);
+    assert.match(flatten(node).join(" "), /OpenAI key in Settings/i);
+    phrase.listeners.input({ target: { value: "cat health records" } });
+    assert.equal(edited, "cat health records");
+  } finally { globalThis.document = previous; }
+});
+
 test("planLines tolerates nothing at all", () => {
   for (const value of [null, undefined, {}]) {
     const lines = planLines(value);
-    assert.equal(lines.length, 4);
-    assert.match(lines[0].value, /too thin|none|—|^$|/);
+    assert.equal(lines.length, 2);
+    assert.equal(lines[0].value, "—");
   }
 });
 

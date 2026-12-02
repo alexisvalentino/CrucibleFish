@@ -65,10 +65,13 @@ export async function collect(query = {}, { fetch } = {}) {
   const relevant = hits.filter((hit) => isRelevant(hit, terms));
   const items = relevant.map((hit) => itemFromHit(hit, terms)).filter((item) => item.title || item.text);
   const skipped = hits.length - relevant.length;
+  const note = items.length
+    ? (skipped ? `${skipped} hits were unrelated to the terms` : "")
+    : "No matching discussions were found for these terms.";
 
   return {
     items,
     series: [],
-    status: okStatus(items.length, { skipped, note: skipped ? `${skipped} hits were unrelated to the terms` : "" }),
+    status: okStatus(items.length, { skipped, note }),
   };
 }

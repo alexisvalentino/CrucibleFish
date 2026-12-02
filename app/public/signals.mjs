@@ -22,7 +22,7 @@ const TIER_LABEL = {
 const TIER_COPY = {
   primary: "Firsthand source",
   platform: "Public source",
-  press: "News",
+  press: "Article or website",
   community: "Community post",
   founder_supplied: "Your notes",
   model_inferred: "AI estimate",
@@ -32,7 +32,7 @@ const SOURCE_COPY = {
   wikimedia: "Wikipedia",
   "itunes-search": "Apple App Store",
   hackernews: "Hacker News",
-  "web-search": "Web search",
+  "web-search": "AI web search",
 };
 
 export function tierLabel(tier) {
@@ -72,10 +72,9 @@ export function planLines(plan) {
   // parameters do not catch null, and the screen renders before the fetch lands.
   const source = plan || {};
   return [
-    { label: "Words we’ll search", value: (source.terms || []).join(", ") || "Add a little more detail to plan a search" },
-    { label: "Main search", value: source.search || "—" },
-    { label: "Related pages", value: (source.articles || []).map((article) => article.replaceAll("_", " ")).join(", ") || "—" },
-    { label: "App store country", value: source.country || String(source.storefront || "us").toUpperCase() },
+    { label: "Search phrase", value: source.search || "—" },
+    { label: "Possible Wikipedia pages", value: (source.articles || []).map((article) => article.replaceAll("_", " ")).join(", ") || "—" },
+    ...(source.storeSearchEnabled ? [{ label: "App Store region", value: source.country || String(source.storefront || "us").toUpperCase() }] : []),
   ];
 }
 
@@ -125,7 +124,7 @@ export function renderBriefText(markdown) {
 }
 
 function planCard(plan, handlers) {
-  const box = section("Before searching", "Check the search terms and country first.");
+  const box = section("Before searching", "Check the phrase and country before collecting anything.");
   if (!plan) {
     box.append(el("p", "sig-hint", "Preparing a search for this idea…"));
     return box;
@@ -133,10 +132,34 @@ function planCard(plan, handlers) {
   const list = el("dl", "fact-list");
   for (const line of planLines(plan)) {
     const row = el("div", "fact");
-    row.append(el("dt", null, line.label), el("dd", null, line.value));
+    row.append(el("dt", null, line.label));
+    if (line.label === "Search phrase") {
+      const input = document.createElement("input");
+      input.type = "search";
+      input.maxLength = 120;
+      input.minLength = 2;
+      input.required = true;
+      input.value = line.value === "—" ? "" : line.value;
+      input.setAttribute("aria-label", "Search phrase");
+      input.addEventListener("input", (event) => handlers.onSearchChange?.(event.target.value));
+      row.append(input);
+    } else row.append(el("dd", null, line.value));
     list.append(row);
   }
   box.append(list);
+
+  const aiSearch = el("label", "sig-ai-search");
+  const checkbox = document.createElement("input");
+  checkbox.type = "checkbox";
+  checkbox.checked = Boolean(handlers.useWebSearch);
+  checkbox.disabled = !handlers.webSearchAvailable;
+  checkbox.setAttribute("aria-label", "Search the wider web with AI; may cost money");
+  checkbox.addEventListener("change", (event) => handlers.onWebSearchChange?.(event.target.checked));
+  aiSearch.append(checkbox, el("span", null, "Search the wider web with AI (may cost money)"));
+  box.append(aiSearch);
+  box.append(el("p", "sig-hint", handlers.webSearchAvailable
+    ? "Optional: finds more product, alternative, and pricing pages. Uses your OpenAI account and may cost money. Free public sources still work without it."
+    : "An OpenAI key in Settings is needed for this search. Free public sources still work without it."));
 
   const actions = el("div", "sig-actions");
   const collect = el("button", "button secondary", "Search public sources");
@@ -181,7 +204,7 @@ function sourcesCard(sources, sample = false) {
     row.append(el("span", "sig-source-state", sample
       ? `${source.fetched} example items`
       : (source.ok ? source.fetched + " items found" : "Could not check")));
-    if (source.skipped && !sample) row.append(el("span", "sig-source-note", source.skipped + " unrelated items skipped"));
+    if (source.skipped && !source.note && !sample) row.append(el("span", "sig-source-note", source.skipped + " results left out"));
     if (source.note && !sample) row.append(el("span", "sig-source-note", source.note));
     list.append(row);
   }
@@ -387,7 +410,11 @@ export function renderSignals(state, handlers) {
     wrap.append(evidenceCard(result.items, options, sample));
     wrap.append(briefCard(result.brief));
   } else if (!data.loading) {
-    wrap.append(planCard(data.plan, options));
+    wrap.append(planCard(data.plan, {
+      ...options,
+      webSearchAvailable: data.webSearchAvailable,
+      useWebSearch: data.useWebSearch,
+    }));
   }
 
   wrap.append(demoCard(result && result.demo ? result : null, options));

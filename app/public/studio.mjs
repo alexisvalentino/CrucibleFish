@@ -14,6 +14,15 @@ const $ = (selector) => document.querySelector(selector);
 let setupController = null;
 let activeViewRequest = 0;
 
+function aiSearchSettings() {
+  return {
+    apiKey: $("#apiKey")?.value.trim() || "",
+    model: $("#model")?.value.trim() || "",
+    fastModel: $("#fastModel")?.value.trim() || "",
+    baseUrl: $("#baseUrl")?.value.trim() || "",
+  };
+}
+
 const state = {
   runs: [],
   view: null,
@@ -39,7 +48,7 @@ const state = {
   flowHost: null,
   compare: { on: false, data: null, loading: false },
   rail: "world",
-  signals: { plan: null, result: null, loading: false, error: null, selected: null, tapes: [], examples: [] },
+  signals: { plan: null, result: null, loading: false, error: null, selected: null, tapes: [], examples: [], webSearchAvailable: false, useWebSearch: false },
   findings: { data: null, loading: false, error: null },
 };
 
@@ -146,7 +155,7 @@ async function loadView(id) {
   state.netRedraw = null;
   state.compare = { on: false, data: null, loading: false };
   // Signals and findings belong to a run; opening another one clears them.
-  state.signals = { plan: null, result: null, loading: false, error: null, selected: null, tapes: state.signals.tapes, examples: state.signals.examples };
+  state.signals = { plan: null, result: null, loading: false, error: null, selected: null, tapes: state.signals.tapes, examples: state.signals.examples, webSearchAvailable: false, useWebSearch: false };
   state.findings = { data: null, loading: false, error: null };
   state.triage = { data: null, loading: false, error: null };
   state.events = events;
@@ -910,16 +919,22 @@ async function loadSignalPlan() {
   const response = await fetch("/api/signals/plan", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ brief: state.view.brief }),
+    body: JSON.stringify({ brief: state.view.brief, settings: aiSearchSettings() }),
   });
   const body = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(body.error || "Could not prepare a search. Try again.");
   state.signals.plan = body.plan;
+  state.signals.webSearchAvailable = Boolean(body.webSearchAvailable);
   return body.plan;
 }
 
 async function collectSignals() {
   if (!state.view || state.signals.loading) return;
+  if (!String(state.signals.plan?.search || "").trim()) {
+    state.signals.error = "Add a search phrase before searching public information.";
+    renderAlt();
+    return;
+  }
   state.signals.loading = true;
   state.signals.error = null;
   renderAlt();
@@ -928,7 +943,12 @@ async function collectSignals() {
     const response = await fetch("/api/signals/collect", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ brief: state.view.brief, plan }),
+      body: JSON.stringify({
+        brief: state.view.brief,
+        plan,
+        useWebSearch: state.signals.useWebSearch,
+        ...(state.signals.useWebSearch ? { settings: aiSearchSettings() } : {}),
+      }),
     });
     const body = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(body.error || "Could not search public information. Check your internet connection and try again.");
@@ -1017,6 +1037,15 @@ function renderAlt() {
       })(),
       onCollect: collectSignals,
       onDemo: loadDemoSignals,
+      onSearchChange: (value) => {
+        if (!state.signals.plan) return;
+        state.signals.plan.search = value;
+        state.signals.plan.terms = value.toLowerCase().split(/\s+/).filter(Boolean).slice(0, 12);
+      },
+      onWebSearchChange: (checked) => {
+        state.signals.useWebSearch = Boolean(checked);
+        renderAlt();
+      },
       onSelectEvidence: (item) => { state.signals.selected = item; renderAlt(); },
     }));
   } else if (state.rail === "findings") {

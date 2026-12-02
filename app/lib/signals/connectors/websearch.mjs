@@ -1,4 +1,4 @@
-// The web-search adapter. Decision D7: an interface with a null implementation.
+// Optional OpenAI-backed web search, behind an explicit user choice.
 //
 // Without a provider the system must behave identically, so the null adapter is
 // not a stub that throws: it reports itself unavailable and every caller treats
@@ -31,7 +31,7 @@ export function createSearchAdapter({ provider = "null", apiKey = "", request = 
           title: String(result.title || "").slice(0, 200),
           text: String(result.snippet || "").slice(0, 600),
           source: "web-search",
-          themes: [],
+          themes: String(query || "").toLowerCase().split(/\s+/).filter((word) => word.length > 3).slice(0, 3),
         })).filter((item) => item.url && item.text);
         return { ok: true, items, note: items.length ? "" : "The provider returned nothing for that query." };
       } catch (error) {
@@ -60,9 +60,9 @@ export function createSearchConnector(options = {}) {
     adapter,
     async collect(query = {}, { now } = {}) {
       void now;
-      const terms = Array.isArray(query.terms) ? query.terms : String(query.search || "").split(/\s+/).filter(Boolean);
-      if (!terms.length) return { items: [], series: [], status: { ok: false, fetched: 0, skipped: 0, note: "no terms" } };
-      const result = await adapter.search(terms.slice(0, 4).join(" "));
+      const search = String(query.search || (Array.isArray(query.terms) ? query.terms.join(" ") : "")).trim();
+      if (!search) return { items: [], series: [], status: { ok: false, fetched: 0, skipped: 0, note: "no search phrase" } };
+      const result = await adapter.search(search, { limit: query.limit || 5 });
       return {
         items: result.items,
         series: [],

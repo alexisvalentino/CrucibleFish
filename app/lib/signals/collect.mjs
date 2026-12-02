@@ -22,15 +22,50 @@ export function connectorQuery(id, plan = {}) {
   const now = plan.at || new Date().toISOString().slice(0, 10).replaceAll("-", "");
   if (id === "wikimedia") {
     return {
-      article: plan.articles?.[0] || "Mobile_payment",
+      article: plan.articles?.[0] || "",
+      articles: plan.articles || [],
+      search: plan.search || "",
       project: plan.project || "en.wikipedia",
       start: plan.start || `${now.slice(0, 4)}0101`,
       end: plan.end || now,
     };
   }
-  if (id === "itunes-search") return { term: plan.search || plan.terms?.[0] || "", country: plan.storefront || "us" };
-  if (id === "hackernews") return { terms: plan.terms || [] };
+  if (id === "itunes-search") return { term: plan.storeQuery || plan.search || plan.terms?.[0] || "", country: plan.storefront || "us" };
+  if (id === "hackernews") {
+    const terms = String(plan.search || "").split(/\s+/).filter(Boolean).slice(0, 3);
+    return { terms: terms.length ? terms : (plan.terms || []).slice(0, 3) };
+  }
+  if (id === "web-search") {
+    const brief = plan.brief || {};
+    const geography = brief.targetGeography || plan.geography || plan.country || "";
+    const search = plan.webSearch || [
+      plan.search,
+      (brief.targetCustomer || plan.audience) && `for ${brief.targetCustomer || plan.audience}`,
+      geography && `in ${geography}`,
+      "alternatives competitors pricing",
+    ].filter(Boolean).join(" ");
+    return {
+      search: String(search).trim().slice(0, 600),
+      terms: plan.terms || [],
+      limit: 5,
+    };
+  }
   return plan;
+}
+
+/** Keep app-store comparisons out of clearly non-mobile B2B research. */
+export function connectorsForBrief(brief = {}, { webSearch = null } = {}) {
+  const customer = String(brief.targetCustomer || "").toLowerCase();
+  const business = String(brief.businessModel || "").toLowerCase();
+  const product = [brief.oneLinePitch, brief.currentPlan].filter(Boolean).join(" ").toLowerCase();
+  const clearlyB2B = /\b(accounting|bookkeeping|audit|law|consulting)\b/.test(customer)
+    || /\b(per seat|small firms|companies pay|businesses pay)\b/.test(business);
+  const mobileProduct = /\b(mobile|iphone|ipad|android|ios)\b.{0,32}\bapp\b/i.test(product);
+  const selected = [wikimedia];
+  if (!clearlyB2B || mobileProduct) selected.push(itunes);
+  selected.push(hackernews);
+  if (webSearch) selected.push(webSearch);
+  return selected;
 }
 
 /**
