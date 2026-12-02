@@ -659,7 +659,9 @@ function render(view, tick, extra = {}) {
   }
   root.append(summary);
 
-  const founderActions = founderActionsSection(triage);
+  // A listed plan gets a per-feature review below. The four category cards
+  // repeat those same actions, so keep the summary cards for runs without a plan.
+  const founderActions = triage?.hasPivot ? null : founderActionsSection(triage);
   if (founderActions) root.append(founderActions);
 
   root.append(customerJourneysSection(extra.customerJourneys || [], tick));

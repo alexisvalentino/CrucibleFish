@@ -698,10 +698,9 @@ test("the report renders from the view model with its limits and provenance", as
     // The digestible front page: a paragraph, the findings, and the triage.
     assert.match(flat, /Summary/);
     assert.match(flat, /By day 15, \d+ of \d+ were still using the idea, including \d+ paying/);
-    assert.match(flat, /What to keep, fix, and try/);
-    assert.match(flat, /KEEP TESTING/);
-    assert.match(flat, /PROTOTYPE NEXT/);
-    assert.match(flat, /DON'T CUT YET/);
+    assert.doesNotMatch(flat, /What to keep, fix, and try/, "the feature list below already carries the individual actions");
+    assert.doesNotMatch(flat, /KEEP TESTING/);
+    assert.doesNotMatch(flat, /PROTOTYPE NEXT/);
     assert.match(flat, /Example customer paths/);
     assert.match(flat, /Mia Reyes/);
     assert.match(flat, /Day 6 · Stopped for now/);
@@ -852,7 +851,7 @@ test("a customer-data report prints its imported-mix limits instead of the gener
     assert.match(summary, /only grouped counts are saved with this run/i);
     assert.match(summary, /All later customer choices are simulated/);
     assert.match(summary, /Feature-use counts come from the uploaded records/i);
-    assert.match(summary, /6 of 12 people used it/i, "the printable feature review carries observed usage counts");
+    assert.match(summary, /6 of 12 people used this feature/i, "the printable feature review carries observed usage counts");
     assert.match(summary, /does not show.*cause/i, "the report separates usage from feature impact");
     assert.match(summary, /Your file shaped the starting customer mix/i);
     assert.doesNotMatch(summary, /Your data did not replace any of them/i);
