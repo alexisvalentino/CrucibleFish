@@ -494,7 +494,6 @@ test("the report renders from the view model with its limits and provenance", as
   try {
     const reportRoot = makeNode("main");
     const printButton = makeNode("button");
-    const previous = globalThis.document.querySelector;
     globalThis.document.querySelector = (selector) => (selector === "#reportRoot" ? reportRoot : selector === "#printReportBtn" ? printButton : null);
     globalThis.document.title = "";
     const { render, reportTick, reportAvailability, summaryParagraph, selectCustomerPaths, customerJourneySteps } = await import("../public/report.mjs");
@@ -694,5 +693,48 @@ test("the report renders from the view model with its limits and provenance", as
     assert.match(noPlan.join(" | "), /TEST/);
     assert.match(noPlan.join(" | "), /Show the idea to five target customers/);
     assert.match(noPlan.join(" | "), /No features or new ideas were added for this run/);
+  } finally { restore(); }
+});
+
+test("a pivot report puts baseline and changed outcomes beside each other", async () => {
+  const restore = installDom();
+  try {
+    const reportRoot = makeNode("main");
+    const printButton = makeNode("button");
+    globalThis.document.querySelector = (selector) => (selector === "#reportRoot" ? reportRoot : selector === "#printReportBtn" ? printButton : null);
+    globalThis.document.title = "";
+    const { render } = await import("../public/report.mjs");
+    const { view } = fixtureView();
+    render({ ...view, branch: { parentRunId: "baseline", forkTick: 0, label: "Offer same-day delivery" } }, 29, {
+      comparison: {
+        base: { id: "baseline", startupName: "MarketCart", summary: { day30Active: 52, day30Paying: 2 } },
+        variant: { id: "pivot", startupName: "MarketCart", summary: { day30Active: 55, day30Paying: 10 } },
+        forkTick: 0,
+        metrics: [
+          { metric: "day1Adoption", baseline: 10, variant: 10, delta: 0 },
+          { metric: "day14Active", baseline: 28, variant: 34, delta: 6 },
+          { metric: "day30Active", baseline: 52, variant: 55, delta: 3 },
+          { metric: "day30Paying", baseline: 2, variant: 10, delta: 8 },
+        ],
+      },
+    });
+    const text = [];
+    const walk = (node) => { if (node.textContent) text.push(node.textContent); for (const child of node.children || []) walk(child); };
+    walk(reportRoot);
+    const flat = text.join(" | ");
+    assert.match(flat, /How the change compared with the original/);
+    assert.match(flat, /Offer same-day delivery/);
+    assert.match(flat, /52%.*55%|52%\s*→\s*55%/);
+    assert.match(flat, /\+3 percentage points/);
+    assert.match(flat, /2.*10|2\s*→\s*10/);
+    assert.match(flat, /\+8 example customers/);
+    assert.match(flat, /one pair/i, "a single changed run is not presented as a reliable forecast");
+
+    reportRoot.children.length = 0;
+    render({ ...view, branch: { parentRunId: "missing-baseline", forkTick: 0, label: "Offer same-day delivery" } }, 29);
+    const missingComparison = [];
+    const walkMissing = (node) => { if (node.textContent) missingComparison.push(node.textContent); for (const child of node.children || []) walkMissing(child); };
+    walkMissing(reportRoot);
+    assert.match(missingComparison.join(" | "), /original run could not be loaded/i);
   } finally { restore(); }
 });

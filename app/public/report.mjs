@@ -484,6 +484,54 @@ function repeatRangeSection(view) {
   return box;
 }
 
+function branchComparisonSection(view, comparison) {
+  if (!view.branch) return null;
+
+  const changeName = view.branch.label || "The selected change";
+  const startDay = Number.isInteger(view.branch.forkTick) ? view.branch.forkTick + 1 : null;
+  const box = section("How the change compared with the original");
+  box.className += " rep-compare";
+  box.append(el("p", "rep-note", `${changeName}${startDay ? ` · starts on day ${startDay}` : ""}`));
+
+  if (!comparison?.metrics?.length) {
+    box.append(el("p", "rep-caveat", "The original run could not be loaded, so this report cannot show a side-by-side comparison. Reload the report to try again."));
+    return box;
+  }
+
+  const metrics = new Map(comparison.metrics.map((row) => [row.metric, row]));
+  const definitions = [
+    { key: "day30Active", title: "Still using it on day 30", unit: "percentage points", format: (value) => `${Math.round(value)}%` },
+    { key: "day30Paying", title: "Paying on day 30", unit: "example customers", format: (value) => String(Math.round(value)) },
+  ];
+  const grid = el("div", "rep-compare-grid");
+  let shown = 0;
+  for (const definition of definitions) {
+    const metric = metrics.get(definition.key);
+    if (!metric || !Number.isFinite(Number(metric.baseline)) || !Number.isFinite(Number(metric.variant))) continue;
+    const card = el("div", "rep-compare-metric");
+    card.append(el("h3", null, definition.title));
+    const values = el("p", "rep-compare-values");
+    values.append(
+      el("span", null, `Original ${definition.format(Number(metric.baseline))}`),
+      el("span", "rep-compare-arrow", "→"),
+      el("span", null, `Changed ${definition.format(Number(metric.variant))}`),
+    );
+    const rawDelta = Number(metric.delta);
+    const delta = Number.isFinite(rawDelta) ? rawDelta : Number(metric.variant) - Number(metric.baseline);
+    const deltaLabel = delta === 0 ? "No change" : `${delta > 0 ? "+" : ""}${Math.round(delta)} ${definition.unit}`;
+    card.append(values, el("p", "rep-compare-delta", deltaLabel));
+    grid.append(card);
+    shown += 1;
+  }
+  if (!shown) {
+    box.append(el("p", "rep-caveat", "The original run loaded, but it does not contain comparable day 30 results."));
+    return box;
+  }
+  box.append(grid);
+  box.append(el("p", "rep-caveat", "This is one pair of computer-made runs. It shows what happened under the changed assumption in this run; it does not prove a real feature effect. Repeat both versions and check them with real customers before treating the difference as reliable."));
+  return box;
+}
+
 function render(view, tick, extra = {}) {
   const root = $("#reportRoot");
   if (!root) throw new Error("The report page has no root element.");
@@ -534,6 +582,9 @@ function render(view, tick, extra = {}) {
     decisionRule: view.brief?.realWorldTestRule || "",
     example: Boolean(view.fixture),
   }));
+
+  const branchComparison = branchComparisonSection(view, extra.comparison);
+  if (branchComparison) root.append(branchComparison);
 
   // The paragraph a reader can quote without having read the rest.
   const summary = section("Summary");
@@ -700,6 +751,13 @@ async function boot() {
     } catch {
       triageError = true;
     }
+    let comparison = null;
+    if (view.branch?.parentRunId) {
+      try {
+        const response = await fetch(`/api/runs/${encodeURIComponent(runId)}/compare`);
+        if (response.ok) comparison = await response.json();
+      } catch { /* The rest of the report remains available if the original cannot be loaded. */ }
+    }
     const tick = reportTick(view.series.length, params.get("tick"));
     const customerPaths = selectCustomerPaths(view, tick);
     const customerJourneys = await Promise.all(customerPaths.map(async (path) => {
@@ -713,7 +771,7 @@ async function boot() {
         return path;
       }
     }));
-    render(view, tick, { triage, triageError, degradedEvents, customerJourneys });
+    render(view, tick, { triage, triageError, degradedEvents, customerJourneys, comparison });
   } catch (error) {
     root.setAttribute("aria-busy", "false");
     root.textContent = "";
