@@ -710,6 +710,8 @@ test("public-source search applies edits, keeps AI search opt-in, and caches cit
   const first = await post("/api/signals/collect", { brief, plan: editedPlan });
   assert.equal(first.status, 200);
   const firstBody = await first.json();
+  assert.ok(Array.isArray(firstBody.items), "live search returns its cited items for the source list");
+  assert.ok(Array.isArray(firstBody.series), "live search returns trend points for the chart");
   assert.equal(webRequests.length, 0, "general web search is off unless the user checks it");
   assert.ok(!firstBody.sources.some((source) => source.id === "web-search"));
   assert.ok(!publicRequests.some((url) => url.includes("itunes.apple.com")), "non-mobile B2B research skips the app store");

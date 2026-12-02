@@ -75,6 +75,7 @@ export async function collect(query = {}, { fetch } = {}) {
   const articles = [...new Set([query.article, ...(Array.isArray(query.articles) ? query.articles : [])].filter(Boolean))].slice(0, 6);
   let lastNote = "No related Wikipedia page had views in this date range.";
   let sawRelevantPage = false;
+  let sourceError = null;
   const tried = new Set();
   const relevantArticles = query.search ? articles.filter((article) => isSearchRelevant(query.search, article.replaceAll("_", " "))) : articles;
   if (query.search && !relevantArticles.length) lastNote = "No closely related Wikipedia topic page was found for this phrase.";
@@ -104,12 +105,13 @@ export async function collect(query = {}, { fetch } = {}) {
     let discovered = [];
     try { discovered = await relatedArticles(fetch, query.search); }
     catch (error) {
-      if (error.message !== "HTTP 404") lastNote = `Wikipedia's topic search was unavailable (${error.message}). ${lastNote}`;
+      sourceError = error;
+      lastNote = `Wikipedia's topic search was unavailable (${error.message}).`;
     }
     // The title names the trend being graphed. A matching excerpt alone can be
     // a passing mention on an otherwise unrelated article, so it cannot qualify.
     const relevantDiscovered = discovered.filter((result) => isSearchRelevant(query.search, result.title));
-    if (!relevantArticles.length && !relevantDiscovered.length) {
+    if (!sourceError && !relevantArticles.length && !relevantDiscovered.length) {
       lastNote = "No closely related Wikipedia topic page was found for this phrase.";
     }
     for (const { title } of relevantDiscovered) {
@@ -120,6 +122,7 @@ export async function collect(query = {}, { fetch } = {}) {
       try { points = await pageviews(fetch, { project, agent, article, start, end }); }
       catch (error) {
         if (error.message === "HTTP 404") continue;
+        sourceError = error;
         lastNote = String(error.message || error);
         break;
       }
@@ -131,10 +134,11 @@ export async function collect(query = {}, { fetch } = {}) {
         status: okStatus(points.length, { note: `Showing a related topic page: ${title}. This is attention to a topic, not demand for the product.` }),
       };
     }
-    if (query.search && !sawRelevantPage && !relevantDiscovered.length) {
+    if (!sourceError && query.search && !sawRelevantPage && !relevantDiscovered.length) {
       lastNote = "No closely related Wikipedia topic page was found for this phrase.";
     }
   }
 
-  return { items: [], series: [], status: failedStatus(new Error("no related page had views"), { note: lastNote.replace(/; trying the next related page\.$/, ".") }) };
+  if (sourceError) return { items: [], series: [], status: failedStatus(sourceError, { note: lastNote }) };
+  return { items: [], series: [], status: okStatus(0, { note: lastNote.replace(/; trying the next related page\.$/, ".") }) };
 }

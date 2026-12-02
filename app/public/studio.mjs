@@ -985,6 +985,21 @@ async function loadDemoSignals(key) {
   }
 }
 
+async function editSignalSearch() {
+  state.signals.result = null;
+  state.signals.selected = null;
+  state.signals.error = null;
+  renderAlt();
+  if (!state.signals.plan) {
+    try {
+      await loadSignalPlan();
+    } catch (error) {
+      state.signals.error = error.message;
+    }
+    renderAlt();
+  }
+}
+
 async function loadFindings({ recompute = false } = {}) {
   if (!state.view || state.findings.loading) return;
   const runId = state.view.id;
@@ -1037,6 +1052,7 @@ function renderAlt() {
       })(),
       onCollect: collectSignals,
       onDemo: loadDemoSignals,
+      onEditSearch: editSignalSearch,
       onSearchChange: (value) => {
         if (!state.signals.plan) return;
         state.signals.plan.search = value;

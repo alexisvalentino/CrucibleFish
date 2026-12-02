@@ -195,7 +195,7 @@ function sourcesCard(sources, sample = false) {
     sample ? "Example sources" : "Sources checked",
     sample
       ? "These sources are shown as examples; no live search was run."
-      : list0.filter((source) => source.ok).length + " of " + list0.length + " returned information.",
+      : list0.filter((source) => source.ok).length + " of " + list0.length + " " + (list0.length === 1 ? "source" : "sources") + " checked successfully.",
   );
   const list = el("div", "sig-sources");
   for (const source of list0) {
@@ -381,6 +381,15 @@ export function renderSignals(state, handlers) {
     head.append(el("span", "sig-mode " + (result.demo ? "demo" : "live"), result.demo ? "sample" : "collected"));
   }
   wrap.append(head);
+
+  if (result) {
+    const actions = el("div", "sig-actions");
+    const searchAgain = el("button", "button secondary", "Search again");
+    searchAgain.type = "button";
+    searchAgain.addEventListener("click", () => options.onEditSearch?.());
+    actions.append(searchAgain);
+    wrap.append(actions);
+  }
 
   if (data.error) wrap.append(el("div", "inline-error", data.error));
   if (data.loading) wrap.append(el("p", "sig-hint", "Searching public sources…"));

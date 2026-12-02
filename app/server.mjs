@@ -406,6 +406,8 @@ export function createAppServer(options = {}) {
             plan: outcome.plan,
             sources: outcome.sources,
             stored: outcome.stored,
+            items: outcome.items,
+            series: outcome.series,
             brief: outcome.brief,
           });
         } catch (error) {

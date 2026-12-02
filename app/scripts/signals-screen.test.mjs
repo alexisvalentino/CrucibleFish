@@ -72,6 +72,52 @@ test("the live source screen explains filtered results without repeating the cou
   } finally { globalThis.document = previous; }
 });
 
+test("a successful source search with no match is not labelled unavailable", () => {
+  const previous = globalThis.document;
+  globalThis.document = { createElement: makeNode, createElementNS: (_ns, tag) => makeNode(tag) };
+  try {
+    const node = renderSignals({ signals: {
+      plan: null,
+      loading: false,
+      error: null,
+      tapes: [],
+      result: {
+        demo: false,
+        sources: [{ id: "wikimedia", ok: true, fetched: 0, note: "No closely related Wikipedia topic page was found for this phrase." }],
+        items: [], series: [],
+        brief: { coverage: { statements: [], citable: 0, series: 0, distinctSources: 0 }, trends: [], themes: [], incumbents: [], quotes: [], markdown: "" },
+      },
+    } }, { tapes: [] });
+    const text = flatten(node).join(" ");
+    assert.match(text, /1 of 1 source checked successfully/);
+    assert.match(text, /0 items found/);
+    assert.match(text, /No closely related Wikipedia topic page was found/);
+    assert.doesNotMatch(text, /Could not check/);
+  } finally { globalThis.document = previous; }
+});
+
+test("a completed public-source search can return to the editable search plan", () => {
+  const previous = globalThis.document;
+  globalThis.document = { createElement: makeNode, createElementNS: (_ns, tag) => makeNode(tag) };
+  try {
+    let returnedToSearch = false;
+    const node = renderSignals({ signals: {
+      plan: { search: "pet health records", terms: ["pet", "health", "records"] },
+      loading: false,
+      error: null,
+      tapes: [],
+      result: { demo: false, sources: [], items: [], series: [], brief: { coverage: { statements: [], citable: 0, series: 0, distinctSources: 0 }, trends: [], themes: [], incumbents: [], quotes: [], markdown: "" } },
+    } }, { tapes: [], onEditSearch: () => { returnedToSearch = true; } });
+    const elements = [];
+    const visit = (entry) => { elements.push(entry); for (const child of entry.children || []) visit(child); };
+    visit(node);
+    const button = elements.find((entry) => entry.tagName === "BUTTON" && entry.textContent === "Search again");
+    assert.ok(button, "the results view offers a recoverable search action");
+    button.listeners.click();
+    assert.equal(returnedToSearch, true);
+  } finally { globalThis.document = previous; }
+});
+
 test("the source search phrase is editable and optional AI search is clearly gated", () => {
   const previous = globalThis.document;
   globalThis.document = { createElement: makeNode, createElementNS: (_ns, tag) => makeNode(tag) };

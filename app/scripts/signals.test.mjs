@@ -107,7 +107,8 @@ test("the wikimedia connector turns pageviews into a series with a source", asyn
   assert.match(series.url, /pageviews\.wmcloud\.org/);
 
   const empty = await wikimedia.collect({ article: "Nothing_Here" }, { fetch: async () => ({ status: 200, body: JSON.stringify({ items: [] }) }) });
-  assert.equal(empty.status.ok, false);
+  assert.equal(empty.status.ok, true, "a successful pageview check with no points is a no-result, not an outage");
+  assert.equal(empty.status.fetched, 0);
   assert.match(empty.status.note, /no views|empty/);
 });
 
@@ -144,9 +145,19 @@ test("Wikimedia does not turn an unrelated search result into a topic trend", as
   };
   const result = await wikimedia.collect({ article: "Bank_Feed_Reconciliation", search: "bank feed reconciliation", project: "en.wikipedia" }, { fetch });
   assert.equal(result.series.length, 0);
-  assert.equal(result.status.ok, false);
+  assert.equal(result.status.ok, true, "a completed search with no relevant article is not a source outage");
+  assert.equal(result.status.fetched, 0);
   assert.match(result.status.note, /no closely related Wikipedia topic/i);
   assert.equal(asked.some((url) => url.includes("pageviews/per-article") && (/\/Canada\//.test(url) || /\/Bank\//.test(url))), false, "unrelated article views are never requested, even when a snippet contains the terms");
+});
+
+test("Wikimedia still reports a failed source when its topic search is unavailable", async () => {
+  const fetch = async (url) => String(url).includes("w/api.php")
+    ? { status: 500, headers: {}, body: "" }
+    : { status: 404, headers: {}, body: "" };
+  const result = await wikimedia.collect({ article: "Bank_Feed_Reconciliation", search: "bank feed reconciliation" }, { fetch });
+  assert.equal(result.status.ok, false);
+  assert.match(result.status.note, /topic search was unavailable.*HTTP 500/i);
 });
 
 test("the itunes connector reports incumbents with their real prices", async () => {
