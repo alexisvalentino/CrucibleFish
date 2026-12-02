@@ -12,6 +12,7 @@ import { buildPopulation, buildGraph } from "../lib/world/sample.mjs";
 import { neutralSegments } from "../lib/world/segments.mjs";
 import { exampleBrief } from "../lib/fixture-run.mjs";
 import { parseCustomerJson } from "../public/customer-data.mjs";
+import { missingInputNote } from "../public/setup.mjs";
 
 async function fixture(t, dependencies = {}) {
   const sessionsDir = fs.mkdtempSync(path.join(os.tmpdir(), "cruciblefish-http-"));
@@ -82,6 +83,15 @@ test("website discovery fills only what the page provides and maps bad URLs to 4
     method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({}),
   });
   assert.equal(bad.status, 400);
+});
+
+test("setup calls out missing price, business model, and location before launch", () => {
+  const missing = missingInputNote({});
+  assert.match(missing, /Not provided: business model, price, and location/i);
+  assert.match(missing, /broad assumptions/i);
+  assert.match(missing, /Optional details/i);
+  assert.match(missingInputNote({ businessModel: "Subscription" }), /price and location/i);
+  assert.equal(missingInputNote({ businessModel: "Subscription", proposedPricing: "$12/month", targetGeography: "Singapore" }), "");
 });
 
 test("customer-data runs store only a validated aggregate and start from its observed status mix", async (t) => {
@@ -159,6 +169,10 @@ test("browser modules and the app shell are served with executable MIME types", 
   assert.match(shellHtml, /value="customer-data"/);
   assert.match(shellHtml, /id="customerDataFile"/);
   assert.match(shellHtml, /Download example JSON/);
+  assert.match(shellHtml, /id="setupAssumptionNote"[^>]*hidden/);
+  assert.match(shellHtml, /100 computer-made customers over 30 days/i);
+  assert.match(shellHtml, /100 fictional profiles start with the status/i);
+  assert.match(shellHtml, /Optional details: business model, price, location, and research/i);
   assert.match(shellHtml, /The original rows are not saved/);
   assert.match(shellHtml, /pane-label-compact/);
   assert.match(shellHtml, /aria-label="Ask about this run" title="Ask about this run"/);

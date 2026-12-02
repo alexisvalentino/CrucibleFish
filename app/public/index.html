@@ -225,17 +225,17 @@
             <label class="check-field">
               <input type="radio" name="runMode" value="rules" checked>
               <span><strong>Free practice run</strong>
-                <small>Quick and free. Uses general example customers. Your notes do not change the customer groups; uploaded numbers can replace some starting estimates.</small></span>
+                <small>Free: 100 computer-made customers over 30 days, using simple rules. Your notes do not change the groups; measured totals can replace some starting estimates.</small></span>
             </label>
             <label class="check-field">
               <input type="radio" name="runMode" value="model">
               <span><strong>AI-assisted run — provider may charge</strong>
-                <small>AI helps choose what example customers do each day. It uses the same general groups as the free run. Your provider may charge for up to 100 requests. If AI stops working or the limit is reached, simple rules finish the run and the report says so.</small></span>
+                <small>100 computer-made customers over 30 days. AI helps decide what they do; your provider may charge for up to 100 requests. If AI stops or reaches its limit, simple rules finish the run.</small></span>
             </label>
             <label class="check-field">
               <input type="radio" name="runMode" value="customer-data">
               <span><strong>Use existing customer data</strong>
-                <small>Start with fictional profiles shaped by your customers’ current status and recent activity. The next 30 days are simulated with simple rules. No AI requests.</small></span>
+                <small>100 fictional profiles start with the status and any recent activity from your file. Simple rules simulate the next 30 days; no AI requests.</small></span>
             </label>
           </div>
           <section class="customer-data-panel setup-step" id="customerDataSetup" aria-labelledby="customerDataTitle" hidden>
@@ -281,11 +281,12 @@
             <summary>Run details</summary>
             <dl class="plan-facts" id="planFacts"></dl>
           </details>
+          <p class="setup-note setup-assumption-note" id="setupAssumptionNote" hidden></p>
           <div class="inline-error" id="setupError" role="alert" hidden></div>
         </section>
 
         <details class="setup-more" id="setupMore">
-          <summary>Add research or business details (optional)</summary>
+          <summary>Optional details: business model, price, location, and research</summary>
           <div class="setup-more-body">
             <section class="setup-step" aria-labelledby="stepEvidence">
               <h2 id="stepEvidence">Research and notes</h2>

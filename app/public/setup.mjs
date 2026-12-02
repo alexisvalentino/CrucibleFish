@@ -35,6 +35,22 @@ let founderRates = {};
 let customerArchetypes = null;
 let customerFileReadToken = 0;
 
+function naturalList(items) {
+  if (items.length < 2) return items[0] || "";
+  if (items.length === 2) return `${items[0]} and ${items[1]}`;
+  return `${items.slice(0, -1).join(", ")}, and ${items.at(-1)}`;
+}
+
+export function missingInputNote(input = {}) {
+  const missing = [
+    ["businessModel", "business model"],
+    ["proposedPricing", "price"],
+    ["targetGeography", "location"],
+  ].filter(([key]) => !String(input?.[key] ?? "").trim()).map(([, label]) => label);
+  if (!missing.length) return "";
+  return `Not provided: ${naturalList(missing)}. The run uses broad assumptions for these details. Add them under Optional details if they matter.`;
+}
+
 function settings() {
   return {
     apiKey: $("#apiKey").value.trim(),
@@ -106,6 +122,11 @@ function pivotLine() {
 }
 
 async function renderPlan() {
+  const missingNote = $("#setupAssumptionNote");
+  if (missingNote) {
+    missingNote.textContent = missingInputNote(collect());
+    missingNote.hidden = !missingNote.textContent;
+  }
   const facts = $("#planFacts");
   facts.textContent = "";
   const add = (label, value) => {
@@ -652,6 +673,9 @@ export function initSetup({ onStarted, onStopped, onError }) {
   // Typing a plan item changes what the run will return, so the estimate says so
   // before the button is pressed rather than after the money is spent.
   for (const selector of ["#currentPlan", "#futurePlan"]) {
+    $(selector)?.addEventListener("input", renderPlan);
+  }
+  for (const selector of ["#businessModel", "#proposedPricing", "#targetGeography"]) {
     $(selector)?.addEventListener("input", renderPlan);
   }
 
