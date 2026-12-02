@@ -1,0 +1,96 @@
+# Requirements-to-build tracker
+
+This tracker maps the Customer Simulation Platform requirements to Cruciblefish's current product and records a staged path to a dependable end-to-end simulator. It complements the engineering phases in [the build plan](README.md); it does not replace them.
+
+Last reviewed: 2026-12-02  
+Source requirements: the three-page Customer Simulation Platform solution requirements document and the supplied SimuMarket terminal screenshot.
+
+## How to use this tracker
+
+- Keep each item open until its acceptance check is evidenced in code, a test, a rendered screen, or a saved QA note.
+- Update the status and evidence when work lands. `In progress` means implementation or verification is underway; `Decision-gated` means evidence or a product decision is needed before building it.
+- `Complete` means every acceptance check in that row has evidence recorded below.
+- The PDF is a reference. Its proposed stack and sample sizes are not automatically product requirements. Predictions must stay separate from recommendations, causal effects, and real customer evidence.
+
+## What we will adopt, adapt, or gate
+
+| Reference idea | Product decision | Current position |
+|---|---|---|
+| Structured zero-to-one inputs and a baseline-versus-pivot mode | Adopt. Keep the founder's pitch, audience, price, current features, and proposed changes visible before a run. Compare one change at a time against an unchanged baseline. | Setup accepts a pitch, audience, geography, price, up to five current features, and two future ideas. Branching and range comparison exist; end-to-end feature-level A/B evidence still needs verification. |
+| Grounding in live public discussion and search data | Adapt. Use relevant, cited public sources with clear retrieval dates, tier labels, source-specific failures, and explicit provider opt-in. Do not imply that a public post is a customer interview. | Keyless connectors and a cited signal brief exist. The default search plan and source relevance need repair; general AI web search is optional and may be billed. |
+| 1,000–5,000 customer agents per cohort | Gate behind performance, cost, and validity evidence. A larger synthetic population does not create more real-world evidence or guarantee statistical significance. | Standard runs use 100 agents; deep runs use 300; the server currently caps runs at 400. |
+| RAG over current customer discourse | Gate until source rights, privacy, retention, retrieval relevance, and prompt-injection boundaries are defined and tested. Keep evidence sourced and inspectable. | Public-source material is scrubbed and cited; there is no live vector database. |
+| Fear & Greed score, narrative velocity, linear regression | Adapt. Define and validate any sentiment measure before naming it or showing it as a decision signal. Keep sentiment, adoption, churn risk, and external search trends as separate measures. | The engine reports lifecycle stages and ranges; it has no validated sentiment index or regression forecast. |
+| Monte Carlo P10/P50/P90 adoption curves | Adopt the uncertainty view, but describe exactly what varies and how many repeats were run. Never call five repeated runs “thousands.” | The ensemble engine reports P10/P50/P90-style bands from 2–12 replicates (default 5). The report and dashboard must show replicate count and sample limits beside the band. |
+| Dark, high-density terminal with ticker, central charts, cohorts, feature matrix, and live feed | Adopt as a layout reference, adapted to the evidence the app actually records. Keep readable labels, keyboard access, responsive layouts, and visible synthetic-data caveats. | The studio already has a dark terminal, run tape, population lenses, timeline, inspector, event feed, and React charts. The cohort/feature comparison hierarchy and real-browser checks remain open. |
+| React/Next.js, ECharts, scraping services, vector/time-series databases | Treat as suggested options, not a mandate. Keep the current local-first architecture unless a measured product need justifies a migration or new service. | The server is local Node.js; React is used for chart components. Automated tests must stay offline and must not call paid providers. |
+
+## Active build tracker
+
+### Stage 0 — trustworthy demos and public-source search
+
+| ID | Task and acceptance check | Status | Evidence / next action |
+|---|---|---|---|
+| R0-01 | Make PawsMatch's pitch, price, current features, future ideas, simulated messages, source-search plan, and report describe one consistent mobile pet-care concept. Label all customer behavior as synthetic. | In progress | Demo wording was corrected, but current feature-to-message decisions and live public-source relevance still need a full pass. |
+| R0-02 | Make Tallyline's pitch, business model, price, current features, future ideas, simulated messages, source-search plan, and report describe the same small-firm accounting product. No spreadsheet feature may contradict the “without a spreadsheet” pitch. | In progress | Current feature list was changed; the first feature needs a truthful label that still matches the actual simulated messages. |
+| R0-03 | An edited main search phrase updates every affected source query, article candidate, storefront context, and result label. Clearing or invalid input must give a recoverable message rather than silently using stale terms. | Complete | Query-plan and HTTP tests prove edits reach the sources, blank searches return 400, and an empty Wikipedia plan never falls back to an unrelated default article. |
+| R0-04 | Select sources by product and audience. Skip app-store results for non-mobile B2B products; show an honest empty/unavailable note when a source has no relevant items. | Complete | Live keyless checks on PawsMatch kept 15 close App Store matches and skipped 9; no close Wikipedia page was graphed. Tallyline skipped the App Store, kept 3 bank-feed/accounting discussions, and showed no unrelated Wikipedia trend. Connector and screen tests cover empty and filtered results. |
+| R0-05 | AI web search runs only after an explicit opt-in, uses the selected OpenAI connection, returns source links with clearly labelled AI summaries, and reports provider errors without losing keyless results. | Complete | HTTP tests verify opt-in, selected connection, source links, cached repeats, no-key fallback, and that keyless sources still work when AI search is off. The live AI provider path was not called. |
+| R0-06 | A demo run and its PDF use the same example brief, customer messages, feature verdicts, action steps, and synthetic-data caveat. Refresh stale saved demos when the example version changes. | In progress | Example version is being bumped; verify `/api/studio/runs`, triage, report HTML, and print output for both examples. |
+
+### Stage 1 — clear inputs and an honest run
+
+| ID | Task and acceptance check | Status | Evidence / next action |
+|---|---|---|---|
+| R1-01 | Before a run, collect or clearly mark as unknown: product name, plain-language pitch/value, target customer/cohort and location, price/business model, current features, and one optional feature or pivot to compare. | In progress | Most fields exist. Review requiredness, examples, and missing-value language against the PDF workflow. |
+| R1-02 | Explain the selected run mode, synthetic population size, duration, source assumptions, provider use, estimated calls, and user-visible cost limits before launch. | In progress | Setup has a cost estimate and explains rule/model modes; verify all facts and avoid implying market data tunes the population when it does not. |
+| R1-03 | A real run visibly progresses through its actual days and events; results stay unavailable until the engine completes, fails, or is cancelled. | In progress | SSE progress and completion handling exist; test completion, cancellation, provider interruption, reconnect, and partial-run behavior. |
+| R1-04 | Validate required fields and feature-list limits in both browser and server. Keep source upload and AI provider failures recoverable without discarding the brief. | In progress | Validation exists; test malformed, oversized, empty, and interrupted inputs through the real setup flow. |
+
+### Stage 2 — decision-quality results and feature comparisons
+
+| ID | Task and acceptance check | Status | Evidence / next action |
+|---|---|---|---|
+| R2-01 | Show one concise decision first, followed by what to keep testing, what to fix, what to prototype, and what not to cut yet. Each action points to recorded run evidence and an actionable real-customer check. | In progress | Founder-action triage and PDF summary exist; validate ordinary, weak-signal, mixed, and empty runs. |
+| R2-02 | For each cohort, show the denominator, the observed synthetic behavior, and the uncertainty. Do not present the cohort size as a real survey sample. | In progress | Segment lens and metric tables exist; verify denominator and uncertainty labels in screen and report. |
+| R2-03 | For feature/pivot comparisons, preserve the baseline and change only the chosen input. Use the same population and paired random seeds where applicable; report the replicate count and the range of differences. | In progress | Forks, interventions, ensembles, and comparison routes exist; verify the user flow and whether current comparisons are paired before calling them an A/B test. |
+| R2-04 | Any sentiment measure has a documented formula, input coverage, missing-data rule, and validation against observed outcomes before it affects a recommendation. | Decision-gated | The PDF's Fear & Greed label is not yet a validated metric. Do not surface it as a verdict until the definition and tests are agreed. |
+| R2-05 | Only show regression or adoption forecasts when there are enough timestamped observations to fit and check the model. Label whether inputs are real public signals, founder data, or synthetic runs. | Decision-gated | Current adoption ranges come from repeated synthetic runs, not a validated market forecast. Define a backtest before adding forecast language. |
+| R2-06 | Web report and PDF agree with the completed run, show the same verdict and next steps, cite support, disclose assumptions, and remain readable when printed. | In progress | Report and PDF are generated from app data; compare both examples and a user-created run after R0-06. |
+
+### Stage 3 — terminal-inspired UI and responsive use
+
+| ID | Task and acceptance check | Status | Evidence / next action |
+|---|---|---|---|
+| R3-01 | Reorganize the studio around a clear run header, adoption/range chart, cohort breakdown, feature-impact comparison, parameters, and customer-event feed, using only measures the engine supports. | In progress | The existing studio is already dark and terminal-like; inspect the rendered desktop screen before changing its structure. |
+| R3-02 | Charts name their measure, units, period, cohort, and replicate count; uncertainty bands have a separate label and are not mistaken for observed customers. | In progress | React chart components exist; audit axes, legends, empty states, and screen-reader equivalents. |
+| R3-03 | Complete the main setup → progress → decision → report flow at 1440px, 1280px, tablet/iPad width, and 390px mobile without clipped controls or unreadable tables. | In progress | The public-information plan and reports were checked at a 319px in-app viewport; desktop and tablet widths, plus the new-run flow, still need browser evidence. |
+| R3-04 | Use familiar plain-language labels in the founder path while keeping precise source/metric definitions available beside technical details. | In progress | Existing UI still contains technical terms; review customer, public information, patterns, report, setup, and result screens as one flow. |
+
+### Stage 4 — sources, scientific validation, and scale
+
+| ID | Task and acceptance check | Status | Evidence / next action |
+|---|---|---|---|
+| R4-01 | Each live source has documented terms, supported use, query limits, provenance, retrieval time, expiry, and a fixture. Unsupported or unavailable sources degrade clearly. | In progress | Three keyless connectors exist; complete live-source verification and relevance checks before adding more. |
+| R4-02 | Continuous ingestion and retrieval-augmented agent context have an approved source policy, data-retention rule, PII controls, injection handling, and retrieval-quality evaluation. | Decision-gated | The PDF suggests crawlers, embeddings, and a vector store. Keep manual/explicit collection until these conditions are settled. |
+| R4-03 | Benchmark 100, 300, and 400 agents locally, record time/memory/event size, and enforce cancellation and provider-call ceilings. Increase the limit only after measured capacity and useful validity evidence. | Not started | Current server cap is 400; the PDF's 1,000–5,000 target is not a promise of accuracy. |
+| R4-04 | Establish outcome definitions and a consented, pseudonymous actuals format before model fitting. Keep missing outcomes distinct from negative outcomes. | Not started | The customer prediction roadmap defines this direction; connect it to the intake and data-management plan. |
+| R4-05 | Compare every predictive model with a simple baseline on later, held-out cohorts. Report sample size, Brier score/log loss, calibration, subgroup errors, drift, and abstention conditions. | Not started | No neural or regression model is called predictive until this backtest exists. |
+| R4-06 | Add neural customer-behavior models only if representative longitudinal data is sufficient and they outperform a simple baseline on held-out outcomes. | Decision-gated | This is a future research stage, not a current capability. |
+
+### Stage 5 — completion and release evidence
+
+| ID | Task and acceptance check | Status | Evidence / next action |
+|---|---|---|---|
+| R5-01 | Keep automated tests hermetic: mock provider and source calls, use dummy keys, and prove the sample/demo path never writes live evidence. | In progress | Existing tests use mocks; extend coverage for the new search route and demo refresh. |
+| R5-02 | Complete a browser pass of setup, a rule run, an AI-assisted run when a provider is configured, a pivot comparison, findings, public-source search, and PDF export. Record what could not be checked. | In progress | The dev server is running at `http://localhost:4740`. Browser checks covered example navigation, public-search planning, and reports; live keyless connectors were checked directly. A real setup/run/pivot and browser PDF-export pass remain open. |
+| R5-03 | Update the README with the actual setup path, AI/key configuration, search options, run limits, demo labels, report export, and research limits. | Not started | Revisit after the workflows stabilize. |
+| R5-04 | Release only when tests, syntax checks, keyless demo, provider-mocked flows, source fallback, responsive browser checks, and known-limit notes pass. | Not started | Final gate for the whole build. |
+
+## Current execution order
+
+1. Close R0-01 through R0-06: accurate examples, usable public-source search, tested demo/report parity.
+2. Verify R1-01 through R1-04 and R2-01 through R2-06 across a new simulation and a feature/pivot comparison.
+3. Reshape the existing terminal UI around the image's information hierarchy, then verify desktop, tablet, and mobile.
+4. Implement the research and scale work only behind the scientific and privacy gates above.
+5. Complete the browser, regression, documentation, and release checks.

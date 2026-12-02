@@ -13,6 +13,7 @@ This folder holds the analysis of the current project and the end-to-end plan fo
 | [02-data-sources.md](02-data-sources.md) | Real-world connectors, what was verified, the connector contract. |
 | [03-decisions.md](03-decisions.md) | Twelve choices made on your behalf with a recommended default each. **Review these before starting Phase 0.** |
 | [phases/](phases/) | One file per phase with tasks, exit criteria and risks. |
+| [requirements-build-tracker.md](requirements-build-tracker.md) | Requirement-by-requirement tracker for the customer-simulation PDF and the supplied terminal UI reference, with current gaps, acceptance checks, and build order. |
 
 ## The finding in four lines
 
@@ -94,6 +95,7 @@ If you want the earliest visible change, Phase 0 then Phase 1 gets to M1 without
 ## How to track
 
 - Each task is a checkbox with an ID (`P4-08`). Tick it in the phase file when its "Done when" line is true.
+- Use [requirements-build-tracker.md](requirements-build-tracker.md) to track alignment with the newer simulation requirements and UX/UI reference. Keep its status synchronized with the phase work; do not mark research gates complete on the strength of synthetic simulations alone.
 - Update the phase's Status (`Not started` → `In progress` → `Done`) and Progress count, then the tracker table above.
 - Add a dated line to the phase's Progress log for anything that changed scope or surprised you.
 - A phase is done when its exit criteria hold, not when all boxes are ticked.

@@ -1,6 +1,7 @@
 # CrucibleFish roadmap
 
 The end-to-end build plan, with task IDs and progress, now lives in **[docs/](docs/)**. Start at [docs/README.md](docs/README.md).
+The requirements and terminal-reference overlay is tracked in [docs/requirements-build-tracker.md](docs/requirements-build-tracker.md).
 
 This file records direction only. Where it disagrees with `docs/`, the plan wins.
 
