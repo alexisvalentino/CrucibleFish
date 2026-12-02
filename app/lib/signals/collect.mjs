@@ -32,8 +32,12 @@ export function connectorQuery(id, plan = {}) {
   }
   if (id === "itunes-search") return { term: plan.storeQuery || plan.search || plan.terms?.[0] || "", country: plan.storefront || "us" };
   if (id === "hackernews") {
-    const terms = String(plan.search || "").split(/\s+/).filter(Boolean).slice(0, 3);
-    return { terms: terms.length ? terms : (plan.terms || []).slice(0, 3) };
+    const terms = String(plan.search || "").split(/\s+/).filter(Boolean).slice(0, 5);
+    const brief = plan.brief || {};
+    return {
+      terms: terms.length ? terms : (plan.terms || []).slice(0, 3),
+      context: String(brief.targetCustomer || plan.audience || "").trim(),
+    };
   }
   if (id === "web-search") {
     const brief = plan.brief || {};
@@ -53,7 +57,7 @@ export function connectorQuery(id, plan = {}) {
   return plan;
 }
 
-/** Keep app-store comparisons out of clearly non-mobile B2B research. */
+/** Skip app stores for explicit web products and non-mobile B2B tools. */
 export function connectorsForBrief(brief = {}, { webSearch = null } = {}) {
   const customer = String(brief.targetCustomer || "").toLowerCase();
   const business = String(brief.businessModel || "").toLowerCase();
@@ -61,8 +65,9 @@ export function connectorsForBrief(brief = {}, { webSearch = null } = {}) {
   const clearlyB2B = /\b(accounting|bookkeeping|audit|law|consulting)\b/.test(customer)
     || /\b(per seat|small firms|companies pay|businesses pay)\b/.test(business);
   const mobileProduct = /\b(mobile|iphone|ipad|android|ios)\b.{0,32}\bapp\b/i.test(product);
+  const explicitWebProduct = /\b(website|web site|web page|booking page|web app|browser-based|desktop tool)\b/i.test(product);
   const selected = [wikimedia];
-  if (!clearlyB2B || mobileProduct) selected.push(itunes);
+  if (mobileProduct || (!explicitWebProduct && !clearlyB2B)) selected.push(itunes);
   selected.push(hackernews);
   if (webSearch) selected.push(webSearch);
   return selected;

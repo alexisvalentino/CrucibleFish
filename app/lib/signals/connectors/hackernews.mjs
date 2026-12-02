@@ -21,14 +21,35 @@ export const meta = {
 
 const BASE = "https://hn.algolia.com/api/v1/search";
 
-const STOPWORDS = new Set(["the", "a", "an", "for", "and", "or", "to", "of", "in", "on", "with", "that", "this", "is", "are", "be", "it", "we", "our", "your", "you", "from", "by", "at", "as", "how", "why", "what"]);
+const STOPWORDS = new Set([
+  "the", "a", "an", "for", "and", "or", "to", "of", "in", "on", "with", "that", "this", "is", "are", "be", "it", "we", "our", "your", "you", "from", "by", "at", "as", "how", "why", "what",
+  "independent", "local", "city", "customer", "customers", "people", "user", "users", "consumer", "consumers", "business", "businesses", "startup",
+]);
 
-/** Every meaningful term in the query must appear in the hit, or it is noise. */
-export function isRelevant(hit, terms) {
-  const haystack = `${hit.title || ""} ${hit.story_text || ""} ${hit.comment_text || ""}`.toLowerCase();
-  const wanted = terms.map((term) => String(term).toLowerCase()).filter((term) => term.length > 2 && !STOPWORDS.has(term));
+function normalizeWord(word) {
+  if (word.length > 5 && word.endsWith("ies")) return `${word.slice(0, -3)}y`;
+  if (word.length > 4 && word.endsWith("s") && !word.endsWith("ss")) return word.slice(0, -1);
+  return word;
+}
+
+function wordsIn(value) {
+  return new Set((String(value || "").toLowerCase().match(/[a-z0-9]+/g) || []).map(normalizeWord));
+}
+
+function meaningfulWords(value) {
+  return [...wordsIn(value)].filter((word) => word.length > 2 && !STOPWORDS.has(word));
+}
+
+/** Match the idea phrase and, when known, a customer or offer detail beyond the search words. */
+export function isRelevant(hit, terms, context = "") {
+  const text = `${hit.title || ""} ${hit.story_text || ""} ${hit.comment_text || ""}`;
+  const haystack = wordsIn(text);
+  const wanted = meaningfulWords(terms);
   if (!wanted.length) return true;
-  return wanted.some((term) => haystack.includes(term));
+  const matched = wanted.filter((term) => haystack.has(term));
+  if (matched.length < Math.min(2, wanted.length)) return false;
+  const contextTerms = meaningfulWords(context).filter((term) => !wanted.includes(term));
+  return !contextTerms.length || contextTerms.some((term) => haystack.has(term));
 }
 
 export function itemFromHit(hit, terms = []) {
@@ -44,7 +65,7 @@ export function itemFromHit(hit, terms = []) {
     proof: { points: hit.points ?? null, comments: hit.num_comments ?? null },
     // The terms this hit actually contains, so a theme is a match and not a guess.
     themes: terms
-      .filter((term) => String(term).length > 2 && `${hit.title || ""} ${hit.story_text || ""} ${hit.comment_text || ""}`.toLowerCase().includes(String(term).toLowerCase()))
+      .filter((term) => meaningfulWords(term).some((word) => wordsIn(`${hit.title || ""} ${hit.story_text || ""} ${hit.comment_text || ""}`).has(word)))
       .slice(0, 3),
   };
 }
@@ -62,12 +83,12 @@ export async function collect(query = {}, { fetch } = {}) {
   catch (error) { return { items: [], series: [], status: failedStatus(error) }; }
 
   const hits = Array.isArray(body?.hits) ? body.hits : [];
-  const relevant = hits.filter((hit) => isRelevant(hit, terms));
+  const relevant = hits.filter((hit) => isRelevant(hit, terms, query.context || query.audience));
   const items = relevant.map((hit) => itemFromHit(hit, terms)).filter((item) => item.title || item.text);
   const skipped = hits.length - relevant.length;
   const note = items.length
-    ? (skipped ? `${skipped} hits were unrelated to the terms` : "")
-    : "No matching discussions were found for these terms.";
+    ? (skipped ? `${skipped} results did not closely match your search and idea` : "")
+    : "No close discussions matched your search and idea.";
 
   return {
     items,

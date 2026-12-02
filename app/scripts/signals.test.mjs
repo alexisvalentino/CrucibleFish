@@ -64,6 +64,7 @@ test("a plan is derived from the brief without a model, and can be corrected", (
   assert.match(corrected.webSearch, /^bill splitting app /, "the broader search follows the edited phrase");
   assert.deepEqual(connectorQuery("itunes-search", corrected), { term: "bill splitting app", country: "ph" });
   assert.deepEqual(connectorQuery("hackernews", corrected).terms, ["bill", "splitting", "app"]);
+  assert.equal(connectorQuery("hackernews", { ...corrected, brief: BRIEF }).context, BRIEF.targetCustomer);
   assert.equal(connectorQuery("wikimedia", {}).article, "", "an empty plan never falls back to an unrelated mobile-payments trend");
 
   const cleared = editQueryPlan(plan, { search: "  " });
@@ -90,6 +91,13 @@ test("example search plans use a specific current product feature and the right 
   assert.equal(tally.storeSearchEnabled, false, "the B2B example is not sent to an irrelevant consumer app store");
   assert.doesNotMatch(JSON.stringify(connectorsForBrief(exampleBrief("tallyline")).map((connector) => connector.meta.id)), /itunes-search/i);
   assert.match(JSON.stringify(connectorsForBrief(exampleBrief("pawsmatch")).map((connector) => connector.meta.id)), /itunes-search/i);
+
+  const grooming = {
+    oneLinePitch: "A booking page for independent dog groomers.",
+    targetCustomer: "Independent dog groomers in Quezon City",
+    businessModel: "Groomers pay per completed booking.",
+  };
+  assert.doesNotMatch(JSON.stringify(connectorsForBrief(grooming).map((connector) => connector.meta.id)), /itunes-search/i, "a web booking page is not sent to an app store");
 });
 
 // ── P2-04/P2-05 · connectors against recorded fixtures ─────────────────────
@@ -208,8 +216,22 @@ test("the hackernews connector drops unrelated threads and scrubs the people in 
   assert.equal(ask.tier, "community");
   assert.ok(ask.proof.points > 0);
 
+  const groomingAudience = "Independent dog groomers in Quezon City";
+  assert.equal(hackernews.isRelevant(
+    { title: "MacBook battery replacement appointment on the same day" },
+    ["same", "day", "appointment", "slots"], groomingAudience,
+  ), false, "a phrase match without any target-customer overlap is not relevant evidence");
+  assert.equal(hackernews.isRelevant(
+    { title: "Scheduling same-day appointments for local dog groomers" },
+    ["same", "day", "appointment", "slots"], groomingAudience,
+  ), true, "a discussion must match the idea phrase and target customer");
+  assert.equal(hackernews.isRelevant(
+    { title: "Appointment scheduling by location", story_text: "How do you keep appointments from running late?" },
+    ["same", "day", "appointment", "slots"], groomingAudience,
+  ), false, "plural wording from the idea is not enough to count as customer-group relevance");
+
   const none = await hackernews.collect({ terms: ["pet", "health", "records"] }, { fetch: async () => ({ status: 200, headers: {}, body: JSON.stringify({ hits: [] }) }) });
-  assert.match(none.status.note, /no matching discussions/i);
+  assert.match(none.status.note, /no close discussions matched/i);
 });
 
 test("a connector that throws is degraded, not fatal", async () => {
@@ -405,10 +427,14 @@ test("a brief collects from every source and builds a citable brief with no mode
   const outcome = await collectForBrief({ brief: BRIEF, plan, fetch, store, connectors: [wikimedia, itunes, hackernews] });
   assert.equal(asked.length, 3, "one request per connector, no more");
   assert.equal(outcome.sources.filter((source) => source.ok).length, 3);
-  assert.ok(outcome.brief.coverage.citable >= 5);
+  const relevantDiscussions = outcome.items.filter((item) => item.source === "hackernews");
+  assert.equal(relevantDiscussions.length, 1, "only the discussion that also matches the idea's customer context is kept");
+  assert.match(relevantDiscussions[0].text, /groups of six/i);
+  assert.match(outcome.sources.find((source) => source.id === "hackernews").note, /did not closely match your search and idea/i);
+  assert.ok(outcome.brief.coverage.citable >= 4);
   assert.ok(outcome.brief.trends.length >= 1);
   assert.equal(outcome.brief.assumptionOnly, false);
-  assert.ok(outcome.stored.added >= 5, "the evidence is on disk, so the report can cite it later");
+  assert.ok(outcome.stored.added >= 4, "relevant evidence is on disk, so the report can cite it later");
   assert.equal(outcome.items.some((item) => /example\.com/.test(item.text || "")), false, "no email address survived collection");
 });
 
