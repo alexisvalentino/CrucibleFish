@@ -186,13 +186,13 @@ test("the triage screen shows feature verdicts, reasons, customer actions and em
     };
     const node = renderTriage(triage, {});
     const text = flatten(node).join(" | ");
-    assert.match(text, /Feature and idea suggestions/);
+    assert.match(text, /Current features and proposed change/);
     assert.match(text, /This run did not test each item separately/);
     assert.match(text, /Direction for now/);
     assert.match(text, /WAIT BEFORE PIVOT/);
     assert.match(text, /What the run shows/);
     assert.match(text, /Try both versions with five real customers/);
-    for (const title of ["What customers can use today", "Ideas to try next"]) assert.match(text, new RegExp(title));
+    for (const title of ["What customers can use today", "Change to compare"]) assert.match(text, new RegExp(title));
     assert.doesNotMatch(text, /What looked promising/, "patterns are listed on the Patterns screen, not repeated here");
     assert.match(text, /Community posts/);
     assert.match(text, /FOCUS NEXT/);
@@ -215,6 +215,31 @@ test("the triage screen shows feature verdicts, reasons, customer actions and em
     // A bucket with nothing in it still renders, with a sentence rather than a blank.
     const empty = renderTriage({ hasPivot: true, clicked: [], keep: [], narrow: [], remove: [] }, {});
     assert.match(flatten(empty).join(" "), /This run did not test/);
+  } finally {
+    globalThis.document = previous;
+  }
+});
+
+test("a current-features-only review does not imply a pivot or show an empty ideas section", () => {
+  const previous = globalThis.document;
+  globalThis.document = { createElement: makeNode, createElementNS: (_ns, tag) => makeNode(tag) };
+  try {
+    const node = renderTriage({
+      hasPivot: true,
+      current: "Community posts\nOffline mode",
+      future: "",
+      sentence: "This run did not test each current feature separately.",
+      decision: { word: "WAIT", title: "Check the current offer before changing direction.", reason: "Feature impact was not tested directly.", next: "Ask five customers to try it." },
+      direction: { word: "KEEP TESTING CURRENT OFFER", title: "Test today's offer before trimming features.", reason: "This run did not isolate feature use." },
+      planReview: { current: [{ text: "Community posts", verdict: "FOCUS NEXT", rationale: "A clue worth checking.", nextStep: "Watch five customers try it." }], proposed: [] },
+    }, {});
+    const text = flatten(node).join(" | ");
+    assert.match(text, /Current feature review/);
+    assert.match(text, /Community posts/);
+    assert.match(text, /KEEP TESTING CURRENT OFFER/);
+    assert.doesNotMatch(text, /Ideas to try next/);
+    assert.doesNotMatch(text, /No next ideas were listed/);
+    assert.doesNotMatch(text, /WAIT BEFORE PIVOT/);
   } finally {
     globalThis.document = previous;
   }

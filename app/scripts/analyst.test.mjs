@@ -676,6 +676,8 @@ test("a plan item the log does mention is exercised, not invented", async () => 
   const triage = planTriage({ run, brief: { currentPlan: mentioned, futurePlan: "" } });
   const lines = [...triage.keep, ...triage.narrow];
   assert.equal(lines.length, 1, "the item is assessed exactly once");
+  assert.equal(triage.direction.word, "KEEP TESTING CURRENT OFFER", "a current-feature review keeps the current offer as its direction");
+  assert.deepEqual(triage.planReview.proposed, [], "it does not invent a proposed pivot");
   assert.ok(lines[0].eventSeqs.length > 0, "and it names the events that mention it");
   assert.ok(!/No event/.test(lines[0].why), "the run did mention it");
   assert.ok(entry.seqs.every((seq) => run.events.some((event) => event.seq === seq)));

@@ -110,32 +110,46 @@ function legacyPlanReview(triage) {
 export function renderTriage(triage, context = {}) {
   const wrap = el("div", "tri");
   wrap.append(decisionCard(triage?.decision, { ...context, direction: triage?.direction }));
+  const review = triage?.planReview || legacyPlanReview(triage);
+  const hasCurrent = Boolean(String(triage?.current || "").trim()) || (review.current || []).length > 0;
+  const hasProposed = Boolean(String(triage?.future || "").trim()) || (review.proposed || []).length > 0;
+  const hasPlan = Boolean(triage?.hasPivot || hasCurrent || hasProposed);
+  const title = hasCurrent && !hasProposed
+    ? "Current feature review"
+    : hasCurrent && hasProposed
+      ? "Current features and proposed change"
+      : hasProposed
+        ? "Proposed idea review"
+        : "Feature and idea suggestions";
   const head = el("header", "tri-header");
-  head.append(el("h2", null, "Feature and idea suggestions"));
-  head.append(el("p", "tri-intro", triage?.hasPivot ? (triage?.sentence || NOTE) : "Add current features or future ideas when you start a run to get suggestions about what to keep, improve, or check with real customers."));
+  head.append(el("h2", null, title));
+  head.append(el("p", "tri-intro", hasPlan ? (triage?.sentence || NOTE) : "Add current features or future ideas when you start a run to get suggestions about what to keep, improve, or check with real customers."));
   wrap.append(head);
 
-  if (!triage?.hasPivot) {
+  if (!hasPlan) {
     wrap.append(el("p", "tri-empty", "No features or new ideas were added for this run. Add them before the next run to get suggestions about what to keep, improve, or check with real customers."));
     return wrap;
   }
 
-  const review = triage.planReview || legacyPlanReview(triage);
   const simulatedChange = (review.proposed || []).some((item) => item.verdict === "SCENARIO ONLY");
-  wrap.append(itemSection(
-    "What customers can use today",
-    "A clue in the run can point to something worth checking. It cannot prove that a feature caused a result.",
-    review.current || [],
-    "No current features were listed.",
-  ));
-  wrap.append(itemSection(
-    "Ideas to try next",
-    simulatedChange
-      ? "This what-if changed general customer-response assumptions; it did not model the feature itself. Compare it with the original, then check with customers."
-      : "These ideas were not tested in this run. Compare one at a time with today's offer before deciding to build it.",
-    review.proposed || [],
-    "No next ideas were listed.",
-  ));
+  if (hasCurrent || hasProposed) {
+    wrap.append(itemSection(
+      "What customers can use today",
+      "A clue in the run can point to something worth checking. It cannot prove that a feature caused a result.",
+      review.current || [],
+      "No current features were listed.",
+    ));
+  }
+  if (hasProposed) {
+    wrap.append(itemSection(
+      hasCurrent ? "Change to compare" : "Proposed idea",
+      simulatedChange
+        ? "This what-if changed general customer-response assumptions; it did not model the feature itself. Compare it with the original, then check with customers."
+        : "This change was not tested in the run. Compare it with today's offer before deciding to build it.",
+      review.proposed || [],
+      "No proposed change was listed.",
+    ));
+  }
   wrap.append(el("p", "tri-note tri-caveat", "This run alone is not enough reason to remove a feature. Check it with real customers before deciding."));
   return wrap;
 }

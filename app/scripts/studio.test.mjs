@@ -720,9 +720,9 @@ test("the report renders from the view model with its limits and provenance", as
     assert.match(flat, /Day 9: 8 more people using it/);
     assert.match(flat, /Next customer check/);
     assert.match(flat, /Run the same setup three more times/, "the report says what to do next without simulation jargon");
-    assert.match(flat, /Feature and idea suggestions/);
+    assert.match(flat, /Current features and proposed change/);
     assert.match(flat, /What customers can use today/);
-    assert.match(flat, /Ideas to try next · not tested/);
+    assert.match(flat, /Change to compare · not tested/);
     assert.doesNotMatch(flat, /What looked promising/, "the report does not repeat the patterns in its triage section");
     assert.match(flat, /Community posts \| FOCUS NEXT/);
     assert.match(flat, /Offline mode \| DON'T CUT YET/);
@@ -753,6 +753,30 @@ test("the report renders from the view model with its limits and provenance", as
     collectAppendix(appendix);
     assert.match(appendixText.join(" "), /Reason repeated/);
     assert.doesNotMatch(appendixText.join(" "), /a repeated simulated reason for stopping/);
+
+    reportRoot.children.length = 0;
+    const featureOnlyTriage = {
+      hasPivot: true,
+      current: "Community posts\nOffline mode",
+      future: "",
+      sentence: "This run did not test each current feature separately.",
+      decision: { word: "WAIT", title: "Check the current offer before changing direction.", reason: "Feature impact was not tested directly.", next: "Ask five customers to try it." },
+      direction: { word: "KEEP TESTING CURRENT OFFER", title: "Test today's offer before trimming features.", reason: "This run did not isolate feature use." },
+      planReview: {
+        current: [{ text: "Community posts", verdict: "FOCUS NEXT", rationale: "A clue worth checking.", nextStep: "Watch five customers try it." }],
+        proposed: [],
+      },
+      actions: [],
+    };
+    render({ ...view, hasPivot: true, brief: { ...view.brief, decisionFocus: "features", currentPlan: "Community posts\nOffline mode", futurePlan: "" } }, 14, { triage: featureOnlyTriage, findings });
+    const featureOnly = [];
+    const walkFeatureOnly = (node) => { if (typeof node.textContent === "string" && node.textContent) featureOnly.push(node.textContent); for (const child of node.children) walkFeatureOnly(child); };
+    walkFeatureOnly(reportRoot);
+    const featureOnlyText = featureOnly.join(" | ");
+    assert.match(featureOnlyText, /Current feature review/);
+    assert.match(featureOnlyText, /Community posts/);
+    assert.match(featureOnlyText, /KEEP TESTING CURRENT OFFER/);
+    assert.doesNotMatch(featureOnlyText, /Ideas to try next|Change to compare|WAIT BEFORE PIVOT/);
 
     reportRoot.children.length = 0;
     render({ ...view, fixture: false, brief: { ...view.brief, realWorldTestRule: "Continue only if owners can add the record without help." } }, 14, { triage });

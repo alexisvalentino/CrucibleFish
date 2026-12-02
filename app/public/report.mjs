@@ -419,9 +419,32 @@ function findingsSection(findings) {
 
 function triageSection(triage) {
   if (!triage) return null;
-  const box = section("Feature and idea suggestions", triage.sentence || "");
+  const legacyCurrent = [...(triage.keep || []), ...(triage.narrow || [])].filter((line) => line.source === "current").map((line) => ({
+    text: line.text,
+    verdict: "TEST BEFORE CUTTING",
+    rationale: line.why,
+    nextStep: "Ask real target customers to try this feature before deciding whether to keep or remove it.",
+  }));
+  const legacyProposed = (triage.remove || []).filter((line) => line.source === "future").map((line) => ({
+    text: line.text,
+    verdict: "NOT TESTED",
+    rationale: line.why,
+    nextStep: "Compare this idea with today's offer using real target customers.",
+  }));
+  const review = triage.planReview || { current: legacyCurrent, proposed: legacyProposed };
+  const hasCurrent = Boolean(String(triage.current || "").trim()) || (review.current || []).length > 0;
+  const hasProposed = Boolean(String(triage.future || "").trim()) || (review.proposed || []).length > 0;
+  const hasPlan = Boolean(triage.hasPivot || hasCurrent || hasProposed);
+  const title = hasCurrent && !hasProposed
+    ? "Current feature review"
+    : hasCurrent && hasProposed
+      ? "Current features and proposed change"
+      : hasProposed
+        ? "Proposed idea review"
+        : "Feature and idea suggestions";
+  const box = section(title, triage.sentence || "");
   box.className += " rep-triage";
-  if (!triage.hasPivot) {
+  if (!hasPlan) {
     box.append(el("p", "rep-note", "No current features or next idea were entered. Add them in the next run to get advice on what to keep, change, or test."));
     return box;
   }
@@ -460,27 +483,18 @@ function triageSection(triage) {
     return group;
   };
 
-  const legacyCurrent = [...(triage.keep || []), ...(triage.narrow || [])].filter((line) => line.source === "current").map((line) => ({
-    text: line.text,
-    verdict: "TEST BEFORE CUTTING",
-    rationale: line.why,
-    nextStep: "Ask real target customers to try this feature before deciding whether to keep or remove it.",
-  }));
-  const legacyProposed = (triage.remove || []).filter((line) => line.source === "future").map((line) => ({
-    text: line.text,
-    verdict: "NOT TESTED",
-    rationale: line.why,
-    nextStep: "Compare this idea with today's offer using real target customers.",
-  }));
-  const review = triage.planReview || { current: legacyCurrent, proposed: legacyProposed };
-  box.append(bucket("What customers can use today", "These verdicts point to what is worth checking next. They do not prove that a feature works or fails.", review.current || [], "No current features were listed."));
+  if (hasCurrent || hasProposed) {
+    box.append(bucket("What customers can use today", "These verdicts point to what is worth checking next. They do not prove that a feature works or fails.", review.current || [], "No current features were listed."));
+  }
   const simulatedChange = (review.proposed || []).some((item) => item.verdict === "SCENARIO ONLY");
-  box.append(bucket(
-    simulatedChange ? "Ideas to try next · what-if only" : "Ideas to try next · not tested",
-    simulatedChange ? "The run changed general customer-response assumptions using this name; it did not model the feature itself. Compare this what-if with the original, then check it with customers." : "These ideas were not tested in this run. Compare one with the current version before deciding whether to build it.",
-    review.proposed || [],
-    "No next ideas were listed.",
-  ));
+  if (hasProposed) {
+    box.append(bucket(
+      simulatedChange ? (hasCurrent ? "Change to compare · what-if only" : "Proposed idea · what-if only") : (hasCurrent ? "Change to compare · not tested" : "Proposed idea · not tested"),
+      simulatedChange ? "The run changed general customer-response assumptions using this name; it did not model the feature itself. Compare this what-if with the original, then check it with customers." : "This change was not tested in the run. Compare it with the current version before deciding whether to build it.",
+      review.proposed || [],
+      "No proposed change was listed.",
+    ));
+  }
   box.append(el("p", "rep-caveat", "This run alone is not enough reason to remove a feature. Check it with real customers before deciding."));
   return box;
 }
