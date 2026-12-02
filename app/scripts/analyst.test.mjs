@@ -597,6 +597,17 @@ test("a proposed change is compared with the current offer even when the run did
   assert.match(triage.decision.reason, /did not compare the two versions/i);
 });
 
+test("the next customer test compares the idea with the stated current workaround", () => {
+  const currentWorkaround = "People keep paper records and call the clinic for openings.";
+  const triage = planTriage({
+    run: { population: { agents: [], segments: [] }, events: [], findings: [], metrics: { ticks: [] } },
+    brief: { currentWorkaround },
+  });
+  assert.match(triage.decision.next, /show how they solve the problem today/i);
+  assert.match(triage.decision.next, /People keep paper records and call the clinic for openings/);
+  assert.match(triage.decision.next, /compare what they choose and why/i);
+});
+
 test("a plan item the log never mentions is not treated as a reason to remove it", async () => {
   const run = { ...fixtures, findings: detectFindings(fixtures) };
   const triage = planTriage({

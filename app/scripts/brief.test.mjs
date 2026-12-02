@@ -13,6 +13,7 @@ test("a brief needs only a name, a customer and a pitch long enough to be an ide
   const minimal = validateStartupInput(CORE);
   assert.equal(minimal.businessModel, "");
   assert.equal(minimal.targetGeography, "");
+  assert.equal(minimal.currentWorkaround, "");
   assert.equal(minimal.websiteUrl, "");
   assert.deepEqual(minimal.currentFeatures, []);
   assert.deepEqual(minimal.plannedRoadmapFeatures, []);
@@ -22,6 +23,14 @@ test("a brief needs only a name, a customer and a pitch long enough to be an ide
   assert.throws(() => validateStartupInput({ ...CORE, startupName: "" }), /Startup name/i);
   assert.throws(() => validateStartupInput({ ...CORE, targetCustomer: "x" }), /Target customer/i);
   assert.throws(() => validateStartupInput({ ...CORE, oneLinePitch: "Too short." }), /at least 20 characters/i);
+});
+
+test("a current workaround is optional, trimmed, and bounded", () => {
+  const workaround = " Customers keep paper records and call the clinic for openings. ";
+  const accepted = validateStartupInput({ ...CORE, currentWorkaround: workaround });
+  assert.equal(accepted.currentWorkaround, workaround.trim());
+  assert.throws(() => validateStartupInput({ ...CORE, currentWorkaround: "x".repeat(501) }), /current workaround.*500/i);
+  assert.throws(() => validateStartupInput({ ...CORE, currentWorkaround: 12 }), /must be text/i);
 });
 
 test("an untested price and free-text context are accepted, not guessed at", () => {

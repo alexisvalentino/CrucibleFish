@@ -18,7 +18,7 @@ import { samplingProfileForBrief, METRO_MANILA_CITIES } from "./world/targeting.
 export { buildPopulation, buildGraph };
 
 /** Bump whenever a generator changes, so a stored example is rebuilt rather than shown stale. */
-export const EXAMPLE_VERSION = 17;
+export const EXAMPLE_VERSION = 19;
 
 const PAWS_SEGMENTS = [
   { id: "seg_power_user", name: "Power users", share: 0.15, pains: ["loses the paper booklet", "wants the clinic to already know the history"], incumbents: ["Paper vet booklet"], channels: ["community:pet-owners-metro"], budgetBand: "mid", assumption: true, traits: { activity: 0.78, influence: 0.55, priceSensitivity: 0.45, skepticism: 0.3 } },
@@ -63,7 +63,8 @@ export const EXAMPLES = Object.freeze({
     brief: {
       startupName: "PawsMatch",
       oneLinePitch: "A mobile pet-care app that helps owners keep health records, find vet guidance, and connect through local pet communities.",
-      targetCustomer: "Pet owners in Metro Manila who already join offline pet events and still keep a paper veterinary booklet.",
+      targetCustomer: "Pet owners in Metro Manila who already join offline pet events.",
+      currentWorkaround: "Owners keep a paper veterinary booklet or phone photos and call clinics to ask about openings.",
       targetGeography: "Metro Manila, Philippines",
       businessModel: "Pet records and community features are free; owners pay PHP 299 for a one-time vet e-consult. Clinic intake is unpriced and not tested in this example.",
       proposedPricing: "PHP 299 one-time vet e-consult",
@@ -102,6 +103,7 @@ export const EXAMPLES = Object.freeze({
       startupName: "Tallyline",
       oneLinePitch: "Month-end close for small accounting firms: reconcile bank feeds, chase receipts, and hand the partner a reviewed workpaper without a spreadsheet.",
       targetCustomer: "Accounting and bookkeeping firms with three to fifteen staff in Metro Manila.",
+      currentWorkaround: "Bookkeepers match bank lines to emailed receipts and chase missing receipts by email.",
       targetGeography: "Metro Manila, Philippines",
       businessModel: "Firms pay per seat; the partner approves the workpaper and the bookkeeper uses it daily.",
       proposedPricing: "PHP 2400 per seat per month",

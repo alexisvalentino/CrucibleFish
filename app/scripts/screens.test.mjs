@@ -9,7 +9,7 @@ import { createRunStore } from "../lib/runstore.mjs";
 import { collectForBrief } from "../lib/signals/collect.mjs";
 import { createTapeFetch, tapeFor, tapes, DEMO_TAPE_NOTE } from "../lib/signals/demo.mjs";
 import { buildQueryPlan } from "../lib/signals/queryplan.mjs";
-import { exampleBrief, EXAMPLE_KEYS, EXAMPLE_IDS } from "../lib/fixture-run.mjs";
+import { exampleBrief, EXAMPLE_KEYS, EXAMPLE_IDS, EXAMPLE_VERSION } from "../lib/fixture-run.mjs";
 import { detectFindings, FINDINGS_VERSION, nextTestFor } from "../lib/analyst/findings.mjs";
 import { sparklinePath, planLines, renderBriefText, tierLabel } from "../public/signals.mjs";
 import { findingsByKind, findingLabel, firstTickOf, renderFindings } from "../public/findings.mjs";
@@ -261,6 +261,10 @@ test("the studio ships exactly two examples, and both say what they are", async 
   const { runs } = await (await fetch(`${base}/api/studio/runs`)).json();
   assert.equal(runs.length, 2, "two examples and nothing else");
   assert.deepEqual(runs.map((run) => run.id).sort(), [...EXAMPLE_IDS].sort());
+  assert.equal(EXAMPLE_VERSION, 19);
+  assert.doesNotMatch(exampleBrief("pawsmatch").targetCustomer, /paper/i, "the target group and current workaround say different things");
+  assert.match(exampleBrief("pawsmatch").currentWorkaround, /paper.*booklet/i);
+  assert.match(exampleBrief("tallyline").currentWorkaround, /receipts.*email/i);
   for (const run of runs) {
     assert.equal(run.fixture, true);
     assert.equal(run.status, "complete");

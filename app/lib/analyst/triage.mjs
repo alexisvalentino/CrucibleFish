@@ -299,6 +299,15 @@ function sentenceBody(text, fallback) {
   return String(text || fallback).trim().replace(/[.!?]+$/, "");
 }
 
+function includeWorkaroundCheck(decision, brief = {}) {
+  const workaround = String(brief.currentWorkaround || "").replace(/\s+/g, " ").trim().slice(0, 240);
+  if (!workaround || !decision?.next) return decision;
+  return {
+    ...decision,
+    next: `${decision.next} Ask each person to show how they solve the problem today (“${workaround}”), then compare what they choose and why.`,
+  };
+}
+
 function proposedPlanAction(item, hasCurrent, run) {
   const applied = matchingBranchChange(item, run);
   if (applied) {
@@ -631,7 +640,7 @@ export function planTriage({ run, brief = {} } = {}) {
   const result = { hasPivot, current, future, clicked, profileCount: run?.population?.agents?.length || 0, keep: [], narrow: [], remove: [], planReview: { current: [], proposed: [] }, buckets: {} };
   if (!hasPivot) {
     result.buckets = { clicked: clicked.length, keep: 0, narrow: 0, remove: 0 };
-    result.decision = decisionFor(result, run, brief);
+    result.decision = includeWorkaroundCheck(decisionFor(result, run, brief), brief);
     result.actions = founderActionsFor(result);
     return result;
   }
@@ -694,7 +703,7 @@ export function planTriage({ run, brief = {} } = {}) {
     narrow: result.narrow.length,
     remove: result.remove.length,
   };
-  result.decision = decisionFor(result, run, brief);
+  result.decision = includeWorkaroundCheck(decisionFor(result, run, brief), brief);
   result.actions = founderActionsFor(result);
   return result;
 }

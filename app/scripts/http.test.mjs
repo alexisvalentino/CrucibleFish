@@ -93,8 +93,9 @@ test("setup explains how missing inputs limit the founder's decision before laun
   assert.match(missing, /payment interest.*assumption/i);
   assert.match(missing, /your own pass rule|success threshold/i);
   assert.match(missing, /location.*broad/i);
+  assert.match(missing, /today's workaround.*compare/i);
 
-  const noPrice = missingInputNote({ businessModel: "Subscription", targetGeography: "Singapore" });
+  const noPrice = missingInputNote({ businessModel: "Subscription", targetGeography: "Singapore", currentWorkaround: "Paper forms" });
   assert.match(noPrice, /price/i);
   assert.match(noPrice, /payment interest.*assumption/i);
   assert.doesNotMatch(noPrice, /without a location/i);
@@ -102,6 +103,7 @@ test("setup explains how missing inputs limit the founder's decision before laun
   const noPivot = missingInputNote({
     currentPlan: "Save pet health records",
     businessModel: "Subscription", proposedPricing: "$12/month", targetGeography: "Singapore",
+    currentWorkaround: "Owners keep a paper booklet",
     realWorldTestRule: "Keep it if 4 of 5 finish unaided",
   });
   assert.match(noPivot, /without a next idea.*cannot compare a proposed pivot/i);
@@ -116,6 +118,7 @@ test("setup explains how missing inputs limit the founder's decision before laun
   assert.equal(missingInputNote({
     currentPlan: "Save pet health records", futurePlan: "Scan vet records",
     realWorldTestRule: "Keep it if 4 of 5 finish unaided",
+    currentWorkaround: "Owners keep a paper booklet",
     businessModel: "Subscription", proposedPricing: "$12/month", targetGeography: "Singapore",
   }), "");
 });
@@ -239,6 +242,8 @@ test("browser modules and the app shell are served with executable MIME types", 
   assert.match(shellHtml, /id="customerDataFile"/);
   assert.match(shellHtml, /Download example JSON/);
   assert.match(shellHtml, /id="setupAssumptionNote"[^>]*hidden/);
+  assert.match(shellHtml, /id="currentWorkaround"/);
+  assert.match(shellHtml, /suggest a real-world check.*does not change customer choices in a simple run.*sent to your chosen AI service/i);
   assert.match(shellHtml, /100 computer-made customers over 30 days/i);
   assert.match(shellHtml, /100 simulated profiles from the status, activity, age band, and broad region/i);
   assert.match(shellHtml, /Optional details: business model, price, location, and research/i);
@@ -1199,6 +1204,7 @@ test("a run started with a plan returns a triage; a run without one says there i
         startupName: "Pivot Co",
         oneLinePitch: "A tool that keeps one record and shows it back to the shop.",
         targetCustomer: "small shops",
+        currentWorkaround: "Shop owners keep paper notes by the till.",
         currentPlan: "One record per shop\nA printed summary",
         futurePlan: "Offline mode\nHyperspace delivery",
       },
@@ -1210,11 +1216,13 @@ test("a run started with a plan returns a triage; a run without one says there i
   const view = await waitForRun(base, id);
   assert.equal(view.hasPivot, true, "the view knows this run has plans to compare");
   assert.equal(view.brief.currentPlan, "One record per shop\nA printed summary");
+  assert.equal(view.brief.currentWorkaround, "Shop owners keep paper notes by the till.");
 
   const triage = await (await fetch(`${base}/api/runs/${id}/triage`)).json();
   assert.equal(triage.hasPivot, true);
   assert.equal(triage.clicked.length + triage.keep.length + triage.narrow.length + triage.remove.length > 0, true);
   assert.equal(triage.decision?.word, "COMPARE");
+  assert.match(triage.decision?.next || "", /Shop owners keep paper notes by the till/);
   assert.match(triage.decision?.title || "", /Compare the current version/);
   assert.match(triage.sentence, /This run/);
   assert.equal(triage.planReview.current.length, 2);

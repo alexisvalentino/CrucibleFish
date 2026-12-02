@@ -373,8 +373,17 @@ test("timeline, inspector and feed render for both a fixture and a legacy run", 
     const timeline = renderTimeline(view, state, {});
     assert.ok(count(timeline) > 30, "a column per tick plus the scrubber");
 
-    const summary = renderInspector(view, state, {});
+    const workaround = "Customers keep paper appointment cards and call the clinic for openings.";
+    const summary = renderInspector({ ...view, brief: { ...view.brief, currentWorkaround: workaround } }, state, {});
     assert.ok(count(summary) > 5, "the run summary has content");
+    const summaryText = [];
+    const collectSummaryText = (node) => {
+      if (node.textContent) summaryText.push(node.textContent);
+      for (const child of node.children || []) collectSummaryText(child);
+    };
+    collectSummaryText(summary);
+    assert.ok(summaryText.includes("What they do today"));
+    assert.ok(summaryText.includes(workaround));
 
     const agent = view.agents.find((entry) => entry.changes.length > 1);
     const detail = renderInspector(view, { ...state, selectedAgentId: agent.id }, {});
@@ -613,7 +622,11 @@ test("the report renders from the view model with its limits and provenance", as
       summary: { ...view.summary, topFrictions: [{ theme: "stale event count", count: 99 }] },
       demoKind: "illustrative",
       fixture: true,
-      brief: { ...view.brief, realWorldTestRule: "Review after five owner tests; fix the first-use step if people cannot add a pet record without help." },
+      brief: {
+        ...view.brief,
+        currentWorkaround: "Owners keep paper vaccination booklets and call clinics to ask about openings.",
+        realWorldTestRule: "Review after five owner tests; fix the first-use step if people cannot add a pet record without help.",
+      },
       findings,
       referenceClass: { id: "consumer-app", label: "Consumer app", measured: ["paid"] },
       hasPivot: true,
@@ -659,6 +672,7 @@ test("the report renders from the view model with its limits and provenance", as
     assert.match(flat, /AI request limit was reached on days 28–30; simple rules finished those days/i);
     assert.match(flat, /used its AI call allowance on day 13.*remaining planned replies used simple rules/i);
     assert.match(flat, /PawsMatch/, "the example is identified by its business name");
+    assert.match(flat, /Owners keep paper vaccination booklets and call clinics to ask about openings/);
     assert.match(flat, /Example pass rule/);
     assert.match(flat, /Review after five owner tests/);
 

@@ -7,6 +7,7 @@ const $ = (selector) => document.querySelector(selector);
 const FIELDS = {
   startupName: "#startupName",
   targetCustomer: "#targetCustomer",
+  currentWorkaround: "#currentWorkaround",
   oneLinePitch: "#oneLinePitch",
   websiteUrl: "#websiteUrl",
   seedMaterial: "#seedMaterial",
@@ -57,6 +58,9 @@ export function missingInputNote(input = {}) {
   }
   if (!has("targetGeography")) {
     limits.push("Without a location, customer examples stay broad.");
+  }
+  if (!has("currentWorkaround")) {
+    limits.push("Without today's workaround, the report cannot compare your offer with how customers solve the problem now.");
   }
 
   if (!limits.length) return "";
@@ -696,7 +700,7 @@ export function initSetup({ onStarted, onStopped, onError }) {
   for (const selector of ["#currentPlan", "#futurePlan"]) {
     $(selector)?.addEventListener("input", renderPlan);
   }
-  for (const selector of ["#businessModel", "#proposedPricing", "#targetGeography", "#realWorldTestRule"]) {
+  for (const selector of ["#businessModel", "#proposedPricing", "#targetGeography", "#realWorldTestRule", "#currentWorkaround"]) {
     $(selector)?.addEventListener("input", renderPlan);
   }
 

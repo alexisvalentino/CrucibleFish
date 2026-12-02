@@ -7,7 +7,7 @@ const FIELD_LABELS = {
   targetCustomer: "Target customer",
 };
 
-const TEXT_FIELDS = ["websiteUrl", "businessModel", "targetGeography", "currentTraction", "unfairAdvantages", "proposedPricing", "seedMaterial", "currentPlan", "futurePlan", "realWorldTestRule"];
+const TEXT_FIELDS = ["websiteUrl", "businessModel", "targetGeography", "currentTraction", "unfairAdvantages", "proposedPricing", "seedMaterial", "currentPlan", "futurePlan", "realWorldTestRule", "currentWorkaround"];
 const LIST_FIELDS = ["currentFeatures", "plannedRoadmapFeatures"];
 const PLAN_FIELDS = ["currentPlan", "futurePlan"];
 export const MAX_CURRENT_PLAN_ITEMS = 5;
@@ -43,6 +43,8 @@ export function validateStartupInput(input = {}) {
   }
   normalized.realWorldTestRule = normalized.realWorldTestRule.trim();
   if (normalized.realWorldTestRule.length > 1000) throw badRequest("Keep the real-customer decision rule under 1,000 characters.");
+  normalized.currentWorkaround = normalized.currentWorkaround.trim();
+  if (normalized.currentWorkaround.length > 500) throw badRequest("Keep the current workaround under 500 characters.");
   if (normalized.seedMaterial.length > 20000) throw badRequest("Describe the seed material in under 20,000 characters.");
   for (const key of PLAN_FIELDS) {
     if (normalized[key].length > 4000) throw badRequest(`Keep the ${key === "currentPlan" ? "current plan" : "future plan"} under 4,000 characters.`);

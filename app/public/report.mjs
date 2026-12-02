@@ -613,6 +613,7 @@ function render(view, tick, extra = {}) {
   const facts = el("dl", "rep-facts");
   for (const [label, value] of [
     ["First customer", view.brief.targetCustomer],
+    ["What customers do today", view.brief.currentWorkaround],
     ["Where", view.brief.targetGeography],
     ["Who pays", view.brief.businessModel],
     ["Price", view.brief.proposedPricing],

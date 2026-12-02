@@ -20,7 +20,7 @@ The app opens with two worked examples, PawsMatch and Tallyline. Choose one unde
 
 ## What you can do
 
-1. **Try an idea** — enter its name, who might use it first, and what it does. Add a website or notes if you have them; both are optional.
+1. **Try an idea** — enter its name, who might use it first, and what it does. Add how they solve the problem today so the report can compare your idea with their current option. A website or notes are optional.
 2. **Add what you know** — optionally list what you offer now and what you might change. You can also add numbers you collected yourself.
 3. **Choose a run** — the simple run is free and uses basic rules. The AI-assisted run needs a key from an AI service and may cost money. The screen shows an estimate and a limit before it starts.
 4. **Explore customers** — follow the 30-day journey, see who is using or paying for the idea, and open a customer to see what happened.
@@ -29,7 +29,7 @@ The app opens with two worked examples, PawsMatch and Tallyline. Choose one unde
 7. **Try a change** — continue from a day with one change, repeat the simple run, and compare the results.
 8. **Read or save a report** — the report is made from the saved run and can be printed as a PDF.
 
-The free and AI-assisted runs use general example customers; research and public information do not change their starting groups. A third option can use an anonymous summary of your own customer data to set the starting status and activity mix. Every customer shown in the simulation is still a fictional profile, and what happens next is simulated. These results are not customer research, a sales forecast, verified market sizing, or evidence of investor interest. Use them to plan real tests.
+The free and AI-assisted runs use general example customers; research and public information do not change their starting groups. The current-workaround answer guides the suggested real-customer check, but does not change customer choices in the free run. In an AI-assisted run, it is sent to your chosen AI service to help it consider what customers use today. A third option can use an anonymous summary of your own customer data to set the starting status and activity mix. Every customer shown in the simulation is still a fictional profile, and what happens next is simulated. These results are not customer research, a sales forecast, verified market sizing, or evidence of investor interest. Use them to plan real tests.
 
 ### Public information
 
