@@ -65,11 +65,11 @@ function locationsFor(value) {
   if (/\b(metro\s+manila|ncr|national capital region)\b/i.test(value) || /^manila(?:\b|,)/i.test(value)) {
     return { cities: [...METRO_MANILA_CITIES], mode: "illustrative city mix" };
   }
+  const match = CITIES.find((city) => value.toLowerCase().includes(city.split(",")[0].toLowerCase()));
+  if (match) return { cities: [match], mode: "founder-entered area" };
   if (/\b(philippines|nationwide|countrywide|across the philippines)\b/i.test(value)) {
     return { cities: [...CITIES], mode: "illustrative city mix" };
   }
-  const match = CITIES.find((city) => value.toLowerCase().includes(city.split(",")[0].toLowerCase()));
-  if (match) return { cities: [match], mode: "founder-entered area" };
   return { cities: [value], mode: "founder-entered area" };
 }
 

@@ -76,6 +76,20 @@ test("sampling follows the founder's audience and location while disclosing broa
   assert.match(manila.disclosure, /mix and behavior are assumptions/i);
   assert.match(manila.disclosure, /not a sample of local customers/i);
 
+  const quezonCity = samplingProfileForBrief({
+    targetCustomer: "Independent dog groomers in Quezon City",
+    targetGeography: "Quezon City, Philippines",
+  });
+  assert.deepEqual(quezonCity.cities, ["Quezon City"], "a specific city stays specific when the country is also named");
+  assert.equal(quezonCity.geography.mode, "founder-entered area");
+
+  const philippines = samplingProfileForBrief({
+    targetCustomer: "Pet owners",
+    targetGeography: "Philippines",
+  });
+  assert.ok(philippines.cities.length > 1, "a country-only market uses the illustrative country mix");
+  assert.ok(philippines.cities.includes("Cebu City"));
+
   const international = samplingProfileForBrief({
     targetCustomer: "Freelance travel photographers",
     targetGeography: "Lisbon, Portugal",
