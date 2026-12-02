@@ -617,7 +617,9 @@ function render(view, tick, extra = {}) {
     const measuredText = measured.map((key) => RATE_COPY[key] || key).join(", ");
     summary.append(el("p", "rep-note", measured.length
       ? `Your numbers replaced the starting estimates for ${measuredText}. Other starting numbers are still estimates.`
-      : "Starting numbers are estimates. Your data did not replace any of them."));
+      : view.customerData
+        ? "Your file shaped the starting customer mix. Later behavior and feature feedback are simulated."
+        : "Starting numbers are estimates. Your data did not replace any of them."));
   }
   root.append(summary);
 

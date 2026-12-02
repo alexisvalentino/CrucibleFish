@@ -146,12 +146,12 @@ body{margin:0;background:var(--canvas);color:var(--ink);font:400 12.5px/1.6 Mont
   .rep-compare-grid{grid-template-columns:1fr}
 }
 
-@page{size:A4;margin:14mm}
+@page{size:A4;margin:0}
 .rep-print-note{display:none}
 @media print{
   body{background:#fff;font-size:10.5pt}
   .report-toolbar{display:none}
-  .report-shell{max-width:none;padding:0}
+  .report-shell{max-width:none;padding:14mm}
   .rep-section{break-inside:auto;margin-bottom:10px}
   .rep-section h2{break-after:avoid}
   .rep-decision,.rep-action-card,.rep-compare-metric,.rep-customer-path,.rep-finding,.rep-plan-item{break-inside:avoid}
@@ -166,8 +166,14 @@ body{margin:0;background:var(--canvas);color:var(--ink);font:400 12.5px/1.6 Mont
   .rep-customer-paths{break-inside:auto}
   .rep-customer-paths>.rep-note{break-after:avoid}
   .rep-path-grid{grid-template-columns:1fr}
+  .rep-path-grid{margin-top:6px}
+  .rep-customer-path{padding:7px 10px}
+  .rep-journey-step{padding:4px 0}
+  .rep-journey-step small{display:none}
   .rep-path-grid .rep-customer-path:nth-child(n+2){display:none!important}
   .rep-findings .rep-finding:nth-of-type(n+2){display:none!important}
+  /* The opening decision already carries the founder's next steps. Keep the PDF pattern card focused on its evidence. */
+  .rep-findings .rep-finding-test{display:none!important}
   .rep-action-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
   .rep-figures{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:6px}
   .rep-action-card{padding:7px 8px}

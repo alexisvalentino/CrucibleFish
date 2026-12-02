@@ -755,6 +755,7 @@ test("a customer-data report prints its imported-mix limits instead of the gener
       ...view,
       fixture: false,
       assumptionOnly: false,
+      referenceClass: { id: "consumer-app", label: "Consumer app", measured: [] },
       customerData: { recordCount: 10, fields: ["customer status", "recent activity"] },
       sampling: { disclosure: "These profiles use your audience and location as labels; this is a general example sample." },
     }, 29);
@@ -766,6 +767,8 @@ test("a customer-data report prints its imported-mix limits instead of the gener
     assert.match(summary, /Starting profiles use grouped customer status, recent activity from 10 customer records/);
     assert.match(summary, /only grouped counts are saved with this run/i);
     assert.match(summary, /All later customer choices are simulated/);
+    assert.match(summary, /Your file shaped the starting customer mix/i);
+    assert.doesNotMatch(summary, /Your data did not replace any of them/i);
     assert.doesNotMatch(summary, /general example sample/i, "the imported mix is not described as the default sample");
     assert.equal(printButton.disabled, false, "the finished imported-data report is printable");
   } finally { restore(); }
