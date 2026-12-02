@@ -235,12 +235,12 @@
             <label class="check-field">
               <input type="radio" name="runMode" value="customer-data">
               <span><strong>Use existing customer data</strong>
-                <small>100 fictional profiles start with the status and any recent activity from your file. Simple rules simulate the next 30 days; no AI requests.</small></span>
+                <small>Starts 100 simulated profiles from the status, activity, age band, and broad region in your file. Later choices use simple rules; no AI requests. You can also include feature-use counts.</small></span>
             </label>
           </div>
           <section class="customer-data-panel setup-step" id="customerDataSetup" aria-labelledby="customerDataTitle" hidden>
             <h2 id="customerDataTitle">Add your customer file</h2>
-            <p class="setup-note">Use one row per customer. Add their current status and, if you have them, recent activity, age band, or broad region. Names, IDs, contact details, messages, and extra fields are rejected. Groups with fewer than five people are combined as “Other.”</p>
+            <p class="setup-note">Use one row per customer. Status is required; recent activity, age band, and broad region are optional. You can also add which current features each person used. Names, IDs, contact details, messages, and other fields are rejected.</p>
             <label class="field"><span>Customer data file (JSON)</span>
               <input id="customerDataFile" type="file" accept=".json,application/json">
               <small>Your browser reads the file and sends only grouped counts to this app on your computer. The original rows are not saved. Nothing is sent to an AI provider.</small>
@@ -248,6 +248,7 @@
             <details class="setup-details">
               <summary>See the choices for each field</summary>
               <p class="setup-note"><strong>Status:</strong> unaware, heard, trying, using, paying, stopped, or left. <strong>Age band:</strong> under-18, 18-24, 25-34, 35-44, 45-54, or 55-plus. <strong>Region:</strong> north-america, latin-america, europe, asia-pacific, or middle-east-africa. Age, region, and active days are optional.</p>
+              <p class="setup-note"><strong>Optional feature use:</strong> Add a <code>featuresUsed</code> list with the exact names from “What can customers use today?” Example: <code>"featuresUsed": ["Exact feature name from above"]</code>. Replace the example name. Leave the field out if unknown; an empty list means they used none of those features. Counts appear only when at least five people are in both groups. Use shows what people did, not whether the feature helped.</p>
             </details>
             <p class="customer-data-status setup-note" id="customerDataStatus" role="status" aria-live="polite">Choose a file with at least 10 customer rows. Download the example to see the format.</p>
             <a class="button secondary customer-data-template" href="/customer-data-template.json" download>Download example JSON</a>

@@ -105,10 +105,15 @@ test("a fork at day zero needs no snapshot", async () => {
 test("a day-zero customer-data fork preserves imported starting statuses without a new launch", async () => {
   const store = await tempStore();
   const sourceRows = [
-    ...Array.from({ length: 20 }, () => ({ status: "paying", ageBand: "25-34", region: "asia-pacific", activeDaysLast30: 30 })),
+    ...Array.from({ length: 20 }, (_, index) => ({
+      status: "paying", ageBand: "25-34", region: "asia-pacific", activeDaysLast30: 30,
+      ...(index < 6 ? { featuresUsed: ["Save pet health records"] } : index < 12 ? { featuresUsed: [] } : {}),
+    })),
     ...Array.from({ length: 20 }, () => ({ status: "unaware", ageBand: "45-54", region: "europe", activeDaysLast30: 30 })),
   ];
-  const { summary } = parseCustomerJson(JSON.stringify({ schemaVersion: 1, customers: sourceRows }));
+  const { summary } = parseCustomerJson(JSON.stringify({ schemaVersion: 1, customers: sourceRows }), {
+    currentFeatures: ["Save pet health records"],
+  });
   const seed = 7;
   const segments = customerDataSegments(summary, { agents: 100 });
   const population = applyCustomerDataToPopulation(
@@ -119,6 +124,7 @@ test("a day-zero customer-data fork preserves imported starting statuses without
     id: "imported-parent", startupName: BRIEF.startupName, status: "complete", seed,
     inputMode: "customer-data", ticks: { completed: 0, planned: 1 },
     config: { policy: "rule", inputMode: "customer-data", agentCount: 100, initialReach: 0 },
+    customerData: summary,
   };
   await store.createRun({ manifest, brief: BRIEF });
   await store.writePopulation(manifest.id, population);
@@ -128,6 +134,7 @@ test("a day-zero customer-data fork preserves imported starting statuses without
   const engine = createForkEngine(fork);
   const stages = engine.agents.map((agent) => agent.state.stage);
 
+  assert.deepEqual(fork.manifest.customerData.featureUsage, summary.featureUsage);
   assert.equal(stages.filter((stage) => stage === "paying").length, 50);
   assert.equal(stages.filter((stage) => stage === "unaware").length, 50);
   assert.equal(engine.events.some((event) => event.payload?.launch), false);

@@ -132,6 +132,49 @@ test("customer-data runs store only a validated aggregate and start from its obs
   assert.doesNotMatch(storedText, /activeDaysLast30|"email"|person@example\.test/i, "the uploaded fields are reduced to aggregate archetypes");
 });
 
+test("customer-data feature use reaches the report as observed evidence, without saving customer rows", async (t) => {
+  const { base, runsDir } = await fixture(t);
+  const sourceRows = Array.from({ length: 12 }, (_, index) => ({
+    status: "using",
+    featuresUsed: index < 6 ? ["Save pet health records"] : [],
+  }));
+  const summary = parseCustomerJson(
+    JSON.stringify({ schemaVersion: 1, customers: sourceRows }),
+    { currentFeatures: ["Save pet health records"] },
+  ).summary;
+  const started = await fetch(`${base}/api/runs`, {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      brief: {
+        startupName: "Cohort Co",
+        oneLinePitch: "A sufficiently long pitch for the validator.",
+        targetCustomer: "Existing customers",
+        currentPlan: "Save pet health records",
+      },
+      config: { inputMode: "customer-data", policy: "rule", ticks: 1, agents: 10 },
+      customerArchetypes: summary,
+      seed: 3,
+    }),
+  });
+  assert.equal(started.status, 202);
+  const { id } = await started.json();
+  const view = await waitForRun(base, id);
+  assert.deepEqual(view.customerData.featureUsage.features[0], {
+    feature: "Save pet health records", status: "available", usedCount: 6, notUsedCount: 6,
+  });
+  const triage = await (await fetch(`${base}/api/runs/${id}/triage`)).json();
+  assert.equal(triage.planReview.current[0].observedUse.usedCount, 6);
+  assert.match(triage.planReview.current[0].observedUse.note, /does not show.*cause/i);
+
+  const storedText = fs.readdirSync(path.join(runsDir, id), { recursive: true })
+    .map((file) => path.join(runsDir, id, String(file)))
+    .filter((file) => fs.statSync(file).isFile())
+    .map((file) => fs.readFileSync(file, "utf8"))
+    .join("\n");
+  assert.doesNotMatch(storedText, /"customers"\s*:/, "the original customer rows are never stored");
+  assert.doesNotMatch(storedText, /featuresUsed/, "the source input field is not stored");
+});
+
 test("customer-data mode rejects AI policy and raw or missing customer summaries", async (t) => {
   const { base } = await fixture(t);
   const brief = { startupName: "Cohort Co", oneLinePitch: "A sufficiently long pitch for the validator.", targetCustomer: "Existing customers" };
@@ -171,9 +214,12 @@ test("browser modules and the app shell are served with executable MIME types", 
   assert.match(shellHtml, /Download example JSON/);
   assert.match(shellHtml, /id="setupAssumptionNote"[^>]*hidden/);
   assert.match(shellHtml, /100 computer-made customers over 30 days/i);
-  assert.match(shellHtml, /100 fictional profiles start with the status/i);
+  assert.match(shellHtml, /100 simulated profiles from the status, activity, age band, and broad region/i);
   assert.match(shellHtml, /Optional details: business model, price, location, and research/i);
   assert.match(shellHtml, /The original rows are not saved/);
+  assert.match(shellHtml, /Optional feature use/i);
+  assert.match(shellHtml, /featuresUsed/);
+  assert.match(shellHtml, /at least five people are in both groups/i);
   assert.match(shellHtml, /pane-label-compact/);
   assert.match(shellHtml, /aria-label="Ask about this run" title="Ask about this run"/);
   const studioModule = await fetch(`${base}/studio.mjs`).then((response) => response.text());

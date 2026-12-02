@@ -199,8 +199,11 @@ export function reportAvailability(view) {
 
 export function customerDataDisclosure(customerData) {
   if (!customerData?.recordCount) return "";
-  const fields = (customerData.fields || []).join(", ") || "customer status";
-  return `Starting profiles use grouped ${fields} from ${customerData.recordCount} customer records. The original rows were not kept; only grouped counts are saved with this run. All later customer choices are simulated, including feature feedback; the file did not include feature-by-feature use. Age and broad region label groups only—they do not predict how those groups buy.`;
+  const fields = (customerData.fields || []).filter((field) => field !== "feature use").join(", ") || "customer status";
+  const featureUse = customerData.featureUsage
+    ? "Feature-use counts come from the uploaded records where groups are large enough. They show what people used, not whether they liked it or whether it caused an outcome."
+    : "The file did not include feature-by-feature use.";
+  return `Starting profiles use grouped ${fields} from ${customerData.recordCount} customer records. The original rows were not kept; only grouped counts are saved with this run. All later customer choices are simulated, including feature feedback. ${featureUse} Age and broad region label groups only—they do not predict how those groups buy.`;
 }
 
 function showUnavailableReport(view) {
@@ -410,6 +413,7 @@ function triageSection(triage) {
       const rationale = el("div", "rep-plan-rationale");
       rationale.append(el("p", null, line.rationale || line.why || "The run does not give a clear answer for this item."));
       item.append(rationale);
+      if (line.observedUse?.note) item.append(el("p", "rep-note", line.observedUse.note));
       if (line.clue) {
         const clue = el("div", "rep-plan-clue");
         clue.append(el("strong", null, "Simulation clue"));
@@ -618,7 +622,7 @@ function render(view, tick, extra = {}) {
     summary.append(el("p", "rep-note", measured.length
       ? `Your numbers replaced the starting estimates for ${measuredText}. Other starting numbers are still estimates.`
       : view.customerData
-        ? "Your file shaped the starting customer mix. Later behavior and feature feedback are simulated."
+        ? "Your file shaped the starting customer mix. Later customer choices are simulated."
         : "Starting numbers are estimates. Your data did not replace any of them."));
   }
   root.append(summary);

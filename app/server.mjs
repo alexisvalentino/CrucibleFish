@@ -32,7 +32,7 @@ import { MAX_FILE_BYTES, parseFounderFile } from "./lib/signals/founderfile.mjs"
 import { createGuardedFetch } from "./lib/signals/safety.mjs";
 import { createAnalyst, localAnswer } from "./lib/analyst/answer.mjs";
 import { runToView, sessionToView } from "./lib/viewmodel.mjs";
-import { applyCustomerDataToPopulation, customerDataFields, customerDataSegments, validateCustomerSummary } from "./public/customer-data.mjs";
+import { applyCustomerDataToPopulation, customerDataFields, customerDataSegments, customerFeatureLabels, validateCustomerSummary } from "./public/customer-data.mjs";
 
 const PUBLIC = path.join(APP_ROOT, "public");
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".webp": "image/webp", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".ico": "image/x-icon", ".json": "application/json", ".ttf": "font/ttf", ".txt": "text/plain; charset=utf-8" };
@@ -543,7 +543,7 @@ export function createAppServer(options = {}) {
         }
         let customerSummary = null;
         if (inputMode === "customer-data") {
-          try { customerSummary = validateCustomerSummary(body.customerArchetypes); }
+          try { customerSummary = validateCustomerSummary(body.customerArchetypes, { currentFeatures: customerFeatureLabels(brief.currentPlan) }); }
           catch (error) { return send(res, 400, { error: error.message || "Customer summary is not valid." }); }
         }
         if (!["rule", "llm", "hybrid"].includes(requestedPolicy)) {
@@ -604,7 +604,14 @@ export function createAppServer(options = {}) {
           ticks: { completed: 0, planned: ticks },
           config: { preset: requested.preset, policy: policyName, inputMode, model: policyName === "rule" ? null : providerConfig.model, fastModel: providerConfig.fastModel, agentCount, decisionBatch, callCeiling: policyName === "rule" ? 0 : ceiling, initialReach },
           inputMode,
-          ...(customerSummary ? { customerData: { recordCount: customerSummary.recordCount, fields: customerDataFields(customerSummary), rulesBased: true } } : {}),
+          ...(customerSummary ? {
+            customerData: {
+              recordCount: customerSummary.recordCount,
+              fields: customerDataFields(customerSummary),
+              rulesBased: true,
+              ...(customerSummary.featureUsage ? { featureUsage: customerSummary.featureUsage } : {}),
+            },
+          } : {}),
           usage: { calls: 0, promptTokens: 0, completionTokens: 0, costUsd: null },
           // The band every day's rates are anchored to, with its own honesty flag.
           referenceClass: { id: reference.id, label: reference.label, assumptionOnly: reference.assumptionOnly, measured: reference.measured || [] },

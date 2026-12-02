@@ -756,17 +756,35 @@ test("a customer-data report prints its imported-mix limits instead of the gener
       fixture: false,
       assumptionOnly: false,
       referenceClass: { id: "consumer-app", label: "Consumer app", measured: [] },
-      customerData: { recordCount: 10, fields: ["customer status", "recent activity"] },
+      customerData: {
+        recordCount: 12,
+        fields: ["customer status", "recent activity", "feature use"],
+        featureUsage: { observedRecordCount: 12, features: [{ feature: "Save pet health records", status: "available", usedCount: 6, notUsedCount: 6 }] },
+      },
       sampling: { disclosure: "These profiles use your audience and location as labels; this is a general example sample." },
-    }, 29);
+    }, 29, {
+      triage: planTriage({
+        run: {
+          population: { agents: [], segments: [] }, events: [], findings: [],
+          manifest: { customerData: { featureUsage: {
+            observedRecordCount: 12,
+            features: [{ feature: "Save pet health records", status: "available", usedCount: 6, notUsedCount: 6 }],
+          } } },
+        },
+        brief: { currentPlan: "Save pet health records" },
+      }),
+    });
 
     const text = [];
     const walk = (node) => { if (node.textContent) text.push(node.textContent); for (const child of node.children || []) walk(child); };
     walk(reportRoot);
     const summary = text.join(" | ");
-    assert.match(summary, /Starting profiles use grouped customer status, recent activity from 10 customer records/);
+    assert.match(summary, /Starting profiles use grouped customer status, recent activity from 12 customer records/);
     assert.match(summary, /only grouped counts are saved with this run/i);
     assert.match(summary, /All later customer choices are simulated/);
+    assert.match(summary, /Feature-use counts come from the uploaded records/i);
+    assert.match(summary, /6 of 12 people used it/i, "the printable feature review carries observed usage counts");
+    assert.match(summary, /does not show.*cause/i, "the report separates usage from feature impact");
     assert.match(summary, /Your file shaped the starting customer mix/i);
     assert.doesNotMatch(summary, /Your data did not replace any of them/i);
     assert.doesNotMatch(summary, /general example sample/i, "the imported mix is not described as the default sample");

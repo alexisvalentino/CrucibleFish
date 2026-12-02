@@ -17,8 +17,20 @@ const INPUT_STATUS = Object.freeze({
   left: "churned",
 });
 const STAGES = Object.freeze(["unaware", "aware", "trial", "active", "paying", "lapsed", "churned"]);
-const AGGREGATE_KEYS = new Set(["schemaVersion", "recordCount", "groups"]);
+const AGGREGATE_KEYS = new Set(["schemaVersion", "recordCount", "groups", "featureUsage"]);
 const GROUP_KEYS = new Set(["ageBand", "region", "count", "stageCounts", "averageActiveDays", "activeDaysRecordCount"]);
+const FEATURE_USAGE_KEYS = new Set(["observedRecordCount", "features"]);
+const FEATURE_USAGE_ITEM_KEYS = new Set(["feature", "status", "usedCount", "notUsedCount"]);
+const MIN_FEATURE_USE_GROUP = 5;
+
+export function customerFeatureLabels(currentPlan) {
+  return String(currentPlan || "")
+    .split(/\r?\n|;|\u2022/)
+    .map((part) => part.replace(/^\s*(?:[-*+\u2022]|\d+[.)])\s*/, "").trim())
+    .filter((part) => part.length >= 3)
+    .slice(0, 5)
+    .map((part) => part.slice(0, 200));
+}
 
 function fail(message) { throw new Error(message); }
 function record(value, label) {
@@ -71,14 +83,17 @@ function createLocalRng(seed) {
   };
 }
 
-function summarizeRows(rows) {
+function summarizeRows(rows, currentFeatures) {
   const groups = new Map();
   let hasActivity = false;
   let hasAge = false;
   let hasRegion = false;
+  let observedFeatureUseRows = 0;
+  const usedFeatureCounts = new Map(currentFeatures.map((feature) => [feature, 0]));
+  const uniqueFeatureNames = new Set(currentFeatures.map((feature) => feature.toLowerCase()));
   for (const row of rows) {
     record(row, "Each customer row");
-    onlyKeys(row, new Set(["status", "ageBand", "region", "activeDaysLast30"]), "A customer row");
+    onlyKeys(row, new Set(["status", "ageBand", "region", "activeDaysLast30", "featuresUsed"]), "A customer row");
     if (typeof row.status !== "string" || !Object.hasOwn(INPUT_STATUS, row.status)) {
       fail("Each customer needs a status: unaware, heard, trying, using, paying, stopped, or left.");
     }
@@ -87,6 +102,22 @@ function summarizeRows(rows) {
     const activeDays = row.activeDaysLast30 === undefined || row.activeDaysLast30 === null || row.activeDaysLast30 === ""
       ? null
       : boundedCount(row.activeDaysLast30, "activeDaysLast30", 0, 30);
+    if (Object.hasOwn(row, "featuresUsed")) {
+      if (!Array.isArray(row.featuresUsed)) fail("featuresUsed must be a list of current feature names, or be left out when unknown.");
+      if (!currentFeatures.length) fail("Add current features first, then match featuresUsed to those exact names.");
+      if (uniqueFeatureNames.size !== currentFeatures.length) fail("Current feature names must be unique before using feature-use data.");
+      if (row.featuresUsed.length > currentFeatures.length) fail("A customer can list each current feature no more than once.");
+      const seenFeatures = new Set();
+      for (const value of row.featuresUsed) {
+        if (typeof value !== "string") fail("Each featuresUsed item must match a current feature name.");
+        const match = currentFeatures.find((feature) => feature.toLowerCase() === value.trim().toLowerCase());
+        if (!match) fail("Each featuresUsed item must match a current feature name exactly.");
+        if (seenFeatures.has(match)) fail("A customer can list each current feature no more than once.");
+        seenFeatures.add(match);
+      }
+      observedFeatureUseRows += 1;
+      for (const feature of seenFeatures) usedFeatureCounts.set(feature, usedFeatureCounts.get(feature) + 1);
+    }
     hasActivity ||= activeDays !== null;
     hasAge ||= ageBand !== "unknown";
     hasRegion ||= region !== "unknown";
@@ -132,15 +163,28 @@ function summarizeRows(rows) {
       activeDaysRecordCount: group.activeDaysRecordCount,
     })),
   };
+  if (observedFeatureUseRows) {
+    const enoughOverall = observedFeatureUseRows >= MIN_FEATURE_USE_GROUP * 2;
+    summary.featureUsage = {
+      observedRecordCount: enoughOverall ? observedFeatureUseRows : null,
+      features: currentFeatures.map((feature) => {
+        const usedCount = usedFeatureCounts.get(feature) || 0;
+        const notUsedCount = observedFeatureUseRows - usedCount;
+        return enoughOverall && usedCount >= MIN_FEATURE_USE_GROUP && notUsedCount >= MIN_FEATURE_USE_GROUP
+          ? { feature, status: "available", usedCount, notUsedCount }
+          : { feature, status: "suppressed" };
+      }),
+    };
+  }
   return {
     summary,
-    fieldsUsed: ["customer status", ...(hasActivity ? ["recent activity"] : []), ...(hasAge ? ["age band"] : []), ...(hasRegion ? ["broad region"] : [])],
+    fieldsUsed: ["customer status", ...(hasActivity ? ["recent activity"] : []), ...(hasAge ? ["age band"] : []), ...(hasRegion ? ["broad region"] : []), ...(summary.featureUsage ? ["feature use"] : [])],
     warnings: combinedSmallGroups ? ["Groups with fewer than 5 people were combined as Other."] : [],
   };
 }
 
 /** Parse and reduce the local JSON file. No source rows or arbitrary labels leave this function. */
-export function parseCustomerJson(text) {
+export function parseCustomerJson(text, { currentFeatures = [] } = {}) {
   const source = String(text ?? "");
   if (!source.trim()) fail("This file is empty. Choose a JSON file with customer rows.");
   if (new TextEncoder().encode(source).byteLength > CUSTOMER_DATA_MAX_BYTES) fail("Choose a JSON file smaller than 1 MB.");
@@ -152,11 +196,14 @@ export function parseCustomerJson(text) {
   if (!Array.isArray(parsed.customers)) fail("The JSON file needs a customers list.");
   if (parsed.customers.length < CUSTOMER_DATA_MIN_RECORDS) fail(`Add at least ${CUSTOMER_DATA_MIN_RECORDS} customer rows to use this mode.`);
   if (parsed.customers.length > CUSTOMER_DATA_MAX_RECORDS) fail(`This file can include up to ${CUSTOMER_DATA_MAX_RECORDS} customer rows.`);
-  return summarizeRows(parsed.customers);
+  const features = Array.isArray(currentFeatures)
+    ? currentFeatures.map((feature) => String(feature || "").trim()).filter((feature) => feature.length >= 3).slice(0, 5)
+    : [];
+  return summarizeRows(parsed.customers, features);
 }
 
 /** Validate the untrusted, already-aggregated request on the server. */
-export function validateCustomerSummary(value) {
+export function validateCustomerSummary(value, { currentFeatures = null } = {}) {
   record(value, "Customer summary");
   onlyKeys(value, AGGREGATE_KEYS, "Customer summary");
   if (value.schemaVersion !== 1) fail("Customer summary version is not supported.");
@@ -186,7 +233,48 @@ export function validateCustomerSummary(value) {
     return { ageBand, region, count, stageCounts, averageActiveDays, activeDaysRecordCount };
   });
   if (total !== recordCount) fail("Customer group counts must add up to the imported record total.");
-  return { schemaVersion: 1, recordCount, groups };
+  let featureUsage;
+  if (value.featureUsage !== undefined) {
+    record(value.featureUsage, "Feature-use summary");
+    onlyKeys(value.featureUsage, FEATURE_USAGE_KEYS, "Feature-use summary");
+    if (!Array.isArray(value.featureUsage.features) || value.featureUsage.features.length < 1 || value.featureUsage.features.length > 5) {
+      fail("Feature-use summary needs between 1 and 5 current features.");
+    }
+    const observedRecordCount = value.featureUsage.observedRecordCount;
+    if (observedRecordCount !== null && (!Number.isInteger(observedRecordCount) || observedRecordCount < MIN_FEATURE_USE_GROUP * 2 || observedRecordCount > recordCount)) {
+      fail("Feature-use record count must be at least 10 and no greater than the imported total.");
+    }
+    const allowedFeatures = currentFeatures === null ? null : new Set(currentFeatures.map((feature) => String(feature).trim().toLowerCase()));
+    const seenFeatures = new Set();
+    const features = value.featureUsage.features.map((item) => {
+      record(item, "A feature-use count");
+      onlyKeys(item, FEATURE_USAGE_ITEM_KEYS, "A feature-use count");
+      if (typeof item.feature !== "string" || item.feature.trim().length < 3 || item.feature.length > 200) fail("Each feature-use count needs a current feature name.");
+      const feature = item.feature.trim();
+      const key = feature.toLowerCase();
+      if (seenFeatures.has(key)) fail("Feature-use summary contains a duplicate feature.");
+      seenFeatures.add(key);
+      if (allowedFeatures && !allowedFeatures.has(key)) fail("Feature-use names must match a current feature in this run.");
+      if (item.status === "suppressed") {
+        if (Object.keys(item).some((field) => field !== "feature" && field !== "status")) fail("Small feature-use counts must not include hidden group totals.");
+        if (observedRecordCount !== null && item.usedCount !== undefined) fail("Suppressed feature-use counts cannot include usage totals.");
+        return { feature, status: "suppressed" };
+      }
+      if (item.status !== "available" || observedRecordCount === null) fail("Feature-use counts need a valid privacy status.");
+      const usedCount = boundedCount(item.usedCount, "Feature used count", MIN_FEATURE_USE_GROUP, observedRecordCount - MIN_FEATURE_USE_GROUP);
+      const notUsedCount = boundedCount(item.notUsedCount, "Feature not-used count", MIN_FEATURE_USE_GROUP, observedRecordCount - MIN_FEATURE_USE_GROUP);
+      if (usedCount + notUsedCount !== observedRecordCount) fail("Feature used and not-used counts must add up to the observed total.");
+      return { feature, status: "available", usedCount, notUsedCount };
+    });
+    if (currentFeatures !== null) {
+      const expected = currentFeatures.map((feature) => String(feature).trim().toLowerCase());
+      if (expected.length !== features.length || expected.some((feature) => !seenFeatures.has(feature))) {
+        fail("Feature-use names must match every current feature in this run.");
+      }
+    }
+    featureUsage = { observedRecordCount, features };
+  }
+  return { schemaVersion: 1, recordCount, groups, ...(featureUsage ? { featureUsage } : {}) };
 }
 
 export function customerDataFields(summary) {
@@ -196,6 +284,7 @@ export function customerDataFields(summary) {
     ...(safe.groups.some((group) => group.activeDaysRecordCount > 0) ? ["recent activity"] : []),
     ...(safe.groups.some((group) => group.ageBand !== "unknown") ? ["age band"] : []),
     ...(safe.groups.some((group) => group.region !== "unknown") ? ["broad region"] : []),
+    ...(safe.featureUsage ? ["feature use"] : []),
   ];
 }
 

@@ -1,6 +1,6 @@
 // Setup page: a short path first, optional context when the founder has it.
 
-import { CUSTOMER_DATA_MAX_BYTES, parseCustomerJson } from "./customer-data.mjs";
+import { CUSTOMER_DATA_MAX_BYTES, customerFeatureLabels, parseCustomerJson, validateCustomerSummary } from "./customer-data.mjs";
 
 const $ = (selector) => document.querySelector(selector);
 
@@ -530,7 +530,7 @@ export function initSetup({ onStarted, onStopped, onError }) {
     try {
       const content = await file.text();
       if (readToken !== customerFileReadToken) return;
-      const parsed = parseCustomerJson(content);
+      const parsed = parseCustomerJson(content, { currentFeatures: customerFeatureLabels(collect().currentPlan) });
       customerArchetypes = parsed.summary;
       status.dataset.state = "ready";
       status.textContent = `${parsed.summary.recordCount} customer rows summarized. Uses ${parsed.fieldsUsed.join(", ")}. ${parsed.warnings.join(" ")} The original rows stay in this browser.`;
@@ -586,6 +586,15 @@ export function initSetup({ onStarted, onStopped, onError }) {
       showError("Choose a valid customer JSON file before running.");
       $("#customerDataFile").focus();
       return;
+    }
+    if (mode === "customer-data") {
+      try {
+        validateCustomerSummary(customerArchetypes, { currentFeatures: customerFeatureLabels(input.currentPlan) });
+      } catch (error) {
+        showError(`${error.message} Choose the file again after updating your current features.`);
+        $("#customerDataFile").focus();
+        return;
+      }
     }
     if (mode === "customer-data" && !$("#customerDataConsent").checked) {
       showError("Confirm that you have permission to use this customer data for a local simulation.");

@@ -262,6 +262,27 @@ function currentPlanAction(item, run, vocab) {
   };
 }
 
+function observedFeatureUse(item, run) {
+  const featureUsage = run?.manifest?.customerData?.featureUsage;
+  if (!featureUsage) return null;
+  const observed = featureUsage.features?.find((entry) => entry.feature?.trim().toLowerCase() === item.text.trim().toLowerCase());
+  if (!observed) return null;
+  if (observed.status !== "available") {
+    return {
+      status: "suppressed",
+      note: "Your file included feature-use data, but there are fewer than five records in one or both groups. Add more records before comparing use.",
+    };
+  }
+  const observedRecordCount = observed.usedCount + observed.notUsedCount;
+  return {
+    status: "available",
+    observedRecordCount,
+    usedCount: observed.usedCount,
+    notUsedCount: observed.notUsedCount,
+    note: `In your uploaded records, ${observed.usedCount} of ${observedRecordCount} people used this feature. This shows use only; it does not show satisfaction or prove the feature caused an outcome.`,
+  };
+}
+
 function matchingBranchChange(item, run) {
   const candidates = run?.manifest?.branch?.interventions || [];
   const itemWords = tokens(item.text);
@@ -447,6 +468,9 @@ function founderActionsFor(result) {
   const current = result.planReview?.current || [];
   const proposed = result.planReview?.proposed || [];
   const keep = current.find((item) => item.verdict === "FOCUS NEXT");
+  const observedFeature = current.find((item) => item.observedUse?.status === "available")
+    || current.find((item) => item.observedUse);
+  const hasObservedFeatureUse = current.some((item) => item.observedUse);
   const fix = current.find((item) => item.verdict === "FIX FIRST");
   const friction = result.clicked?.find((finding) => finding.kind === "friction");
   const nextIdea = proposed[0];
@@ -460,11 +484,21 @@ function founderActionsFor(result) {
   return [
     {
       label: "KEEP TESTING",
-      title: keep ? `Keep testing “${keep.text}”` : "No feature has a clear keep signal yet",
+      title: keep
+        ? `Keep testing “${keep.text}”`
+        : observedFeature
+          ? `Test “${observedFeature.text}” with customers before deciding to keep it`
+          : "No feature has a clear keep signal yet",
       why: keep
         ? "Related activity is a useful clue, but the run cannot prove this feature caused it."
-        : "This run tracks overall behavior, not which features each person used.",
-      next: keep?.nextStep || "Watch five real target customers use the current version before deciding what to keep.",
+        : observedFeature?.observedUse.status === "available"
+          ? `Your uploaded records show that ${observedFeature.observedUse.usedCount} of ${observedFeature.observedUse.observedRecordCount} people used it. That measures use, not whether it helped them.`
+          : observedFeature
+            ? "Your file includes feature-use data, but there are too few records in both groups to show counts safely."
+            : "This run tracks overall behavior, not which features each person used.",
+      next: keep?.nextStep || (observedFeature
+        ? `Ask five real customers to use “${observedFeature.text}” for the main task. Watch whether they finish without help and ask what they would miss if it were gone.`
+        : "Watch five real target customers use the current version before deciding what to keep."),
     },
     {
       label: "FIX FIRST",
@@ -493,7 +527,9 @@ function founderActionsFor(result) {
     {
       label: "DON'T CUT YET",
       title: "No feature cuts are supported by this run",
-      why: "The simulation does not record feature-by-feature use, so silence is not evidence that a feature fails.",
+      why: hasObservedFeatureUse
+        ? "Your file shows which people used each feature, but neither that usage nor this simulation shows what would happen if a feature were removed."
+        : "The simulation does not record feature-by-feature use, so silence is not evidence that a feature fails.",
       next: "Watch five real target customers use the current version before trimming or removing a feature.",
     },
   ];
@@ -536,7 +572,10 @@ export function planTriage({ run, brief = {} } = {}) {
 
   for (const item of planItems(current, { max: MAX_CURRENT_PLAN_ITEMS })) {
     const found = assess(item, vocab);
-    result.planReview.current.push(currentPlanAction(item, run, vocab));
+    const action = currentPlanAction(item, run, vocab);
+    const observedUse = observedFeatureUse(item, run);
+    if (observedUse) action.observedUse = observedUse;
+    result.planReview.current.push(action);
     if (!found.exercised || found.friction) {
       result.narrow.push({
         bucket: "narrow",

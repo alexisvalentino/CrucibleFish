@@ -11,6 +11,7 @@ import { buildPopulation } from "../lib/world/sample.mjs";
 import { clonePopulation, runEnsemble } from "../lib/engine/ensemble.mjs";
 import { customerDataDisclosure } from "../public/report.mjs";
 import { looksLikeCustomerRows } from "../public/setup.mjs";
+import { planTriage } from "../lib/analyst/triage.mjs";
 
 const makeJson = (customers) => JSON.stringify({ schemaVersion: 1, customers });
 
@@ -32,6 +33,54 @@ test("customer import becomes safe demographic, status, and activity counts", ()
   assert.equal(result.summary.groups[0].averageActiveDays, 3.5);
   assert.deepEqual(result.fieldsUsed, ["customer status", "recent activity", "age band", "broad region"]);
   assert.doesNotMatch(JSON.stringify(result.summary), /customer-|email|name/i);
+});
+
+test("optional feature-use lists are matched to the current plan and reduced to safe aggregate counts", () => {
+  const rows = Array.from({ length: 12 }, (_, index) => ({
+    status: "using",
+    featuresUsed: index < 6 ? ["Save pet health records"] : [],
+  }));
+  const parsed = parseCustomerJson(makeJson(rows), { currentFeatures: ["Save pet health records", "Find nearby vets"] });
+
+  assert.deepEqual(parsed.summary.featureUsage, {
+    observedRecordCount: 12,
+    features: [
+      { feature: "Save pet health records", status: "available", usedCount: 6, notUsedCount: 6 },
+      { feature: "Find nearby vets", status: "suppressed" },
+    ],
+  });
+  assert.ok(parsed.fieldsUsed.includes("feature use"));
+  assert.doesNotMatch(JSON.stringify(parsed.summary), /featuresUsed|customer-\d/i);
+});
+
+test("feature-use counts stay hidden unless at least five records are in each group", () => {
+  const rows = Array.from({ length: 12 }, (_, index) => ({ status: "using", featuresUsed: index < 4 ? ["Save pet health records"] : [] }));
+  const parsed = parseCustomerJson(makeJson(rows), { currentFeatures: ["Save pet health records"] });
+  assert.deepEqual(parsed.summary.featureUsage.features[0], { feature: "Save pet health records", status: "suppressed" });
+  assert.doesNotMatch(JSON.stringify(parsed.summary.featureUsage), /usedCount|notUsedCount/);
+});
+
+test("feature-use import rejects names that do not match a listed current feature", () => {
+  const rows = Array.from({ length: 10 }, () => ({ status: "using", featuresUsed: ["Collect email addresses"] }));
+  assert.throws(
+    () => parseCustomerJson(makeJson(rows), { currentFeatures: ["Save pet health records"] }),
+    /match a current feature/i,
+  );
+  assert.throws(() => parseCustomerJson(makeJson(rows)), /Add current features/i);
+  assert.throws(
+    () => parseCustomerJson(
+      makeJson(rows.map((row) => ({ ...row, featuresUsed: ["Save pet health records"] }))),
+      { currentFeatures: ["Save pet health records", "save pet health records"] },
+    ),
+    /current feature names must be unique/i,
+  );
+});
+
+test("server validation checks optional feature-use aggregates against the current feature list", () => {
+  const rows = Array.from({ length: 12 }, (_, index) => ({ status: "using", featuresUsed: index < 6 ? ["Save pet health records"] : [] }));
+  const { summary } = parseCustomerJson(makeJson(rows), { currentFeatures: ["Save pet health records"] });
+  assert.deepEqual(validateCustomerSummary(summary, { currentFeatures: ["Save pet health records"] }), summary);
+  assert.throws(() => validateCustomerSummary(summary, { currentFeatures: ["Find nearby vets"] }), /match a current feature/i);
 });
 
 test("small demographic groups are folded into a broad other group", () => {
@@ -171,4 +220,41 @@ test("the report explains the imported starting data and keeps later behavior la
   assert.match(copy, /did not include feature-by-feature use/i);
   assert.match(copy, /do not predict how those groups buy/i);
   assert.equal(customerDataDisclosure(null), "");
+});
+
+test("the report separates observed feature use from simulated outcomes", () => {
+  const copy = customerDataDisclosure({
+    recordCount: 12,
+    fields: ["customer status", "recent activity", "feature use"],
+    featureUsage: { observedRecordCount: 12, features: [{ feature: "Save pet health records", status: "available", usedCount: 6, notUsedCount: 6 }] },
+  });
+  assert.match(copy, /feature-use counts come from the uploaded records/i);
+  assert.match(copy, /not whether they liked it/i);
+  assert.doesNotMatch(copy, /did not include feature-by-feature use/i);
+  assert.doesNotMatch(copy, /feature use from 12 customer records/i, "feature use is not described as shaping starting profiles");
+});
+
+test("the feature review can show observed usage without turning it into a simulation verdict", () => {
+  const triage = planTriage({
+    run: {
+      population: { agents: [], segments: [] },
+      events: [],
+      findings: [],
+      manifest: { customerData: { featureUsage: {
+        observedRecordCount: 12,
+        features: [{ feature: "Save pet health records", status: "available", usedCount: 6, notUsedCount: 6 }],
+      } } },
+    },
+    brief: { currentPlan: "Save pet health records" },
+  });
+  const review = triage.planReview.current[0];
+  assert.equal(review.observedUse.usedCount, 6);
+  assert.equal(review.observedUse.observedRecordCount, 12);
+  assert.match(review.observedUse.note, /does not show.*cause/i);
+  assert.equal(review.verdict, "TEST BEFORE CUTTING", "observed use supplements but does not replace the simulation verdict");
+  const actions = new Map(triage.actions.map((action) => [action.label, action]));
+  assert.match(actions.get("KEEP TESTING").title, /Save pet health records/);
+  assert.match(actions.get("KEEP TESTING").why, /uploaded records.*6 of 12 people used it/i);
+  assert.match(actions.get("KEEP TESTING").next, /five real customers/i);
+  assert.match(actions.get("DON'T CUT YET").why, /used each feature.*removed/i);
 });

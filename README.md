@@ -43,9 +43,11 @@ The report is built from the saved run. **Save as PDF** opens the browser’s pr
 
 ### Use your own customer data
 
-Choose **Use existing customer data** and download the example JSON file. Use one row per customer with a required `status` (`unaware`, `heard`, `trying`, `using`, `paying`, `stopped`, or `left`). Broad `ageBand`, `region`, and `activeDaysLast30` are optional. The file accepts up to 10,000 rows and must be smaller than 1 MB; at least 10 rows are needed. Groups smaller than five people are combined as **Other**.
+Choose **Use existing customer data** and download the example JSON file. Use one row per customer with a required `status` (`unaware`, `heard`, `trying`, `using`, `paying`, `stopped`, or `left`). Broad `ageBand`, `region`, and `activeDaysLast30` are optional. The file accepts 10–10,000 rows and must be smaller than 1 MB; groups smaller than five people are combined as **Other**.
 
-The browser turns the rows into grouped counts before the run starts. Names, IDs, contact details, messages, and extra fields are rejected. Only the grouped counts and fictional profiles are saved with the run on this computer; the original rows are not kept or sent to an AI provider. Customer status and recent activity set the starting mix. Age and region only label groups. The simulator does not replay actual people or learn local buying habits from demographics.
+If you know which current features each person used, add `featuresUsed` as a list of exact feature names. Leave it out when unknown; `[]` means the person used none of those features. The report shows counts only when at least five records are in both groups. This is observed use, not satisfaction or proof that a feature caused an outcome.
+
+The browser reduces rows to grouped counts before the run starts. Names, IDs, contact details, messages, and extra fields are rejected. Only grouped counts and simulated profiles are saved with the run on this computer; the original rows are not kept or sent to an AI provider. Customer status and recent activity shape the starting profiles; age and region label groups only. Feature-use counts appear separately and do not change simulated behavior. The simulator does not replay actual people or learn local buying habits from demographics.
 
 ## Using an AI service (optional)
 
