@@ -24,12 +24,22 @@ The app opens with two worked examples, PawsMatch and Tallyline. Choose one unde
 2. **Add what you know** — optionally list what you offer now and what you might change. You can also add numbers you collected yourself.
 3. **Choose a run** — the simple run is free and uses basic rules. The AI-assisted run needs a key from an AI service and may cost money. The screen shows an estimate and a limit before it starts.
 4. **Explore customers** — follow the 30-day journey, see who is using or paying for the idea, and open a customer to see what happened.
-5. **Check public information** — search public sources when you are online, or load a saved sample. Open the original source when a link is available.
+5. **Check public information** — look for related app listings, public discussions, and article activity, or load a saved example. Open the original source when a link is available.
 6. **See what happened** — review patterns from the run and open the updates behind them. Ask the run guide to explain a day, group, or customer.
 7. **Try a change** — continue from a day with one change, repeat the simple run, and compare the results.
 8. **Read or save a report** — the report is made from the saved run and can be printed as a PDF.
 
 The customer groups are general examples for now; your research and public information do not change them yet. The customers are examples created by a computer, and results are not customer research, a sales forecast, verified market sizing, or evidence of investor interest. Use them to plan real tests.
+
+### Public information
+
+The source panel can check app listings, public discussions, and Wikimedia article page views. It may find no close match for a product or audience; an empty result is better than treating an unrelated result as evidence. An additional AI web search is optional, must be turned on, and needs an OpenAI connection. It is a separate provider request and may cost money. Source links let you check the original material. Public information adds context to the report; it does not change the computer-made customers or prove demand.
+
+### Run size and reports
+
+The current form starts a free run with 100 computer-made customer profiles over 30 days, using simple rules and no AI requests. The AI-assisted form uses the same default scenario and shows an estimate and a limit of no more than 100 AI requests before it starts; your provider sets the price. Larger population and duration limits are server-side safeguards, not a claim that a larger run is more accurate.
+
+The report is built from the saved run. **Save as PDF** opens the browser’s print flow with a short decision summary and next steps; the full customer-group and day-by-day tables remain in the report page.
 
 ## Using an AI service (optional)
 

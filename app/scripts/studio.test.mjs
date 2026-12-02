@@ -736,5 +736,31 @@ test("a pivot report puts baseline and changed outcomes beside each other", asyn
     const walkMissing = (node) => { if (node.textContent) missingComparison.push(node.textContent); for (const child of node.children || []) walkMissing(child); };
     walkMissing(reportRoot);
     assert.match(missingComparison.join(" | "), /original run could not be loaded/i);
+
+    reportRoot.children.length = 0;
+    render({ ...view, branch: { parentRunId: "baseline", forkTick: 0, label: "Offer same-day delivery" } }, 29, {
+      comparison: { metrics: [
+        { metric: "day30Active", baseline: null, variant: 55 },
+        { metric: "day30Paying", baseline: "", variant: 10 },
+      ] },
+    });
+    const incompleteComparison = [];
+    const walkIncomplete = (node) => { if (node.textContent) incompleteComparison.push(node.textContent); for (const child of node.children || []) walkIncomplete(child); };
+    walkIncomplete(reportRoot);
+    assert.match(incompleteComparison.join(" | "), /does not contain comparable day 30 results/i);
+    assert.doesNotMatch(incompleteComparison.join(" | "), /Original 0%/);
+
+    reportRoot.children.length = 0;
+    render({ ...view, branch: { parentRunId: "baseline", forkTick: 0, label: "Offer same-day delivery" } }, 29, {
+      comparison: { metrics: [
+        { metric: "day30Active", baseline: 52, variant: 55, delta: null },
+        { metric: "day30Paying", baseline: 2, variant: 10, delta: "" },
+      ] },
+    });
+    const missingDelta = [];
+    const walkMissingDelta = (node) => { if (node.textContent) missingDelta.push(node.textContent); for (const child of node.children || []) walkMissingDelta(child); };
+    walkMissingDelta(reportRoot);
+    assert.match(missingDelta.join(" | "), /\+3 percentage points/);
+    assert.match(missingDelta.join(" | "), /\+8 example customers/);
   } finally { restore(); }
 });

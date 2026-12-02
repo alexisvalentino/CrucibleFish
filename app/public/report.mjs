@@ -484,6 +484,13 @@ function repeatRangeSection(view) {
   return box;
 }
 
+function finiteMetric(value) {
+  if (typeof value === "number") return Number.isFinite(value) ? value : null;
+  if (typeof value !== "string" || !value.trim()) return null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
 function branchComparisonSection(view, comparison) {
   if (!view.branch) return null;
 
@@ -507,17 +514,19 @@ function branchComparisonSection(view, comparison) {
   let shown = 0;
   for (const definition of definitions) {
     const metric = metrics.get(definition.key);
-    if (!metric || !Number.isFinite(Number(metric.baseline)) || !Number.isFinite(Number(metric.variant))) continue;
+    const baseline = finiteMetric(metric?.baseline);
+    const variant = finiteMetric(metric?.variant);
+    if (baseline === null || variant === null) continue;
     const card = el("div", "rep-compare-metric");
     card.append(el("h3", null, definition.title));
     const values = el("p", "rep-compare-values");
     values.append(
-      el("span", null, `Original ${definition.format(Number(metric.baseline))}`),
+      el("span", null, `Original ${definition.format(baseline)}`),
       el("span", "rep-compare-arrow", "→"),
-      el("span", null, `Changed ${definition.format(Number(metric.variant))}`),
+      el("span", null, `Changed ${definition.format(variant)}`),
     );
-    const rawDelta = Number(metric.delta);
-    const delta = Number.isFinite(rawDelta) ? rawDelta : Number(metric.variant) - Number(metric.baseline);
+    const measuredDelta = finiteMetric(metric.delta);
+    const delta = measuredDelta === null ? variant - baseline : measuredDelta;
     const deltaLabel = delta === 0 ? "No change" : `${delta > 0 ? "+" : ""}${Math.round(delta)} ${definition.unit}`;
     card.append(values, el("p", "rep-compare-delta", deltaLabel));
     grid.append(card);
