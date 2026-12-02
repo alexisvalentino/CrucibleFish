@@ -5,14 +5,19 @@ import { el } from "./lens.mjs";
 
 const NOTE = "This run did not test each feature separately or try next ideas. Use these results to plan checks with real customers.";
 
-function decisionCard(decision = {}, { decisionRule = "", example = false } = {}) {
+function decisionCard(decision = {}, { direction = null, decisionRule = "", example = false } = {}) {
   const box = el("section", "tri-decision");
   const head = el("div", "tri-decision-head");
-  head.append(el("h3", null, "Decision for your next step"));
-  head.append(el("span", "tri-decision-word", decision.word || "TEST"));
+  head.append(el("h3", null, "Direction for now"));
+  head.append(el("span", "tri-decision-word", direction?.word || decision.word || "TEST"));
   box.append(head);
-  box.append(el("strong", "tri-decision-title", decision.title || "Test the idea with real customers before committing."));
-  box.append(el("p", "tri-decision-why", decision.reason || "This run can help you choose a real-world check, but it cannot prove what customers will do."));
+  box.append(el("strong", "tri-decision-title", direction?.title || decision.title || "Test the idea with real customers before committing."));
+  box.append(el("p", "tri-decision-why", direction?.reason || decision.reason || "This run can help you choose a real-world check, but it cannot prove what customers will do."));
+  if (direction && decision.reason) {
+    const basis = el("div", "tri-decision-next");
+    basis.append(el("b", null, "What the run shows"), el("p", null, decision.reason));
+    box.append(basis);
+  }
   const next = el("div", "tri-decision-next");
   next.append(el("b", null, "Next step"), el("p", null, decision.next || "Show the idea to five real customers and watch them try the main task."));
   box.append(next);
@@ -103,7 +108,7 @@ function legacyPlanReview(triage) {
  */
 export function renderTriage(triage, context = {}) {
   const wrap = el("div", "tri");
-  wrap.append(decisionCard(triage?.decision, context));
+  wrap.append(decisionCard(triage?.decision, { ...context, direction: triage?.direction }));
   const head = el("header", "tri-header");
   head.append(el("h2", null, "Feature and idea suggestions"));
   head.append(el("p", "tri-intro", triage?.hasPivot ? (triage?.sentence || NOTE) : "Add current features or future ideas when you start a run to get suggestions about what to keep, improve, or check with real customers."));

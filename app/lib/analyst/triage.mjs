@@ -498,6 +498,80 @@ function decisionFor(result, run, brief = {}) {
   return { word: "TEST", title: "Test the idea with real customers before committing.", reason: "This run can help choose what to check next, but it cannot prove what customers will do.", next: guidance.nextTest, measure: guidance.measure, decisionRule: guidance.decisionRule };
 }
 
+function directionFor(result) {
+  const decision = result.decision || {};
+  const current = String(result.current || "").trim();
+  const future = String(result.future || "").trim();
+
+  if (current && future) {
+    const scenarioOnly = result.planReview?.proposed?.some((item) => item.verdict === "SCENARIO ONLY");
+    return {
+      word: "WAIT BEFORE PIVOT",
+      title: "Keep the current offer as the baseline. Check its biggest blocker before switching.",
+      reason: scenarioOnly
+        ? "The what-if changed general response assumptions; it did not model the feature itself. Compare it with the current offer using real customers before pivoting."
+        : "The proposed change was not tested as a feature. Compare it with the current offer using real customers before pivoting.",
+    };
+  }
+  if (future) {
+    return {
+      word: "TEST BEFORE BUILDING",
+      title: "Try one proposed change with real customers before building it.",
+      reason: "This idea was not tested in the run, so its result is unknown.",
+    };
+  }
+  if (current) {
+    return {
+      word: "KEEP TESTING CURRENT OFFER",
+      title: "Test the current offer before trimming or removing features.",
+      reason: "This run tracks overall customer behavior, not direct feature use. It cannot support a feature cut.",
+    };
+  }
+
+  const directions = {
+    HOLD: {
+      word: "HOLD CHANGES",
+      title: "Hold major product changes while you check this weak clue.",
+      reason: "Only a small number of computer-made profiles shared this reason. It is too weak to name a fix.",
+    },
+    "CHECK FIRST": {
+      word: "CHECK FIRST",
+      title: "Verify the repeated stopping point before adding or cutting features.",
+      reason: "A repeated simulated pattern gives you a focused question for real customers; it does not prove what caused the problem.",
+    },
+    FOCUS: {
+      word: "TEST THIS GROUP FIRST",
+      title: "Check the main task with this customer group first.",
+      reason: "The groups are assumptions, so confirm the difference with real target customers.",
+    },
+    RETEST: {
+      word: "RETEST BEFORE SCALING",
+      title: "Retest the promising message before increasing spend or reach.",
+      reason: "A simulated spread is a clue, not evidence that the message caused growth.",
+    },
+    REPEAT: {
+      word: "REPEAT BEFORE SCALING",
+      title: "Repeat this jump before building a strategy around it.",
+      reason: "One simulated jump may not happen again, and timing does not prove what caused it.",
+    },
+    UNCLEAR: {
+      word: "NO DECISION YET",
+      title: "Test the main task with real customers before changing direction.",
+      reason: "This run did not show a repeated behavior or a clear difference between groups.",
+    },
+    WAIT: {
+      word: "KEEP TESTING CURRENT OFFER",
+      title: "Test the current version with customers before changing direction.",
+      reason: "The run did not test each feature separately, so it cannot tell you what to keep or remove.",
+    },
+  };
+  return directions[decision.word] || {
+    word: "CONTINUE VALIDATION",
+    title: "Test the main customer task before committing to a bigger change.",
+    reason: "This run helps choose a test; it does not establish whether the idea will succeed in the market.",
+  };
+}
+
 function founderActionsFor(result) {
   if (!result.hasPivot) {
     const findings = result.clicked || [];
@@ -641,6 +715,7 @@ export function planTriage({ run, brief = {} } = {}) {
   if (!hasPivot) {
     result.buckets = { clicked: clicked.length, keep: 0, narrow: 0, remove: 0 };
     result.decision = includeWorkaroundCheck(decisionFor(result, run, brief), brief);
+    result.direction = directionFor(result);
     result.actions = founderActionsFor(result);
     return result;
   }
@@ -704,6 +779,7 @@ export function planTriage({ run, brief = {} } = {}) {
     remove: result.remove.length,
   };
   result.decision = includeWorkaroundCheck(decisionFor(result, run, brief), brief);
+  result.direction = directionFor(result);
   result.actions = founderActionsFor(result);
   return result;
 }

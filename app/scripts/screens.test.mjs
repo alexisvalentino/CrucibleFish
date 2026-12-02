@@ -271,6 +271,7 @@ test("the studio ships exactly two examples, and both say what they are", async 
     const triage = await (await fetch(`${base}/api/runs/${run.id}/triage`)).json();
     assert.equal(triage.hasPivot, true, `${run.startupName} includes an example plan to compare`);
     assert.ok(triage.decision?.word && triage.decision?.title && triage.decision?.next, "each example has a clear decision and a real-world next step");
+    assert.equal(triage.direction?.word, "WAIT BEFORE PIVOT", `${run.startupName} separates a direction recommendation from feature clues`);
     assert.ok(triage.planReview?.current?.length && triage.planReview?.proposed?.length, "each example gives feature and pivot actions");
     assert.deepEqual(triage.actions?.map((action) => action.label), ["KEEP TESTING", "CHECK FIRST", "PROTOTYPE NEXT", "DON'T CUT YET"], "each example leads to the same clear founder actions");
     for (const item of [...triage.planReview.current, ...triage.planReview.proposed]) {

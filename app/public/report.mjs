@@ -225,15 +225,21 @@ function showUnavailableReport(view) {
   root.append(box);
 }
 
-function decisionSection(decision = DEFAULT_DECISION, { decisionRule = "", example = false } = {}) {
+function decisionSection(decision = DEFAULT_DECISION, { direction = null, decisionRule = "", example = false } = {}) {
   const result = { ...DEFAULT_DECISION, ...(decision || {}) };
+  const move = direction || {};
   const box = el("section", "rep-section rep-decision");
   const head = el("div", "rep-decision-head");
-  head.append(el("h2", null, "Decision for your next step"));
-  head.append(el("span", "rep-decision-word", result.word));
+  head.append(el("h2", null, "Direction for now"));
+  head.append(el("span", "rep-decision-word", move.word || result.word));
   box.append(head);
-  box.append(el("h3", "rep-decision-title", result.title));
-  box.append(el("p", "rep-decision-why", result.reason));
+  box.append(el("h3", "rep-decision-title", move.title || result.title));
+  if (move.reason) box.append(el("p", "rep-decision-why", move.reason));
+  if (result.reason) {
+    const basis = el("div", "rep-decision-next");
+    basis.append(el("strong", null, "What the run shows"), el("p", null, result.reason));
+    box.append(basis);
+  }
   const next = el("div", "rep-decision-next");
   next.append(el("strong", null, "Next step"), el("p", null, result.next));
   box.append(next);
@@ -632,6 +638,7 @@ function render(view, tick, extra = {}) {
 
   if (extra.triageError) root.append(recommendationUnavailable());
   else root.append(decisionSection(triage?.decision || DEFAULT_DECISION, {
+    direction: triage?.direction,
     decisionRule: view.brief?.realWorldTestRule || "",
     example: Boolean(view.fixture),
   }));

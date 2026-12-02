@@ -400,6 +400,7 @@ test("a two-profile friction clue holds changes instead of promoting it to the f
   assert.match(triage.decision.reason, /2 of 100 computer-made profiles/i);
   assert.match(triage.decision.reason, /weak clue/i);
   assert.match(triage.decision.reason, /no price was entered/i);
+  assert.equal(triage.direction.word, "HOLD CHANGES");
   assert.match(triage.decision.next, /one customer group/i);
   assert.match(triage.decision.next, /five real customers/i);
   assert.match(triage.decision.next, /booking/i);
@@ -427,6 +428,7 @@ test("a positive simulated spread gets a repeatable next action without a featur
   });
 
   assert.equal(triage.decision.word, "RETEST");
+  assert.equal(triage.direction.word, "RETEST BEFORE SCALING");
   assert.match(triage.decision.title, /message/i);
   assert.match(triage.decision.next, /five real people/i);
   assert.match(triage.decision.reason, /simulation/i);
@@ -435,6 +437,7 @@ test("a positive simulated spread gets a repeatable next action without a featur
 test("a run with no repeatable pattern says the signal is unclear", () => {
   const triage = planTriage({ run: { population: { agents: [], segments: [] }, events: [], findings: [] }, brief: {} });
   assert.equal(triage.decision.word, "UNCLEAR");
+  assert.equal(triage.direction.word, "NO DECISION YET");
   assert.match(triage.decision.title, /no clear pattern/i);
   assert.match(triage.decision.next, /five real people/i);
 });
@@ -459,6 +462,8 @@ test("a current version and new idea lead to a real-customer comparison, not a s
   };
   const triage = planTriage({ run, brief: { currentPlan: "manual intake", futurePlan: "more community posts" } });
   assert.equal(triage.decision.word, "COMPARE");
+  assert.equal(triage.direction.word, "WAIT BEFORE PIVOT");
+  assert.match(triage.direction.reason, /proposed change was not tested/i);
   assert.match(triage.decision.title, /compare the current version/i);
   assert.match(triage.decision.next, /real customers/i);
   assert.match(triage.remove.find((line) => line.source === "future")?.why || "", /not applied in the simulation/i);
@@ -563,6 +568,7 @@ test("a proposed change in a branch is labelled as a what-if assumption, not a t
   assert.equal(proposed.verdict, "SCENARIO ONLY");
   assert.match(proposed.rationale, /did not model the feature itself/i);
   assert.match(proposed.nextStep, /real customers/i);
+  assert.match(triage.direction.reason, /what-if changed general response assumptions/i);
   assert.match(triageSentence(triage), /separate practice run/i);
 });
 

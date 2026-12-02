@@ -559,7 +559,7 @@ test("the report renders from the view model with its limits and provenance", as
     const collectWaiting = (node) => { if (node.textContent) waitingText.push(node.textContent); for (const child of node.children || []) collectWaiting(child); };
     collectWaiting(reportRoot);
     assert.match(waitingText.join(" "), /still running/i);
-    assert.doesNotMatch(waitingText.join(" "), /Decision for your next step|Summary/);
+    assert.doesNotMatch(waitingText.join(" "), /Direction for now|Summary/);
     assert.equal(printButton.disabled, true, "unfinished runs cannot be saved as a PDF");
     reportRoot.children.length = 0;
     assert.equal(reportTick(30, null), 29, "a report without a selected day opens on the latest results");
@@ -601,6 +601,11 @@ test("the report renders from the view model with its limits and provenance", as
         title: "Compare the current version with one new idea.",
         reason: "This run did not test the two versions separately.",
         next: "Compare more community posts with the current version with five real target customers.",
+      },
+      direction: {
+        word: "WAIT BEFORE PIVOT",
+        title: "Keep the current offer as the baseline. Compare one proposed change before switching direction.",
+        reason: "The proposed change was not tested in this run; check the current blocker before committing to a pivot.",
       },
       planReview: {
         current: [
@@ -689,8 +694,12 @@ test("the report renders from the view model with its limits and provenance", as
     assert.match(flat, /Computer-generated reason/);
     assert.match(flat, /I could not find a useful result/);
     assert.match(flat, /Patterns in this run/);
-    assert.match(flat, /Decision for your next step/);
-    assert.match(flat, /Compare the current version with one new idea/);
+    assert.match(flat, /Direction for now/);
+    assert.match(flat, /WAIT BEFORE PIVOT/);
+    assert.match(flat, /The proposed change was not tested in this run/);
+    assert.match(flat, /What the run shows/);
+    assert.match(flat, /Keep the current offer as the baseline/);
+    assert.match(flat, /Compare more community posts with the current version with five real target customers/);
     assert.match(flat, /five real target customers/);
     assert.match(flat, /Day 9: 8 more people using it/);
     assert.match(flat, /Next customer check/);
@@ -742,7 +751,7 @@ test("the report renders from the view model with its limits and provenance", as
     const walkUnavailable = (node) => { if (typeof node.textContent === "string" && node.textContent) unavailable.push(node.textContent); for (const child of node.children) walkUnavailable(child); };
     walkUnavailable(reportRoot);
     assert.match(unavailable.join(" | "), /Recommendation unavailable/);
-    assert.doesNotMatch(unavailable.join(" | "), /Decision for your next step/);
+    assert.doesNotMatch(unavailable.join(" | "), /Direction for now/);
 
     // A no-plan result states what it cannot judge and gives one real test instead of inventing feature verdicts.
     const noPlanBrief = {

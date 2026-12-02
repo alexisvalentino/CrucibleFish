@@ -175,6 +175,7 @@ test("the triage screen shows feature verdicts, reasons, customer actions and em
       hasPivot: true,
       sentence: "This run did not test each item separately or try the new idea.",
       decision: { word: "COMPARE", title: "Compare the current version with one new idea.", reason: "This is a simulation, not customer feedback.", next: "Try both versions with five real customers." },
+      direction: { word: "WAIT BEFORE PIVOT", title: "Keep the current offer as the baseline.", reason: "The proposed change was not tested in this run." },
       planReview: {
         current: [{ text: "Community posts", verdict: "FOCUS NEXT", rationale: "Users rose after related activity; timing does not prove cause.", clue: { title: "Day 8: users rose after posts were shared", detail: "This is a simulated clue.", tick: 8 }, nextStep: "Try this with five real target customers." }],
         proposed: [{ text: "Hyperspace delivery", verdict: "NOT TESTED", rationale: "This change was not applied in the simulation.", nextStep: "Compare it with today's offer." }],
@@ -184,8 +185,10 @@ test("the triage screen shows feature verdicts, reasons, customer actions and em
     const text = flatten(node).join(" | ");
     assert.match(text, /Feature and idea suggestions/);
     assert.match(text, /This run did not test each item separately/);
-    assert.match(text, /Decision for your next step/);
-    assert.match(text, /Compare the current version with one new idea/);
+    assert.match(text, /Direction for now/);
+    assert.match(text, /WAIT BEFORE PIVOT/);
+    assert.match(text, /What the run shows/);
+    assert.match(text, /Try both versions with five real customers/);
     for (const title of ["What customers can use today", "Ideas to try next"]) assert.match(text, new RegExp(title));
     assert.doesNotMatch(text, /What looked promising/, "patterns are listed on the Patterns screen, not repeated here");
     assert.match(text, /Community posts/);
