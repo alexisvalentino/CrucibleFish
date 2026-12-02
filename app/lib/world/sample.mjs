@@ -28,8 +28,9 @@ function slotsFor(segments, count) {
  * Builds `count` agents with a documented, exact segment mix and unique names.
  * Segment traits drive the agent's traits, so a population is reproducible.
  */
-export function buildPopulation({ seed = 1, count = 100, segments } = {}) {
+export function buildPopulation({ seed = 1, count = 100, segments, cities = CITIES } = {}) {
   if (!Array.isArray(segments) || !segments.length) throw new Error("buildPopulation needs at least one segment.");
+  if (!Array.isArray(cities) || !cities.length) throw new Error("buildPopulation needs at least one city.");
   const rng = createRng(seed, "population/agents");
   const slots = rng.shuffle(slotsFor(segments, count));
   const usedNames = new Set();
@@ -44,7 +45,7 @@ export function buildPopulation({ seed = 1, count = 100, segments } = {}) {
     usedNames.add(name.toLowerCase());
     const jitter = () => rng.gaussian(0, 0.07);
     const base = segment.traits || {};
-    const city = rng.pick(CITIES);
+    const city = rng.pick(cities);
     return {
       id: `a${String(index + 1).padStart(3, "0")}`,
       segmentId: segment.id,
@@ -52,7 +53,7 @@ export function buildPopulation({ seed = 1, count = 100, segments } = {}) {
         name,
         ageBand: `${25 + rng.int(30)}`,
         city,
-        occupation: rng.pick(OCCUPATIONS),
+        occupation: rng.pick(segment.occupations?.length ? segment.occupations : OCCUPATIONS),
         budgetBand: segment.budgetBand || "mid",
         incumbents: [...(segment.incumbents || [])],
       },

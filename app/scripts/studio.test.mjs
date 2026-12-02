@@ -97,6 +97,21 @@ test("each worked example uses customer messages that fit its business", async (
   assert.doesNotMatch(tallyReasons, /\b(pet|vet|clinic|record|vaccination)\b/i, "the accounting example's simulated choices use domain-neutral reasons");
 });
 
+test("example customer profiles stay inside their stated market and role", async () => {
+  const metroManila = new Set([
+    "BGC, Taguig", "Ortigas, Pasig", "Quezon City", "Makati", "Marikina",
+    "Mandaluyong", "Alabang, Muntinlupa", "Pasay",
+  ]);
+  const paws = await buildExampleRun("pawsmatch");
+  const tally = await buildExampleRun("tallyline");
+  assert.ok(paws.population.agents.every((agent) => metroManila.has(agent.attrs.city)), "PawsMatch profiles should match its Metro Manila target");
+  assert.ok(tally.population.agents.every((agent) => metroManila.has(agent.attrs.city)), "Tallyline profiles should match its Metro Manila target");
+  assert.ok(tally.population.agents.every((agent) => /account|bookkeep|audit|tax|partner/i.test(agent.attrs.occupation)), "Tallyline profiles should have accounting-related roles");
+
+  const tallyPosts = tally.events.filter((event) => event.type === "post.created").map((event) => event.payload.text).join(" ");
+  assert.doesNotMatch(tallyPosts, /receipt matched without another email/i, "the current manual follow-up flow must not sound like future automatic matching");
+});
+
 test("each worked example demonstrates keep, fix, prototype and no-cut guidance", async () => {
   const review = async (key) => {
     const run = await buildExampleRun(key);

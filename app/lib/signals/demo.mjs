@@ -39,10 +39,10 @@ const PAWS = {
     values: [186_400, 193_100, 188_900, 201_500, 214_800, 209_300, 228_700, 241_200, 236_900, 258_400, 272_050, 289_600],
   },
   apps: [
-    { trackName: "Pawtrack Pet Health Records", sellerName: "Pawtrack Pte", price: 4.99, currency: "USD", averageUserRating: 4.4, userRatingCount: 1820, releaseDate: "2021-03-02", primaryGenreName: "Health & Fitness" },
-    { trackName: "ClinicBook Pet Health", sellerName: "ClinicBook Software", price: 0, currency: "USD", averageUserRating: 4.1, userRatingCount: 640, releaseDate: "2022-07-19", primaryGenreName: "Medical" },
-    { trackName: "Vet Journal Pet Records", sellerName: "Northwind Apps", price: 2.99, currency: "USD", averageUserRating: 3.8, userRatingCount: 410, releaseDate: "2020-11-08", primaryGenreName: "Medical" },
-    { trackName: "Breedclip Pet Records", sellerName: "Breedclip", price: 0, currency: "USD", averageUserRating: 4.6, userRatingCount: 9900, releaseDate: "2019-05-21", primaryGenreName: "Social Networking" },
+    { trackName: "Pawtrack Pet Health Records", sellerName: "Pawtrack Pte", price: 99, currency: "PHP", averageUserRating: 4.4, userRatingCount: 1820, releaseDate: "2021-03-02", primaryGenreName: "Health & Fitness" },
+    { trackName: "ClinicBook Pet Health", sellerName: "ClinicBook Software", price: 0, currency: "PHP", averageUserRating: 4.1, userRatingCount: 640, releaseDate: "2022-07-19", primaryGenreName: "Medical" },
+    { trackName: "Vet Journal Pet Records", sellerName: "Northwind Apps", price: 149, currency: "PHP", averageUserRating: 3.8, userRatingCount: 410, releaseDate: "2020-11-08", primaryGenreName: "Medical" },
+    { trackName: "Breedclip Pet Records", sellerName: "Breedclip", price: 0, currency: "PHP", averageUserRating: 4.6, userRatingCount: 9900, releaseDate: "2019-05-21", primaryGenreName: "Social Networking" },
   ],
   posts: [
     { objectID: "demo-paws-1", title: "Keeping a pet's medical history across clinics", text: "Every clinic wants the shots list retyped at the front desk. The booklet is the only thing that survives a move, and half the owners lose it.", points: 128, num_comments: 64 },

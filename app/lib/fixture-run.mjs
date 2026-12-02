@@ -17,7 +17,12 @@ import { buildPopulation, buildGraph } from "./world/sample.mjs";
 export { buildPopulation, buildGraph };
 
 /** Bump whenever a generator changes, so a stored example is rebuilt rather than shown stale. */
-export const EXAMPLE_VERSION = 14;
+export const EXAMPLE_VERSION = 15;
+
+const METRO_MANILA_CITIES = [
+  "BGC, Taguig", "Ortigas, Pasig", "Quezon City", "Makati", "Marikina",
+  "Mandaluyong", "Alabang, Muntinlupa", "Pasay",
+];
 
 const PAWS_SEGMENTS = [
   { id: "seg_power_user", name: "Power users", share: 0.15, pains: ["loses the paper booklet", "wants the clinic to already know the history"], incumbents: ["Paper vet booklet"], channels: ["community:pet-owners-metro"], budgetBand: "mid", assumption: true, traits: { activity: 0.78, influence: 0.55, priceSensitivity: 0.45, skepticism: 0.3 } },
@@ -27,10 +32,10 @@ const PAWS_SEGMENTS = [
 ];
 
 const TALLY_SEGMENTS = [
-  { id: "seg_partner", name: "Engagement partners", share: 0.12, pains: ["signs off workpapers someone else prepared", "finds errors the day before filing"], incumbents: ["Excel month-end pack", "Firm-wide email thread"], channels: ["community:audit-circle"], budgetBand: "high", assumption: true, traits: { activity: 0.34, influence: 0.72, priceSensitivity: 0.22, skepticism: 0.82 } },
-  { id: "seg_bookkeeper", name: "Bookkeepers", share: 0.38, pains: ["chases the same receipts for three weeks", "reconciles by hand every month"], incumbents: ["Excel", "Client email"], channels: ["community:accounting-ph", "shortform:bookkeeping-tips"], budgetBand: "mid", assumption: true, traits: { activity: 0.74, influence: 0.42, priceSensitivity: 0.48, skepticism: 0.44 } },
-  { id: "seg_junior", name: "Junior staff", share: 0.3, pains: ["retypes the same figures into two systems", "cannot tell what needs their attention"], incumbents: ["Excel"], channels: ["community:accounting-ph"], budgetBand: "low", assumption: true, traits: { activity: 0.62, influence: 0.2, priceSensitivity: 0.7, skepticism: 0.34 } },
-  { id: "seg_outsource", name: "Outsourcing firms", share: 0.2, pains: ["closes twenty client books with one team", "reviews piles up at month end"], incumbents: ["QuickBooks plus Excel"], channels: ["community:audit-circle", "community:accounting-ph"], budgetBand: "mid", assumption: true, traits: { activity: 0.52, influence: 0.56, priceSensitivity: 0.86, skepticism: 0.6 } },
+  { id: "seg_partner", name: "Engagement partners", share: 0.12, pains: ["signs off workpapers someone else prepared", "finds errors the day before filing"], incumbents: ["Excel month-end pack", "Firm-wide email thread"], channels: ["community:audit-circle"], budgetBand: "high", assumption: true, occupations: ["Accounting firm partner", "Engagement partner", "Managing partner"], traits: { activity: 0.34, influence: 0.72, priceSensitivity: 0.22, skepticism: 0.82 } },
+  { id: "seg_bookkeeper", name: "Bookkeepers", share: 0.38, pains: ["chases the same receipts for three weeks", "reconciles by hand every month"], incumbents: ["Excel", "Client email"], channels: ["community:accounting-ph", "shortform:bookkeeping-tips"], budgetBand: "mid", assumption: true, occupations: ["Bookkeeper", "Full-charge bookkeeper", "Payroll bookkeeper"], traits: { activity: 0.74, influence: 0.42, priceSensitivity: 0.48, skepticism: 0.44 } },
+  { id: "seg_junior", name: "Junior staff", share: 0.3, pains: ["retypes the same figures into two systems", "cannot tell what needs their attention"], incumbents: ["Excel"], channels: ["community:accounting-ph"], budgetBand: "low", assumption: true, occupations: ["Junior accountant", "Accounts payable associate", "Audit associate"], traits: { activity: 0.62, influence: 0.2, priceSensitivity: 0.7, skepticism: 0.34 } },
+  { id: "seg_outsource", name: "Outsourcing firms", share: 0.2, pains: ["closes twenty client books with one team", "reviews piles up at month end"], incumbents: ["QuickBooks plus Excel"], channels: ["community:audit-circle", "community:accounting-ph"], budgetBand: "mid", assumption: true, occupations: ["Client accounting specialist", "Outsourced accounting team lead", "Tax accountant"], traits: { activity: 0.52, influence: 0.56, priceSensitivity: 0.86, skepticism: 0.6 } },
 ];
 
 export const EXAMPLES = Object.freeze({
@@ -42,6 +47,7 @@ export const EXAMPLES = Object.freeze({
     seed: 20260101,
     ticks: 30,
     count: 100,
+    cities: METRO_MANILA_CITIES,
     launchShare: 0.14,
     channels: ["community:pet-owners-metro", "community:breed-clubs", "shortform:petcare-tips"],
     phrases: {
@@ -80,11 +86,12 @@ export const EXAMPLES = Object.freeze({
     seed: 77,
     ticks: 30,
     count: 90,
+    cities: METRO_MANILA_CITIES,
     launchShare: 0.08,
     channels: ["community:accounting-ph", "shortform:bookkeeping-tips", "community:audit-circle"],
     phrases: {
       praise: [
-        "The receipt matched without another email.",
+        "I checked the first receipt match and knew what to follow up on.",
         "The bank feed reconciliation finished before partner review.",
         "The workpaper made an error easy to spot.",
       ],
@@ -146,7 +153,7 @@ export async function buildExampleRun(key, { seed, ticks, count, weights = {} } 
   const resolvedCount = count ?? example.count;
   const brief = exampleBrief(key);
 
-  const population = buildPopulation({ seed: resolvedSeed, count: resolvedCount, segments: example.segments });
+  const population = buildPopulation({ seed: resolvedSeed, count: resolvedCount, segments: example.segments, cities: example.cities });
   const graph = buildGraph({ seed: resolvedSeed, agents: population.agents, channels: example.channels });
   const manifest = {
     schemaVersion: 2,

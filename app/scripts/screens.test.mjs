@@ -51,6 +51,7 @@ test("each example has a tape, and a tape answers every connector's URL", async 
   assert.deepEqual(list.map((tape) => tape.key), ["pawsmatch", "tallyline"]);
   for (const { key } of list) {
     const tape = tapeFor(key);
+    if (key === "pawsmatch") assert.ok(tape.apps.every((app) => app.currency === "PHP"), "the Metro Manila App Store sample uses the brief's local currency");
     const fetch = createTapeFetch(tape);
     for (const url of ["https://wikimedia.org/api/rest_v1/metrics/pageviews/per-article/x", "https://itunes.apple.com/search?term=x", "https://hn.algolia.com/api/v1/search?query=x"]) {
       const response = await fetch(url);
