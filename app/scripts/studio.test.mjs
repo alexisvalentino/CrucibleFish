@@ -1062,7 +1062,11 @@ test("a saved public-source list is separate and only safe web links become cita
     const reportText = nodes.map((node) => node.textContent || "").join(" ");
     assert.match(reportText, /Optional AI check/);
     assert.match(reportText, /it does not change the verdict above/i);
-    assert.match(reportText, /Recommendation fit/);
+    assert.match(reportText, /Does the advice fit this run\?/i);
+    assert.match(reportText, /Does it say what to do, what to watch, and how to decide\?/i);
+    assert.match(reportText, /Does the report use the details needed for this decision\?/i);
+    assert.match(reportText, /This check has not been compared with what real customers did later/i);
+    assert.doesNotMatch(reportText, /actionability guide|input coverage|calibrated against|AI score against/i);
     assert.match(reportText, /Wider web search/);
     assert.doesNotMatch(reportText, /Firecrawl|OpenAI Decisions/);
     assert.match(reportText, /both a positive clue and a repeated stopping reason/i);

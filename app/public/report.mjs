@@ -125,7 +125,7 @@ function keyFigure(label, value, note) {
 
 function decisionReviewSection(review, { available = false, runReview = null, example = false } = {}) {
   if (example && !review) return null;
-  const box = section("Optional AI check", "A separate check of whether the recommendation fits the saved inputs and simulation record. It cannot confirm real customer demand, and it does not change the verdict above.");
+  const box = section("Optional AI check", "A separate check of whether the advice fits your answers and these results. It cannot confirm that real customers want the product, and it does not change the verdict above.");
   box.className += " rep-ai-review";
   if (review?.checks) {
     const fitCopy = {
@@ -133,12 +133,13 @@ function decisionReviewSection(review, { available = false, runReview = null, ex
       needs_review: ["Needs a closer look", "The AI found missing details or signals that may point in different directions."],
       overstates_record: ["May overstate the result", "The AI thinks the recommendation may claim more than this run can support."],
     };
-    const scoreLabel = (value) => value >= 1.5 ? "Looks ready" : value >= 0.5 ? "Needs a clearer measure" : "Needs a clearer action";
+    const actionLabel = (value) => value >= 1.5 ? "Clear next step" : value >= 0.5 ? "Say what to track" : "Add a clearer next step";
+    const detailLabel = (value) => value >= 1.5 ? "Enough detail" : value >= 0.5 ? "Add more detail" : "Add key details";
     const checks = [
-      ["Recommendation fit", ...(fitCopy[review.checks.recommendationFit] || ["Could not classify", "Review the main recommendation directly."])],
-      ["Next step", scoreLabel(Number(review.checks.actionability) || 0), "AI score against a three-level actionability guide."],
-      ["Input detail", scoreLabel(Number(review.checks.inputCoverage) || 0), "AI score against the details needed for this decision."],
-      ["Claim risk", Number(review.checks.realWorldClaimRisk) >= 0.5 ? "Check for overclaiming" : "No obvious overclaim found", "The AI checked whether a simulated result was described as real customer proof."],
+      ["Does the advice fit this run?", ...(fitCopy[review.checks.recommendationFit] || ["Could not classify", "Review the main recommendation directly."])],
+      ["Next step", actionLabel(Number(review.checks.actionability) || 0), "Does it say what to do, what to watch, and how to decide?"],
+      ["Information provided", detailLabel(Number(review.checks.inputCoverage) || 0), "Does the report use the details needed for this decision?"],
+      ["Claims about customers", Number(review.checks.realWorldClaimRisk) >= 0.5 ? "Check this wording" : "No obvious overclaim found", "Checks that computer-made results are not described as proof from real customers."],
     ];
     const grid = el("div", "rep-ai-checks");
     for (const [label, result, detail] of checks) {
@@ -147,7 +148,7 @@ function decisionReviewSection(review, { available = false, runReview = null, ex
       grid.append(card);
     }
     box.append(grid);
-    box.append(el("p", "rep-note", `AI review saved ${review.reviewedAt ? reportDate(review.reviewedAt) : "with this report"}. This review is not calibrated against real-world outcomes.`));
+    box.append(el("p", "rep-note", `AI check saved ${review.reviewedAt ? reportDate(review.reviewedAt) : "with this report"}. This check has not been compared with what real customers did later.`));
   } else if (!example) {
     box.append(el("p", "rep-note", available
       ? "Run an optional AI check after you’ve reviewed the simulation’s own recommendation."
