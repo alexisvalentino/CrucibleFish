@@ -589,6 +589,7 @@ test("the report renders from the view model with its limits and provenance", as
     assert.equal(reportTick(30, "99"), 29, "a selected day is kept within the run");
     const frictionSummary = summaryParagraph(view, 14, [{ kind: "friction", tick: 9, title: "15 example customers stopped with the same simulated reason" }]);
     assert.match(frictionSummary, /15 profiles shared this stopping point on day 10/);
+    assert.match(frictionSummary, /; \d+ had left for good\./, "the plain-language summary carries the exit count shown in the metric strip");
     assert.match(frictionSummary, /computer-made customer profiles/);
     assert.doesNotMatch(frictionSummary, /same simulated reason/);
 
@@ -690,6 +691,13 @@ test("the report renders from the view model with its limits and provenance", as
     });
     assert.equal(printButton.disabled, false, "a finished run can be saved as a PDF");
     assert.ok(reportRoot.children.length > 4, "the report has sections");
+    const textFor = (node) => [node.textContent, ...(node.children || []).map(textFor)].join(" ");
+    const sectionText = reportRoot.children.map(textFor);
+    const summaryPosition = sectionText.findIndex((text) => text.includes("Summary"));
+    const glancePosition = sectionText.findIndex((text) => text.includes("The run at a glance"));
+    const pathsPosition = sectionText.findIndex((text) => text.includes("Example customer paths"));
+    assert.equal(glancePosition, summaryPosition + 1, "headline metrics sit beside the summary instead of orphaning at the end of a printed report");
+    assert.ok(glancePosition < pathsPosition, "the summary and its headline metrics come before customer paths");
     const serialised = [];
     const walk = (node) => { if (typeof node.textContent === "string" && node.textContent) serialised.push(node.textContent); for (const child of node.children) walk(child); };
     walk(reportRoot);

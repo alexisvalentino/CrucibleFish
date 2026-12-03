@@ -389,6 +389,8 @@ test("browser modules and the app shell are served with executable MIME types", 
   assert.match(reportCss, /@media print[\s\S]*\.rep-caveat\s*\{[^}]*break-inside:\s*avoid/, "the PDF keeps an important caveat together instead of splitting it across pages");
   assert.match(reportCss, /@media print[\s\S]*\.rep-limits\s*\{[^}]*display:\s*none/, "the PDF avoids a mostly empty final limits page because the same caveat is already on the front page");
   assert.match(reportCss, /\.rep-customer-paths\s*>\s*\.rep-note\s*\{[^}]*break-after:\s*avoid/, "the PDF keeps the customer-path heading and note with its first example");
+  assert.match(reportModule, /numbers\.className\s*\+=\s*" rep-run-glance"/, "the headline metric strip has a stable section class");
+  assert.doesNotMatch(reportCss, /@media print[\s\S]*\.rep-run-glance\s*\{[^}]*display:\s*none\s*!important/, "the PDF keeps the metric strip visible alongside the summary");
   assert.match(reportCss, /\.rep-figures\s*\{[^}]*grid-template-columns:\s*repeat\(4,minmax\(0,1fr\)\)/, "the PDF keeps all four run metrics in one compact row");
 });
 

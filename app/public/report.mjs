@@ -103,7 +103,7 @@ export function summaryParagraph(view, tick, findings = []) {
   const sentences = [];
 
   sentences.push(`The simulation followed ${total} computer-made customer profile${total === 1 ? "" : "s"} for ${days} days.`);
-  sentences.push(`By day ${day}, ${active} of ${total} were still using the idea, including ${counts.paying} paying.`);
+  sentences.push(`By day ${day}, ${active} of ${total} were still using the idea, including ${counts.paying} paying; ${counts.churned} had left for good.`);
   sentences.push(String(view.brief?.proposedPricing || "").trim()
     ? "The paying count is simulated, not an actual sale."
     : "No price was entered, so the paying count is only a model assumption—not evidence anyone would pay.");
@@ -677,6 +677,21 @@ function render(view, tick, extra = {}) {
   }
   root.append(summary);
 
+  // Keep the headline counts with the summary so the printed report does not
+  // strand its only numeric recap on a mostly empty final page.
+  const numbers = section("The run at a glance", `Results through day ${day}. One run shows one possible outcome; repeat runs show how much results can vary.`);
+  numbers.className += " rep-run-glance";
+  const figures = el("div", "rep-figures");
+  figures.append(
+    keyFigure("still using", active, `${Math.round((active / Math.max(1, total)) * 100)}% of ${total}, including paying customers`),
+    keyFigure("paying", counts.paying, "customers"),
+    keyFigure("left for good", counts.churned, "customers"),
+  );
+  const peak = view.series.reduce((best, entry) => (entry.activeShare > (best?.activeShare ?? -1) ? entry : best), null);
+  if (peak) figures.append(keyFigure("best day", peak.tick + 1, `${Math.round(peak.activeShare * 100)}% still using it, including paying customers`));
+  numbers.append(figures);
+  root.append(numbers);
+
   // A listed plan gets a per-feature review below. The four category cards
   // repeat those same actions, so keep the summary cards for runs without a plan.
   const founderActions = triage?.hasPivot ? null : founderActionsSection(triage);
@@ -688,19 +703,6 @@ function render(view, tick, extra = {}) {
   if (triageBox) root.append(triageBox);
 
   root.append(findingsSection(findings));
-
-  // Key numbers, named the way a founder would name them.
-  const numbers = section("The run at a glance", `Results through day ${day}. One run shows one possible outcome; repeat runs show how much results can vary.`);
-  const figures = el("div", "rep-figures");
-  figures.append(
-    keyFigure("still using", active, `${Math.round((active / Math.max(1, total)) * 100)}% of ${total}, including paying customers`),
-    keyFigure("paying", counts.paying, "customers"),
-    keyFigure("left for good", counts.churned, "customers"),
-  );
-  const peak = view.series.reduce((best, entry) => (entry.activeShare > (best?.activeShare ?? -1) ? entry : best), null);
-  if (peak) figures.append(keyFigure("best day", peak.tick + 1, `${Math.round(peak.activeShare * 100)}% still using it, including paying customers`));
-  numbers.append(figures);
-  root.append(numbers);
 
   const repeats = repeatRangeSection(view);
   if (repeats) root.append(repeats);
