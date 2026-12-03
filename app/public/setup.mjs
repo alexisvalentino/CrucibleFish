@@ -48,6 +48,7 @@ let customerDataDemo = false;
 export function missingInputNote(input = {}) {
   const has = (key) => Boolean(String(input?.[key] ?? "").trim());
   const limits = [];
+  const optionalDetails = [];
   const hasCurrentFeatures = countPlanItems(input?.currentPlan) > 0;
   const hasNextIdea = countPlanItems(input?.futurePlan) > 0;
 
@@ -61,24 +62,27 @@ export function missingInputNote(input = {}) {
     limits.push(`To compare a new idea, add ${missing.join(" and ")}.`);
   }
 
-  if (!has("businessModel") || !has("proposedPricing")) {
-    limits.push("No way to make money or price was entered, so payment interest stays an assumption.");
-  }
-  if (!has("realWorldTestRule")) {
-    limits.push("No success target was entered. The report can suggest what to measure but cannot tell whether your target was met.");
-  }
-  if (!has("targetGeography")) {
-    limits.push("No location was entered, so the customer examples stay general.");
-  }
-  if (!has("currentWorkaround")) {
-    limits.push("No current alternative was entered, so the report cannot compare your idea with how people solve the problem today.");
-  }
-  if (!has("firstUsefulTask")) {
-    limits.push("No first task was entered, so the suggested customer test stays general rather than checking a specific result.");
-  }
+  if (!has("businessModel")) optionalDetails.push("how the business makes money");
+  if (!has("proposedPricing")) optionalDetails.push("a price");
+  if (!has("realWorldTestRule")) optionalDetails.push("what would count as success");
+  if (!has("targetGeography")) optionalDetails.push("where your customers are");
+  if (!has("currentWorkaround")) optionalDetails.push("how customers solve this today");
 
-  if (!limits.length) return "";
-  return `You can run now. ${limits.join(" ")} Fill in the missing details in their sections. Anything left blank stays an assumption.`;
+  const notes = [...limits];
+  if (optionalDetails.length) {
+    const last = optionalDetails.at(-1);
+    const list = optionalDetails.length > 1
+      ? `${optionalDetails.slice(0, -1).join(", ")}, and ${last}`
+      : last;
+    notes.push(`For more specific advice, add ${list}.`);
+  }
+  if (!has("firstUsefulTask")) notes.push("Without a first customer task, the suggested check stays general.");
+
+  if (!notes.length) return "";
+  const start = limits.length
+    ? "Complete the required details before starting this run."
+    : "You can run now.";
+  return `${start} ${notes.join(" ")} Blank details remain assumptions.`;
 }
 
 function settings() {

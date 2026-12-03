@@ -177,14 +177,14 @@ test("setup explains how missing inputs limit the founder's decision before laun
   assert.match(missing, /You can run now/i);
   assert.doesNotMatch(missing, /keep, improve, or cut/i);
   assert.doesNotMatch(missing, /compare a proposed pivot/i);
-  assert.match(missing, /payment interest.*assumption/i);
-  assert.match(missing, /success target.*what to measure/i);
-  assert.match(missing, /location.*general/i);
-  assert.match(missing, /current alternative.*compare/i);
+  assert.match(missing, /For more specific advice, add how the business makes money, a price, what would count as success, where your customers are, and how customers solve this today/i);
+  assert.match(missing, /Without a first customer task, the suggested check stays general/i);
+  assert.match(missing, /Blank details remain assumptions/i);
+  assert.doesNotMatch(missing, /No way to make money|No success target|No location was entered|No current alternative|No first task was entered/i);
 
   const noPrice = missingInputNote({ businessModel: "Subscription", targetGeography: "Singapore", currentWorkaround: "Paper forms" });
-  assert.match(noPrice, /price/i);
-  assert.match(noPrice, /payment interest.*assumption/i);
+  assert.match(noPrice, /For more specific advice, add a price/i);
+  assert.doesNotMatch(noPrice, /where your customers are/i);
   assert.doesNotMatch(noPrice, /without a location/i);
 
   const featureFocusMissing = missingInputNote({
@@ -194,6 +194,8 @@ test("setup explains how missing inputs limit the founder's decision before laun
     realWorldTestRule: "Keep it if 4 of 5 finish unaided",
   });
   assert.match(featureFocusMissing, /for a feature review.*add at least one thing customers can use today/i);
+  assert.match(featureFocusMissing, /Complete the required details before starting this run/i);
+  assert.doesNotMatch(featureFocusMissing, /You can run now/i);
   assert.doesNotMatch(featureFocusMissing, /new idea|pivot/i);
 
   const pivotMissingCurrent = missingInputNote({
@@ -437,11 +439,11 @@ test("browser modules and the app shell are served with executable MIME types", 
   assert.match(setupScript, /CUSTOMER_JSON_DEMO_NOTE/);
   assert.match(setupScript, /Run sample scenario/);
   assert.match(shellHtml, /suggest a useful customer test.*does not change behavior in a free practice run.*shares it with the AI service you choose/i);
-  assert.match(shellHtml, /100 computer-made customers over 30 days\. General rules shape their choices\. Your business type, price, and any past results set starting estimates; your customer group and place label the profiles but don't make them a real-market sample\. Your task and who approves payment make advice more specific, but the run does not test features or measure task completion or real payment/i);
+  assert.match(shellHtml, /100 computer-made customers over 30 days, using general rules\. Business type and price set broad estimates; customer group and place only label profiles\. Your task and who approves payment improve advice, not behavior\. This run does not test features, task completion, or real payments/i);
   assert.doesNotMatch(shellHtml, /Your idea, customer group, place, price, and any past results shape the starting assumptions/i);
-  assert.match(shellHtml, /AI can consider your idea, first task, customer group, who approves payment, and price.*hear about, try, use, or pay for the idea/i);
-  assert.match(shellHtml, /Use grouped totals from your file to set the starting mix.*your task and who approves payment improve the advice, not behavior/i);
-  assert.match(shellHtml, /shows usage, not whether a feature caused a better result/i);
+  assert.match(shellHtml, /AI considers your idea, task, customer group, who approves payment, and price.*customers try, use, or pay.*cannot verify task completion or whether anyone pays in real life/i);
+  assert.match(shellHtml, /Your totals set the starting mix for 100 computer-made customers\. Later choices follow general rules/i);
+  assert.match(shellHtml, /feature-use counts show which features people used, not whether they helped/i);
   assert.match(shellHtml, /Optional details: business model, price, location, and research/i);
   assert.match(shellHtml, /does not save the original rows/i);
   assert.match(shellHtml, /Optional feature use/i);
