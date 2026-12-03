@@ -102,10 +102,10 @@
         </div>
         <div class="fork-field">
           <label for="forkKind">Change to try</label>
-          <select id="forkKind">
+          <select id="forkKind" aria-describedby="forkHint">
             <option value="">None — an exact copy</option>
             <option value="price">Price</option>
-            <option value="feature">Feature added or removed</option>
+            <option value="feature">Feature idea (rough what-if)</option>
             <option value="channel">More paid promotion</option>
             <option value="shock">Something changes in the market</option>
           </select>
@@ -122,7 +122,7 @@
           <button type="submit" class="button primary" id="forkSubmit">Try this change</button>
           <button type="button" class="button secondary" id="forkCancel">Cancel</button>
         </div>
-        <p class="fork-hint" id="forkHint">Your original run stays unchanged. This copy starts on the day you chose and applies the change you entered.</p>
+        <p class="fork-hint" id="forkHint" aria-live="polite">Your original run stays unchanged. This copy starts on the day you chose and applies the change you entered.</p>
       </form>
       <div class="world-stage" id="worldStage" tabindex="-1"></div>
       <div class="stage-legend" id="stageLegend"></div>

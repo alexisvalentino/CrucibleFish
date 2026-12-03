@@ -18,6 +18,7 @@ import { renderTriage } from "../public/triage.mjs";
 
 test("setup copy says what the run can and cannot tell a founder", () => {
   const html = fs.readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
+  const studio = fs.readFileSync(new URL("../public/studio.mjs", import.meta.url), "utf8");
   assert.match(html, /What do you need to decide\?/i);
   assert.match(html, /name="decisionFocus" value="idea" checked/);
   assert.match(html, /name="decisionFocus" value="features"/);
@@ -36,6 +37,9 @@ test("setup copy says what the run can and cannot tell a founder", () => {
   assert.match(html, /How will the business make money\?/i);
   assert.match(html, /The report looks for clues and gives you a next step/i);
   assert.match(html, /It cannot prove a feature worked, and it does not test future ideas/i);
+  assert.match(html, /<option value="feature">Feature idea \(rough what-if\)<\/option>/i);
+  assert.match(html, /id="forkHint"[^>]*aria-live="polite"/);
+  assert.match(studio, /kind === "feature"\s*\? "This is a rough what-if, not a feature test\./);
   assert.match(missingInputNote({ startupName: "Example", targetCustomer: "Owners", oneLinePitch: "An example idea with a clear customer task." }), /No first task was entered, so the suggested customer test stays general/i);
   assert.match(html, /does not save the original rows/i);
   assert.deepEqual(decisionFocusRequirements("idea"), { current: "Optional", future: "Optional", task: "Recommended" });

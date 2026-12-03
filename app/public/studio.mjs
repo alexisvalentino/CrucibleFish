@@ -887,6 +887,9 @@ function wire() {
     amount.disabled = !kind;
     amount.value = String(kind ? FORK_DEFAULTS[kind] ?? 0 : 0);
     $("#forkAmountValue").textContent = `${amount.value}%`;
+    $("#forkHint").textContent = kind === "feature"
+      ? "This is a rough what-if, not a feature test. The slider changes how strongly the model assumes people respond to the offer overall; it does not simulate what the feature does or show whether the feature works. Your original run stays unchanged."
+      : "Your original run stays unchanged. This copy starts on the day you chose and applies the change you enter.";
   });
   $("#forkAmount").addEventListener("input", (event) => {
     $("#forkAmountValue").textContent = `${event.target.value}%`;
