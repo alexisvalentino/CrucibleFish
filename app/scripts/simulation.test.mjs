@@ -14,6 +14,7 @@ import { estimateSimulationCost, runSimulation } from "../lib/simulation/run.mjs
 import { decideVerdict, VERDICT_RULES } from "../lib/simulation/verdict.mjs";
 import { planEvidenceSearches, estimatedFirecrawlCredits } from "../lib/simulation/sources.mjs";
 import { createFirecrawlSearchConnector } from "../lib/signals/connectors/firecrawl.mjs";
+import { createSearchConnector } from "../lib/signals/connectors/websearch.mjs";
 
 function tempDir() { return fs.mkdtemp(path.join(os.tmpdir(), "cf-simulation-")); }
 
@@ -39,6 +40,48 @@ test("Firecrawl results retain review and forum source types from their public d
   });
   const result = await connector.collect({ search: "product reviews", limit: 3 });
   assert.deepEqual(result.items.map((item) => item.sourceType), ["play_store_review", "forum", "review_site"]);
+});
+
+test("backtest cutoffs retain provider publication dates and reject undated results", async () => {
+  const connector = createFirecrawlSearchConnector({
+    apiKey: "your_api_key_here",
+    request: async () => ({ results: [
+      { url: "https://source.example/old", markdown: "A dated customer discussion about meal planning and grocery shopping.", publishedAt: "2025-04-01" },
+      { url: "https://source.example/unknown", markdown: "An undated customer discussion about meal planning and grocery shopping." },
+      { url: "https://source.example/new", markdown: "A later customer discussion about meal planning and grocery shopping.", publishedAt: "2025-07-01" },
+    ] }),
+  });
+  const collected = await connector.collect({ search: "meal planning grocery shopping", limit: 3 }, { now: () => Date.parse("2026-12-03T00:00:00.000Z") });
+  const normalized = normalizeEvidence(collected.items, { cutoff: "2025-06-01" });
+  assert.deepEqual(normalized.items.map((item) => item.sourceUrl), ["https://source.example/old"]);
+  assert.equal(normalized.items[0].publishedAt, "2025-04-01");
+  assert.equal(normalized.cut, 2);
+});
+
+test("OpenAI search connector passes source dates through to the backtest cutoff", async () => {
+  const connector = createSearchConnector({
+    provider: "openai-web-search",
+    apiKey: "your_api_key_here",
+    request: async () => ({ results: [{
+      url: "https://source.example/dated",
+      title: "Meal planning discussion",
+      snippet: "AI summary, not a direct quote: meal planning and grocery shopping.",
+      publishedAt: "2025-02-11",
+    }] }),
+  });
+  const collected = await connector.collect({ search: "meal planning grocery shopping", limit: 1 }, {
+    fetch: async () => ({
+      url: "https://source.example/dated",
+      status: 200,
+      headers: { "content-type": "text/html" },
+      body: '<meta property="article:published_time" content="2025-02-11"><article>Meal planning took too long, so shoppers made grocery lists by hand.</article>',
+    }),
+  });
+  const normalized = normalizeEvidence(collected.items, { cutoff: "2025-06-01" });
+  assert.equal(normalized.items.length, 1);
+  assert.equal(normalized.items[0].publishedAt, "2025-02-11");
+  assert.equal(normalized.items[0].quote, "Meal planning took too long, so shoppers made grocery lists by hand.");
+  assert.doesNotMatch(normalized.items[0].quote, /AI summary, not a direct quote/i);
 });
 
 test("persona generation varies its framing and temperature across evidence segments", async () => {

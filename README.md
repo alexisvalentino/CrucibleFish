@@ -74,12 +74,21 @@ To inspect the deterministic sensitivity examples without credentials, run
 calls, and writes its temporary records outside the project; these examples are for
 checking engine behavior only, not market conclusions.
 
+## Historical backtest
+
+The ten-case launch set, its separate outcome key, date cutoffs, and scoring limits
+are documented in [`docs/backtest/README.md`](docs/backtest/README.md). No historical
+predictions have been run or frozen yet. A price-compatibility check is possible for
+two subscription launches; it is not a measure of observed willingness to pay.
+
 ## Trust and data boundaries
 
 - Public-source text is untrusted input. Keep guarded fetching, scrubbing, and
   prompt-injection handling in every evidence path.
 - Every objection shown in a report must link to an exact source quote. Drop claims
   that cannot be traced to a source.
+- Backtest evidence needs a source publication date on or before its cutoff. Drop
+  undated evidence; a retrieval time is not a publication date.
 - Customer uploads remain grouped summaries. Do not store or replay raw customer rows.
 - API keys stay in runtime configuration and never enter saved run files.
 - `npm test` must use mocks and recorded fixtures only; it makes no live paid calls.

@@ -103,7 +103,7 @@ test("OpenAI web search returns linked results from the Responses API citations"
       return Response.json({
         usage: { input_tokens: 30, output_tokens: 7 },
         output: [
-          { type: "web_search_call", action: { type: "search", sources: [{ type: "url", title: "Pet records product", url: "https://pets.example/records" }] } },
+          { type: "web_search_call", action: { type: "search", sources: [{ type: "url", title: "Pet records product", url: "https://pets.example/records", date: "2025-01-17" }] } },
           { type: "message", content: [{ type: "output_text", text: "A cited product offers digital pet records.", annotations: [{ type: "url_citation", start_index: 0, end_index: 44, title: "Pet records product", url: "https://pets.example/records" }] }] },
         ],
       });
@@ -119,6 +119,7 @@ test("OpenAI web search returns linked results from the Responses API citations"
   assert.equal(result.results.length, 1);
   assert.equal(result.results[0].title, "Pet records product");
   assert.equal(result.results[0].url, "https://pets.example/records");
+  assert.equal(result.results[0].publishedAt, "2025-01-17");
   assert.match(result.results[0].snippet, /digital pet records/i);
   assert.equal(starts, 1);
   assert.equal(receivedUsage.input_tokens, 30);

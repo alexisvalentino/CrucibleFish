@@ -124,6 +124,7 @@ export function createFirecrawlSearchConnector({ apiKey = "", request = null } =
           source: "firecrawl",
           sourceType: sourceTypeForUrl(url),
           at: row.publishedAt || stamp,
+          publishedAt: row.publishedAt || null,
           collectedAt: stamp,
           themes: String(phrase).toLowerCase().split(/\s+/).filter((word) => word.length > 3).slice(0, 4),
         };

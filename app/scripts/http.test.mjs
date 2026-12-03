@@ -1143,6 +1143,9 @@ test("public-source search applies edits, keeps AI search opt-in, and caches cit
     if (String(url).includes("pageviews/per-article")) {
       return { status: 200, headers: {}, body: JSON.stringify({ items: [{ timestamp: "2025080100", views: 100 }, { timestamp: "2025090100", views: 110 }, { timestamp: "2025100100", views: 130 }] }) };
     }
+    if (String(url).includes("example.test/bank-feed")) {
+      return { url: String(url), status: 200, headers: { "content-type": "text/html" }, body: '<meta property="article:published_time" content="2025-01-15"><article>Small firms compare bank-feed reconciliation services and report that receipt matching takes too long.</article>' };
+    }
     return { status: 200, headers: {}, body: JSON.stringify({ hits: [] }) };
   };
   const { base } = await fixture(t, {

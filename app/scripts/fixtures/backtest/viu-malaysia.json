@@ -1,0 +1,11 @@
+{
+  "startupName": "Malaysia Premium Asian Video Service",
+  "oneLinePitch": "A streaming app for Asian television and films with a free tier and a premium subscription offering ad-free viewing and additional content.",
+  "targetCustomer": "Viewers in Malaysia who watch Asian television and film on mobile devices.",
+  "firstUsefulTask": "Find and stream a subtitled television episode or film.",
+  "targetGeography": "Malaysia",
+  "businessModel": "Freemium video streaming with an optional monthly premium subscription.",
+  "proposedPricing": "MYR 10 per month for the premium tier.",
+  "currentPlan": "Browse Asian television and films\nWatch with subtitles\nUpgrade to ad-free premium viewing",
+  "currentWorkaround": "Watch broadcast television or use other video-streaming services."
+}

@@ -256,6 +256,7 @@ test("the hackernews connector drops unrelated threads and scrubs the people in 
   assert.doesNotMatch(ask.text, /\+63 917 555 0123/, "a phone number never becomes evidence");
   assert.match(ask.text, /\[email removed\]/);
   assert.equal(ask.tier, "community");
+  assert.equal(ask.publishedAt, "2026-09-14T10:12:00.000Z");
   assert.ok(ask.proof.points > 0);
 
   const groomingAudience = "Independent dog groomers in Quezon City";

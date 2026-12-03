@@ -62,6 +62,7 @@ export function itemFromHit(hit, terms = []) {
     text: text.slice(0, 600),
     source: "hackernews",
     at: hit.created_at || new Date().toISOString(),
+    publishedAt: hit.created_at || null,
     proof: { points: hit.points ?? null, comments: hit.num_comments ?? null },
     // The terms this hit actually contains, so a theme is a match and not a guess.
     themes: terms

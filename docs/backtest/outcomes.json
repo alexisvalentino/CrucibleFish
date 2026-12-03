@@ -1,0 +1,67 @@
+{
+  "schemaVersion": 1,
+  "notPredictionInput": true,
+  "outcomes": [
+    {
+      "caseId": "grab_mytaksi",
+      "direction": "positive",
+      "summary": "By its fifth anniversary, Grab reported 930,000 driver-partners across seven countries and 45 million bookings during 2017.",
+      "source": { "title": "Moving SEA Together: five years of Grab", "publishedAt": "2017-06-06", "url": "https://www.grab.com/sg/wp-content/uploads/media/images/press/GRAB_5_YEARS_Moving_SEA_Together_Report.pdf#page=9" }
+    },
+    {
+      "caseId": "carousell",
+      "direction": "positive",
+      "summary": "In 2021, Carousell reported tens of millions of users across eight markets and a US$100 million investment round.",
+      "source": { "title": "Carousell Group raises US$100 million", "publishedAt": "2021-09-15", "url": "https://press.carousell.com/2021/09/15/carousell-group-raises-us100-million-from-stic-investments-to-accelerate-classifieds-4-0-in-greater-southeast-asia/" }
+    },
+    {
+      "caseId": "redmart",
+      "direction": "positive",
+      "summary": "Lazada announced an acquisition agreement in 2016 and said RedMart would continue operating independently after the transaction.",
+      "source": { "title": "Lazada Group and RedMart team up in Singapore", "publishedAt": "2016-11-02", "url": "https://lazada-com.oss-ap-southeast-1.aliyuncs.com/60-press-release.pdf#page=1" },
+      "qualification": "Strategic acquisition is treated as a positive commercial outcome; it does not establish standalone profitability."
+    },
+    {
+      "caseId": "shopee",
+      "direction": "positive",
+      "summary": "Sea reported US$11.9 billion Shopee GMV in 2020 and a leading shopping-app position across Southeast Asia and Taiwan.",
+      "source": { "title": "Sea Limited 2020 full-year results", "publishedAt": "2021-03-02", "url": "https://cdn.sea.com/webmain/static/resource/seagroup/website/investornews/4Q2020/khiWHUxulNOmaecf/2021.03.02%20Sea%20Fourth%20Quarter%20and%20Full%20Year%202020%20Results.pdf#page=2" }
+    },
+    {
+      "caseId": "honestbee",
+      "direction": "negative",
+      "summary": "The Singapore High Court records that Honestbee was wound up on 7 July 2020.",
+      "source": { "title": "Mirae Asset Daewoo Co Ltd v Sng Zhiwei Joel [2021] SGHC 166", "publishedAt": "2021-07-02", "url": "https://www.elitigation.sg/gd/s/2021_SGHC_166" }
+    },
+    {
+      "caseId": "qlapa",
+      "direction": "negative",
+      "summary": "Qlapa officially stopped its marketplace service in March 2019 after about four years of operation.",
+      "source": { "title": "Qlapa Tutup Setelah Beroperasi 4 Tahun", "publishedAt": "2019-03-04", "url": "https://teknologi.bisnis.com/read/20190304/266/895856/qlapa-tutup-setelah-beroperasi-4-tahun" }
+    },
+    {
+      "caseId": "razer_pay",
+      "direction": "negative",
+      "summary": "Razer ended beta testing of its B2C wallet in Malaysia and Singapore in 2021 and focused its fintech strategy on merchant payments.",
+      "source": { "title": "Razer 2021 annual results circular", "publishedAt": "2022-03-29", "url": "https://www1.hkexnews.hk/listedco/listconews/sehk/2022/0329/2022032901804.pdf#page=83" }
+    },
+    {
+      "caseId": "zipster",
+      "direction": "negative",
+      "summary": "The transport app and its developer mobilityX shut down less than two years after the September 2019 launch.",
+      "source": { "title": "SMRT-backed start-up mobilityX and its transport app Zipster shut down", "publishedAt": "2021-06-29", "url": "https://www.straitstimes.com/singapore/smrt-backed-start-up-mobilityx-and-its-transport-app-zipster-shut-down" }
+    },
+    {
+      "caseId": "hooq_ph",
+      "direction": "negative",
+      "summary": "HOOQ commenced creditors' voluntary liquidation in March 2020.",
+      "source": { "title": "Creditors' voluntary liquidation of HOOQ Digital Pte Ltd", "publishedAt": "2020-03-27", "url": "https://cdn1.singteldigital.com/content/dam/singtel/investorRelations/stockExchange/2020/797-sgx.pdf#page=2" }
+    },
+    {
+      "caseId": "viu_my",
+      "direction": "positive",
+      "summary": "PCCW reported Viu's paid subscriber base reached 15.5 million across its markets in 2024, with subscription revenue growth.",
+      "source": { "title": "PCCW reports solid annual results for 2024", "publishedAt": "2025-02-21", "url": "https://www.pccw.com/assets/Common/files/press-release/2025/Feb/Press%20release_PCCW_FY%20results%202024_EN.pdf#page=1" }
+    }
+  ]
+}

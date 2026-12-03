@@ -1,0 +1,11 @@
+{
+  "startupName": "Singapore Grocery Concierge",
+  "oneLinePitch": "An on-demand grocery concierge service that shops at partner supermarkets and delivers the order to a household.",
+  "targetCustomer": "Singapore households that want groceries delivered without visiting a supermarket.",
+  "firstUsefulTask": "Choose groceries from a partner supermarket and arrange delivery.",
+  "targetGeography": "Singapore",
+  "businessModel": "A technology-enabled concierge and grocery delivery service; launch service fees are unknown.",
+  "proposedPricing": "Variable grocery basket; launch delivery and service fees are unknown.",
+  "currentPlan": "Browse partner supermarket products\nAsk a shopper to purchase selected groceries\nDeliver the order to the customer",
+  "currentWorkaround": "Visit a supermarket, arrange a grocery delivery, or ask another person to shop."
+}

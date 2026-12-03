@@ -184,12 +184,14 @@ exit checks.
 
 ## 3. Backtest set
 
-- [ ] Select 5–10 Southeast Asian consumer app launches with documented successes and failures.
-- [ ] Record launch date, launch offer and price, outcome measure, source, and source date.
-- [ ] Use only evidence published before each launch; enforce this in connectors.
+- [x] Select ten Southeast Asian consumer app launches with five positive and five adverse outcomes; see `docs/backtest/cases.json`.
+- [x] Record launch window, launch offer, known or unknown price, outcome measure, source, and source date in `docs/backtest/`.
+- [x] Use only evidence published before each launch; enforce the cutoff in v2 evidence normalization and retain connector publication dates. Undated and later material is dropped.
 - [ ] Save predictions before comparing them with known outcomes.
-- [ ] Score verdict direction and price-range accuracy.
+- [ ] Score verdict direction and the limited price-compatibility proxy. Scoring code and CLI are ready; only HOOQ Philippines and Viu Malaysia have comparable documented monthly launch prices, and this proxy is not observed willingness to pay.
 - [ ] Compare with a simple baseline and record every case, including misses, in this tracker.
+
+**Current milestone status:** Offline case selection and source-date handling are prepared. No backtest predictions have run or been frozen. The M2 measured-cost fixture remains blocked on `OPENAI_API_KEY`; the user authorized one capped live run, not a ten-run prediction batch. The price metric is limited to two comparable subscription cases and cannot establish actual willingness to pay. Keep new UI work gated until the live M2 check and M3 backtest exit check pass.
 
 ### Milestone 3 exit check
 
@@ -304,3 +306,7 @@ exit checks.
 - 2026-12-03: Rechecked process environment: `OPENAI_API_KEY` remains absent. No live provider call or paid fixture was attempted. M2 stays open at its required measured-cost gate; no M3/backtest or new UI work starts before it passes.
 - 2026-12-03: Prepared `app/scripts/fixtures/live-cost-idea.json` as a clearly labeled, fictional Philippines sample brief. Schema validation passes; quick preflight is US$0.1271 with 23 model calls and no Firecrawl, while standard is US$0.16115 with 32 calls and 9/10 Firecrawl credits. These are estimates only; no provider request was made because the process key is absent.
 - 2026-12-03: Offline audit found optional OpenAI web search was cost-gated at execution but its fixed US$0.01 fee and token reservation were missing from the pre-run estimate. The estimator and CLI now include one bounded search call when explicitly enabled; tests verify the added estimate and that a cap breach stops before evidence collection. Latest verification: 370 passed, 1 skipped, 0 failed; syntax check covers 118 modules; offline demo still reports zero paid/network calls.
+- 2026-12-03: Following the user's instruction to keep progressing around blockers, prepared a balanced ten-case backtest pack while the paid M2 run remains blocked. Inputs and the outcome key are separate; each cutoff precedes the documented launch window. The price compatibility proxy is available for HOOQ Philippines and Viu Malaysia only and is not actual customer willingness-to-pay evidence.
+- 2026-12-03: Backtest cutoff audit found Firecrawl, OpenAI web search, and Hacker News connector boundaries discarded publication dates. They now preserve provider dates; missing dates are not replaced with retrieval time for cutoff decisions. Regression tests passed for dated, undated, and post-cutoff items. The three offline case-pack checks also pass.
+- 2026-12-03: Optional OpenAI search summaries were excluded from source quotes. The connector now fetches cited pages through guarded fetch and submits scrubbed page text for evidence extraction. Focused offline tests pass for exact page text, publication dates, and the connected research route.
+- 2026-12-03: Added deterministic backtest scoring and `npm run backtest:score` for a separately frozen prediction file. It validates one prediction and saved run ID per case, scores the fixed verdict direction against an always-negative baseline, and reports price-proxy hits, misses, and coverage. Focused tests and syntax check pass; no predictions have been generated or scored.

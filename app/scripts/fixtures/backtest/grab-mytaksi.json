@@ -1,0 +1,11 @@
+{
+  "startupName": "Malaysia GPS Taxi Dispatch",
+  "oneLinePitch": "A mobile app that uses GPS to help passengers request a nearby licensed taxi instead of calling a dispatcher or waiting at a taxi queue.",
+  "targetCustomer": "Passengers in major Malaysian cities who need a licensed taxi.",
+  "firstUsefulTask": "Request a nearby taxi and receive pickup details.",
+  "targetGeography": "Malaysia",
+  "businessModel": "Passengers pay the taxi fare; launch platform fees are unknown.",
+  "proposedPricing": "No fixed price; fare is metered. Launch app or booking fees are unknown.",
+  "currentPlan": "Find nearby taxis using GPS\nRequest a taxi pickup in-app\nShow pickup and trip details",
+  "currentWorkaround": "Call a taxi dispatcher, wait at a taxi stand, or hail a taxi on the street."
+}

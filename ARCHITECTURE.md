@@ -89,6 +89,17 @@ be added outside the test command, with its cost noted. Source connectors must o
 their declared rate limits and date cutoffs. Every displayed objection must resolve to
 at least one real source quote.
 
+Historical runs require source publication dates. Firecrawl and OpenAI search results
+preserve a provider-supplied date when available, and Hacker News uses its post creation
+date. Results without a publication date are excluded when a cutoff is active; current
+App Store catalog fields are not treated as historical snapshots. A connector's
+retrieval time must never stand in for the publication date.
+
+OpenAI search summaries are discovery hints, not source quotes. The optional search
+connector fetches each linked page through the existing guarded fetch and passes the
+scrubbed page text into evidence extraction. The search-generated summary never enters
+the evidence quote path.
+
 The budget ledger uses a local file lock so concurrent processes on this machine
 cannot reserve the same remaining allowance. It is not an account-wide ledger across
 multiple machines. The simulator's active paid paths are OpenAI and Firecrawl. Optional

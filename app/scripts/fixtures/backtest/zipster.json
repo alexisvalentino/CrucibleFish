@@ -1,0 +1,11 @@
+{
+  "startupName": "Singapore Multimodal Transit App",
+  "oneLinePitch": "A mobile service that compares travel times and prices across public transit and other transport modes, with booking and payment in one place.",
+  "targetCustomer": "Commuters in Singapore who combine public transit with other transport services.",
+  "firstUsefulTask": "Compare routes and fares, then plan and pay for a trip.",
+  "targetGeography": "Singapore",
+  "businessModel": "A multimodal mobility service; launch subscription pricing is unknown.",
+  "proposedPricing": "Variable fares by transport mode; no launch subscription price was verified.",
+  "currentPlan": "Compare routes, prices, and journey times\nPlan a multimodal trip\nBook or pay for connected transport services",
+  "currentWorkaround": "Use public transport and separate apps for taxis, bicycles, and other transport."
+}

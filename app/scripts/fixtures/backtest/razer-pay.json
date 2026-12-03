@@ -1,0 +1,11 @@
+{
+  "startupName": "Malaysia Consumer E-Wallet",
+  "oneLinePitch": "A mobile wallet that lets consumers store value and make digital payments in a network of partner merchants.",
+  "targetCustomer": "Young Malaysian consumers who want to pay digitally at participating merchants.",
+  "firstUsefulTask": "Create a wallet account and use it for a participating merchant payment.",
+  "targetGeography": "Malaysia",
+  "businessModel": "A consumer e-wallet connected to merchant payment services.",
+  "proposedPricing": "No fixed consumer subscription price; transaction fees are unknown. A promotional sign-up credit is not a customer price.",
+  "currentPlan": "Create an e-wallet account\nStore wallet value\nPay participating merchants",
+  "currentWorkaround": "Cash, bank cards, and other mobile wallets."
+}

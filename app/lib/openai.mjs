@@ -222,11 +222,19 @@ export async function requestOpenAIWebSearch({
   const byUrl = new Map();
   for (const source of sources) {
     const url = safeWebUrl(source?.url);
-    if (url) byUrl.set(url, { url, title: clean(source.title).slice(0, 200) });
+    if (url) byUrl.set(url, {
+      url,
+      title: clean(source.title).slice(0, 200),
+      publishedAt: clean(source.publishedAt || source.date || source.published_time || source.metadata?.publishedTime).slice(0, 80),
+    });
   }
   for (const citation of citations) {
     const url = safeWebUrl(citation?.url);
-    if (url && !byUrl.has(url)) byUrl.set(url, { url, title: clean(citation.title).slice(0, 200) });
+    if (url && !byUrl.has(url)) byUrl.set(url, {
+      url,
+      title: clean(citation.title).slice(0, 200),
+      publishedAt: clean(citation.publishedAt || citation.date || citation.published_time || citation.metadata?.publishedTime).slice(0, 80),
+    });
   }
   const citationByUrl = new Map(citations.map((citation) => [safeWebUrl(citation?.url), citation]));
   const results = [...byUrl.values()].slice(0, Math.min(10, Math.max(1, Math.round(Number(limit) || 5)))).map((source) => {
@@ -236,6 +244,7 @@ export async function requestOpenAIWebSearch({
     return {
       ...source,
       title: source.title || fallbackTitle,
+      publishedAt: source.publishedAt || undefined,
       snippet: snippet ? `AI summary, not a direct quote: ${snippet}` : "A public page was cited by the search provider.",
     };
   }).filter((row) => row.url && row.snippet);
