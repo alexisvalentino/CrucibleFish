@@ -456,7 +456,7 @@ test("timeline, inspector and feed render for both a fixture and a legacy run", 
     const pairedText = [];
     const collectPairedText = (node) => { if (node.textContent) pairedText.push(node.textContent); for (const child of node.children || []) collectPairedText(child); };
     collectPairedText(pairedSummary);
-    assert.ok(pairedText.includes("Compared with the original across 5 repeat pairs"));
+    assert.ok(pairedText.includes("Compared with the original in 5 comparisons using the same example customers"));
     assert.ok(pairedText.includes("Both versions used the same computer-made customers and starting conditions. This is evidence from the model, not proof about the market."));
     assert.ok(pairedText.includes("+3 percentage points; observed range -2 percentage points to +7 percentage points"));
     assert.ok(pairedText.includes("+1 customer; observed range -1 customer to +2 customers"));
@@ -861,7 +861,7 @@ test("the report renders from the view model with its limits and provenance", as
     assert.doesNotMatch(flat, /Most repeated simulated reason:/, "the run-at-a-glance card does not repeat the reason already described in Summary and Patterns");
     assert.match(flat, /Hyperspace delivery/);
     assert.match(flat, /Results across 5 repeats of this change/);
-    assert.match(flat, /Change from the original across 5 paired repeats/);
+    assert.match(flat, /Change from the original in 5 comparisons using the same example customers/);
     assert.match(flat, /same computer-made customer profiles and starting conditions/);
     assert.match(flat, /\+3 percentage points · observed range -2 percentage points to \+7 percentage points/);
     assert.match(flat, /\+1 customer · observed range -1 customer to \+2 customers/);
@@ -870,7 +870,7 @@ test("the report renders from the view model with its limits and provenance", as
     assert.match(flat, /Using it on the last day \| 52%.*45–61%/);
     assert.match(flat, /45–61/);
     assert.match(flat, /price cut 20% from day 15/i);
-    assert.match(flat, /smallest to largest result across 5 computer-run pairs/i);
+    assert.match(flat, /smallest and largest change across 5 comparisons.*Both versions started with the same computer-made customer examples/i);
     assert.equal((flat.match(/not a range for real customers or the market/gi) || []).length, 0, "paired report results avoid repeating the limitation in two neighboring notes");
     assert.match(flat, /Your numbers replaced the starting estimates for paying for it/);
     assert.match(flat, /These profiles use your audience and location as labels/);

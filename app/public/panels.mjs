@@ -111,7 +111,7 @@ function groupRepeatValue(entry, total, action, repeats) {
 }
 
 function pairedDifferenceText(entry, unit) {
-  if (!entry?.n || !Number.isFinite(entry.median)) return "Not enough matched repeats to compare";
+  if (!entry?.n || !Number.isFinite(entry.median)) return "Not enough comparisons using the same example customers to show a range";
   const signed = (value) => `${value > 0 ? "+" : ""}${Math.round(value)}`;
   const withUnit = (value) => `${signed(value)} ${Math.abs(Math.round(value)) === 1 ? unit : `${unit}s`}`;
   return `${withUnit(entry.median)}; observed range ${withUnit(entry.low)} to ${withUnit(entry.high)}`;
@@ -299,7 +299,7 @@ function runSummary(view, state) {
       fact("Paying, last day", rangeValue(headline.day30Paying, { total: view.agents.length })),
     );
     range.append(table);
-    range.append(el("p", "insp-hint", `Each row shows the middle result and the range covering most repeats. Small differences within that range may be random.`));
+    range.append(el("p", "insp-hint", "Each row shows the middle result and the range that covers most repeat runs. Small differences inside that range may be random."));
     const paired = view.ensemble.pairedComparison;
     if (paired?.count) {
       const pairedTable = el("dl", "fact-list");
@@ -307,11 +307,11 @@ function runSummary(view, state) {
         fact("Still using it, change from original", pairedDifferenceText(paired.metrics?.day30Active, "percentage point")),
         fact("Paying, change from original", pairedDifferenceText(paired.metrics?.day30Paying, "customer")),
       );
-      range.append(el("h4", null, `Compared with the original across ${paired.count} repeat pairs`));
+      range.append(el("h4", null, `Compared with the original in ${paired.count} comparisons using the same example customers`));
       range.append(pairedTable);
       range.append(el("p", "insp-hint", "Both versions used the same computer-made customers and starting conditions. This is evidence from the model, not proof about the market."));
     } else if (view.ensemble.scenario?.interventions?.length) {
-      range.append(el("p", "insp-hint", "These repeats cover the changed version only. A matched comparison with the original is not available for this run."));
+      range.append(el("p", "insp-hint", "These repeat runs include only the changed version. The original was not run with those same example customers, so this report cannot compare the two."));
     }
     wrap.append(range);
   }

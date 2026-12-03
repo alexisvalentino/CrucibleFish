@@ -642,7 +642,7 @@ function rangePercent(value) {
 }
 
 function pairedDifferenceLabel(value, unit) {
-  if (!value?.n || !Number.isFinite(value.median)) return "Not enough matched repeats to compare";
+  if (!value?.n || !Number.isFinite(value.median)) return "Not enough comparisons using the same example customers to show a range";
   const signed = (number) => `${number > 0 ? "+" : ""}${Math.round(number)}`;
   const withUnit = (number) => `${signed(number)} ${Math.abs(Math.round(number)) === 1 ? unit : `${unit}s`}`;
   return `${withUnit(value.median)} · observed range ${withUnit(value.low)} to ${withUnit(value.high)}`;
@@ -656,7 +656,7 @@ function repeatRangeSection(view) {
   const isChanged = Boolean(scenario?.interventions?.length);
   const box = section(
     isChanged ? `Results across ${ensemble.count} repeats of this change` : `Results across ${ensemble.count} repeats`,
-    `The middle result and range across ${ensemble.count} computer-run repeats.`,
+    `The middle result and smallest-to-largest range across ${ensemble.count} practice runs with the same setup.`,
   );
   const facts = el("dl", "rep-facts");
   for (const [label, metric, format] of [
@@ -680,7 +680,7 @@ function repeatRangeSection(view) {
   }
   const paired = ensemble.pairedComparison;
   if (isChanged && paired?.count) {
-    box.append(el("h3", null, `Change from the original across ${paired.count} paired repeats`));
+    box.append(el("h3", null, `Change from the original in ${paired.count} comparisons using the same example customers`));
     box.append(el("p", "rep-note", "Both versions used the same computer-made customer profiles and starting conditions."));
     const differences = el("dl", "rep-facts");
     for (const [label, metric, unit] of [
@@ -692,9 +692,9 @@ function repeatRangeSection(view) {
       differences.append(row);
     }
     box.append(differences);
-    box.append(el("p", "rep-caveat", `The difference range is the smallest to largest result across ${paired.count} computer-run pairs. It describes this model only; it is not proof about customers or the market.`));
+    box.append(el("p", "rep-caveat", `This shows the smallest and largest change across ${paired.count} comparisons. Both versions started with the same computer-made customer examples. These model results are not proof about real customers or the market.`));
   } else if (isChanged) {
-    box.append(el("p", "rep-caveat", "These repeats cover the changed version only. A matched comparison with the original is not available for this run."));
+    box.append(el("p", "rep-caveat", "These repeat runs include only the changed version. The original was not run with those same example customers, so this report cannot compare the two."));
   }
   // A paired difference has its own model-only disclaimer above; otherwise
   // explain what the absolute repeat range does and does not represent.
