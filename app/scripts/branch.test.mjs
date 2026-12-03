@@ -9,7 +9,7 @@ import { createEngine, runTicks, seedLaunch, summariseSeries } from "../lib/engi
 import { createRulePolicy } from "../lib/engine/policies/rule.mjs";
 import { forkRun, createForkEngine, continueFork, diffSummaries } from "../lib/engine/branch.mjs";
 import { modifiersAt, normalizeIntervention, NEUTRAL_MODIFIERS } from "../lib/engine/interventions.mjs";
-import { replicateSeeds, aggregateRuns, band, quantile, compareEffect, runEnsemble } from "../lib/engine/ensemble.mjs";
+import { replicateSeeds, aggregateRuns, band, quantile, compareEffect, pairedDifferences, runEnsemble } from "../lib/engine/ensemble.mjs";
 import { unjustifiedReturns } from "../lib/engine/eventlog.mjs";
 import { createRng } from "../lib/engine/rng.mjs";
 import { buildPopulation, buildGraph } from "../lib/world/sample.mjs";
@@ -265,6 +265,30 @@ test("an effect inside the replicate spread is reported as no effect", () => {
   assert.equal(outside.exceedsSpread, true);
 });
 
+test("paired differences use matching seeds and report the observed difference range", () => {
+  const baseline = [
+    { seed: 11, summary: { day30Active: 20, day30Paying: 4 } },
+    { seed: 12, summary: { day30Active: 40, day30Paying: 8 } },
+    { seed: 13, summary: { day30Active: 30, day30Paying: 6 } },
+  ];
+  const variant = [
+    { seed: 13, summary: { day30Active: 35, day30Paying: 9 } },
+    { seed: 99, summary: { day30Active: 500, day30Paying: 100 } },
+    { seed: 11, summary: { day30Active: 25, day30Paying: 3 } },
+    { seed: 12, summary: { day30Active: 35, day30Paying: 10 } },
+  ];
+
+  const result = pairedDifferences(baseline, variant);
+  assert.equal(result.count, 3);
+  assert.deepEqual(result.seeds, [11, 12, 13]);
+  assert.deepEqual(result.metrics.day30Active, { n: 3, median: 5, low: -5, high: 5 });
+  assert.deepEqual(result.metrics.day30Paying, { n: 3, median: 2, low: -1, high: 3 });
+
+  const noPairs = pairedDifferences(baseline, [{ seed: 100, summary: {} }]);
+  assert.equal(noPairs.count, 0);
+  assert.deepEqual(noPairs.metrics.day30Active, { n: 0, median: null, low: null, high: null });
+});
+
 test("five replicates of a free run finish and report a range with its count", async () => {
   const seed = 21;
   const count = 24;
@@ -300,6 +324,24 @@ test("repeating a branch applies its change only from the fork day onward", asyn
 
   assert.deepEqual(changed.aggregate.ticks.slice(0, 10), baseline.aggregate.ticks.slice(0, 10), "the change must not affect the days before the fork");
   assert.notDeepEqual(changed.aggregate.ticks.slice(10), baseline.aggregate.ticks.slice(10), "the repeated branch must include the change after the fork");
+});
+
+test("a repeated scenario applies each nested change on its saved day", async () => {
+  const seed = 92;
+  const population = buildPopulation({ seed, count: 80, segments: neutralSegments() });
+  const graph = buildGraph({ seed, agents: population.agents, channels: CHANNELS });
+  const shared = { brief: BRIEF, population, graph, seed, ticks: 30, replicates: 2, makePolicy: () => createRulePolicy() };
+  const firstChange = { kind: "feature", params: { strength: 1 }, detail: "Add the feature.", startTick: 10 };
+  const firstOnly = await runEnsemble({ ...shared, forkTick: 10, interventions: [firstChange] });
+  const chained = await runEnsemble({
+    ...shared,
+    forkTick: 10,
+    interventions: [firstChange, { kind: "price", params: { change: -0.5 }, detail: "Lower the price.", startTick: 18 }],
+  });
+
+  assert.deepEqual(chained.aggregate.ticks.slice(0, 18), firstOnly.aggregate.ticks.slice(0, 18), "a later change leaves earlier days untouched");
+  assert.notDeepEqual(chained.aggregate.ticks.slice(18), firstOnly.aggregate.ticks.slice(18), "the later change affects days from its own start");
+  assert.deepEqual(chained.scenario.interventions.map((entry) => entry.startTick), [10, 18]);
 });
 
 test("branch summaries compare on the metrics a screen would show", () => {

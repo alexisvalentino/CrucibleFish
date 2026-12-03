@@ -570,6 +570,21 @@ function rangeCount(value, total) {
   return `${middle} of ${total} · range ${low}–${high}`;
 }
 
+function rangePercent(value) {
+  if (!Number.isFinite(value?.median)) return "Not available";
+  const middle = Math.round(value.median);
+  const low = Number.isFinite(value.low) ? Math.round(value.low) : middle;
+  const high = Number.isFinite(value.high) ? Math.round(value.high) : middle;
+  return `${middle}% · range ${low}–${high}%`;
+}
+
+function pairedDifferenceLabel(value, unit) {
+  if (!value?.n || !Number.isFinite(value.median)) return "Not enough matched repeats to compare";
+  const signed = (number) => `${number > 0 ? "+" : ""}${Math.round(number)}`;
+  const withUnit = (number) => `${signed(number)} ${Math.abs(Math.round(number)) === 1 ? unit : `${unit}s`}`;
+  return `${withUnit(value.median)} · observed range ${withUnit(value.low)} to ${withUnit(value.high)}`;
+}
+
 function repeatRangeSection(view) {
   const ensemble = view.ensemble;
   if (!ensemble?.count) return null;
@@ -581,9 +596,12 @@ function repeatRangeSection(view) {
     `The middle result and range across ${ensemble.count} computer-run repeats.`,
   );
   const facts = el("dl", "rep-facts");
-  for (const [label, metric] of [["Using it on the last day", "day30Active"], ["Paying on the last day", "day30Paying"]]) {
+  for (const [label, metric, format] of [
+    ["Using it on the last day", "day30Active", (value) => rangePercent(value)],
+    ["Paying on the last day", "day30Paying", (value) => rangeCount(value, view.agents.length)],
+  ]) {
     const row = el("div");
-    row.append(el("dt", null, label), el("dd", null, rangeCount(ensemble.headline?.[metric], view.agents.length)));
+    row.append(el("dt", null, label), el("dd", null, format(ensemble.headline?.[metric])));
     facts.append(row);
   }
   box.append(facts);
@@ -597,7 +615,27 @@ function repeatRangeSection(view) {
     }).filter(Boolean).join("; ");
     box.append(el("p", "rep-note", `These repeats included ${changes || "the saved change"}.`));
   }
-  box.append(el("p", "rep-caveat", "This range shows variation between computer runs. It is not a range for real customers or the market."));
+  const paired = ensemble.pairedComparison;
+  if (isChanged && paired?.count) {
+    box.append(el("h3", null, `Change from the original across ${paired.count} paired repeats`));
+    box.append(el("p", "rep-note", "Both versions used the same computer-made customer profiles and starting conditions."));
+    const differences = el("dl", "rep-facts");
+    for (const [label, metric, unit] of [
+      ["Still using it on the last day", "day30Active", "percentage point"],
+      ["Paying on the last day", "day30Paying", "customer"],
+    ]) {
+      const row = el("div");
+      row.append(el("dt", null, label), el("dd", null, pairedDifferenceLabel(paired.metrics?.[metric], unit)));
+      differences.append(row);
+    }
+    box.append(differences);
+    box.append(el("p", "rep-caveat", `The difference range is the smallest to largest result across ${paired.count} computer-run pairs. It describes this model only; it is not proof about customers or the market.`));
+  } else if (isChanged) {
+    box.append(el("p", "rep-caveat", "These repeats cover the changed version only. A matched comparison with the original is not available for this run."));
+  }
+  if (!isChanged) {
+    box.append(el("p", "rep-caveat", "This range shows variation between computer runs. It is not a range for real customers or the market."));
+  }
   return box;
 }
 
@@ -654,7 +692,9 @@ function branchComparisonSection(view, comparison) {
     return box;
   }
   box.append(grid);
-  box.append(el("p", "rep-caveat", "This is one pair of computer-made runs. It shows what happened under the changed assumption in this run; it does not prove a real feature effect. Repeat both versions and check them with real customers before treating the difference as reliable."));
+  box.append(el("p", "rep-caveat", view.ensemble?.pairedComparison?.count
+    ? "This card shows one pair of computer-made runs. The repeat section below compares both versions across the same profiles and starting conditions. Check the difference with real customers before treating it as a product effect."
+    : "This is one pair of computer-made runs. It shows what happened under the changed assumption in this run; it does not prove a real feature effect. Repeat both versions and check them with real customers before treating the difference as reliable."));
   return box;
 }
 

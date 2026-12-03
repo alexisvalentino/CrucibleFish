@@ -126,6 +126,36 @@ export function compareEffect(baselineHeadline, variantHeadline, metric) {
 }
 
 /**
+ * Summarizes changed-minus-original outcomes for replicates with the same seed.
+ * The outer bounds are the observed min and max pair differences, not a
+ * confidence interval or a claim about real-world customers.
+ */
+export function pairedDifferences(baselineRuns, variantRuns, metrics = HEADLINE_METRICS) {
+  const baselineBySeed = new Map();
+  for (const run of baselineRuns || []) {
+    if (Number.isFinite(run?.seed) && !baselineBySeed.has(run.seed)) baselineBySeed.set(run.seed, run);
+  }
+  const variantBySeed = new Map();
+  for (const run of variantRuns || []) {
+    if (Number.isFinite(run?.seed) && !variantBySeed.has(run.seed)) variantBySeed.set(run.seed, run);
+  }
+
+  const pairs = [...baselineBySeed.keys()]
+    .filter((seed) => variantBySeed.has(seed));
+  const pairedMetrics = {};
+  for (const metric of metrics) {
+    const differences = pairs
+      .map((seed) => Number(variantBySeed.get(seed)?.summary?.[metric]) - Number(baselineBySeed.get(seed)?.summary?.[metric]))
+      .filter(Number.isFinite);
+    pairedMetrics[metric] = differences.length
+      ? { n: differences.length, median: quantile(differences, 0.5), low: Math.min(...differences), high: Math.max(...differences) }
+      : { n: 0, median: null, low: null, high: null };
+  }
+
+  return { count: pairs.length, seeds: pairs, metrics: pairedMetrics };
+}
+
+/**
  * Runs `replicates` worlds in memory and aggregates them. No disk, no provider:
  * the caller supplies the policy factory, so an ensemble test is free.
  */
@@ -154,15 +184,27 @@ export async function runEnsemble({
     const policy = makePolicy({ seed: replicateSeed });
 
     // Repeat the branch as a full scenario with fresh random streams. Run the
-    // unchanged prefix first so the intervention event is recorded on its day,
-    // after the same-seed prefix and before that day's customer decisions.
+    // unchanged prefix first, then apply each saved change on its own day. This
+    // also keeps a nested branch's earlier changes in the scenario it repeats.
     const splitAt = branchTick ?? 0;
-    const series = splitAt > 0
-      ? await runTicks(engine, { fromTick: 0, toTick: splitAt - 1, policy })
-      : [];
-    if (scenarioChanges.length) engine.applyInterventions(scenarioChanges, { tick: splitAt });
-    if (splitAt < horizon) {
-      series.push(...await runTicks(engine, { fromTick: splitAt, toTick: horizon - 1, policy }));
+    const series = [];
+    if (splitAt > 0) series.push(...await runTicks(engine, { fromTick: 0, toTick: splitAt - 1, policy }));
+    const schedules = new Map();
+    for (const intervention of scenarioChanges) {
+      const startTick = Math.max(splitAt, Number.isInteger(intervention?.startTick) ? intervention.startTick : splitAt);
+      schedules.set(startTick, [...(schedules.get(startTick) || []), intervention]);
+    }
+    let cursor = splitAt;
+    for (const [startTick, interventionsAtTick] of [...schedules].sort(([left], [right]) => left - right)) {
+      if (startTick >= horizon) continue;
+      if (startTick > cursor) {
+        series.push(...await runTicks(engine, { fromTick: cursor, toTick: startTick - 1, policy }));
+        cursor = startTick;
+      }
+      engine.applyInterventions(interventionsAtTick, { tick: startTick });
+    }
+    if (cursor < horizon) {
+      series.push(...await runTicks(engine, { fromTick: cursor, toTick: horizon - 1, policy }));
     }
 
     if (!scenario && (branchTick !== null || scenarioChanges.length)) {

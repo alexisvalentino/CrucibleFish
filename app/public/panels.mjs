@@ -89,10 +89,21 @@ function pct(value) {
 
 const oneDecimal = (value) => (Number.isFinite(Number(value)) ? Math.round(Number(value) * 10) / 10 : "—");
 
-/** A median with its own spread, in the form a reader can check against the count. */
-function rangeValue(entry) {
+/** A median with its spread and units, in the form a reader can check. */
+function rangeValue(entry, { suffix = "", total = null } = {}) {
   if (!entry || !entry.n || !Number.isFinite(entry.median)) return "—";
-  return `Middle: ${oneDecimal(entry.median)} · most runs: ${oneDecimal(entry.low)}–${oneDecimal(entry.high)}`;
+  const middle = `${oneDecimal(entry.median)}${suffix}`;
+  const low = `${oneDecimal(entry.low)}${suffix}`;
+  const high = `${oneDecimal(entry.high)}${suffix}`;
+  if (total !== null) return `Middle: ${oneDecimal(entry.median)} of ${total} · most runs: ${oneDecimal(entry.low)}–${oneDecimal(entry.high)}`;
+  return `Middle: ${middle} · most runs: ${low}–${high}`;
+}
+
+function pairedDifferenceText(entry, unit) {
+  if (!entry?.n || !Number.isFinite(entry.median)) return "Not enough matched repeats to compare";
+  const signed = (value) => `${value > 0 ? "+" : ""}${Math.round(value)}`;
+  const withUnit = (value) => `${signed(value)} ${Math.abs(Math.round(value)) === 1 ? unit : `${unit}s`}`;
+  return `${withUnit(entry.median)}; observed range ${withUnit(entry.low)} to ${withUnit(entry.high)}`;
 }
 
 // ── Timeline ────────────────────────────────────────────────────────────────
@@ -271,13 +282,26 @@ function runSummary(view, state) {
     const headline = view.ensemble.headline || {};
     const table = el("dl", "fact-list");
     table.append(
-      fact("Using it, day 1", rangeValue(headline.day1Adoption)),
-      fact("Using it, day 14", rangeValue(headline.day14Active)),
-      fact("Using it, last day", rangeValue(headline.day30Active)),
-      fact("Paying, last day", rangeValue(headline.day30Paying)),
+      fact("Using it, day 1", rangeValue(headline.day1Adoption, { suffix: "%" })),
+      fact("Using it, day 14", rangeValue(headline.day14Active, { suffix: "%" })),
+      fact("Using it, last day", rangeValue(headline.day30Active, { suffix: "%" })),
+      fact("Paying, last day", rangeValue(headline.day30Paying, { total: view.agents.length })),
     );
     range.append(table);
     range.append(el("p", "insp-hint", `Each row shows the middle result and the range covering most repeats. Small differences within that range may be random.`));
+    const paired = view.ensemble.pairedComparison;
+    if (paired?.count) {
+      const pairedTable = el("dl", "fact-list");
+      pairedTable.append(
+        fact("Still using it, change from original", pairedDifferenceText(paired.metrics?.day30Active, "percentage point")),
+        fact("Paying, change from original", pairedDifferenceText(paired.metrics?.day30Paying, "customer")),
+      );
+      range.append(el("h4", null, `Compared with the original across ${paired.count} repeat pairs`));
+      range.append(pairedTable);
+      range.append(el("p", "insp-hint", "Both versions used the same computer-made customers and starting conditions. This is evidence from the model, not proof about the market."));
+    } else if (view.ensemble.scenario?.interventions?.length) {
+      range.append(el("p", "insp-hint", "These repeats cover the changed version only. A matched comparison with the original is not available for this run."));
+    }
     wrap.append(range);
   }
 

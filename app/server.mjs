@@ -12,7 +12,7 @@ import { migrateSessionsDir } from "./lib/migrate/v1-to-v2.mjs";
 import { EXAMPLE_KEYS, EXAMPLE_IDS, EXAMPLES, EXAMPLE_VERSION, buildExampleRun, exampleBrief, exampleFor } from "./lib/fixture-run.mjs";
 import { createEngine, runTicks, seedLaunch, summariseSeries } from "./lib/engine/tick.mjs";
 import { forkRun, createForkEngine, diffSummaries, differingAgents, alignedSeries } from "./lib/engine/branch.mjs";
-import { runEnsemble, DEFAULT_REPLICATES, MIN_REPLICATES, MAX_REPLICATES } from "./lib/engine/ensemble.mjs";
+import { runEnsemble, pairedDifferences, DEFAULT_REPLICATES, MIN_REPLICATES, MAX_REPLICATES } from "./lib/engine/ensemble.mjs";
 import { createRulePolicy } from "./lib/engine/policies/rule.mjs";
 import { createModelPolicy } from "./lib/engine/policies/llm.mjs";
 import { createHybridPolicy } from "./lib/engine/policies/hybrid.mjs";
@@ -778,24 +778,51 @@ export function createAppServer(options = {}) {
         }
         const ticks = parent.manifest.ticks?.planned ?? parent.manifest.ticks?.completed ?? 0;
         const replicates = boundedInt(body.replicates, DEFAULT_REPLICATES, MIN_REPLICATES, MAX_REPLICATES);
-        const branchScenario = parent.manifest.parentRunId
+        const lineage = [];
+        let root = parent;
+        while (root.manifest.parentRunId) {
+          lineage.unshift(root);
+          root = await store.readRun(root.manifest.parentRunId).catch(() => null);
+          if (!root?.manifest) {
+            return send(res, 409, { error: "The original run for this change is unavailable, so matched repeats cannot be run." });
+          }
+        }
+        const branchScenario = lineage.length
           ? {
-            forkTick: parent.manifest.forkTick ?? parent.manifest.branch?.tick ?? 0,
-            interventions: parent.manifest.branch?.interventions || [],
+            forkTick: lineage[0].manifest.forkTick ?? lineage[0].manifest.branch?.tick ?? 0,
+            interventions: lineage.flatMap((branch) => {
+              const startTick = branch.manifest.forkTick ?? branch.manifest.branch?.tick ?? 0;
+              return (branch.manifest.branch?.interventions || []).map((intervention) => ({
+                ...intervention,
+                startTick: Number.isInteger(intervention.startTick) ? intervention.startTick : startTick,
+              }));
+            }),
           }
           : {};
-        const ensemble = await runEnsemble({
-          brief: parent.brief || {},
-          population: parent.population,
-          graph: parent.graph,
-          config: parent.manifest.config || {},
-          seed: parent.manifest.seed,
+        const canPairWithOriginal = Boolean(
+          lineage.length
+          && branchScenario.forkTick !== undefined
+          && root?.manifest
+          && (root.manifest.config?.policy || "rule") === "rule",
+        );
+        const ensembleInput = canPairWithOriginal ? root : parent;
+        const common = {
+          brief: ensembleInput.brief || {},
+          population: ensembleInput.population,
+          graph: ensembleInput.graph,
+          config: ensembleInput.manifest.config || {},
+          seed: ensembleInput.manifest.seed,
           ticks,
           replicates,
-          launchShare: parent.manifest.config?.initialReach ?? 0.14,
-          ...branchScenario,
+          launchShare: ensembleInput.manifest.config?.initialReach ?? 0.14,
           makePolicy: () => createRulePolicy(),
-        });
+        };
+        let baseline = null;
+        if (canPairWithOriginal) baseline = await runEnsemble(common);
+        const ensemble = await runEnsemble({ ...common, ...branchScenario });
+        const pairedComparison = baseline
+          ? pairedDifferences(baseline.runs, ensemble.runs)
+          : null;
         const stored = {
           createdAt: new Date().toISOString(),
           horizon: ticks,
@@ -804,6 +831,7 @@ export function createAppServer(options = {}) {
           headline: ensemble.aggregate.headline,
           ticks: ensemble.aggregate.ticks,
           scenario: ensemble.scenario,
+          pairedComparison,
         };
         await store.writeEnsemble(id, stored);
         return send(res, 200, { id, ...stored });

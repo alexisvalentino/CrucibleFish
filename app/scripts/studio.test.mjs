@@ -417,6 +417,28 @@ test("timeline, inspector and feed render for both a fixture and a legacy run", 
     assert.ok(findFactRow(summary, "What they do today")?.className.includes("fact-long"), "long brief details can use the full inspector width");
     assert.ok(!findFactRow(summary, "Days in this run")?.className.includes("fact-long"), "short numeric facts keep their compact label/value row");
 
+    const pairedSummary = renderInspector({
+      ...view,
+      ensemble: {
+        count: 5,
+        headline: { day30Active: { n: 5, median: 40, low: 30, high: 50 }, day30Paying: { n: 5, median: 6, low: 3, high: 9 } },
+        scenario: { interventions: [{ kind: "price", detail: "Lower the price." }] },
+        pairedComparison: {
+          count: 5,
+          metrics: { day30Active: { n: 5, median: 3, low: -2, high: 7 }, day30Paying: { n: 5, median: 1, low: -1, high: 2 } },
+        },
+      },
+    }, state, {});
+    const pairedText = [];
+    const collectPairedText = (node) => { if (node.textContent) pairedText.push(node.textContent); for (const child of node.children || []) collectPairedText(child); };
+    collectPairedText(pairedSummary);
+    assert.ok(pairedText.includes("Compared with the original across 5 repeat pairs"));
+    assert.ok(pairedText.includes("Both versions used the same computer-made customers and starting conditions. This is evidence from the model, not proof about the market."));
+    assert.ok(pairedText.includes("+3 percentage points; observed range -2 percentage points to +7 percentage points"));
+    assert.ok(pairedText.includes("+1 customer; observed range -1 customer to +2 customers"));
+    assert.match(pairedText.join(" "), /Middle: 40% · most runs: 30%–50%/);
+    assert.match(pairedText.join(" "), /Middle: 6 of 100 · most runs: 3–9/);
+
     const agent = view.agents.find((entry) => entry.changes.length > 1);
     const detail = renderInspector(view, { ...state, selectedAgentId: agent.id }, {});
     assert.ok(count(detail) > 5, "the agent card has content");
@@ -679,6 +701,13 @@ test("the report renders from the view model with its limits and provenance", as
           day30Paying: { n: 5, median: 11, low: 7, high: 15 },
         },
         scenario: { forkTick: 14, interventions: [{ kind: "price", detail: "Price cut 20%." }] },
+        pairedComparison: {
+          count: 5,
+          metrics: {
+            day30Active: { n: 5, median: 3, low: -2, high: 7 },
+            day30Paying: { n: 5, median: 1, low: -1, high: 2 },
+          },
+        },
       },
     }, 14, {
       triage,
@@ -767,10 +796,15 @@ test("the report renders from the view model with its limits and provenance", as
     assert.doesNotMatch(flat, /Most repeated simulated reason:/, "the run-at-a-glance card does not repeat the reason already described in Summary and Patterns");
     assert.match(flat, /Hyperspace delivery/);
     assert.match(flat, /Results across 5 repeats of this change/);
-    assert.match(flat, /52 of 100/);
-    assert.match(flat, /45–61/);
+    assert.match(flat, /Change from the original across 5 paired repeats/);
+    assert.match(flat, /same computer-made customer profiles and starting conditions/);
+    assert.match(flat, /\+3 percentage points · observed range -2 percentage points to \+7 percentage points/);
+    assert.match(flat, /\+1 customer · observed range -1 customer to \+2 customers/);
+    assert.match(flat, /52% · range 45–61%/);
+    assert.match(flat, /11 of 100 · range 7–15/);
     assert.match(flat, /price cut 20% from day 15/i);
-    assert.match(flat, /not a range for real customers or the market/i);
+    assert.match(flat, /smallest to largest result across 5 computer-run pairs/i);
+    assert.equal((flat.match(/not a range for real customers or the market/gi) || []).length, 0, "paired report results avoid repeating the limitation in two neighboring notes");
     assert.match(flat, /Your numbers replaced the starting estimates for paying for it/);
     assert.match(flat, /These profiles use your audience and location as labels/);
     assert.match(flat, /not a representative local sample/);

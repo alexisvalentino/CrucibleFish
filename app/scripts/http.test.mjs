@@ -1281,12 +1281,12 @@ test("a run writes snapshots it can serve, and a snapshot names its own day", as
 
 // ── Phase 5 branches and ranges over HTTP ────────────────────────────────────────────────────────────────────
 
-async function startRuleRun(base, { ticks = 6, agents = 20, seed = 4 } = {}) {
+async function startRuleRun(base, { ticks = 6, agents = 20, seed = 4, inputMode = "synthetic", customerArchetypes } = {}) {
   const started = await fetch(`${base}/api/runs`, {
     method: "POST", headers: { "content-type": "application/json" },
     body: JSON.stringify({
       brief: { startupName: "Branch Co", oneLinePitch: "A tool that keeps one record and shows it back.", targetCustomer: "small shops" },
-      config: { ticks, agents, policy: "rule" }, seed,
+      config: { ticks, agents, policy: "rule", inputMode }, customerArchetypes, seed,
     }),
   });
   assert.equal(started.status, 202);
@@ -1406,11 +1406,80 @@ test("repeats of a changed branch include the change and save which scenario was
   const ensemble = await response.json();
   assert.equal(ensemble.scenario.forkTick, 10);
   assert.equal(ensemble.scenario.interventions[0].kind, "feature");
+  assert.equal(ensemble.pairedComparison.count, 3, "the original and changed scenarios are compared across matched repeats");
+  assert.deepEqual(ensemble.pairedComparison.seeds, baseline.seeds, "both versions use the same starting seed list");
+  assert.equal(ensemble.pairedComparison.metrics.day30Active.n, 3);
+  assert.ok(ensemble.pairedComparison.metrics.day30Active.low <= ensemble.pairedComparison.metrics.day30Active.high);
   assert.deepEqual(ensemble.ticks.slice(0, 10), baseline.ticks.slice(0, 10), "the repeated change leaves its prefix unchanged");
   assert.notDeepEqual(ensemble.ticks.slice(10), baseline.ticks.slice(10), "the repeated results reflect the changed scenario");
 
   const view = await (await fetch(`${base}/api/runs/${branch.id}/view`)).json();
   assert.equal(view.ensemble.scenario.forkTick, 10, "the report can label the repeated branch scenario");
+  assert.equal(view.ensemble.pairedComparison.count, 3, "the report receives the matched results");
+});
+
+test("paired customer-data repeats start both versions from the imported customer mix", async (t) => {
+  const { base } = await fixture(t, { streamChat: async () => { throw new Error("not used"); } });
+  const rows = Array.from({ length: 10 }, (_, index) => ({
+    status: index < 5 ? "paying" : "unaware",
+    ageBand: index < 5 ? "25-34" : "45-54",
+    region: "asia-pacific",
+    activeDaysLast30: index < 5 ? 20 : 0,
+  }));
+  const summary = parseCustomerJson(JSON.stringify({ schemaVersion: 1, customers: rows })).summary;
+  const { id: parentId, view: original } = await startRuleRun(base, {
+    ticks: 3, agents: 10, seed: 17, inputMode: "customer-data", customerArchetypes: summary,
+  });
+  assert.equal(original.customerData.recordCount, 10);
+
+  const started = await fetch(`${base}/api/runs/${parentId}/fork`, {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ tick: 1, interventions: [{ kind: "price", params: { change: -0.2 }, detail: "Lower the price." }] }),
+  });
+  const child = await started.json();
+  assert.equal(started.status, 202);
+  await waitForRun(base, child.id);
+
+  const response = await fetch(`${base}/api/runs/${child.id}/ensemble`, {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ replicates: 2 }),
+  });
+  assert.equal(response.status, 200);
+  const ensemble = await response.json();
+  assert.equal(ensemble.pairedComparison.count, 2);
+  assert.equal(ensemble.pairedComparison.metrics.day30Active.n, 2);
+});
+
+test("nested pivots replay every earlier change and compare with the original", async (t) => {
+  const { base } = await fixture(t, { streamChat: async () => { throw new Error("not used"); } });
+  const { id: rootId } = await startRuleRun(base, { ticks: 30, agents: 40, seed: 71 });
+  const baselineResponse = await fetch(`${base}/api/runs/${rootId}/ensemble`, {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ replicates: 2 }),
+  });
+  const baseline = await baselineResponse.json();
+
+  const firstResponse = await fetch(`${base}/api/runs/${rootId}/fork`, {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ tick: 6, interventions: [{ kind: "feature", params: { strength: 0.8 }, detail: "Add a saved-list feature." }] }),
+  });
+  const first = await firstResponse.json();
+  await waitForRun(base, first.id);
+  const secondResponse = await fetch(`${base}/api/runs/${first.id}/fork`, {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ tick: 14, interventions: [{ kind: "price", params: { change: -0.3 }, detail: "Lower the monthly price." }] }),
+  });
+  const second = await secondResponse.json();
+  assert.equal(secondResponse.status, 202);
+  await waitForRun(base, second.id);
+
+  const response = await fetch(`${base}/api/runs/${second.id}/ensemble`, {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ replicates: 2 }),
+  });
+  assert.equal(response.status, 200);
+  const ensemble = await response.json();
+  assert.equal(ensemble.scenario.forkTick, 6, "the repeated scenario starts at the first change in its lineage");
+  assert.deepEqual(ensemble.scenario.interventions.map((item) => item.startTick), [6, 14]);
+  assert.equal(ensemble.pairedComparison.count, 2);
+  assert.deepEqual(ensemble.pairedComparison.seeds, baseline.seeds);
 });
 
 test("a branch can be compared with its parent on one screen's worth of numbers", async (t) => {
