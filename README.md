@@ -35,7 +35,7 @@ The free and AI-assisted runs use general example customers; research and public
 
 ### Public information
 
-The source panel can check app listings, public discussions, and Wikimedia article page views. It may find no close match for a product or audience; an empty result is better than treating an unrelated result as evidence. An additional AI web search is optional, must be turned on, and needs an OpenAI connection. It is a separate provider request and may cost money. Source links let you check the original material. Public information adds context to the report; it does not change the computer-made customers or prove demand.
+The source panel can check app listings, public discussions, and Wikimedia article page views. It may find no close match for a product or audience; an empty result is better than treating an unrelated result as evidence. An additional AI web search is optional, must be turned on, and needs an OpenAI connection. It is a separate provider request and may cost money. After a live search, choose **Include sources in report** to save up to 20 dated citations with a finished run. They appear in the report and PDF as background only; they do not change the computer-made customers or the recommendation, and they are not customer feedback. Example sources cannot be saved as real citations.
 
 ### Run size and reports
 

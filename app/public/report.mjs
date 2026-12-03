@@ -52,6 +52,69 @@ function table(caption, head, rows, foot) {
   return wrap;
 }
 
+function reportDate(value) {
+  if (!value) return "date not recorded";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return String(value);
+  return new Intl.DateTimeFormat("en", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(date);
+}
+
+function safeResearchUrl(value) {
+  try {
+    const url = new URL(String(value || ""));
+    const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+    const localHost = host === "localhost" || host.endsWith(".localhost") || host.endsWith(".internal") || host.endsWith(".local");
+    const ipLiteral = host.includes(":") || /^\d{1,3}(?:\.\d{1,3}){3}$/.test(host);
+    return ["http:", "https:"].includes(url.protocol) && host && !url.username && !url.password && !localHost && !ipLiteral ? url.href : "";
+  } catch { return ""; }
+}
+
+const RESEARCH_SOURCE_LABELS = {
+  wikimedia: "Wikipedia",
+  "itunes-search": "Apple App Store",
+  hackernews: "Hacker News",
+  "web-search": "Web search",
+};
+const RESEARCH_TIER_LABELS = {
+  primary: "firsthand source",
+  platform: "public platform",
+  press: "article or website",
+  community: "community discussion",
+  founder_supplied: "founder notes",
+  model_inferred: "AI estimate",
+};
+
+function publicResearchSection(research) {
+  const box = section("Public sources", "Public information adds context. It is not customer feedback and did not change the simulated behavior or recommendation.");
+  box.className += " rep-public-research";
+  if (!research?.sources?.length) {
+    box.append(el("p", "rep-note", "No live public sources were saved with this run. The decision uses your inputs and the simulated customer behavior."));
+    return box;
+  }
+
+  box.append(el("p", "rep-research-search", `Search: ${research.search || "not recorded"} · Sources saved ${reportDate(research.collectedAt)}`));
+  const list = el("ol", "rep-research-list");
+  for (const source of research.sources) {
+    const item = el("li", "rep-research-item");
+    const linkUrl = safeResearchUrl(source.url);
+    if (linkUrl) {
+      const link = el("a", "rep-research-title", source.title || "Untitled source");
+      link.href = linkUrl;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      item.append(link);
+    } else {
+      item.append(el("strong", "rep-research-title", source.title || "Untitled source"));
+    }
+    const publisher = RESEARCH_SOURCE_LABELS[source.source] || String(source.source || "Public source").replace(/[-_]+/g, " ");
+    const kind = RESEARCH_TIER_LABELS[source.tier] || "source type not recorded";
+    item.append(el("p", "rep-research-meta", `${publisher} · ${kind}${source.sourceDate ? ` · date in source ${reportDate(source.sourceDate)}` : ""}`));
+    list.append(item);
+  }
+  box.append(list);
+  return box;
+}
+
 function keyFigure(label, value, note) {
   const box = el("div", "rep-figure");
   box.append(el("strong", null, String(value)), el("span", null, label));
@@ -703,6 +766,7 @@ function render(view, tick, extra = {}) {
   if (triageBox) root.append(triageBox);
 
   root.append(findingsSection(findings));
+  root.append(publicResearchSection(view.publicResearch));
 
   const repeats = repeatRangeSection(view);
   if (repeats) root.append(repeats);

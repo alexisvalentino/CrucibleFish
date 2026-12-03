@@ -118,6 +118,48 @@ test("a completed public-source search can return to the editable search plan", 
   } finally { globalThis.document = previous; }
 });
 
+test("live public sources can be saved to a finished run report but sample data cannot", () => {
+  const previous = globalThis.document;
+  globalThis.document = { createElement: makeNode, createElementNS: (_ns, tag) => makeNode(tag) };
+  try {
+    let saved = false;
+    const liveResult = {
+      demo: false, sources: [], series: [],
+      items: [{ source: "hackernews", tier: "community", title: "A discussion", url: "https://news.ycombinator.com/item?id=2", text: "A public comment." }],
+      brief: { coverage: { statements: [], citable: 1, series: 0, distinctSources: 1 }, trends: [], themes: [], incumbents: [], quotes: [], markdown: "" },
+    };
+    const live = renderSignals({ view: { id: "run-1", status: "complete", publicResearch: null }, signals: { result: liveResult } }, {
+      tapes: [], onAttachResearch: () => { saved = true; },
+    });
+    const liveText = flatten(live).join(" ");
+    assert.match(liveText, /Include sources in report/i);
+    assert.match(liveText, /Public information.*does not change/i);
+    const nodes = [];
+    const visit = (node) => { nodes.push(node); for (const child of node.children || []) visit(child); };
+    visit(live);
+    nodes.find((node) => node.tagName === "BUTTON" && /Include sources in report/i.test(node.textContent)).listeners.click();
+    assert.equal(saved, true);
+
+    const tooMany = renderSignals({ view: { id: "run-1", status: "complete" }, signals: { result: { ...liveResult, items: Array(21).fill(liveResult.items[0]) } } }, { tapes: [] });
+    assert.match(flatten(tooMany).join(" "), /found 21 sources.*Narrow the search phrase.*up to 20/i);
+    assert.doesNotMatch(flatten(tooMany).join(" "), /Include sources in report/i);
+
+    const demo = renderSignals({ view: { id: "fixture-pawsmatch", status: "complete", demo: true, fixture: true }, signals: { result: { ...liveResult, demo: true } } }, { tapes: [] });
+    assert.doesNotMatch(flatten(demo).join(" "), /Include sources in report/i);
+
+    const reopened = renderSignals({ view: {
+      id: "run-1", status: "complete",
+      publicResearch: { search: "customer scheduling tools", collectedAt: "2026-11-29T00:00:00.000Z", sources: [{ ...liveResult.items[0], sourceDate: null }] },
+    }, signals: { result: null, plan: null, loading: false, tapes: [] } }, { tapes: [] });
+    assert.match(flatten(reopened).join(" "), /Sources already in this report/);
+    assert.match(flatten(reopened).join(" "), /A discussion/);
+
+    const running = renderSignals({ view: { id: "run-2", status: "running" }, signals: { result: liveResult } }, { tapes: [] });
+    assert.doesNotMatch(flatten(running).join(" "), /Include sources in report/i);
+    assert.match(flatten(running).join(" "), /Finish the simulation before adding sources/i);
+  } finally { globalThis.document = previous; }
+});
+
 test("the source search phrase is editable and optional AI search is clearly gated", () => {
   const previous = globalThis.document;
   globalThis.document = { createElement: makeNode, createElementNS: (_ns, tag) => makeNode(tag) };

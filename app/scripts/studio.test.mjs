@@ -859,6 +859,44 @@ test("the report renders from the view model with its limits and provenance", as
   } finally { restore(); }
 });
 
+test("a saved public-source list is separate and only safe web links become citations", async () => {
+  const restore = installDom();
+  try {
+    const reportRoot = makeNode("main");
+    const printButton = makeNode("button");
+    globalThis.document.querySelector = (selector) => (selector === "#reportRoot" ? reportRoot : selector === "#printReportBtn" ? printButton : null);
+    globalThis.document.title = "";
+    const { render } = await import("../public/report.mjs");
+    const { view } = fixtureView();
+    render({
+      ...view, status: "complete", demo: false, fixture: false,
+      publicResearch: {
+        version: 1, collectedAt: "2026-11-29T00:00:00.000Z", search: "customer scheduling tools",
+        sources: [
+          { source: "hackernews", tier: "community", title: "Scheduling tool discussion", url: "https://news.ycombinator.com/item?id=42", sourceDate: "2026-11-28T12:00:00.000Z" },
+          { source: "web-search", tier: "press", title: "Unsafe URL stays plain text", url: "javascript:alert(1)", sourceDate: null },
+          { source: "web-search", tier: "press", title: "Local URL stays plain text", url: "http://localhost/private", sourceDate: null },
+        ],
+      },
+    }, 0);
+    const nodes = [];
+    const visit = (node) => { nodes.push(node); for (const child of node.children || []) visit(child); };
+    visit(reportRoot);
+    const publicSection = nodes.find((node) => node.className?.includes("rep-public-research"));
+    assert.ok(publicSection, "the report has a distinct public-sources section");
+    const sectionNodes = [];
+    const visitSection = (node) => { sectionNodes.push(node); for (const child of node.children || []) visitSection(child); };
+    visitSection(publicSection);
+    assert.match(sectionNodes.map((node) => node.textContent || "").join(" "), /not customer feedback and did not change the simulated behavior or recommendation/i);
+    assert.match(sectionNodes.map((node) => node.textContent || "").join(" "), /Search: customer scheduling tools.*Sources saved .*2026/i);
+    assert.match(sectionNodes.map((node) => node.textContent || "").join(" "), /date in source Nov 28, 2026/i);
+    const links = sectionNodes.filter((node) => node.tagName === "A");
+    assert.equal(links.length, 1, "unsafe schemes are not clickable citations");
+    assert.equal(links[0].href, "https://news.ycombinator.com/item?id=42");
+    assert.equal(links[0].rel, "noopener noreferrer");
+  } finally { restore(); }
+});
+
 test("a customer-data report prints its imported-mix limits instead of the general-sample note", async () => {
   const restore = installDom();
   try {

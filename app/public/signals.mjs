@@ -347,6 +347,34 @@ function evidenceCard(items, handlers, sample = false) {
   return box;
 }
 
+function savedResearchCard(research) {
+  const box = section("Sources already in this report", "These links add public context. They are not customer feedback and do not change the simulation.");
+  box.append(el("p", "sig-hint", `Search: ${research.search || "not recorded"} · Saved ${displayDate(research.collectedAt)}`));
+  const list = el("ul", "sig-saved-list");
+  for (const item of research.sources || []) {
+    const row = el("li", "sig-saved-source");
+    let linkUrl = "";
+    try {
+      const url = new URL(String(item.url || ""));
+      const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+      const localHost = host === "localhost" || host.endsWith(".localhost") || host.endsWith(".internal") || host.endsWith(".local");
+      const ipLiteral = host.includes(":") || /^\d{1,3}(?:\.\d{1,3}){3}$/.test(host);
+      if (["http:", "https:"].includes(url.protocol) && !url.username && !url.password && !localHost && !ipLiteral) linkUrl = url.href;
+    } catch { /* A broken citation stays readable without becoming a link. */ }
+    if (linkUrl) {
+      const link = el("a", "sig-saved-title", item.title || "Untitled source");
+      link.href = linkUrl;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      row.append(link);
+    } else row.append(el("strong", "sig-saved-title", item.title || "Untitled source"));
+    row.append(el("span", "sig-saved-meta", `${sourceName(item.source)} · ${TIER_COPY[item.tier] || "Source type not recorded"}${item.sourceDate ? ` · date in source ${displayDate(item.sourceDate)}` : ""}`));
+    list.append(row);
+  }
+  box.append(list);
+  return box;
+}
+
 function briefCard(brief) {
   const box = section("More about this search", "Open the full notes for source coverage and details.");
   const details = el("details", "sig-details");
@@ -389,10 +417,32 @@ export function renderSignals(state, handlers) {
     searchAgain.addEventListener("click", () => options.onEditSearch?.());
     actions.append(searchAgain);
     wrap.append(actions);
+    if (!result.demo) {
+      const attached = state.view?.publicResearch;
+      const citationNote = el("div", "sig-citation-note");
+      citationNote.append(el("p", null, result.items?.length > 20
+        ? `This search found ${result.items.length} sources. Narrow the search phrase before adding sources; one report can include up to 20.`
+        : attached?.sources?.length
+          ? `Your report includes ${attached.sources.length} public sources, saved ${displayDate(attached.collectedAt)}. They add context; they do not change simulated customer behavior or count as customer feedback.`
+          : "Public information adds context. It does not change simulated customer behavior or count as customer feedback."));
+      const canAttach = Boolean(state.view?.id && state.view.status === "complete" && !state.view.demo && !state.view.fixture && result.items?.length && result.items.length <= 20);
+      if (canAttach) {
+        const attach = el("button", "button secondary", data.attachingResearch ? "Adding sources…" : attached?.sources?.length ? "Update sources in report" : "Include sources in report");
+        attach.type = "button";
+        attach.disabled = Boolean(data.attachingResearch);
+        attach.setAttribute("aria-busy", String(Boolean(data.attachingResearch)));
+        attach.addEventListener("click", () => options.onAttachResearch?.());
+        citationNote.append(attach);
+      } else if (state.view?.id && state.view.status !== "complete") {
+        citationNote.append(el("p", "sig-hint", "Finish the simulation before adding sources to its report."));
+      }
+      wrap.append(citationNote);
+    }
   }
 
   if (data.error) wrap.append(el("div", "inline-error", data.error));
   if (data.loading) wrap.append(el("p", "sig-hint", "Searching public sources…"));
+  if (!result && state.view?.publicResearch?.sources?.length) wrap.append(savedResearchCard(state.view.publicResearch));
   if (result && result.demo) wrap.append(el("div", "sig-banner", result.note || "Example data only. These results, figures, comments, and links were not captured from live sources."));
   if (data.selected) wrap.append(evidenceDetail(data.selected, Boolean(result && result.demo)));
 

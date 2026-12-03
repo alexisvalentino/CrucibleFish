@@ -61,6 +61,12 @@ body{margin:0;background:var(--canvas);color:var(--ink);font:400 12.5px/1.6 Mont
 .rep-list{margin:8px 0 0;padding-left:16px;font-size:12px;line-height:1.65}
 .rep-list li{margin-bottom:8px}
 .rep-list p{margin:3px 0 0;color:#41597a}
+.rep-public-research{break-inside:auto}
+.rep-research-search{margin:7px 0;color:var(--muted);font-size:10.5px}
+.rep-research-list{margin:7px 0 0;padding-left:18px}
+.rep-research-item{padding:4px 0 5px 2px;border-bottom:1px solid var(--line);break-inside:avoid;overflow-wrap:anywhere}
+.rep-research-title{font-size:11px;font-weight:600;color:#174c83;overflow-wrap:anywhere}
+.rep-research-meta{margin:1px 0 0;color:var(--muted);font-size:9.5px;line-height:1.4;text-transform:capitalize}
 
 .rep-foot{margin-top:28px;padding-top:12px;border-top:1px solid var(--line);font-size:11px;color:var(--muted)}
 .rep-foot p{margin:0 0 4px}
