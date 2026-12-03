@@ -888,7 +888,7 @@ function wire() {
     amount.value = String(kind ? FORK_DEFAULTS[kind] ?? 0 : 0);
     $("#forkAmountValue").textContent = `${amount.value}%`;
     $("#forkHint").textContent = kind === "feature"
-      ? "This is a rough what-if, not a feature test. The slider changes how strongly the model assumes people respond to the offer overall; it does not simulate what the feature does or show whether the feature works. Your original run stays unchanged."
+      ? "This is not a real feature test. The simulation does not know what this feature does, so it cannot tell you whether customers will use it. The slider only moves the model's overall response up or down. Your original run stays unchanged. Ask five real customers to try it and record whether they finish the main task."
       : "Your original run stays unchanged. This copy starts on the day you chose and applies the change you enter.";
   });
   $("#forkAmount").addEventListener("input", (event) => {

@@ -37,9 +37,9 @@ test("setup copy says what the run can and cannot tell a founder", () => {
   assert.match(html, /How will the business make money\?/i);
   assert.match(html, /The report looks for clues and gives you a next step/i);
   assert.match(html, /It cannot prove a feature worked, and it does not test future ideas/i);
-  assert.match(html, /<option value="feature">Feature idea \(rough what-if\)<\/option>/i);
+  assert.match(html, /<option value="feature">Feature idea \(not tested\)<\/option>/i);
   assert.match(html, /id="forkHint"[^>]*aria-live="polite"/);
-  assert.match(studio, /kind === "feature"\s*\? "This is a rough what-if, not a feature test\./);
+  assert.match(studio, /kind === "feature"\s*\? "This is not a real feature test\. The simulation does not know what this feature does, so it cannot tell you whether customers will use it\. The slider only moves the model's overall response up or down\. Your original run stays unchanged\. Ask five real customers to try it and record whether they finish the main task\."/);
   assert.match(missingInputNote({ startupName: "Example", targetCustomer: "Owners", oneLinePitch: "An example idea with a clear customer task." }), /No first task was entered, so the suggested customer test stays general/i);
   assert.match(html, /does not save the original rows/i);
   assert.deepEqual(decisionFocusRequirements("idea"), { current: "Optional", future: "Optional", task: "Recommended" });
