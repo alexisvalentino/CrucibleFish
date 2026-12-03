@@ -437,8 +437,11 @@ test("browser modules and the app shell are served with executable MIME types", 
   assert.match(setupScript, /CUSTOMER_JSON_DEMO_NOTE/);
   assert.match(setupScript, /Run sample scenario/);
   assert.match(shellHtml, /suggest a useful customer test.*does not change behavior in a free practice run.*shares it with the AI service you choose/i);
-  assert.match(shellHtml, /100 example customers over 30 simulated days.*simple rules/i);
-  assert.match(shellHtml, /Use grouped totals from your file to shape 100 example customers.*your task and buyer role shape advice, not their behavior/i);
+  assert.match(shellHtml, /100 computer-made customers over 30 days\. General rules shape their choices\. Your business type, price, and any past results set starting estimates; your customer group and place label the profiles but don't make them a real-market sample\. Your task and who approves payment make advice more specific, but the run does not test features or measure task completion or real payment/i);
+  assert.doesNotMatch(shellHtml, /Your idea, customer group, place, price, and any past results shape the starting assumptions/i);
+  assert.match(shellHtml, /AI can consider your idea, first task, customer group, who approves payment, and price.*hear about, try, use, or pay for the idea/i);
+  assert.match(shellHtml, /Use grouped totals from your file to set the starting mix.*your task and who approves payment improve the advice, not behavior/i);
+  assert.match(shellHtml, /shows usage, not whether a feature caused a better result/i);
   assert.match(shellHtml, /Optional details: business model, price, location, and research/i);
   assert.match(shellHtml, /does not save the original rows/i);
   assert.match(shellHtml, /Optional feature use/i);

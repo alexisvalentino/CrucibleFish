@@ -31,9 +31,11 @@ test("setup copy says what the run can and cannot tell a founder", () => {
   assert.match(html, /id="buyerRole"/);
   assert.match(html, /Who decides or approves payment\?/i);
   assert.match(html, /The simulation does not measure task completion.*real-customer check.*more specific/i);
-  assert.match(html, /Your task and buyer role make advice more specific/i);
-  assert.match(html, /AI can consider your idea, first task, customer group, buyer role, and price/i);
-  assert.match(html, /your task and buyer role shape advice, not their behavior/i);
+  assert.match(html, /your business type, price, and any past results set starting estimates.*customer group and place label the profiles but don't make them a real-market sample/i);
+  assert.match(html, /Your task and who approves payment make advice more specific.*does not test features or measure task completion or real payment/i);
+  assert.match(html, /AI can consider your idea, first task, customer group, who approves payment, and price.*hear about, try, use, or pay for the idea.*cannot see whether anyone finishes the task or really pays/i);
+  assert.match(html, /Use grouped totals from your file to set the starting mix.*your task and who approves payment improve the advice, not behavior/i);
+  assert.match(html, /shows usage, not whether a feature caused a better result/i);
   assert.match(html, /How will the business make money\?/i);
   assert.match(html, /The report looks for clues and gives you a next step/i);
   assert.match(html, /It cannot prove a feature worked, and it does not test future ideas/i);
