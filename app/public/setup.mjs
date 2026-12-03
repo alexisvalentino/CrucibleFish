@@ -145,11 +145,23 @@ function countPlanItems(text) {
     .filter((part) => part.length >= 3).length;
 }
 
+export function decisionFocusRequirements(focus) {
+  const selected = ["features", "pivot"].includes(focus) ? focus : "idea";
+  const currentRequired = selected === "features" || selected === "pivot";
+  const futureRequired = selected === "pivot";
+  return {
+    current: currentRequired ? "Required for this choice" : "Optional",
+    future: futureRequired ? "Required for this choice" : "Optional",
+    task: currentRequired ? "Required for this choice" : "Recommended",
+  };
+}
+
 function syncDecisionFocus() {
   const focus = document.querySelector('input[name="decisionFocus"]:checked')?.value || "idea";
-  const currentRequired = focus === "features" || focus === "pivot";
-  const futureRequired = focus === "pivot";
-  const taskRequired = currentRequired;
+  const requirements = decisionFocusRequirements(focus);
+  const currentRequired = requirements.current !== "Optional";
+  const futureRequired = requirements.future !== "Optional";
+  const taskRequired = requirements.task !== "Recommended";
   const current = $("#currentPlan");
   const future = $("#futurePlan");
   const currentBadge = $("#currentPlanRequirement");
@@ -159,9 +171,9 @@ function syncDecisionFocus() {
   if (current) current.setAttribute("aria-required", String(currentRequired));
   if (future) future.setAttribute("aria-required", String(futureRequired));
   if (task) task.setAttribute("aria-required", String(taskRequired));
-  if (currentBadge) currentBadge.textContent = currentRequired ? "Required for this choice" : "Optional";
-  if (futureBadge) futureBadge.textContent = futureRequired ? "Required for this choice" : "Optional";
-  if (taskBadge) taskBadge.textContent = taskRequired ? "Required for this choice" : "Optional";
+  if (currentBadge) currentBadge.textContent = requirements.current;
+  if (futureBadge) futureBadge.textContent = requirements.future;
+  if (taskBadge) taskBadge.textContent = requirements.task;
   const help = $("#decisionFocusHelp");
   if (help) {
     help.textContent = focus === "features"

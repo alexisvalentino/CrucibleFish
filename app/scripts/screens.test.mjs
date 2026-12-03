@@ -12,7 +12,7 @@ import { buildQueryPlan } from "../lib/signals/queryplan.mjs";
 import { exampleBrief, EXAMPLE_KEYS, EXAMPLE_IDS, EXAMPLE_VERSION } from "../lib/fixture-run.mjs";
 import { detectFindings, FINDINGS_VERSION, nextTestFor } from "../lib/analyst/findings.mjs";
 import { sparklinePath, planLines, renderBriefText, tierLabel } from "../public/signals.mjs";
-import { missingInputNote } from "../public/setup.mjs";
+import { decisionFocusRequirements, missingInputNote } from "../public/setup.mjs";
 import { findingsByKind, findingLabel, firstTickOf, renderFindings } from "../public/findings.mjs";
 import { renderTriage } from "../public/triage.mjs";
 
@@ -25,10 +25,11 @@ test("setup copy says what the run can and cannot tell a founder", () => {
   assert.match(html, /id="currentPlanRequirement">Optional/);
   assert.match(html, /id="futurePlanRequirement">Optional/);
   assert.match(html, /id="firstUsefulTask"/);
-  assert.match(html, /id="firstUsefulTaskRequirement">Optional/);
+  assert.match(html, /id="firstUsefulTaskRequirement">Recommended/);
+  assert.match(html, /id="firstUsefulTaskHelp"/);
   assert.match(html, /id="buyerRole"/);
   assert.match(html, /Who decides or approves payment\?/i);
-  assert.match(html, /For a feature or pivot review.*one short task to test/i);
+  assert.match(html, /The simulation does not measure task completion.*real-customer check.*more specific/i);
   assert.match(html, /Your task and buyer role make advice more specific/i);
   assert.match(html, /AI can consider your idea, first task, customer group, buyer role, and price/i);
   assert.match(html, /your task and buyer role shape advice, not their behavior/i);
@@ -37,6 +38,9 @@ test("setup copy says what the run can and cannot tell a founder", () => {
   assert.match(html, /It cannot prove a feature worked, and it does not test future ideas/i);
   assert.match(missingInputNote({ startupName: "Example", targetCustomer: "Owners", oneLinePitch: "An example idea with a clear customer task." }), /No first task was entered, so the suggested customer test stays general/i);
   assert.match(html, /does not save the original rows/i);
+  assert.deepEqual(decisionFocusRequirements("idea"), { current: "Optional", future: "Optional", task: "Recommended" });
+  assert.deepEqual(decisionFocusRequirements("features"), { current: "Required for this choice", future: "Optional", task: "Required for this choice" });
+  assert.deepEqual(decisionFocusRequirements("pivot"), { current: "Required for this choice", future: "Required for this choice", task: "Required for this choice" });
 });
 
 // ── the smallest DOM the renderers need ────────────────────────────────────
