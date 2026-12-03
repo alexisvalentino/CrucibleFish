@@ -74,10 +74,6 @@ export function runVocabulary(run) {
   const vocab = new Map();
   const segmentOf = new Map((run?.population?.agents || []).map((agent) => [agent.id, agent.segmentId]));
 
-  for (const segment of run?.population?.segments || []) {
-    for (const token of [...tokens(segment.id), ...tokens(segment.name)]) note(vocab, token, { segment: segment.id });
-  }
-
   for (const finding of run?.findings || []) {
     const segments = [...new Set((finding.agentIds || []).map((id) => segmentOf.get(id)).filter(Boolean))];
     const seq = (finding.eventSeqs || [])[0] ?? null;

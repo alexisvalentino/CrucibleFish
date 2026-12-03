@@ -807,6 +807,24 @@ test("a plan item the log does mention is exercised, not invented", async () => 
   assert.match(stray.narrow[0].why, /does not mean this part fails/i);
 });
 
+test("customer group labels alone do not count as feature evidence", () => {
+  const run = {
+    population: {
+      agents: [{ id: "owner-1", segmentId: "urban-shop-owners" }],
+      segments: [{ id: "urban-shop-owners", name: "Urban shop owners" }],
+    },
+    events: [],
+    findings: [],
+  };
+  const triage = planTriage({ run, brief: { currentPlan: "Owners dashboard" } });
+
+  assert.equal(triage.keep.length, 0, "a cohort label cannot put an untested feature in the keep bucket");
+  assert.equal(triage.narrow[0]?.text, "Owners dashboard");
+  assert.match(triage.narrow[0]?.why || "", /did not test it directly/i);
+  assert.equal(triage.planReview.current[0]?.verdict, "TEST BEFORE CUTTING");
+  assert.deepEqual(triage.planReview.current[0]?.clue, null, "there is no customer event to cite");
+});
+
 test("a finding stored before findings carried a day is dated from its own events", () => {
   const findings = [
     { kind: "friction", title: "Old one", eventSeqs: [12, 9] },
