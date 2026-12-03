@@ -4,7 +4,7 @@ import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { APP_ROOT, REPO_ROOT, env } from "./lib/env.mjs";
-import { normalizeOpenAIConfig, openAIWebSearchAvailable, requestOpenAIWebSearch, streamChat, listProviderModels, requestJson } from "./lib/openai.mjs";
+import { normalizeOpenAIConfig, openAIWebSearchAvailable, requestOpenAIWebSearch, requestOpenAIDecisions, streamChat, listProviderModels, requestJson } from "./lib/openai.mjs";
 import { validateStartupInput } from "./lib/brief.mjs";
 import { discoverIntake, DISCOVERY_SYSTEM_PROMPT, buildDiscoveryPrompt, DISCOVERY_SCHEMA } from "./lib/discover.mjs";
 import { createRunStore } from "./lib/runstore.mjs";
@@ -26,9 +26,11 @@ import { createEvidenceStore } from "./lib/signals/store.mjs";
 import { collectForBrief, connectorsForBrief } from "./lib/signals/collect.mjs";
 import { makeResearchSnapshot } from "./lib/signals/research-snapshot.mjs";
 import { createSearchConnector } from "./lib/signals/connectors/websearch.mjs";
+import { createFirecrawlSearchConnector, requestFirecrawlSearch } from "./lib/signals/connectors/firecrawl.mjs";
 import { createTapeFetch, tapeFor, tapes, DEMO_TAPE_NOTE } from "./lib/signals/demo.mjs";
 import { actionPlanFor, backfillFindingTicks, detectFindings, FINDINGS_VERSION, humanizeFinding } from "./lib/analyst/findings.mjs";
 import { planTriage, triageSentence } from "./lib/analyst/triage.mjs";
+import { DECISION_REVIEW_QUESTIONS, decisionReviewInput, normalizeDecisionReview } from "./lib/analyst/decision-review.mjs";
 import { MAX_FILE_BYTES, parseFounderFile } from "./lib/signals/founderfile.mjs";
 import { createGuardedFetch } from "./lib/signals/safety.mjs";
 import { createAnalyst, localAnswer } from "./lib/analyst/answer.mjs";
@@ -148,6 +150,10 @@ export function createAppServer(options = {}) {
   // Injected so a policy can be exercised without a provider.
   const policyRequest = options.requestJson || requestJson;
   const webSearchRequest = options.webSearchRequest || requestOpenAIWebSearch;
+  const firecrawlSearchRequest = options.firecrawlSearchRequest || requestFirecrawlSearch;
+  const firecrawlApiKey = options.firecrawlApiKey ?? env("FIRECRAWL_API_KEY");
+  const decisionRequest = options.decisionRequest || requestOpenAIDecisions;
+  const decisionsApiKey = options.decisionsApiKey ?? (env("OPENAI_DECISIONS_API_KEY") || env("OPENAI_API_KEY"));
   const runs = new Map();
   const ownerInstanceId = randomUUID();
   activeServerInstances.add(ownerInstanceId);
@@ -315,6 +321,8 @@ export function createAppServer(options = {}) {
     try {
       if (route === "/api/config" && req.method === "GET") return send(res, 200, {
         hasServerOpenAIKey: Boolean(env("OPENAI_API_KEY")),
+        hasFirecrawlKey: Boolean(firecrawlApiKey),
+        hasDecisionsKey: Boolean(decisionsApiKey),
         defaultModel: env("OPENAI_MODEL") || "gpt-4o", defaultFastModel: env("OPENAI_FAST_MODEL") || "gpt-4o-mini",
       });
       if (route === "/api/intake/discover" && req.method === "POST") {
@@ -367,7 +375,8 @@ export function createAppServer(options = {}) {
         const plan = buildQueryPlan(brief);
         return send(res, 200, {
           plan,
-          webSearchAvailable: openAIWebSearchAvailable(settingsFrom(body)),
+          webSearchAvailable: Boolean(firecrawlApiKey) || openAIWebSearchAvailable(settingsFrom(body)),
+          webSearchProvider: firecrawlApiKey ? "firecrawl" : openAIWebSearchAvailable(settingsFrom(body)) ? "openai" : "",
           note: "Nothing has been fetched. Check the search phrase, then choose which sources to use.",
         });
       }
@@ -381,10 +390,19 @@ export function createAppServer(options = {}) {
         const settings = settingsFrom(body);
         const providerConfig = normalizeOpenAIConfig(settings);
         const includeWebSearch = body.useWebSearch === true;
-        if (includeWebSearch && !openAIWebSearchAvailable(settings)) {
-          return send(res, 503, { error: "General web search needs an OpenAI key. You can still search the free public sources." });
+        const openAIAvailable = openAIWebSearchAvailable(settings);
+        if (includeWebSearch && !firecrawlApiKey && !openAIAvailable) {
+          return send(res, 503, { error: "Searching the wider web needs a Firecrawl server key or an OpenAI key in Settings. Free public sources still work." });
         }
-        const webConnector = includeWebSearch ? createSearchConnector({
+        const firecrawlConnector = includeWebSearch && firecrawlApiKey ? createFirecrawlSearchConnector({
+          apiKey: firecrawlApiKey,
+          request: async ({ apiKey, query, limit, location, country }) => {
+            const cacheKey = `firecrawl-search:v1:${country}:${location}:${query}`;
+            const cached = await evidence.cached(cacheKey, () => firecrawlSearchRequest({ apiKey, query, limit, location, country }));
+            return cached.value;
+          },
+        }) : null;
+        const webConnector = includeWebSearch && !firecrawlApiKey ? createSearchConnector({
           provider: "openai-web-search",
           apiKey: providerConfig.apiKey,
           request: async ({ query, limit }) => {
@@ -404,7 +422,7 @@ export function createAppServer(options = {}) {
             plan,
             fetch: signalFetch,
             store: evidence,
-            connectors: connectorsForBrief(brief, { webSearch: webConnector }),
+            connectors: connectorsForBrief(brief, { webSearch: webConnector, firecrawl: firecrawlConnector }),
           });
           return send(res, 200, {
             plan: outcome.plan,
@@ -981,6 +999,39 @@ export function createAppServer(options = {}) {
         triage.sentence = triageSentence(triage);
         triage.provisional = provisional;
         return send(res, 200, triage);
+      }
+
+      const decisionReviewMatch = route.match(/^\/api\/runs\/([^/]+)\/decision-review$/);
+      if (decisionReviewMatch && req.method === "POST") {
+        const id = segment(decisionReviewMatch[1]);
+        if (!validId(id)) return send(res, 400, { error: "Invalid run id." });
+        if (EXAMPLE_IDS.includes(id)) await ensureExamples();
+        await readJson(req); // Always review the saved run, never caller-supplied results.
+        const run = await store.readRun(id).catch(() => null);
+        if (!run?.manifest) return send(res, 404, { error: "Run not found." });
+        if (run.manifest.status !== "complete") return send(res, 409, { error: "Finish the simulation before reviewing its recommendation." });
+        if (run.manifest.demo || run.manifest.fixture) return send(res, 400, { error: "The optional AI review is for completed saved runs, not example reports." });
+        if (!decisionsApiKey) return send(res, 503, { error: "Add an OpenAI API key to the server to run this optional review." });
+
+        const stored = run.findings;
+        const reusable = stored?.findings && stored.runStatus === "complete" && stored.version === FINDINGS_VERSION;
+        const findings = reusable
+          ? backfillFindingTicks(stored.findings, run.events).map((finding) => ({ ...humanizeFinding(finding), ...actionPlanFor(finding) }))
+          : detectFindings(run).map((finding) => ({ ...humanizeFinding(finding), ...actionPlanFor(finding) }));
+        const triage = planTriage({ run: { ...run, findings }, brief: run.brief || {} });
+        triage.sentence = triageSentence(triage);
+        try {
+          const response = await decisionRequest({
+            apiKey: decisionsApiKey,
+            input: decisionReviewInput(run, triage),
+            questions: DECISION_REVIEW_QUESTIONS,
+          });
+          const review = normalizeDecisionReview(response);
+          await store.writeDecisionReview(id, review);
+          return send(res, 200, { review });
+        } catch (error) {
+          return send(res, error.status || 502, { error: clean(error.message, 320) || "The optional AI review could not be completed. The simulation verdict is unchanged." });
+        }
       }
 
       if (route === "/api/analyst" && req.method === "POST") {

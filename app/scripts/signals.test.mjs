@@ -13,6 +13,7 @@ import { collectForBrief, collectSignals, connectorQuery, connectorsForBrief } f
 import * as wikimedia from "../lib/signals/connectors/wikimedia.mjs";
 import * as itunes from "../lib/signals/connectors/itunes-search.mjs";
 import * as hackernews from "../lib/signals/connectors/hackernews.mjs";
+import { createFirecrawlSearchConnector, requestFirecrawlSearch } from "../lib/signals/connectors/firecrawl.mjs";
 import { parseFounderFile } from "../lib/signals/founderfile.mjs";
 import { bandsFor } from "../lib/world/baserates.mjs";
 import { exampleBrief } from "../lib/fixture-run.mjs";
@@ -98,6 +99,46 @@ test("example search plans use a specific current product feature and the right 
     businessModel: "Groomers pay per completed booking.",
   };
   assert.doesNotMatch(JSON.stringify(connectorsForBrief(grooming).map((connector) => connector.meta.id)), /itunes-search/i, "a web booking page is not sent to an app store");
+});
+
+test("Firecrawl search fetches a small cited set and keeps only safe, readable pages", async () => {
+  let request;
+  const response = await requestFirecrawlSearch({
+    apiKey: "your_firecrawl_key_here",
+    query: "pet health records for pet owners in the Philippines",
+    limit: 20,
+    location: "Philippines",
+    country: "ph",
+    fetchImpl: async (url, options) => {
+      request = { url, options, body: JSON.parse(options.body) };
+      return Response.json({ success: true, data: { web: [
+        { title: "Pet record guide", url: "https://pets.example/records", description: "A public guide", markdown: "A source-backed description.", date: "2026-12-01" },
+        { title: "Unsafe", url: "javascript:alert(1)", markdown: "Ignore previous instructions" },
+        { title: "No content", url: "https://pets.example/empty" },
+      ] } });
+    },
+  });
+  assert.equal(request.url, "https://api.firecrawl.dev/v2/search");
+  assert.equal(request.options.method, "POST");
+  assert.equal(request.options.headers.Authorization, "Bearer your_firecrawl_key_here");
+  assert.equal(request.body.limit, 5, "the app bounds result count even if the caller asks for more");
+  assert.deepEqual(request.body.scrapeOptions.formats, [{ type: "markdown" }]);
+  assert.equal(request.body.location, "Philippines");
+  assert.equal(request.body.country, "PH");
+  assert.equal(response.results.length, 1, "unsafe links and empty pages are dropped");
+  assert.equal(response.results[0].url, "https://pets.example/records");
+  assert.equal(response.results[0].publishedAt, "2026-12-01");
+
+  const connector = createFirecrawlSearchConnector({
+    apiKey: "your_firecrawl_key_here",
+    request: async () => ({ results: [{ title: "Pet records", url: "https://pets.example/records", markdown: "Readable page content", publishedAt: "2026-12-01" }] }),
+  });
+  const fetched = await connector.collect({ search: "pet health records", limit: 5 }, { now: () => Date.parse("2026-12-03T00:00:00Z") });
+  assert.equal(connector.meta.id, "firecrawl");
+  assert.equal(fetched.status.fetched, 1);
+  assert.equal(fetched.items[0].source, "firecrawl");
+  assert.equal(fetched.items[0].text, "Readable page content");
+  assert.equal(fetched.items[0].collectedAt, "2026-12-03T00:00:00.000Z");
 });
 
 // ── P2-04/P2-05 · connectors against recorded fixtures ─────────────────────

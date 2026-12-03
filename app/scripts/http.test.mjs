@@ -1197,6 +1197,123 @@ test("public-source search applies edits, keeps AI search opt-in, and caches cit
 });
 
 
+test("Firecrawl replaces optional broad search and live citations attach to a completed run", async (t) => {
+  const firecrawlCalls = [];
+  const { base } = await fixture(t, {
+    firecrawlApiKey: "your_firecrawl_key_here",
+    firecrawlSearchRequest: async (request) => {
+      firecrawlCalls.push(request);
+      return { results: [{
+        title: "Pet records alternatives",
+        url: "https://research.example/pet-records",
+        description: "A public product comparison.",
+        markdown: "Pet owners compare health record apps and clinic sharing.",
+        publishedAt: "2026-11-30",
+      }] };
+    },
+    signalFetch: async () => ({ status: 200, headers: {}, body: "{}" }),
+  });
+  const brief = exampleBrief("pawsmatch");
+  const post = (route, body) => fetch(`${base}${route}`, {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+  });
+  const put = (route, body) => fetch(`${base}${route}`, {
+    method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+  });
+
+  const planned = await post("/api/signals/plan", { brief });
+  const planBody = await planned.json();
+  assert.equal(planBody.webSearchAvailable, true);
+  assert.equal(planBody.webSearchProvider, "firecrawl");
+
+  const collected = await post("/api/signals/collect", { brief, plan: planBody.plan, useWebSearch: true });
+  assert.equal(collected.status, 200);
+  const sources = await collected.json();
+  assert.equal(firecrawlCalls.length, 1);
+  assert.equal(firecrawlCalls[0].apiKey, "your_firecrawl_key_here");
+  assert.equal(sources.sources.find((source) => source.id === "firecrawl").fetched, 1);
+  assert.equal(sources.items[0].source, "firecrawl");
+  assert.doesNotMatch(JSON.stringify(sources), /your_firecrawl_key_here/, "the server key never reaches the browser response");
+
+  const started = await post("/api/runs", {
+    brief,
+    config: { policy: "rule", inputMode: "synthetic", ticks: 1, agents: 10 },
+    seed: 91,
+  });
+  assert.equal(started.status, 202);
+  const { id } = await started.json();
+  const completed = await waitForRun(base, id);
+  const attached = await put(`/api/runs/${id}/research`, { items: sources.items, search: planBody.plan.search, demo: false });
+  assert.equal(attached.status, 200);
+  const attachedBody = await attached.json();
+  assert.equal(attachedBody.research.sources[0].url, "https://research.example/pet-records");
+  const report = await (await fetch(`${base}/api/runs/${id}/view`)).json();
+  assert.equal(report.publicResearch.sources.length, 1);
+  assert.deepEqual(report.summary, completed.summary, "public pages are saved for citation and never modify simulation results");
+
+  const exampleList = await (await fetch(`${base}/api/studio/runs`)).json();
+  assert.ok(exampleList.runs.some((run) => run.id === "fixture-pawsmatch"));
+  const demoAttach = await put("/api/runs/fixture-pawsmatch/research", { items: sources.items, search: planBody.plan.search, demo: false });
+  assert.equal(demoAttach.status, 403, "demo evidence cannot be saved as a live citation");
+  const unsafeAttach = await put(`/api/runs/${id}/research`, { search: planBody.plan.search, items: [{ source: "firecrawl", tier: "press", title: "Unsafe", url: "javascript:alert(1)", text: "text" }] });
+  assert.equal(unsafeAttach.status, 400, "only linked HTTP(S) sources can enter the report");
+});
+
+test("OpenAI Decisions reviews a completed run without changing its saved verdict", async (t) => {
+  let request;
+  const { base } = await fixture(t, {
+    decisionsApiKey: "your_api_key_here",
+    decisionRequest: async (input) => {
+      request = input;
+      return { answers: [
+        { type: "choice", name: "recommendation_fit", choice: "fits_record" },
+        { type: "score", name: "next_step_actionability", score: 1.6 },
+        { type: "score", name: "input_coverage", score: 1.2 },
+        { type: "predicate", name: "real_world_claim_risk", probability: 0.1 },
+      ] };
+    },
+  });
+  const brief = {
+    startupName: "Stock Count Co",
+    oneLinePitch: "A simple stock count tool for independent grocery shops.",
+    targetCustomer: "Independent grocery shop owners",
+    firstUsefulTask: "Finish one shelf count and find missing items.",
+    currentPlan: "Count stock from a phone.",
+    currentWorkaround: "Owners check shelves and write totals on paper.",
+    businessModel: "Shops pay a monthly subscription.",
+    proposedPricing: "$9/month",
+    targetGeography: "Singapore",
+    realWorldTestRule: "Keep testing if four of five owners finish the count unaided.",
+  };
+  const started = await fetch(`${base}/api/runs`, {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ brief, config: { policy: "rule", ticks: 1, agents: 10 }, seed: 13 }),
+  });
+  assert.equal(started.status, 202);
+  const { id } = await started.json();
+  const before = await waitForRun(base, id);
+  const triageBefore = await (await fetch(`${base}/api/runs/${id}/triage`)).json();
+  const response = await fetch(`${base}/api/runs/${id}/decision-review`, { method: "POST" });
+  assert.equal(response.status, 200);
+  const { review } = await response.json();
+  assert.equal(review.provider, "OpenAI Decisions");
+  assert.equal(review.checks.recommendationFit, "fits_record");
+  assert.match(JSON.stringify(request.input), /Finish one shelf count/);
+  assert.doesNotMatch(JSON.stringify(request.input), /a001|email|customerRows/i, "only startup inputs and aggregate run results are sent");
+  assert.equal(request.questions.length, 4);
+
+  const after = await (await fetch(`${base}/api/runs/${id}/view`)).json();
+  const triageAfter = await (await fetch(`${base}/api/runs/${id}/triage`)).json();
+  assert.deepEqual(after.summary, before.summary);
+  assert.equal(after.decisionReview.checks.recommendationFit, "fits_record");
+  assert.deepEqual(triageAfter.decision, triageBefore.decision, "the AI review is saved separately and cannot overwrite the simulator verdict");
+
+  const exampleList = await (await fetch(`${base}/api/studio/runs`)).json();
+  assert.ok(exampleList.runs.some((run) => run.id === "fixture-pawsmatch"));
+  const example = await fetch(`${base}/api/runs/fixture-pawsmatch/decision-review`, { method: "POST" });
+  assert.equal(example.status, 400, "the optional paid review does not run on sample reports");
+});
+
 // ── P4-09 a signal can be injected into a live run ───────────────────────────────────────────────────────────
 
 test("a signal injected mid-run lands in the log of the day it reaches", async (t) => {

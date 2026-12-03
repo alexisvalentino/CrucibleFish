@@ -9,6 +9,7 @@ import { agentsWhere, causeChain, compareBranches, eventsWhere, evidenceSearch, 
 import { actionPlanFor, backfillFindingTicks, detectCascades, detectFindings, detectFrictions, detectSegmentDivergence, detectTippingPoints, humanizeFinding, nextTestFor } from "../lib/analyst/findings.mjs";
 import { createAnalyst, localAnswer, validateAnswer, dayFromQuestion } from "../lib/analyst/answer.mjs";
 import { planItems, planTriage, runVocabulary, tokens, triageSentence } from "../lib/analyst/triage.mjs";
+import { decisionReviewInput, normalizeDecisionReview } from "../lib/analyst/decision-review.mjs";
 
 /** A small run with a real log, built the way the server builds one. */
 async function run({ seed = 21, count = 40, ticks = 20, brief = {} } = {}) {
@@ -22,6 +23,41 @@ async function run({ seed = 21, count = 40, ticks = 20, brief = {} } = {}) {
 }
 
 const fixtures = await run();
+
+test("the optional decision review uses aggregate run details and validates typed answers", () => {
+  const record = {
+    manifest: { startupName: "Test Co", status: "complete", inputMode: "customer-data", config: { policy: "rule", agents: 12 }, ticks: { completed: 5 } },
+    brief: { startupName: "Test Co", oneLinePitch: "A tool for independent shops.", targetCustomer: "Shop owners", firstUsefulTask: "Finish a stock count", proposedPricing: "$9/month" },
+    population: { agents: Array.from({ length: 12 }, (_, index) => ({ id: `a${index}`, attrs: { email: "private@example.test" } })) },
+    metrics: { summary: { day30Active: 7, day30Paying: 2 }, ticks: [{ stageCounts: { active: 5, paying: 2 } }] },
+  };
+  const input = decisionReviewInput(record, {
+    decision: { word: "TEST", title: "Try one task", reason: "The run suggests a first step.", next: "Ask five shop owners to complete a stock count and track completion." },
+    planReview: { current: [{ text: "Stock count", verdict: "FOCUS NEXT", nextStep: "Watch five owners complete it." }], proposed: [] },
+  });
+  const serialized = JSON.stringify(input);
+  assert.equal(input.simulation.customerCount, 12);
+  assert.match(serialized, /Stock count/);
+  assert.doesNotMatch(serialized, /private@example\.test|"a0"/, "the review receives no customer rows or agent records");
+
+  const review = normalizeDecisionReview({ answers: [
+    { type: "choice", name: "recommendation_fit", choice: "fits_record" },
+    { type: "score", name: "next_step_actionability", score: 1.75 },
+    { type: "score", name: "input_coverage", score: 1.25 },
+    { type: "predicate", name: "real_world_claim_risk", probability: 0.12 },
+  ] }, "2026-12-03T00:00:00.000Z");
+  assert.equal(review.checks.recommendationFit, "fits_record");
+  assert.equal(review.checks.actionability, 1.75);
+  assert.equal(review.checks.inputCoverage, 1.25);
+  assert.equal(review.checks.realWorldClaimRisk, 0.12);
+  assert.throws(() => normalizeDecisionReview({ answers: [] }), /all expected checks/i);
+  assert.throws(() => normalizeDecisionReview({ answers: [
+    { type: "choice", name: "recommendation_fit", choice: "fits_record" },
+    { type: "score", name: "next_step_actionability", score: 1 },
+    { type: "score", name: "input_coverage", score: 1 },
+    { type: "predicate", name: "real_world_claim_risk" },
+  ] }), /incomplete score details/i, "a missing claim-risk estimate must not become a low-risk label");
+});
 
 // ── P6-01 · the tools ──────────────────────────────────────────────────────────────────────────────────────────
 

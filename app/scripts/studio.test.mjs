@@ -802,6 +802,8 @@ test("the report renders from the view model with its limits and provenance", as
     assert.match(flat, /\+1 customer · observed range -1 customer to \+2 customers/);
     assert.match(flat, /52% · range 45–61%/);
     assert.match(flat, /11 of 100 · range 7–15/);
+    assert.match(flat, /Using it on the last day \| 52%.*45–61%/);
+    assert.match(flat, /45–61/);
     assert.match(flat, /price cut 20% from day 15/i);
     assert.match(flat, /smallest to largest result across 5 computer-run pairs/i);
     assert.equal((flat.match(/not a range for real customers or the market/gi) || []).length, 0, "paired report results avoid repeating the limitation in two neighboring notes");
@@ -922,12 +924,23 @@ test("a saved public-source list is separate and only safe web links become cita
           { source: "web-search", tier: "press", title: "Local URL stays plain text", url: "http://localhost/private", sourceDate: null },
         ],
       },
+      decisionReview: {
+        provider: "OpenAI Decisions",
+        reviewedAt: "2026-12-03T00:00:00.000Z",
+        checks: { recommendationFit: "fits_record", actionability: 2, inputCoverage: 1, realWorldClaimRisk: 0.1 },
+      },
     }, 0);
     const nodes = [];
     const visit = (node) => { nodes.push(node); for (const child of node.children || []) visit(child); };
     visit(reportRoot);
     const publicSection = nodes.find((node) => node.className?.includes("rep-public-research"));
     assert.ok(publicSection, "the report has a distinct public-sources section");
+    const aiSection = nodes.find((node) => node.className?.includes("rep-ai-review"));
+    assert.ok(aiSection, "the report displays the optional AI check separately from the simulator verdict");
+    const reportText = nodes.map((node) => node.textContent || "").join(" ");
+    assert.match(reportText, /Optional AI check/);
+    assert.match(reportText, /it does not change the verdict above/i);
+    assert.match(reportText, /Recommendation fit/);
     const sectionNodes = [];
     const visitSection = (node) => { sectionNodes.push(node); for (const child of node.children || []) visitSection(child); };
     visitSection(publicSection);

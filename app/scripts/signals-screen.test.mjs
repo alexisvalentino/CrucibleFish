@@ -188,6 +188,51 @@ test("the source search phrase is editable and optional AI search is clearly gat
   } finally { globalThis.document = previous; }
 });
 
+test("Firecrawl is explained as the wider search provider and only live results can be attached", () => {
+  const previous = globalThis.document;
+  globalThis.document = { createElement: makeNode, createElementNS: (_ns, tag) => makeNode(tag) };
+  try {
+    const planView = renderSignals({ signals: {
+      plan: { search: "pet health records", terms: ["pet", "health", "records"], storefront: "ph", articles: [] },
+      webSearchAvailable: true,
+      webSearchProvider: "firecrawl",
+      useWebSearch: false,
+      loading: false,
+      error: null,
+      tapes: [],
+    } }, { tapes: [] });
+    assert.match(flatten(planView).join(" "), /Firecrawl searches and reads a few relevant pages/i);
+
+    const live = renderSignals({
+      view: { id: "run-1", status: "complete", demo: false, fixture: false },
+      signals: {
+        result: {
+          demo: false,
+          sources: [{ id: "firecrawl", ok: true, fetched: 1 }],
+          items: [{ title: "Pet records", url: "https://example.test/records", text: "A public page.", source: "firecrawl", tier: "press" }],
+          series: [],
+          brief: { coverage: { statements: [], citable: 1, series: 0, distinctSources: 1 }, trends: [], themes: [], incumbents: [], quotes: [], markdown: "" },
+        },
+        loading: false,
+        error: null,
+        tapes: [],
+      },
+    }, { tapes: [], onAttachResearch: () => {} });
+    assert.match(flatten(live).join(" "), /Include sources in report/);
+
+    const sample = renderSignals({
+      view: { id: "run-1", status: "complete", demo: false, fixture: false },
+      signals: {
+        result: { demo: true, label: "PawsMatch", sources: [], items: [], series: [], brief: { coverage: {}, trends: [], themes: [], incumbents: [], quotes: [] } },
+        loading: false,
+        error: null,
+        tapes: [],
+      },
+    }, { tapes: [] });
+    assert.doesNotMatch(flatten(sample).join(" "), /Add sources to report/);
+  } finally { globalThis.document = previous; }
+});
+
 test("planLines tolerates nothing at all", () => {
   for (const value of [null, undefined, {}]) {
     const lines = planLines(value);

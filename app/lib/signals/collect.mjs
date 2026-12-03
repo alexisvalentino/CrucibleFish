@@ -39,7 +39,7 @@ export function connectorQuery(id, plan = {}) {
       context: String(brief.targetCustomer || plan.audience || "").trim(),
     };
   }
-  if (id === "web-search") {
+  if (id === "web-search" || id === "firecrawl") {
     const brief = plan.brief || {};
     const geography = brief.targetGeography || plan.geography || plan.country || "";
     const search = plan.webSearch || [
@@ -52,13 +52,15 @@ export function connectorQuery(id, plan = {}) {
       search: String(search).trim().slice(0, 600),
       terms: plan.terms || [],
       limit: 5,
+      location: brief.targetGeography || plan.geography || "",
+      country: /^[a-z]{2}$/i.test(String(plan.storefront || "")) ? String(plan.storefront).toUpperCase() : "",
     };
   }
   return plan;
 }
 
 /** Skip app stores for explicit web products and non-mobile B2B tools. */
-export function connectorsForBrief(brief = {}, { webSearch = null } = {}) {
+export function connectorsForBrief(brief = {}, { webSearch = null, firecrawl = null } = {}) {
   const customer = String(brief.targetCustomer || "").toLowerCase();
   const business = String(brief.businessModel || "").toLowerCase();
   const product = [brief.oneLinePitch, brief.currentPlan].filter(Boolean).join(" ").toLowerCase();
@@ -69,7 +71,7 @@ export function connectorsForBrief(brief = {}, { webSearch = null } = {}) {
   const selected = [wikimedia];
   if (mobileProduct || (!explicitWebProduct && !clearlyB2B)) selected.push(itunes);
   selected.push(hackernews);
-  if (webSearch) selected.push(webSearch);
+  if (firecrawl || webSearch) selected.push(firecrawl || webSearch);
   return selected;
 }
 

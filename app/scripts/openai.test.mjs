@@ -1,7 +1,7 @@
 import "./test-env.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { chatCompletionsUrl, normalizeOpenAIConfig, requestJson, requestOpenAIWebSearch, streamChat } from "../lib/openai.mjs";
+import { chatCompletionsUrl, normalizeOpenAIConfig, requestJson, requestOpenAIDecisions, requestOpenAIWebSearch, streamChat } from "../lib/openai.mjs";
 
 test("OpenAI-compatible base URLs normalize without duplicate paths", () => {
   assert.equal(chatCompletionsUrl(""), "https://api.openai.com/v1/chat/completions");
@@ -106,6 +106,31 @@ test("OpenAI web search returns linked results from the Responses API citations"
   assert.equal(result.results[0].title, "Pet records product");
   assert.equal(result.results[0].url, "https://pets.example/records");
   assert.match(result.results[0].snippet, /digital pet records/i);
+});
+
+test("OpenAI Decisions sends aggregate JSON to the typed decision endpoint", async () => {
+  let request;
+  const result = await requestOpenAIDecisions({
+    apiKey: "your_api_key_here",
+    input: { simulation: { customerCount: 10 }, privateRowsExcluded: true },
+    questions: [{ type: "choice", name: "fit", instructions: "Does this fit?", choices: [{ value: "yes" }] }],
+    fetchImpl: async (url, options) => {
+      request = { url, options, body: JSON.parse(options.body) };
+      return Response.json({ answers: [{ type: "choice", name: "fit", choice: "yes" }] });
+    },
+  });
+  assert.equal(request.url, "https://api.openai.com/v1/decisions");
+  assert.equal(request.options.headers.Authorization, "Bearer your_api_key_here");
+  assert.equal(request.body.model, "gpt-6-luna");
+  assert.deepEqual(request.body.input[0].content[1], { type: "input_json", data: { simulation: { customerCount: 10 }, privateRowsExcluded: true } });
+  assert.equal(result.answers[0].choice, "yes");
+
+  let called = false;
+  await assert.rejects(() => requestOpenAIDecisions({
+    input: {}, questions: [{ type: "predicate", name: "x", instructions: "Check" }],
+    fetchImpl: async () => { called = true; },
+  }), /API key/i);
+  assert.equal(called, false, "a missing key fails before any network call");
 });
 
 test("web search refuses credentials for custom OpenAI-compatible endpoints", async () => {

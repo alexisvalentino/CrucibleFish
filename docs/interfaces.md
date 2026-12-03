@@ -308,7 +308,9 @@ Every tool returns items carrying `seq` or `id` so the UI can select them. No to
 | POST | `/api/legacy/migrate` | Convert every session into the store |
 | POST | `/api/analyst` | Cited answer. Plans with tools, answers in sentences that each carry agent, event and evidence IDs; an unresolvable citation is dropped. With no model key it answers locally from the same detectors and says so |
 | POST | `/api/signals/plan` | The query plan for a brief, with nothing fetched |
-| POST | `/api/signals/collect` | Collect through the guarded fetch, store the evidence, return the cited brief |
+| POST | `/api/signals/collect` | Collect through the guarded fetch, store the evidence, return the cited brief. If wider web search is enabled, use the server-configured Firecrawl key when present; otherwise use supported OpenAI web search from Settings. Provider results remain optional public context. |
+| PUT | `/api/runs/:id/research` | Save up to 20 safe public-source citations to a completed non-example run. Stored separately from simulated customer behavior; does not change the recommendation. |
+| POST | `/api/runs/:id/decision-review` | Optional typed OpenAI Decisions review of the saved brief and aggregate run results. The server builds the input, excludes raw customer and agent records, saves a separate review, and never changes the simulator verdict. Complete, non-example runs only. |
 | GET | `/api/runs/:id/snapshots` | Days that have a snapshot |
 | GET | `/api/runs/:id/snapshots/:tick` | One snapshot: agent state, memory, log position, random-stream position |
 | POST | `/api/runs/:id/signal` | Inject a signal into a live run; 409 once it has finished |
@@ -328,9 +330,11 @@ The old `/api/runs/:id/pivot` re-ran day 30 with round-3 deltas. The current equ
 
 ### View model additions not in I1–I3
 
-`/api/runs/:id/view` adds two fields the studio depends on:
+`/api/runs/:id/view` adds fields the studio depends on:
 
 - `agents[].changes: [{ tick, stage }]` — the stage history, so any day can be resolved client-side without shipping the whole log.
 - `capabilities: { network, playback, scrub, chat }` — what this run can actually show. A lens a run cannot support is disabled, never faked.
 
-It also carries `findings` (an array, with each finding's `tick`), `hasPivot` (whether the brief supplied either plan), `referenceClass` (including `measured`, the bands a founder file set) and `founderRates`. Findings are computed and stored on first read of a finished run, so the timeline can draw a marker without the Findings screen being opened first.
+It also carries `findings` (an array, with each finding's `tick`), `hasPivot` (whether the brief supplied either plan), `referenceClass` (including `measured`, the bands a founder file set), `founderRates`, `publicResearch` (dated public citations, clearly separate from customer evidence), and `decisionReview` (the optional typed AI consistency check). Findings are computed and stored on first read of a finished run, so the timeline can draw a marker without the Findings screen being opened first.
+
+The optional provider keys are server-only: `FIRECRAWL_API_KEY` selects Firecrawl for wider web search, while `OPENAI_DECISIONS_API_KEY` (or `OPENAI_API_KEY`) enables the post-run AI check. `/api/config` exposes availability booleans only, never key values.

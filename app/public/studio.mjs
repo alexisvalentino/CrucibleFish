@@ -48,7 +48,7 @@ const state = {
   flowHost: null,
   compare: { on: false, data: null, loading: false },
   rail: "world",
-  signals: { plan: null, result: null, loading: false, attachingResearch: false, error: null, selected: null, tapes: [], examples: [], webSearchAvailable: false, useWebSearch: false },
+  signals: { plan: null, result: null, loading: false, attachingResearch: false, error: null, selected: null, tapes: [], examples: [], webSearchAvailable: false, webSearchProvider: "", useWebSearch: false },
   findings: { data: null, loading: false, error: null },
 };
 
@@ -155,7 +155,7 @@ async function loadView(id) {
   state.netRedraw = null;
   state.compare = { on: false, data: null, loading: false };
   // Signals and findings belong to a run; opening another one clears them.
-  state.signals = { plan: null, result: null, loading: false, attachingResearch: false, error: null, selected: null, tapes: state.signals.tapes, examples: state.signals.examples, webSearchAvailable: false, useWebSearch: false };
+  state.signals = { plan: null, result: null, loading: false, attachingResearch: false, error: null, selected: null, tapes: state.signals.tapes, examples: state.signals.examples, webSearchAvailable: false, webSearchProvider: "", useWebSearch: false };
   state.findings = { data: null, loading: false, error: null };
   state.triage = { data: null, loading: false, error: null };
   state.events = events;
@@ -970,6 +970,7 @@ async function loadSignalPlan() {
   if (!response.ok) throw new Error(body.error || "Could not prepare a search. Try again.");
   state.signals.plan = body.plan;
   state.signals.webSearchAvailable = Boolean(body.webSearchAvailable);
+  state.signals.webSearchProvider = body.webSearchProvider || "";
   return body.plan;
 }
 

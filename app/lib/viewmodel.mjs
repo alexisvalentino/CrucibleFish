@@ -35,7 +35,7 @@ function capabilitiesFor({ graph, ticks, events }) {
   };
 }
 
-function build({ manifest, brief, population, graph, metrics, findings, threads, critique, eventCount, events, ensemble, publicResearch }) {
+function build({ manifest, brief, population, graph, metrics, findings, threads, critique, eventCount, events, ensemble, publicResearch, decisionReview }) {
   const histories = new Map();
   for (const event of events || []) {
     if (event.type !== "agent.state_changed" || !event.actor) continue;
@@ -133,6 +133,7 @@ function build({ manifest, brief, population, graph, metrics, findings, threads,
     // Public web context is included only when a founder saved a citation
     // snapshot. It is separate from agent events and never changes the verdict.
     publicResearch: publicResearch || null,
+    decisionReview: decisionReview || null,
     threads: threads || [],
     critique: critique || null,
     eventCount: eventCount ?? 0,

@@ -74,6 +74,7 @@ const RESEARCH_SOURCE_LABELS = {
   "itunes-search": "Apple App Store",
   hackernews: "Hacker News",
   "web-search": "Web search",
+  firecrawl: "Firecrawl web search",
 };
 const RESEARCH_TIER_LABELS = {
   primary: "firsthand source",
@@ -119,6 +120,56 @@ function keyFigure(label, value, note) {
   const box = el("div", "rep-figure");
   box.append(el("strong", null, String(value)), el("span", null, label));
   if (note) box.append(el("small", null, note));
+  return box;
+}
+
+function decisionReviewSection(review, { available = false, runReview = null, example = false } = {}) {
+  if (example && !review) return null;
+  const box = section("Optional AI check", "A separate check of whether the recommendation fits the saved inputs and simulation record. It cannot confirm real customer demand, and it does not change the verdict above.");
+  box.className += " rep-ai-review";
+  if (review?.checks) {
+    const fitCopy = {
+      fits_record: ["Fits the saved run", "The AI found the verdict broadly consistent with the supplied inputs and results."],
+      needs_review: ["Needs a closer look", "The AI found missing details or signals that may point in different directions."],
+      overstates_record: ["May overstate the result", "The AI thinks the recommendation may claim more than this run can support."],
+    };
+    const scoreLabel = (value) => value >= 1.5 ? "Looks ready" : value >= 0.5 ? "Needs a clearer measure" : "Needs a clearer action";
+    const checks = [
+      ["Recommendation fit", ...(fitCopy[review.checks.recommendationFit] || ["Could not classify", "Review the main recommendation directly."])],
+      ["Next step", scoreLabel(Number(review.checks.actionability) || 0), "AI score against a three-level actionability guide."],
+      ["Input detail", scoreLabel(Number(review.checks.inputCoverage) || 0), "AI score against the details needed for this decision."],
+      ["Claim risk", Number(review.checks.realWorldClaimRisk) >= 0.5 ? "Check for overclaiming" : "No obvious overclaim found", "The AI checked whether a simulated result was described as real customer proof."],
+    ];
+    const grid = el("div", "rep-ai-checks");
+    for (const [label, result, detail] of checks) {
+      const card = el("article", "rep-ai-check");
+      card.append(el("strong", null, label), el("span", "rep-ai-result", result), el("p", "rep-note", detail));
+      grid.append(card);
+    }
+    box.append(grid);
+    box.append(el("p", "rep-note", `${review.provider || "AI"} review saved ${review.reviewedAt ? reportDate(review.reviewedAt) : "with this report"}. This review is not calibrated against real-world outcomes.`));
+  } else if (!example) {
+    box.append(el("p", "rep-note", available
+      ? "Run an optional AI check after you’ve reviewed the simulation’s own recommendation."
+      : "To use this check, add OPENAI_DECISIONS_API_KEY or OPENAI_API_KEY on the server, then restart it."));
+  }
+  if (available && typeof runReview === "function") {
+    const button = el("button", "button secondary rep-ai-run", review ? "Run check again" : "Check recommendation with AI");
+    button.type = "button";
+    button.addEventListener("click", async () => {
+      button.disabled = true;
+      button.textContent = "Checking saved run…";
+      try {
+        const updated = await runReview();
+        box.replaceWith(decisionReviewSection(updated, { available, runReview, example }));
+      } catch (error) {
+        button.disabled = false;
+        button.textContent = review ? "Run check again" : "Check recommendation with AI";
+        box.append(el("p", "rep-caveat", error.message || "The AI check could not be completed. The simulation verdict is unchanged."));
+      }
+    });
+    box.append(button);
+  }
   return box;
 }
 
@@ -633,7 +684,9 @@ function repeatRangeSection(view) {
   } else if (isChanged) {
     box.append(el("p", "rep-caveat", "These repeats cover the changed version only. A matched comparison with the original is not available for this run."));
   }
-  if (!isChanged) {
+  // A paired difference has its own model-only disclaimer above; otherwise
+  // explain what the absolute repeat range does and does not represent.
+  if (!isChanged || !paired?.count) {
     box.append(el("p", "rep-caveat", "This range shows variation between computer runs. It is not a range for real customers or the market."));
   }
   return box;
@@ -753,6 +806,13 @@ function render(view, tick, extra = {}) {
     decisionRule: view.brief?.realWorldTestRule || "",
     example: Boolean(view.fixture),
   }));
+
+  const aiReview = decisionReviewSection(extra.decisionReview || view.decisionReview, {
+    available: Boolean(extra.decisionsAvailable) && !view.demo && !view.fixture,
+    runReview: extra.runDecisionReview,
+    example: Boolean(view.demo || view.fixture),
+  });
+  if (aiReview) root.append(aiReview);
 
   const branchComparison = branchComparisonSection(view, extra.comparison);
   if (branchComparison) root.append(branchComparison);
@@ -945,7 +1005,18 @@ async function boot() {
         return path;
       }
     }));
-    render(view, tick, { triage, triageError, degradedEvents, customerJourneys, comparison });
+    let decisionsAvailable = false;
+    try {
+      const config = await fetch("/api/config");
+      if (config.ok) decisionsAvailable = Boolean((await config.json()).hasDecisionsKey);
+    } catch { /* The report still works if optional provider settings are unavailable. */ }
+    const runDecisionReview = async () => {
+      const answer = await fetch(`/api/runs/${encodeURIComponent(runId)}/decision-review`, { method: "POST" });
+      const body = await answer.json().catch(() => ({}));
+      if (!answer.ok) throw new Error(body.error || "The AI check could not be completed. The simulation verdict is unchanged.");
+      return body.review;
+    };
+    render(view, tick, { triage, triageError, degradedEvents, customerJourneys, comparison, decisionsAvailable, runDecisionReview });
   } catch (error) {
     root.setAttribute("aria-busy", "false");
     root.textContent = "";

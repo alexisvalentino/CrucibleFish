@@ -33,6 +33,7 @@ const SOURCE_COPY = {
   "itunes-search": "Apple App Store",
   hackernews: "Hacker News",
   "web-search": "AI web search",
+  firecrawl: "Firecrawl web search",
 };
 
 export function tierLabel(tier) {
@@ -153,13 +154,15 @@ function planCard(plan, handlers) {
   checkbox.type = "checkbox";
   checkbox.checked = Boolean(handlers.useWebSearch);
   checkbox.disabled = !handlers.webSearchAvailable;
-  checkbox.setAttribute("aria-label", "Search the wider web with AI; may cost money");
+  checkbox.setAttribute("aria-label", "Search the wider web; may cost money");
   checkbox.addEventListener("change", (event) => handlers.onWebSearchChange?.(event.target.checked));
-  aiSearch.append(checkbox, el("span", null, "Search the wider web with AI (may cost money)"));
+  aiSearch.append(checkbox, el("span", null, "Search the wider web (may cost money)"));
   box.append(aiSearch);
   box.append(el("p", "sig-hint", handlers.webSearchAvailable
-    ? "Optional: finds more product, alternative, and pricing pages. Uses your OpenAI account and may cost money. Free public sources still work without it."
-    : "An OpenAI key in Settings is needed for this search. Free public sources still work without it."));
+    ? handlers.webSearchProvider === "firecrawl"
+      ? "Optional: Firecrawl searches and reads a few relevant pages. Results are linked and dated; your free public sources still work too."
+      : "Optional: OpenAI searches for more product, alternative, and pricing pages. It may cost money. Free public sources still work too."
+    : "Add a Firecrawl key on the server, or an OpenAI key in Settings, to search the wider web. Free public sources still work without them."));
 
   const actions = el("div", "sig-actions");
   const collect = el("button", "button secondary", "Search public sources");
@@ -472,6 +475,7 @@ export function renderSignals(state, handlers) {
     wrap.append(planCard(data.plan, {
       ...options,
       webSearchAvailable: data.webSearchAvailable,
+      webSearchProvider: data.webSearchProvider,
       useWebSearch: data.useWebSearch,
     }));
   }
