@@ -157,6 +157,7 @@ export function createModelPolicy({ requestJson, settings = {}, model, batchSize
           });
         } catch (error) {
           if (isCancellation(error, signal)) throw error;
+          if (error?.code === "BUDGET_EXCEEDED") throw error;
           activateRuleFallback(error.code === "CALL_BUDGET"
             ? "AI request limit reached; simple rules finished the run"
             : "AI service unavailable; simple rules finished the run");
@@ -268,6 +269,7 @@ export function createModelPolicy({ requestJson, settings = {}, model, batchSize
         });
       } catch (error) {
         if (isCancellation(error, signal)) throw error;
+        if (error?.code === "BUDGET_EXCEEDED") throw error;
         markDegraded(error.code === "CALL_BUDGET"
           ? "AI request limit reached; simple messages kept"
           : "AI message writing unavailable; simple messages kept");

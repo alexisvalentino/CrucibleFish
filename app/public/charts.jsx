@@ -6,11 +6,10 @@ const h = React.createElement;
 
 function flowGeometry(view, state, width, baseHeight) {
   const ticks = view.series.length ? view.series.map((entry) => entry.tick) : [0];
-  const ensemble = Array.isArray(view.ensemble?.ticks) && view.ensemble.ticks.length ? view.ensemble : null;
   const comparison = state?.compare?.on && Array.isArray(state.compare.data?.series) && state.compare.data.series.length
     ? state.compare.data
     : null;
-  const strips = (ensemble ? 1 : 0) + (comparison ? 1 : 0);
+  const strips = comparison ? 1 : 0;
   const height = baseHeight + strips * 48;
   const pad = { top: 22, bottom: 26, left: 46, right: 12 };
   const plotH = Math.max(80, height - pad.top - pad.bottom - strips * 48);
@@ -44,29 +43,6 @@ function flowGeometry(view, state, width, baseHeight) {
     return { low, high: high - low < 0.005 ? Math.min(1, low + 0.005) : high };
   };
   const pct = (value) => `${Math.round(value * 100)}%`;
-
-  if (ensemble) {
-    const top = pad.top + plotH + 16 + stripIndex * 48;
-    stripIndex += 1;
-    const stripH = 26;
-    const bandTicks = ensemble.ticks;
-    const step = plotW / Math.max(1, bandTicks.length - 1);
-    const axis = axisFor(bandTicks.flatMap((entry) => [entry.activeShare.low, entry.activeShare.high]));
-    const place = (value) => top + stripH * (1 - (Math.min(axis.high, Math.max(axis.low, Number(value) || 0)) - axis.low) / (axis.high - axis.low));
-    const point = (index, value) => `${pad.left + index * step},${place(value)}`;
-    stripsData.push({
-      key: "ensemble",
-      top,
-      height: stripH,
-      band: [
-        ...bandTicks.map((entry, index) => point(index, entry.activeShare.high)),
-        ...bandTicks.map((entry, index) => point(index, entry.activeShare.low)).reverse(),
-      ].join(" "),
-      line: bandTicks.map((entry, index) => point(index, entry.activeShare.median)).join(" "),
-      axis,
-      label: `${ensemble.count} repeat runs · shaded band covers most results · scale ${pct(axis.low)}–${pct(axis.high)}`,
-    });
-  }
 
   if (comparison) {
     const top = pad.top + plotH + 16 + stripIndex * 48;
@@ -110,7 +86,7 @@ function FlowChart({ view, state }) {
     observer.observe(host);
     return () => observer.disconnect();
   }, []);
-  const strips = (view.ensemble?.ticks?.length ? 1 : 0) + (state?.compare?.on && state.compare.data?.series?.length ? 1 : 0);
+  const strips = state?.compare?.on && state.compare.data?.series?.length ? 1 : 0;
   const baseHeight = Math.max(210, Math.min(320, width * 0.4));
   const data = flowGeometry(view, state, width, baseHeight);
   const titleId = React.useId();
@@ -159,10 +135,9 @@ function FlowChart({ view, state }) {
     data.stripsData.map((strip) => h("g", { key: strip.key, className: `chart-strip chart-strip-${strip.key}` },
       h("line", { className: "flow-guide", x1: data.pad.left, x2: data.width - data.pad.right, y1: strip.top, y2: strip.top }),
       h("line", { className: "flow-guide", x1: data.pad.left, x2: data.width - data.pad.right, y1: strip.top + strip.height, y2: strip.top + strip.height }),
-      strip.key === "ensemble" && h("polygon", { className: "flow-range", points: strip.band }),
       strip.key === "comparison" && h("line", { className: "flow-zero", x1: data.pad.left, x2: data.width - data.pad.right, y1: strip.zero, y2: strip.zero }),
       strip.area && h("polygon", { className: "flow-delta-area", points: strip.area }),
-      h("polyline", { className: strip.key === "ensemble" ? "flow-median" : "flow-delta", points: strip.line }))),
+      h("polyline", { className: "flow-delta", points: strip.line }))),
     ),
     data.stripsData.length > 0 && h("ul", { className: "chart-extra" }, data.stripsData.map((strip) => h("li", { key: strip.key }, strip.label))),
     h("figcaption", { className: "chart-caption" }, "Computer-made customer choices in this practice run; this is not interview feedback or a sales forecast."));

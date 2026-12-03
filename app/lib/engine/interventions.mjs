@@ -1,7 +1,7 @@
 // Interventions: a structured change to the world, applied at a tick.
 // Contract: docs/interfaces.md I2 (`intervention.applied`) and Phase 5.
 //
-// An intervention is not free text with a vibe. It is one of five kinds with
+// An intervention is not free text with a vibe. It is one of four kinds with
 // bounded parameters, so the effect on a run is arithmetic that can be read,
 // tested and shown. Free text is parsed into one of these before it is used.
 //
@@ -9,7 +9,7 @@
 //   1. Every intervention is recorded as an event, so it can be a cause.
 //   2. An intervention with no numeric effect says so rather than pretending.
 
-export const INTERVENTION_KINDS = Object.freeze(["price", "feature", "channel", "message", "shock"]);
+export const INTERVENTION_KINDS = Object.freeze(["price", "feature", "channel", "shock"]);
 
 /** What "nothing has changed" looks like. Multipliers are 1, the push is 0. */
 export const NEUTRAL_MODIFIERS = Object.freeze({
@@ -32,7 +32,7 @@ function finite(value, fallback) {
  * Validates one intervention and fills in its defaults.
  *
  * @param {object} input
- * @param {string} input.kind      price | feature | channel | message | shock
+ * @param {string} input.kind      price | feature | channel | shock
  * @param {string} [input.label]   short, shown in the feed and on the marker
  * @param {string} [input.detail]  one line of what changed, in the founder's words
  * @param {object} [input.params]  kind-specific, see below
@@ -62,14 +62,6 @@ export function normalizeIntervention(input = {}, { startTick = 0 } = {}) {
     params = { share: clamp(finite(raw.share, 0.15), 0, 0.6) };
     label ||= `Paid channel ${Math.round(params.share * 100)}% reach`;
     detail ||= `A paid push reaches about ${Math.round(params.share * 100)}% of the people who have not heard of it each day.`;
-  } else if (kind === "message") {
-    params = {};
-    label ||= "Message changed";
-    // The rule policy reads traits, not words. Saying so is the honest option,
-    // and it is said even when the founder supplied their own wording.
-    detail = detail
-      ? `${detail} Recorded and shown, but it moves no rate under the rule policy.`
-      : "The words changed. Recorded and shown, but it moves no rate under the rule policy.";
   } else {
     params = { impact: clamp(finite(raw.impact, -0.3), -1, 1) };
     label ||= "External shock";
@@ -105,8 +97,6 @@ export function modifiersFor(intervention) {
     }
     case "channel":
       return { channelReach: params.share, trial: 1.15 };
-    case "message":
-      return {};
     case "shock": {
       const impact = params.impact;
       return {

@@ -10,6 +10,7 @@ import { createEngine, runTicks, seedLaunch, summariseSeries } from "../../lib/e
 import { createRulePolicy } from "../../lib/engine/policies/rule.mjs";
 import { buildPopulation, buildGraph } from "../../lib/world/sample.mjs";
 import { neutralSegments } from "../../lib/world/segments.mjs";
+import { PHILIPPINES_MARKET } from "../../lib/world/markets/philippines.mjs";
 
 /** A brief that differs only where the intervention says it does. */
 export function applyIntervention(brief, intervention) {
@@ -33,7 +34,13 @@ export async function runEngineBrief(brief, {
   seed = 1, ticks = 30, count = 100, intervention = null, policy = null, weights = {},
 } = {}) {
   const effective = applyIntervention(brief, intervention);
-  const population = buildPopulation({ seed, count, segments: neutralSegments() });
+  const population = buildPopulation({
+    seed,
+    count,
+    segments: neutralSegments(),
+    cities: PHILIPPINES_MARKET.cities,
+    sampling: { marketId: PHILIPPINES_MARKET.id, cities: PHILIPPINES_MARKET.cities },
+  });
   const channels = [...new Set(population.agents.flatMap((agent) => agent.channels || []))];
   const graph = buildGraph({ seed, agents: population.agents, channels });
   const manifest = { seed, startupName: effective.startupName, ticks: { completed: 0, planned: ticks }, config: { policy: policy?.name || "rule" } };

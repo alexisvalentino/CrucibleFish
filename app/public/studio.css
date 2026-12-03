@@ -483,6 +483,10 @@
 /* findings */
 .studio .find-kinds{display:flex;gap:5px;flex-wrap:wrap;margin-bottom:10px}
 .studio .find-kind-chip{font:9.5px var(--mono);letter-spacing:.06em;text-transform:uppercase;border:1px solid var(--line-strong);border-radius:2px;padding:2px 7px;color:var(--muted)}
+.studio .find-more-patterns{margin:10px 0 0;border-top:1px solid var(--line-strong);padding-top:4px}
+.studio .find-more-patterns>summary{display:inline-flex;align-items:center;min-height:38px;color:var(--accent);font-size:12px;font-weight:600;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.studio .find-more-patterns>summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.studio .find-more-patterns[open]>summary{margin-bottom:5px}
 .studio .find-card{border:1px solid var(--line);border-left:2px solid var(--accent);border-radius:2px;background:var(--paper);padding:10px 12px;margin-bottom:8px}
 .studio .find-head{display:flex;align-items:baseline;gap:9px;flex-wrap:wrap;margin-bottom:5px}
 .studio .find-head h2{margin:0;font-size:12px;line-height:1.4;color:var(--ink);font-weight:600}

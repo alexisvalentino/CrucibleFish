@@ -186,6 +186,19 @@ test("the call ceiling is honoured and reported once per tick", async () => {
   assert.equal(degraded[0].payload.ceiling, 4);
 });
 
+test("budget exhaustion stops the model policy instead of returning rule-based decisions", async () => {
+  const engine = world({ count: 5 });
+  const policy = createModelPolicy({
+    model: "test-model",
+    requestJson: async () => { const error = new Error("Run cost cap reached."); error.code = "BUDGET_EXCEEDED"; throw error; },
+  });
+  await assert.rejects(
+    () => policy.decide({ tick: 0, engine, agents: engine.agents, feed: new Map(), rng: engine.policyRng }),
+    (error) => error.code === "BUDGET_EXCEEDED",
+  );
+  assert.equal(policy.degradedReason, null, "budget exhaustion does not activate simple-rule fallback");
+});
+
 test("provider retries count against the hard AI request ceiling", async () => {
   const engine = world({ count: 5 });
   const policy = createModelPolicy({

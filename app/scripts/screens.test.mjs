@@ -294,6 +294,40 @@ test("the patterns screen distinguishes loading from a run with no findings", ()
   } finally { restore(); }
 });
 
+test("the patterns screen shows the three strongest findings first and keeps the rest in a disclosure", () => {
+  const restore = installDom();
+  try {
+    const findings = [24, 21, 12, 8, 5].map((weight, index) => ({
+      kind: index % 2 ? "friction" : "tipping-point",
+      title: `Pattern ${index + 1}`,
+      detail: `Evidence for pattern ${index + 1}.`,
+      tick: index,
+      weight,
+      eventSeqs: [index + 1],
+      agentIds: [],
+      nextTest: `Check pattern ${index + 1} with five real customers.`,
+    }));
+    const rendered = renderFindings({
+      view: { fixture: false },
+      events: findings.map((finding, index) => ({ seq: index + 1, tick: finding.tick })),
+      findings: { data: { findings }, loading: false },
+      triage: { data: null, loading: false },
+    });
+    const cards = walk(rendered).filter((node) => node.className === "find-card");
+    const visibleCards = rendered.children.filter((node) => node.className === "find-card");
+    const more = walk(rendered).find((node) => node.className === "find-more-patterns");
+    assert.equal(visibleCards.length, 3, "the first screen leads with only the strongest three patterns");
+    assert.deepEqual(visibleCards.map((node) => node.children.find((child) => child.className === "find-head")?.children.at(-1)?.textContent), [
+      "Pattern 1", "Pattern 2", "Pattern 3",
+    ]);
+    assert.equal(cards.length, 5, "all findings remain available");
+    assert.equal(more?.tagName, "DETAILS");
+    assert.equal(Boolean(more?.open), false, "extra patterns are available without crowding the default view");
+    assert.equal(more?.children[0]?.textContent, "Show 2 more patterns");
+    assert.match(walk(rendered).map((node) => node.textContent || "").join(" "), /three clearest patterns appear first/i);
+  } finally { restore(); }
+});
+
 test("a detector over a flat log finds nothing, and every finding carries a next test", () => {
   const flat = {
     population: { agents: [{ id: "a1", segmentId: "s1" }, { id: "a2", segmentId: "s1" }] },

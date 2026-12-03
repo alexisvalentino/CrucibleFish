@@ -149,7 +149,7 @@ function walk(node, out = []) {
   return out;
 }
 
-test("the flow lens draws an ensemble on its own labelled axis, not over the stack", async () => {
+test("the flow lens ignores legacy ensemble data and shows one simulated run", async () => {
   const { renderFlow } = await import("../public/lens.mjs");
   const restore = installSvgDom();
   try {
@@ -170,12 +170,11 @@ test("the flow lens draws an ensemble on its own labelled axis, not over the sta
     const node = renderFlow(view, { tick: 1 }).node;
     const nodes = walk(node);
     const classes = nodes.map((child) => child.attributes?.class).filter(Boolean);
-    assert.ok(classes.includes("flow-range"), "the 10th to 90th percentile is drawn");
-    assert.ok(classes.includes("flow-median"), "the median is drawn");
+    assert.equal(classes.includes("flow-range"), false, "legacy ranges are not shown in the current interface");
+    assert.equal(classes.includes("flow-median"), false, "legacy medians are not shown in the current interface");
     const captions = nodes.filter((child) => child.tagName === "TEXT").map((child) => child.textContent);
-    assert.ok(captions.some((text) => /5 repeat runs/.test(text)), "the band names how many runs it rests on");
-    assert.ok(captions.some((text) => /shaded band covers most results/.test(text)), "the band explains its shaded range in plain language");
-    assert.equal(node.attributes.viewBox, "0 0 1000 330", "the range gets its own strip, so the stack keeps its scale");
+    assert.equal(captions.some((text) => /repeat runs|shaded band/.test(text)), false);
+    assert.equal(node.attributes.viewBox, "0 0 1000 260", "the chart shows one run without a legacy range strip");
 
     // Without an ensemble the chart is exactly as tall as it was.
     const plain = renderFlow({ ...view, ensemble: null }, { tick: 1 }).node;

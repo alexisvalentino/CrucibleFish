@@ -47,32 +47,24 @@ function table(caption, head, body, foot) {
 export function segmentsTable(view, state) {
   const wrap = el("div", "lens-table-wrap");
   const total = view.agents.length;
-  const repeatedDay = view.ensemble?.cohortTicks?.find((entry) => entry.tick === state.tick);
-  const rangeText = (id) => {
-    if (!view.ensemble?.count) return "Repeat the run to compare";
-    const cohort = repeatedDay?.cohorts?.find((entry) => entry.id === id);
-    if (!cohort?.stillUsing?.n) return "Not available";
-    const countRange = (range) => `${Math.floor(range.low)}–${Math.ceil(range.high)}`;
-    return `${countRange(cohort.stillUsing)} using; ${countRange(cohort.paying)} paying (${view.ensemble.count} runs)`;
-  };
   const rows = view.segments.length
     ? view.segments.map((segment) => {
       const members = view.agents.filter((agent) => agent.segmentId === segment.id);
       const counts = Object.fromEntries(STAGES.map((stage) => [stage, 0]));
       for (const agent of members) counts[stageAt(agent, state.tick)] += 1;
       const using = counts.active + counts.paying;
-      return [segment.name, members.length, ...STAGES.map((stage) => counts[stage]), `${using} of ${members.length} (${pct(using, members.length)})`, rangeText(segment.id)];
+      return [segment.name, members.length, ...STAGES.map((stage) => counts[stage]), `${using} of ${members.length} (${pct(using, members.length)})`];
     })
-    : [["All customers", total, ...STAGES.map((stage) => stageCountsAt(view, state.tick)[stage]), `${stageCountsAt(view, state.tick).active + stageCountsAt(view, state.tick).paying} of ${total} (${pct(stageCountsAt(view, state.tick).active + stageCountsAt(view, state.tick).paying, total)})`, rangeText("all")]];
+    : [["All customers", total, ...STAGES.map((stage) => stageCountsAt(view, state.tick)[stage]), `${stageCountsAt(view, state.tick).active + stageCountsAt(view, state.tick).paying} of ${total} (${pct(stageCountsAt(view, state.tick).active + stageCountsAt(view, state.tick).paying, total)})`]];
 
   const totals = stageCountsAt(view, state.tick);
   wrap.append(table(
     `Computer-made customer status by group on day ${state.tick + 1}, from ${total} profiles`,
-    ["Group", "Profiles", ...STAGES.map((stage) => STAGE_LABELS[stage]), "Still using", "Variation across repeats"],
+    ["Group", "Profiles", ...STAGES.map((stage) => STAGE_LABELS[stage]), "Still using"],
     rows,
-    ["All groups", total, ...STAGES.map((stage) => totals[stage]), `${totals.active + totals.paying} of ${total} (${pct(totals.active + totals.paying, total)})`, rangeText("all")],
+    ["All groups", total, ...STAGES.map((stage) => totals[stage]), `${totals.active + totals.paying} of ${total} (${pct(totals.active + totals.paying, total)})`],
   ));
-  wrap.append(el("p", "lens-table-note", "Counts show this group of computer-made profiles, not a survey. Repeat ranges show how outcomes varied between simulation runs."));
+  wrap.append(el("p", "lens-table-note", "Counts show this simulated group of computer-made profiles. They are not a survey or a market estimate."));
   return wrap;
 }
 

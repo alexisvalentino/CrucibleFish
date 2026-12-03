@@ -126,6 +126,7 @@ test("Firecrawl search fetches a small cited set and keeps only safe, readable p
   assert.equal(request.body.location, "Philippines");
   assert.equal(request.body.country, "PH");
   assert.equal(response.results.length, 1, "unsafe links and empty pages are dropped");
+  assert.equal(response.credits, 5, "Firecrawl search and scrape credits reflect all three provider rows");
   assert.equal(response.results[0].url, "https://pets.example/records");
   assert.equal(response.results[0].publishedAt, "2026-12-01");
 

@@ -8,8 +8,10 @@
   "scripts": {
     "dev": "node app/scripts/dev.mjs",
     "start": "node app/server.mjs",
+    "sim": "node app/scripts/sim.mjs",
+    "sim:demo": "node app/scripts/sim-demo.mjs",
     "build:charts": "node app/scripts/build-charts.mjs",
-    "test": "node --test app/scripts/openai.test.mjs app/scripts/brief.test.mjs app/scripts/discover.test.mjs app/scripts/http.test.mjs app/scripts/customer-data.test.mjs app/scripts/runstore.test.mjs app/scripts/eval.test.mjs app/scripts/studio.test.mjs app/scripts/engine.test.mjs app/scripts/engine-phase4.test.mjs app/scripts/engine-signals.test.mjs app/scripts/world.test.mjs app/scripts/policy.test.mjs app/scripts/trends.test.mjs app/scripts/safety.test.mjs app/scripts/signals.test.mjs app/scripts/analyst.test.mjs app/scripts/branch.test.mjs app/scripts/surface.test.mjs app/scripts/signals-screen.test.mjs app/scripts/screens.test.mjs",
+    "test": "node --test app/scripts/openai.test.mjs app/scripts/budget.test.mjs app/scripts/simulation.test.mjs app/scripts/sim-demo.test.mjs app/scripts/brief.test.mjs app/scripts/discover.test.mjs app/scripts/http.test.mjs app/scripts/customer-data.test.mjs app/scripts/runstore.test.mjs app/scripts/eval.test.mjs app/scripts/studio.test.mjs app/scripts/engine.test.mjs app/scripts/engine-phase4.test.mjs app/scripts/engine-signals.test.mjs app/scripts/world.test.mjs app/scripts/policy.test.mjs app/scripts/trends.test.mjs app/scripts/safety.test.mjs app/scripts/signals.test.mjs app/scripts/analyst.test.mjs app/scripts/branch.test.mjs app/scripts/surface.test.mjs app/scripts/signals-screen.test.mjs app/scripts/screens.test.mjs",
     "check": "node app/scripts/check.mjs",
     "eval": "node app/scripts/eval/run.mjs",
     "eval:baseline": "node app/scripts/eval/baseline.mjs"

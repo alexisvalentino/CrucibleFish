@@ -376,8 +376,8 @@ test("each lens renders without throwing and shows every agent", () => {
     const collect = (node) => { if (node.textContent) cohortText.push(node.textContent); for (const child of node.children || []) collect(child); };
     collect(cohortLens.node);
     assert.match(cohortText.join(" "), /Day 13: \d+ of \d+ still using/);
-    assert.match(cohortText.join(" "), /Across 3 repeat runs/);
-    assert.match(cohortText.join(" "), /These customer groups are computer-made examples, not a survey\. Repeating the same setup shows how much results can vary for each group/i);
+    assert.doesNotMatch(cohortText.join(" "), /repeat run|variation across repeats/i);
+    assert.match(cohortText.join(" "), /These are computer-made profiles, not a real customer sample or a market estimate/i);
 
     const flow = renderFlow(view, state);
     assert.equal(flow.node.tagName, "SVG");
@@ -456,14 +456,10 @@ test("timeline, inspector and feed render for both a fixture and a legacy run", 
     const pairedText = [];
     const collectPairedText = (node) => { if (node.textContent) pairedText.push(node.textContent); for (const child of node.children || []) collectPairedText(child); };
     collectPairedText(pairedSummary);
-    assert.ok(pairedText.includes("Compared with the original in 5 comparisons using the same example customers"));
-    assert.ok(pairedText.includes("Both versions used the same computer-made customers and starting conditions. This is evidence from the model, not proof about the market."));
-    assert.ok(pairedText.includes("+3 percentage points; observed range -2 percentage points to +7 percentage points"));
-    assert.ok(pairedText.includes("+1 customer; observed range -1 customer to +2 customers"));
-    assert.match(pairedText.join(" "), /Middle: 40% · most runs: 30%–50%/);
-    assert.match(pairedText.join(" "), /Middle: 6 of 100 · most runs: 3–9/);
+    assert.doesNotMatch(pairedText.join(" "), /Compared with the original in 5 comparisons|Middle: 40%|observed range/);
+    assert.doesNotMatch(pairedText.join(" "), /repeat run/i);
     assert.match(pairedText.join(" "), /\d+ profiles · Day 10: \d+ of \d+ still using \(\d+%\), \d+ paying/);
-    assert.match(pairedText.join(" "), /Across 5 repeat runs: 2–5 of \d+ still using it; no one paying in any of the 5 repeat runs/);
+    assert.match(pairedText.join(" "), /not a survey or a market estimate/i);
 
     const agent = view.agents.find((entry) => entry.changes.length > 1);
     const detail = renderInspector(view, { ...state, selectedAgentId: agent.id }, {});
@@ -601,7 +597,7 @@ test("every lens has a table equivalent with the same numbers", async () => {
     const counts = stageCountsAt(view, state.tick);
     const total = body.children.at(-1);
     assert.equal(total.children[1].textContent, String(view.agents.length));
-    assert.match(total.children.at(-2).textContent, new RegExp(`^${counts.active + counts.paying} of ${view.agents.length} \\(`));
+    assert.match(total.children.at(-1).textContent, new RegExp(`^${counts.active + counts.paying} of ${view.agents.length} \\(`));
 
     const flow = lensTable(view, { ...state, lens: "flow" });
     assert.equal(flow.children[0].children[2].children.length, view.series.length);
@@ -860,17 +856,9 @@ test("the report renders from the view model with its limits and provenance", as
     assert.doesNotMatch(flat, /stale event count/, "the PDF uses the same current finding as the Patterns screen");
     assert.doesNotMatch(flat, /Most repeated simulated reason:/, "the run-at-a-glance card does not repeat the reason already described in Summary and Patterns");
     assert.match(flat, /Hyperspace delivery/);
-    assert.match(flat, /Results across 5 repeats of this change/);
-    assert.match(flat, /Change from the original in 5 comparisons using the same example customers/);
-    assert.match(flat, /same computer-made customer profiles and starting conditions/);
-    assert.match(flat, /\+3 percentage points · observed range -2 percentage points to \+7 percentage points/);
-    assert.match(flat, /\+1 customer · observed range -1 customer to \+2 customers/);
-    assert.match(flat, /52% · range 45–61%/);
-    assert.match(flat, /11 of 100 · range 7–15/);
-    assert.match(flat, /Using it on the last day \| 52%.*45–61%/);
-    assert.match(flat, /45–61/);
-    assert.match(flat, /price cut 20% from day 15/i);
-    assert.match(flat, /smallest and largest change across 5 comparisons.*Both versions started with the same computer-made customer examples/i);
+    assert.doesNotMatch(flat, /Results across 5 repeats|Change from the original in 5 comparisons|range 45–61%|Across 5 repeat runs/i);
+    assert.match(flat, /one simulated outcome/i);
+    assert.doesNotMatch(flat, /repeat runs|repeat ranges/i);
     assert.equal((flat.match(/not a range for real customers or the market/gi) || []).length, 0, "paired report results avoid repeating the limitation in two neighboring notes");
     assert.match(flat, /Your numbers replaced the starting estimates for paying for it/);
     assert.match(flat, /These profiles use your audience and location as labels/);
@@ -879,8 +867,8 @@ test("the report renders from the view model with its limits and provenance", as
     assert.match(flat, /Using, not paying/);
     assert.match(flat, /Still using, including paying/);
     assert.match(flat, /Results by customer group/);
-    assert.match(flat, /Across 5 repeat runs/);
-    assert.match(flat, /These customer groups are computer-made examples, not a survey\. Repeating the same setup shows how much results can vary for each group/i);
+    assert.doesNotMatch(flat, /Across 5 repeat runs|Repeating the same setup/i);
+    assert.match(flat, /These customer groups are computer-made examples, not a survey or a market estimate/i);
     assert.doesNotMatch(flat, /repeat ranges show how much the same setup changed/i);
     assert.match(flat, /2 linked updates shown/);
     assert.equal(reportRoot.children.some((node) => node.className?.includes("rep-appendix")), true, "the daily table can paginate in print");
@@ -1028,11 +1016,6 @@ test("a saved public-source list is separate and only safe web links become cita
           { source: "web-search", tier: "press", title: "Local URL stays plain text", url: "http://localhost/private", sourceDate: null },
         ],
       },
-      decisionReview: {
-        provider: "OpenAI Decisions",
-        reviewedAt: "2026-12-03T00:00:00.000Z",
-        checks: { recommendationFit: "fits_record", actionability: 2, inputCoverage: 1, realWorldClaimRisk: 0.1 },
-      },
     }, 0, { triage: {
         hasPivot: true,
         current: "Repeat booking reminders",
@@ -1058,16 +1041,8 @@ test("a saved public-source list is separate and only safe web links become cita
     visit(reportRoot);
     const publicSection = nodes.find((node) => node.className?.includes("rep-public-research"));
     assert.ok(publicSection, "the report has a distinct public-sources section");
-    const aiSection = nodes.find((node) => node.className?.includes("rep-ai-review"));
-    assert.ok(aiSection, "the report displays the optional AI check separately from the simulator verdict");
     const reportText = nodes.map((node) => node.textContent || "").join(" ");
-    assert.match(reportText, /Optional AI check/);
-    assert.match(reportText, /it does not change the verdict above/i);
-    assert.match(reportText, /Does the advice fit this run\?/i);
-    assert.match(reportText, /Does it say what to do, what to watch, and how to decide\?/i);
-    assert.match(reportText, /Does the report use the details needed for this decision\?/i);
-    assert.match(reportText, /This check has not been compared with what real customers did later/i);
-    assert.doesNotMatch(reportText, /actionability guide|input coverage|calibrated against|AI score against/i);
+    assert.doesNotMatch(reportText, /Optional AI check|Check recommendation with AI|AI review/i);
     assert.match(reportText, /Wider web search/);
     assert.doesNotMatch(reportText, /Firecrawl|OpenAI Decisions/);
     assert.match(reportText, /both a positive clue and a repeated stopping reason/i);
@@ -1086,13 +1061,11 @@ test("a saved public-source list is separate and only safe web links become cita
     assert.equal(links[1].href, "https://example.com/pricing");
 
     reportRoot.children = [];
-    render({ ...view, status: "complete", demo: false, fixture: false }, 0, { decisionsAvailable: false });
+    render({ ...view, status: "complete", demo: false, fixture: false }, 0);
     const unavailableText = [];
     const collectUnavailableText = (node) => { if (node.textContent) unavailableText.push(node.textContent); for (const child of node.children || []) collectUnavailableText(child); };
     collectUnavailableText(reportRoot);
-    assert.match(unavailableText.join(" "), /Optional AI review is not set up on this server/i);
-    assert.match(unavailableText.join(" "), /recommendations are complete without it/i);
-    assert.doesNotMatch(unavailableText.join(" "), /OPENAI_[A-Z_]+/);
+    assert.doesNotMatch(unavailableText.join(" "), /Optional AI check|AI review|OPENAI_[A-Z_]+/);
   } finally { restore(); }
 });
 

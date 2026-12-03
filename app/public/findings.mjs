@@ -10,6 +10,8 @@
 import { el } from "./lens.mjs";
 import { renderTriage } from "./triage.mjs";
 
+const INITIAL_FINDING_LIMIT = 3;
+
 export const FINDING_LABELS = Object.freeze({
   cascade: "Word spread",
   "tipping-point": "Sudden jump",
@@ -147,7 +149,9 @@ export function renderFindings(state, handlers) {
   const view = state && state.view;
   const demo = view && view.fixture;
   title.append(el("p", null, payload
-    ? findings.length + " pattern" + (findings.length === 1 ? "" : "s") + " found in this practice run"
+    ? findings.length > INITIAL_FINDING_LIMIT
+      ? `${findings.length} patterns found. The three clearest patterns appear first; open the rest for more.`
+      : findings.length + " pattern" + (findings.length === 1 ? "" : "s") + " found in this practice run"
     : "See what stood out in the run and open the activity behind each pattern."));
   head.append(title);
 
@@ -183,7 +187,15 @@ export function renderFindings(state, handlers) {
       bar.append(chip);
     }
     wrap.append(bar);
-    for (const finding of findings) wrap.append(renderFinding(finding, state, options));
+    const visible = findings.slice(0, INITIAL_FINDING_LIMIT);
+    for (const finding of visible) wrap.append(renderFinding(finding, state, options));
+    const remaining = findings.slice(INITIAL_FINDING_LIMIT);
+    if (remaining.length) {
+      const more = el("details", "find-more-patterns");
+      more.append(el("summary", null, `Show ${remaining.length} more pattern${remaining.length === 1 ? "" : "s"}`));
+      for (const finding of remaining) more.append(renderFinding(finding, state, options));
+      wrap.append(more);
+    }
   } else if (payload && !data.loading) {
     const empty = el("div", "find-empty");
     empty.append(el("strong", null, "No clear patterns showed up in this run."));

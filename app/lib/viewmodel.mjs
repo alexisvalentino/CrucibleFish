@@ -35,7 +35,7 @@ function capabilitiesFor({ graph, ticks, events }) {
   };
 }
 
-function build({ manifest, brief, population, graph, metrics, findings, threads, critique, eventCount, events, ensemble, publicResearch, decisionReview }) {
+function build({ manifest, brief, population, graph, metrics, findings, threads, critique, eventCount, events, publicResearch }) {
   const histories = new Map();
   for (const event of events || []) {
     if (event.type !== "agent.state_changed" || !event.actor) continue;
@@ -88,6 +88,7 @@ function build({ manifest, brief, population, graph, metrics, findings, threads,
     ticks: manifest.ticks || { completed: 0, planned: 0 },
     config: manifest.config || {},
     usage: manifest.usage || {},
+    budget: manifest.budget || null,
     brief: {
       startupName: brief?.startupName || "",
       decisionFocus: brief?.decisionFocus || "idea",
@@ -123,17 +124,13 @@ function build({ manifest, brief, population, graph, metrics, findings, threads,
     findings: Array.isArray(findings)
       ? findings.map(humanizeFinding)
       : (Array.isArray(findings?.findings) ? findings.findings.map(humanizeFinding) : null),
-    // A branch names its parent; a run with an ensemble carries its range.
+    // A branch names the saved run it came from.
     branch: manifest.parentRunId
       ? { parentRunId: manifest.parentRunId, forkTick: manifest.forkTick ?? null, label: manifest.branch?.label || "", interventions: manifest.branch?.interventions || [] }
-      : null,
-    ensemble: ensemble
-      ? { count: ensemble.count, horizon: ensemble.horizon, createdAt: ensemble.createdAt, headline: ensemble.headline || {}, ticks: ensemble.ticks || [], cohorts: ensemble.cohorts || [], cohortTicks: ensemble.cohortTicks || [], scenario: ensemble.scenario || null, pairedComparison: ensemble.pairedComparison || null }
       : null,
     // Public web context is included only when a founder saved a citation
     // snapshot. It is separate from agent events and never changes the verdict.
     publicResearch: publicResearch || null,
-    decisionReview: decisionReview || null,
     threads: threads || [],
     critique: critique || null,
     eventCount: eventCount ?? 0,

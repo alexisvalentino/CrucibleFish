@@ -1,0 +1,10 @@
+{
+  "startupName": "Sample Budget Meal Planner (Live Cost Fixture)",
+  "oneLinePitch": "A mobile app that creates a weekly meal plan and grocery list from a household budget and dietary preferences.",
+  "targetCustomer": "Filipino households that plan weekly meals and grocery shopping",
+  "targetGeography": "Philippines",
+  "proposedPricing": "PHP 99 per month",
+  "currentPlan": "Budget-aware weekly meal plan\nEditable grocery list\nShared household plan",
+  "currentWorkaround": "Spreadsheets, family chat messages, and recipe websites",
+  "firstUsefulTask": "Create a week of meals and a grocery list that fit a stated household budget."
+}

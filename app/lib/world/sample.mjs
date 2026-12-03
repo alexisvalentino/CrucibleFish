@@ -4,11 +4,17 @@
 // sampler to reason about. Everything here is a pure function of the seed.
 
 import { createRng } from "../engine/rng.mjs";
+import { GLOBAL_SYNTHETIC_MARKET } from "./markets/global-synthetic.mjs";
+import { PHILIPPINES_MARKET } from "./markets/philippines.mjs";
 
-const FIRST = ["Paolo", "Cheska", "Miguel", "Andrea", "Luis", "Beatriz", "Gabriel", "Rafael", "Sofia", "Diego", "Carla", "Nicole", "Marco", "Bianca", "Jasmine", "Adrian", "Katrina", "Enzo", "Patricia", "Joaquin", "Rina", "Tomas", "Alma", "Ben", "Cora", "Dante"];
-const LAST = ["Santos", "Cruz", "Ramos", "Garcia", "Lim", "Aquino", "Reyes", "Bautista", "Ocampo", "Villanueva", "Mendoza", "Torres", "Navarro", "Salazar", "Domingo"];
-const CITIES = ["BGC, Taguig", "Ortigas, Pasig", "Quezon City", "Makati", "Marikina", "Cebu City", "Mandaluyong", "Alabang, Muntinlupa", "Pasay", "Davao City", "Iloilo City", "Baguio"];
-const OCCUPATIONS = ["Product designer", "Call center team lead", "Freelance photographer", "Bank analyst", "Restaurant supervisor", "Software engineer", "Online seller", "Nurse", "Teacher", "Operations manager", "Logistics coordinator", "Architect"];
+const MARKETS = Object.freeze({
+  "global-synthetic": GLOBAL_SYNTHETIC_MARKET,
+  philippines: PHILIPPINES_MARKET,
+});
+const FIRST = GLOBAL_SYNTHETIC_MARKET.firstNames;
+const LAST = GLOBAL_SYNTHETIC_MARKET.lastNames;
+const CITIES = GLOBAL_SYNTHETIC_MARKET.cities;
+const OCCUPATIONS = GLOBAL_SYNTHETIC_MARKET.occupations;
 
 const clamp01 = (value) => Math.min(1, Math.max(0, value));
 
@@ -28,24 +34,28 @@ function slotsFor(segments, count) {
  * Builds `count` agents with a documented, exact segment mix and unique names.
  * Segment traits drive the agent's traits, so a population is reproducible.
  */
-export function buildPopulation({ seed = 1, count = 100, segments, cities = CITIES, sampling = null } = {}) {
+export function buildPopulation({ seed = 1, count = 100, segments, cities = null, sampling = null } = {}) {
   if (!Array.isArray(segments) || !segments.length) throw new Error("buildPopulation needs at least one segment.");
-  if (!Array.isArray(cities)) throw new Error("buildPopulation cities must be a list.");
+  if (cities !== null && !Array.isArray(cities)) throw new Error("buildPopulation cities must be a list.");
+  const market = MARKETS[sampling?.marketId] || GLOBAL_SYNTHETIC_MARKET;
+  const cityList = cities ?? (Array.isArray(sampling?.cities) ? sampling.cities : market.cities);
+  const firstNames = market.firstNames || FIRST;
+  const lastNames = market.lastNames || LAST;
   const rng = createRng(seed, "population/agents");
   const slots = rng.shuffle(slotsFor(segments, count));
   const usedNames = new Set();
 
   const agents = slots.map((segment, index) => {
-    let name = `${rng.pick(FIRST)} ${rng.pick(LAST)}`;
+    let name = `${rng.pick(firstNames)} ${rng.pick(lastNames)}`;
     let guard = 0;
     while (usedNames.has(name.toLowerCase()) && guard < 80) {
-      name = `${rng.pick(FIRST)} ${String.fromCharCode(65 + rng.int(26))}. ${rng.pick(LAST)}`;
+      name = `${rng.pick(firstNames)} ${String.fromCharCode(65 + rng.int(26))}. ${rng.pick(lastNames)}`;
       guard += 1;
     }
     usedNames.add(name.toLowerCase());
     const jitter = () => rng.gaussian(0, 0.07);
     const base = segment.traits || {};
-    const city = cities.length ? rng.pick(cities) : "";
+    const city = cityList.length ? rng.pick(cityList) : "";
     const location = city ? " in " + city : "";
     return {
       id: `a${String(index + 1).padStart(3, "0")}`,
@@ -54,7 +64,7 @@ export function buildPopulation({ seed = 1, count = 100, segments, cities = CITI
         name,
         ageBand: `${25 + rng.int(30)}`,
         city,
-        occupation: rng.pick(segment.occupations?.length ? segment.occupations : OCCUPATIONS),
+        occupation: rng.pick(segment.occupations?.length ? segment.occupations : market.occupations || OCCUPATIONS),
         budgetBand: segment.budgetBand || "mid",
         incumbents: [...(segment.incumbents || [])],
       },

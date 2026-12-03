@@ -36,6 +36,7 @@ export async function runConnector(mod, query, context) {
       status: result?.status || okStatus(0),
     };
   } catch (error) {
+    if (error?.code === "BUDGET_EXCEEDED") throw error;
     return { id: mod.meta.id, tier: mod.meta.tier, items: [], series: [], status: failedStatus(error) };
   }
 }

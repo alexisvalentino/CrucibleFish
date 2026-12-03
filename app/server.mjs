@@ -4,7 +4,9 @@ import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { APP_ROOT, REPO_ROOT, env } from "./lib/env.mjs";
-import { normalizeOpenAIConfig, openAIWebSearchAvailable, requestOpenAIWebSearch, requestOpenAIDecisions, streamChat, listProviderModels, requestJson } from "./lib/openai.mjs";
+import { normalizeOpenAIConfig, openAIWebSearchAvailable, requestOpenAIWebSearch, streamChat, listProviderModels, requestJson } from "./lib/openai.mjs";
+import { calculateModelCost, createBudgetGate } from "./lib/budget/gate.mjs";
+import { DEFAULT_JOB_MODELS } from "./lib/budget/model-prices.mjs";
 import { validateStartupInput } from "./lib/brief.mjs";
 import { discoverIntake, DISCOVERY_SYSTEM_PROMPT, buildDiscoveryPrompt, DISCOVERY_SCHEMA } from "./lib/discover.mjs";
 import { createRunStore } from "./lib/runstore.mjs";
@@ -30,7 +32,6 @@ import { createFirecrawlSearchConnector, requestFirecrawlSearch } from "./lib/si
 import { createTapeFetch, tapeFor, tapes, DEMO_TAPE_NOTE } from "./lib/signals/demo.mjs";
 import { actionPlanFor, backfillFindingTicks, detectFindings, FINDINGS_VERSION, humanizeFinding } from "./lib/analyst/findings.mjs";
 import { planTriage, triageSentence } from "./lib/analyst/triage.mjs";
-import { DECISION_REVIEW_QUESTIONS, decisionReviewInput, normalizeDecisionReview } from "./lib/analyst/decision-review.mjs";
 import { MAX_FILE_BYTES, parseFounderFile } from "./lib/signals/founderfile.mjs";
 import { createGuardedFetch } from "./lib/signals/safety.mjs";
 import { createAnalyst, localAnswer } from "./lib/analyst/answer.mjs";
@@ -71,7 +72,9 @@ export function resolvePlan({ preset = "standard", policy = "rule", agents, tick
     decisionBatch: boundedInt(decisionBatch, base.decisionBatch, 5, 60),
     ceiling: boundedInt(ceiling, base.ceiling, 0, 2000),
   };
-  return { ...resolved, ...estimateCalls(resolved) };
+  const estimate = estimateCalls(resolved);
+  const perCall = calculateModelCost(DEFAULT_JOB_MODELS.swarm, { inputTokens: 10_000, outputTokens: 4_000 }) || 0;
+  return { ...resolved, ...estimate, estimatedCostUsd: Number((estimate.estimatedCalls * perCall).toFixed(4)) };
 }
 
 /**
@@ -99,6 +102,27 @@ function settingsFrom(body = {}) {
   return {
     apiKey: clean(body.settings?.apiKey, 500), model: clean(body.settings?.model, 120),
     fastModel: clean(body.settings?.fastModel, 120), baseUrl: clean(body.settings?.baseUrl, 600),
+    models: Object.fromEntries(Object.keys(DEFAULT_JOB_MODELS).map((job) => [job, clean(body.settings?.models?.[job], 120)]).filter(([, model]) => model)),
+  };
+}
+function estimateInputTokens(value) { return Math.ceil(Buffer.byteLength(JSON.stringify(value ?? ""), "utf8") / 2); }
+function configuredBudgetLimits() {
+  const number = (key, fallback) => {
+    const raw = env(key);
+    if (!String(raw || "").trim()) return fallback;
+    const value = Number(raw);
+    return Number.isFinite(value) && value >= 0 ? value : fallback;
+  };
+  return {
+    runUsd: number("RUN_COST_CAP_USD", 2),
+    dayUsd: number("OPENAI_DAILY_CAP_USD", 6),
+    monthUsd: number("OPENAI_MONTHLY_CAP_USD", 60),
+    runTokens: number("OPENAI_RUN_TOKEN_CAP", 5_000_000),
+    firecrawlRunCredits: number("FIRECRAWL_RUN_CREDIT_CAP", 10),
+    firecrawlMonthCredits: number("FIRECRAWL_MONTHLY_CREDIT_CAP", 30),
+    requestsPerMinute: number("OPENAI_REQUESTS_PER_MINUTE", 30),
+    firecrawlRequestsPerMinute: number("FIRECRAWL_REQUESTS_PER_MINUTE", 10),
+    concurrency: number("PROVIDER_CONCURRENCY", 2),
   };
 }
 async function readJson(req) {
@@ -143,6 +167,13 @@ export function createAppServer(options = {}) {
   const store = options.store || createRunStore(runsDir);
   const evidenceRoot = options.evidenceDir || path.join(REPO_ROOT, "data", "evidence");
   const evidence = createEvidenceStore({ rootDir: evidenceRoot });
+  const budgetGate = options.budgetGate || createBudgetGate({
+    ledgerPath: options.budgetLedgerPath || path.join(runsDir, "budget-ledger.json"),
+    limits: options.budgetLimits || configuredBudgetLimits(),
+    // Injected request functions are test doubles; production models without a
+    // published price row always fail closed before a network request.
+    allowUnpricedModels: Boolean(options.requestJson || options.streamChat || options.webSearchRequest),
+  });
   // Injected in tests so a collection pass never touches the network.
   const signalFetch = options.signalFetch || createGuardedFetch();
   const chatCompletion = options.streamChat || streamChat;
@@ -152,8 +183,40 @@ export function createAppServer(options = {}) {
   const webSearchRequest = options.webSearchRequest || requestOpenAIWebSearch;
   const firecrawlSearchRequest = options.firecrawlSearchRequest || requestFirecrawlSearch;
   const firecrawlApiKey = options.firecrawlApiKey ?? env("FIRECRAWL_API_KEY");
-  const decisionRequest = options.decisionRequest || requestOpenAIDecisions;
-  const decisionsApiKey = options.decisionsApiKey ?? (env("OPENAI_DECISIONS_API_KEY") || env("OPENAI_API_KEY"));
+  const gatedJson = (requestOptions, { runId = `request-${randomUUID()}`, job = "followup" } = {}) => {
+    const config = normalizeOpenAIConfig(requestOptions.settings);
+    const model = requestOptions.model || config.models[job] || config.model;
+    return budgetGate.execute({
+      provider: "openai", runId, job, model,
+      estimatedInputTokens: estimateInputTokens({ system: requestOptions.system, prompt: requestOptions.prompt, schema: requestOptions.schema }),
+      maxOutputTokens: requestOptions.maxTokens ?? 12000,
+      request: (hooks) => policyRequest({ ...requestOptions, ...hooks }),
+    });
+  };
+  const gatedChat = (requestOptions, { runId = `chat-${randomUUID()}`, job = "followup" } = {}) => {
+    const config = normalizeOpenAIConfig(requestOptions.settings);
+    const model = config.models[job] || config.fastModel || config.model;
+    return budgetGate.execute({
+      provider: "openai", runId, job, model,
+      estimatedInputTokens: estimateInputTokens({ system: requestOptions.system, messages: requestOptions.messages }),
+      maxOutputTokens: requestOptions.maxTokens ?? 2200,
+      request: (hooks) => chatCompletion({ ...requestOptions, ...hooks }),
+    });
+  };
+  const gatedWebSearch = ({ settings, model, query, limit, runId = `research-${randomUUID()}` }) => budgetGate.execute({
+    provider: "openai", runId, job: "intake", model,
+    estimatedInputTokens: 8_000 + estimateInputTokens(query), maxOutputTokens: 1_200,
+    fixedCostUsd: 0.01, // OpenAI web search: US$10 per 1,000 calls, plus tokens.
+    request: (hooks) => webSearchRequest({ settings, model, query, limit, ...hooks }),
+  });
+  const gatedFirecrawlSearch = ({ apiKey, query, limit, location, country, runId }) => {
+    const requestedPages = Math.min(5, Math.max(1, Math.trunc(Number(limit) || 5)));
+    const searchCredits = 2 * Math.ceil(requestedPages / 10) + requestedPages;
+    return budgetGate.execute({
+      provider: "firecrawl", runId, firecrawlCredits: searchCredits,
+      request: (hooks) => firecrawlSearchRequest({ apiKey, query, limit: requestedPages, location, country, ...hooks }),
+    });
+  };
   const runs = new Map();
   const ownerInstanceId = randomUUID();
   activeServerInstances.add(ownerInstanceId);
@@ -227,13 +290,14 @@ export function createAppServer(options = {}) {
   };
 
   /** One policy factory, so a new run and a fork cannot drift apart. */
-  const policyFor = (policyName, { providerSettings, providerConfig, decisionBatch, ceiling, signal }) => {
-    const model = providerConfig?.fastModel || providerConfig?.model;
+  const policyFor = (policyName, { runId, providerSettings, providerConfig, decisionBatch, ceiling, signal }) => {
+    const model = providerConfig?.models?.swarm || providerConfig?.fastModel || providerConfig?.model;
+    const runRequest = (requestOptions) => gatedJson(requestOptions, { runId, job: "swarm" });
     if (policyName === "hybrid") {
-      return createHybridPolicy({ requestJson: policyRequest, settings: providerSettings, model, batchSize: decisionBatch, ceiling, signal });
+      return createHybridPolicy({ requestJson: runRequest, settings: providerSettings, model, batchSize: decisionBatch, ceiling, signal });
     }
     if (policyName === "llm") {
-      return createModelPolicy({ requestJson: policyRequest, settings: providerSettings, model, batchSize: decisionBatch, ceiling, composePosts: true, signal });
+      return createModelPolicy({ requestJson: runRequest, settings: providerSettings, model, batchSize: decisionBatch, ceiling, composePosts: true, signal });
     }
     return createRulePolicy();
   };
@@ -241,16 +305,18 @@ export function createAppServer(options = {}) {
   /** Ends a run that threw, leaving what was already written readable. */
   const failRun = async (run, id, error) => {
     run.abortController?.abort();
-    const usage = { calls: run.policy?.calls ?? 0, promptTokens: 0, completionTokens: 0, costUsd: null };
+    const budget = await budgetGate.summary(id).catch(() => ({ calls: 0, promptTokens: 0, completionTokens: 0, totalTokens: 0, costUsd: 0, estimatedCostUsd: 0, firecrawlCredits: 0, costSource: "none", byModel: {} }));
+    const usage = { ...budget, calls: Math.max(run.policy?.calls ?? 0, budget.calls) };
+    const savedBudget = { ...(run.budget || {}), finalCostUsd: budget.costUsd, firecrawlCredits: budget.firecrawlCredits };
     const degradedTicks = run.engine?.events?.filter((item) => item.type === "policy.degraded").length ?? 0;
     if (run.cancelled) {
       run.status = "cancelled";
-      await store.writeManifest(id, { status: "cancelled", usage, degradedTicks }).catch(() => {});
+      await store.writeManifest(id, { status: "cancelled", usage, budget: savedBudget, degradedTicks }).catch(() => {});
     } else {
       run.status = "error";
       const message = clean(error.message, 800) || "The run could not finish.";
       emit(run, { phase: "error", error: message });
-      await store.writeManifest(id, { status: "error", error: message, usage, degradedTicks }).catch(() => {});
+      await store.writeManifest(id, { status: "error", error: message, usage, budget: savedBudget, degradedTicks }).catch(() => {});
     }
     for (const subscriber of run.subscribers) subscriber.end();
     run.subscribers.clear();
@@ -289,13 +355,15 @@ export function createAppServer(options = {}) {
 
     const metrics = { ticks: series, summary: summariseSeries(series, engine.events, agentCount) };
     await store.writeMetrics(id, metrics);
-    const calls = policy.calls ?? 0;
+    const costSummary = await budgetGate.summary(id);
+    const calls = Math.max(policy.calls ?? 0, costSummary.calls);
     const degradedTicks = engine.events.filter((event) => event.type === "policy.degraded").length;
-    await store.writeManifest(id, { usage: { calls, promptTokens: 0, completionTokens: 0, costUsd: null }, degradedTicks });
+    const savedBudget = { ...(run.budget || {}), finalCostUsd: costSummary.costUsd, firecrawlCredits: costSummary.firecrawlCredits };
+    await store.writeManifest(id, { usage: { ...costSummary, calls }, budget: savedBudget, degradedTicks });
 
     if (run.cancelled) {
       run.status = "cancelled";
-      await store.writeManifest(id, { status: "cancelled", ticks: { completed: series.length, planned: ticks } });
+      await store.writeManifest(id, { status: "cancelled", budget: savedBudget, ticks: { completed: series.length, planned: ticks } });
       emit(run, { phase: "error", error: "Cancelled. The days already written stay readable." });
       run.engine = null;
       run.providerSettings = null;
@@ -322,8 +390,10 @@ export function createAppServer(options = {}) {
       if (route === "/api/config" && req.method === "GET") return send(res, 200, {
         hasServerOpenAIKey: Boolean(env("OPENAI_API_KEY")),
         hasFirecrawlKey: Boolean(firecrawlApiKey),
-        hasDecisionsKey: Boolean(decisionsApiKey),
-        defaultModel: env("OPENAI_MODEL") || "gpt-4o", defaultFastModel: env("OPENAI_FAST_MODEL") || "gpt-4o-mini",
+        defaultModel: normalizeOpenAIConfig().model,
+        defaultFastModel: normalizeOpenAIConfig().fastModel,
+        models: normalizeOpenAIConfig().models,
+        budgetLimits: budgetGate.limits,
       });
       if (route === "/api/intake/discover" && req.method === "POST") {
         const body = await readJson(req);
@@ -331,12 +401,12 @@ export function createAppServer(options = {}) {
         const config = normalizeOpenAIConfig(settings);
         const enrich = config.apiKey ? async (text) => {
           try {
-            return await requestJson({
+            return await gatedJson({
               settings, model: config.fastModel, system: DISCOVERY_SYSTEM_PROMPT,
               prompt: buildDiscoveryPrompt(text), schema: DISCOVERY_SCHEMA,
               schemaName: "startup_discovery", maxTokens: 1800, temperature: 0.2,
-            });
-          } catch { return null; }
+            }, { runId: `intake-${randomUUID()}`, job: "intake" });
+          } catch (error) { if (error?.code === "BUDGET_EXCEEDED") throw error; return null; }
         } : null;
         const result = await intakeDiscovery({ name: clean(body.name, 100), websiteUrl: clean(body.websiteUrl, 600) }, { enrich });
         return send(res, 200, result);
@@ -394,11 +464,12 @@ export function createAppServer(options = {}) {
         if (includeWebSearch && !firecrawlApiKey && !openAIAvailable) {
           return send(res, 503, { error: "Searching the wider web needs a Firecrawl server key or an OpenAI key in Settings. Free public sources still work." });
         }
+        const researchScope = `research-${randomUUID()}`;
         const firecrawlConnector = includeWebSearch && firecrawlApiKey ? createFirecrawlSearchConnector({
           apiKey: firecrawlApiKey,
           request: async ({ apiKey, query, limit, location, country }) => {
             const cacheKey = `firecrawl-search:v1:${country}:${location}:${query}`;
-            const cached = await evidence.cached(cacheKey, () => firecrawlSearchRequest({ apiKey, query, limit, location, country }));
+            const cached = await evidence.cached(cacheKey, () => gatedFirecrawlSearch({ apiKey, query, limit, location, country, runId: researchScope }));
             return cached.value;
           },
         }) : null;
@@ -407,12 +478,7 @@ export function createAppServer(options = {}) {
           apiKey: providerConfig.apiKey,
           request: async ({ query, limit }) => {
             const cacheKey = `web-search:v1:${providerConfig.fastModel}:${query}`;
-            const cached = await evidence.cached(cacheKey, () => webSearchRequest({
-              settings,
-              model: providerConfig.fastModel,
-              query,
-              limit,
-            }));
+            const cached = await evidence.cached(cacheKey, () => gatedWebSearch({ settings, model: providerConfig.models.intake, query, limit, runId: researchScope }));
             return cached.value;
           },
         }) : null;
@@ -433,7 +499,7 @@ export function createAppServer(options = {}) {
             brief: outcome.brief,
           });
         } catch (error) {
-          return send(res, 502, { error: clean(error.message, 400) || "The signals could not be collected." });
+          return send(res, error.status || 502, { error: clean(error.message, 400) || "The signals could not be collected." });
         }
       }
       if (route === "/api/signals/tapes" && req.method === "GET") {
@@ -602,6 +668,15 @@ export function createAppServer(options = {}) {
         if (policyName !== "rule" && !providerConfig.apiKey) {
           return send(res, 503, { error: "This AI-assisted run needs a key from your AI service. Add it under AI settings, or choose the free simple run." });
         }
+        const estimateModel = providerConfig.models.swarm;
+        const estimatedCostPerCall = policyName === "rule" ? 0 : budgetGate.estimate({ model: estimateModel, inputTokens: 10_000, outputTokens: 4_000 });
+        if (policyName !== "rule" && estimatedCostPerCall === null) {
+          return send(res, 400, { error: `The selected swarm model “${estimateModel}” has no price row. Add its current rates to app/lib/budget/model-prices.mjs before using it.` });
+        }
+        const estimatedCostUsd = Number((requested.estimatedCalls * (estimatedCostPerCall || 0)).toFixed(4));
+        if (estimatedCostUsd > budgetGate.limits.runUsd) {
+          return send(res, 429, { error: `This run is estimated at US$${estimatedCostUsd}, above the US$${budgetGate.limits.runUsd} per-run cap. Choose a smaller preset or a lower-cost model.` });
+        }
         const ceiling = requested.ceiling;
         const decisionBatch = requested.decisionBatch;
         const id = randomUUID();
@@ -639,7 +714,14 @@ export function createAppServer(options = {}) {
           ownerPid: process.pid, ownerInstanceId,
           parentRunId: null, forkTick: null, seed,
           ticks: { completed: 0, planned: ticks },
-          config: { preset: requested.preset, policy: policyName, inputMode, model: policyName === "rule" ? null : providerConfig.model, fastModel: providerConfig.fastModel, agentCount, decisionBatch, callCeiling: policyName === "rule" ? 0 : ceiling, initialReach },
+          config: { preset: requested.preset, policy: policyName, inputMode, model: policyName === "rule" ? null : providerConfig.model, fastModel: providerConfig.fastModel, models: providerConfig.models, agentCount, decisionBatch, callCeiling: policyName === "rule" ? 0 : ceiling, initialReach },
+          budget: {
+            estimatedCostUsd,
+            costCapUsd: budgetGate.limits.runUsd,
+            firecrawlCreditCap: budgetGate.limits.firecrawlRunCredits,
+            firecrawlCredits: 0,
+            finalCostUsd: null,
+          },
           inputMode,
           ...(customerSummary ? {
             customerData: {
@@ -649,12 +731,12 @@ export function createAppServer(options = {}) {
               ...(customerSummary.featureUsage ? { featureUsage: customerSummary.featureUsage } : {}),
             },
           } : {}),
-          usage: { calls: 0, promptTokens: 0, completionTokens: 0, costUsd: null },
+          usage: { calls: 0, promptTokens: 0, completionTokens: 0, totalTokens: 0, costUsd: 0, estimatedCostUsd: 0, firecrawlCredits: 0, costSource: "none", byModel: {} },
           // The band every day's rates are anchored to, with its own honesty flag.
           referenceClass: { id: reference.id, label: reference.label, assumptionOnly: reference.assumptionOnly, measured: reference.measured || [] },
           evidenceDigest: null, scorecard: null,
         };
-        const run = { id, status: "running", input: brief, inputMode, createdAt, result: null, events: [], subscribers: new Set(), cancelled: false, providerSettings, engine: null, abortController: new AbortController(), policy: null, signals: [] };
+        const run = { id, status: "running", input: brief, inputMode, createdAt, result: null, events: [], subscribers: new Set(), cancelled: false, providerSettings, budget: manifest.budget, engine: null, abortController: new AbortController(), policy: null, signals: [] };
         runs.set(id, run);
 
         // The run is readable the moment the id is returned; only the days are
@@ -676,7 +758,7 @@ export function createAppServer(options = {}) {
             // A signal submitted before the run reached this day is honoured now.
             for (const queued of run.signals.splice(0, run.signals.length)) engine.injectSignal(queued);
             if (inputMode !== "customer-data") seedLaunch(engine, { share: initialReach });
-            const policy = policyFor(policyName, { providerSettings, providerConfig, decisionBatch, ceiling, signal: run.abortController.signal });
+            const policy = policyFor(policyName, { runId: id, providerSettings, providerConfig, decisionBatch, ceiling, signal: run.abortController.signal });
             run.policy = policy;
             const snapshotEvery = boundedInt(body.config?.snapshotEvery, 1, 0, 60);
             await driveRun({ run, engine, policy, id, ticks, startTick: 0, series: [], agentCount, flushed: 0, snapshotEvery });
@@ -685,7 +767,7 @@ export function createAppServer(options = {}) {
           }
         });
 
-        return send(res, 202, { id, status: "running", policy: policyName, ticks, agents: agentCount, calls: 0 });
+        return send(res, 202, { id, status: "running", policy: policyName, ticks, agents: agentCount, calls: 0, budget: { estimatedCostUsd, costCapUsd: budgetGate.limits.runUsd } });
       }
 
       // ── Phase 5 · branches and ensembles ──────────────────────────────────
@@ -752,7 +834,25 @@ export function createAppServer(options = {}) {
           return send(res, 400, { error: clean(error.message, 400) || "That fork is not possible." });
         }
 
-        const run = { id: fork.id, status: "running", input: fork.brief, inputMode: fork.manifest.inputMode || fork.manifest.config?.inputMode || "synthetic", createdAt: fork.manifest.createdAt, result: null, events: [], subscribers: new Set(), cancelled: false, providerSettings, engine: null, abortController: new AbortController(), policy: null, signals: [] };
+        const forkPlan = resolvePlan({
+          policy: policyName,
+          agents: parent.config?.agentCount || 10,
+          ticks: Math.max(1, (parent.ticks?.planned ?? 1) - Number(body.tick || 0)),
+          decisionBatch: parent.config?.decisionBatch,
+          ceiling: parent.config?.callCeiling,
+        });
+        const forkCostPerCall = policyName === "rule" ? 0 : budgetGate.estimate({ model: providerConfig.models.swarm, inputTokens: 10_000, outputTokens: 4_000 });
+        const forkBudget = {
+          estimatedCostUsd: forkCostPerCall === null ? null : Number((forkPlan.estimatedCalls * (forkCostPerCall || 0)).toFixed(4)),
+          costCapUsd: budgetGate.limits.runUsd,
+          firecrawlCreditCap: budgetGate.limits.firecrawlRunCredits,
+          firecrawlCredits: 0,
+          finalCostUsd: null,
+        };
+        fork.manifest.budget = forkBudget;
+        fork.manifest.usage = { calls: 0, promptTokens: 0, completionTokens: 0, totalTokens: 0, costUsd: 0, estimatedCostUsd: 0, firecrawlCredits: 0, costSource: "none", byModel: {} };
+        await store.writeManifest(fork.id, { budget: forkBudget, usage: fork.manifest.usage });
+        const run = { id: fork.id, status: "running", input: fork.brief, inputMode: fork.manifest.inputMode || fork.manifest.config?.inputMode || "synthetic", createdAt: fork.manifest.createdAt, result: null, events: [], subscribers: new Set(), cancelled: false, providerSettings, budget: forkBudget, engine: null, abortController: new AbortController(), policy: null, signals: [] };
         runs.set(fork.id, run);
         const ticks = fork.manifest.ticks?.planned ?? fork.manifest.ticks?.completed ?? 0;
 
@@ -760,7 +860,7 @@ export function createAppServer(options = {}) {
           try {
             const engine = createForkEngine(fork);
             run.engine = engine;
-            const policy = policyFor(policyName, { providerSettings, providerConfig, decisionBatch: parent.config?.decisionBatch, ceiling: parent.config?.callCeiling, signal: run.abortController.signal });
+            const policy = policyFor(policyName, { runId: fork.id, providerSettings, providerConfig, decisionBatch: parent.config?.decisionBatch, ceiling: parent.config?.callCeiling, signal: run.abortController.signal });
             run.policy = policy;
             await driveRun({
               run, engine, policy, id: fork.id, ticks,
@@ -779,7 +879,7 @@ export function createAppServer(options = {}) {
         return send(res, 202, {
           id: fork.id, parentRunId: parentId, forkTick: fork.manifest.forkTick,
           status: "running", policy: policyName, ticks, agents: fork.agentCount,
-          interventions: fork.interventions,
+          interventions: fork.interventions, budget: { estimatedCostUsd: forkBudget.estimatedCostUsd, costCapUsd: forkBudget.costCapUsd },
         });
       }
 
@@ -866,7 +966,13 @@ export function createAppServer(options = {}) {
       }
       if (route === "/api/settings/test" && req.method === "POST") {
         const body = await readJson(req);
-        const models = await (options.listProviderModels || listProviderModels)({ settings: settingsFrom(body) });
+        const settings = settingsFrom(body);
+        const config = normalizeOpenAIConfig(settings);
+        const modelLister = options.listProviderModels || listProviderModels;
+        const models = await budgetGate.execute({
+          provider: "openai", runId: `settings-${randomUUID()}`, model: config.model, job: "followup",
+          request: (hooks) => modelLister({ settings, ...hooks }),
+        });
         return send(res, 200, { ok: true, models });
       }
       const signalMatch = route.match(/^\/api\/runs\/([^/]+)\/signal$/);
@@ -1003,39 +1109,6 @@ export function createAppServer(options = {}) {
         return send(res, 200, triage);
       }
 
-      const decisionReviewMatch = route.match(/^\/api\/runs\/([^/]+)\/decision-review$/);
-      if (decisionReviewMatch && req.method === "POST") {
-        const id = segment(decisionReviewMatch[1]);
-        if (!validId(id)) return send(res, 400, { error: "Invalid run id." });
-        if (EXAMPLE_IDS.includes(id)) await ensureExamples();
-        await readJson(req); // Always review the saved run, never caller-supplied results.
-        const run = await store.readRun(id).catch(() => null);
-        if (!run?.manifest) return send(res, 404, { error: "Run not found." });
-        if (run.manifest.status !== "complete") return send(res, 409, { error: "Finish the simulation before reviewing its recommendation." });
-        if (run.manifest.demo || run.manifest.fixture) return send(res, 400, { error: "The optional AI review is for completed saved runs, not example reports." });
-        if (!decisionsApiKey) return send(res, 503, { error: "Add an OpenAI API key to the server to run this optional review." });
-
-        const stored = run.findings;
-        const reusable = stored?.findings && stored.runStatus === "complete" && stored.version === FINDINGS_VERSION;
-        const findings = reusable
-          ? backfillFindingTicks(stored.findings, run.events).map((finding) => ({ ...humanizeFinding(finding), ...actionPlanFor(finding) }))
-          : detectFindings(run).map((finding) => ({ ...humanizeFinding(finding), ...actionPlanFor(finding) }));
-        const triage = planTriage({ run: { ...run, findings }, brief: run.brief || {} });
-        triage.sentence = triageSentence(triage);
-        try {
-          const response = await decisionRequest({
-            apiKey: decisionsApiKey,
-            input: decisionReviewInput(run, triage),
-            questions: DECISION_REVIEW_QUESTIONS,
-          });
-          const review = normalizeDecisionReview(response);
-          await store.writeDecisionReview(id, review);
-          return send(res, 200, { review });
-        } catch (error) {
-          return send(res, error.status || 502, { error: clean(error.message, 320) || "The optional AI review could not be completed. The simulation verdict is unchanged." });
-        }
-      }
-
       if (route === "/api/analyst" && req.method === "POST") {
         const body = await readJson(req);
         const id = clean(body.runId, 80);
@@ -1068,7 +1141,7 @@ export function createAppServer(options = {}) {
               sendEvent({ done: true, local: "Answered locally from this run's log (no model configured).", citations: answer.citations });
             });
           }
-          const analyst = createAnalyst({ requestJson: policyRequest, settings: settingsFrom(body), model: config.fastModel || config.model });
+          const analyst = createAnalyst({ requestJson: (requestOptions) => gatedJson(requestOptions, { runId: id, job: "followup" }), settings: settingsFrom(body), model: config.models.followup || config.fastModel || config.model });
           try {
             const answer = await analyst.answer({ question, run, evidence: evidenceItems, tick });
             return stream((sendEvent) => {
@@ -1120,7 +1193,7 @@ RUN CONTEXT (JSON): ${JSON.stringify({
         let closed = false;
         res.on("close", () => { closed = true; });
         try {
-          const completion = await chatCompletion({ settings: settingsFrom(body), system, messages, onText: (text) => { if (!closed) event(res, { t: text }); } });
+          const completion = await gatedChat({ settings: settingsFrom(body), system, messages, onText: (text) => { if (!closed) event(res, { t: text }); } }, { runId: id || `legacy-chat-${randomUUID()}`, job: "followup" });
           if (!closed) event(res, { done: true, truncated: completion.truncated, usage: completion.usage, legacy: true });
         } catch (error) {
           if (!closed) event(res, { error: clean(error.message, 500) || "The analyst could not answer." });

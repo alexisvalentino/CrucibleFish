@@ -72,7 +72,7 @@ function productSearch(brief = {}, terms = []) {
 }
 
 function searchForWeb(search, audience = "", geography = "") {
-  return [search, audience && `for ${audience}`, geography && `in ${geography}`, "alternatives competitors pricing"]
+  return [search, audience && `for ${audience}`, geography && `in ${geography}`, "reviews complaints problems current alternatives competitor pricing"]
     .filter(Boolean).join(" ").slice(0, 300);
 }
 
@@ -111,6 +111,11 @@ export function buildQueryPlan(brief = {}, { maxArticles = 3 } = {}) {
   const storefront = CURRENCY_COUNTRY[String(currency || "").toUpperCase()] || COUNTRY_CODES[country]?.toLowerCase() || "us";
 
   const search = productSearch(brief, terms) || (phrases.length ? phrases[0] : terms.slice(0, 2).join(" "));
+  const painTerms = [...new Set([
+    ...phrases,
+    ...termsFrom({ oneLinePitch: brief.currentWorkaround, targetCustomer: brief.targetCustomer }, { limit: 5 }),
+  ])].slice(0, 8);
+  const alternativeTerms = [...new Set(currentPlanItems(brief).map((item) => item.slice(0, 100)))].slice(0, 5);
   const articles = search ? [toArticle(search)].filter(Boolean).slice(0, maxArticles) : [];
   const audience = String(brief.targetCustomer || "").trim();
   const geography = String(brief.targetGeography || country || "").trim();
@@ -122,6 +127,8 @@ export function buildQueryPlan(brief = {}, { maxArticles = 3 } = {}) {
     phrases,
     search,
     sourceSearch: search,
+    painTerms,
+    alternativeTerms,
     storeQuery: searchForStore(search, brief),
     storeSearchEnabled: isMobileProduct(brief),
     webSearch,

@@ -58,13 +58,7 @@ function legend() {
 
 export function renderSegments(view, state) {
   const wrap = el("div", "seg-grid");
-  const hasRepeats = Boolean(view.ensemble?.count);
-  const hasGroupRanges = Boolean(view.ensemble?.cohortTicks?.length);
-  wrap.append(el("p", "seg-evidence-note", hasGroupRanges
-    ? "These customer groups are computer-made examples, not a survey. Repeating the same setup shows how much results can vary for each group."
-    : hasRepeats
-      ? "These saved repeats do not include results by customer group. Repeat the scenario to compare groups."
-    : "These are computer-made profiles, not a real customer sample. Repeat the run to see how outcomes vary."));
+  wrap.append(el("p", "seg-evidence-note", "These are computer-made profiles, not a real customer sample or a market estimate."));
   const segments = view.segments.length
     ? view.segments
     : [{ id: "all", name: "All customers", members: view.agents.length }];
@@ -85,21 +79,6 @@ export function renderSegments(view, state) {
     const using = counts.active + counts.paying;
     const share = Math.round((using / Math.max(1, members.length)) * 100);
     card.append(el("p", "seg-status", `Day ${state.tick + 1}: ${using} of ${members.length} still using (${share}%), ${counts.paying} paying.`));
-
-    const cohortDay = view.ensemble?.cohortTicks?.find((entry) => entry.tick === state.tick);
-    const repeated = cohortDay?.cohorts?.find((entry) => entry.id === segment.id);
-    if (repeated && view.ensemble?.count) {
-      const countRange = (range, action) => {
-        const low = Math.floor(range.low);
-        const high = Math.ceil(range.high);
-        if (low === 0 && high === 0) return `no one ${action} in any repeat run`;
-        if (low === high) return `${low} of ${members.length} ${action} in all ${view.ensemble.count} repeat runs`;
-        return `${low}–${high} of ${members.length} ${action}`;
-      };
-      card.append(el("p", "seg-repeat", `Across ${view.ensemble.count} repeat runs: ${countRange(repeated.stillUsing, "still used it")}; ${countRange(repeated.paying, "paid")}.`));
-    } else if (view.ensemble?.count) {
-      card.append(el("p", "seg-repeat", "Group range unavailable for this day."));
-    }
 
     if (typeof segment.share === "number") {
       const mix = el("div", "seg-mix");
@@ -179,11 +158,10 @@ export function renderFlow(view, state) {
   const width = 1000;
   // Anything below the stack gets its own labelled strip and its own axis.
   // Two scales sharing one area is how a chart starts lying.
-  const ensemble = Array.isArray(view.ensemble?.ticks) && view.ensemble.ticks.length ? view.ensemble : null;
   const comparison = state?.compare?.on && Array.isArray(state.compare.data?.series) && state.compare.data.series.length
     ? state.compare.data
     : null;
-  const strips = (ensemble ? 1 : 0) + (comparison ? 1 : 0);
+  const strips = comparison ? 1 : 0;
   const height = 260 + strips * 70;
   const pad = { top: 8, bottom: 22, left: 8, right: 8 };
   const plotH = 260 - pad.top - pad.bottom;
@@ -231,7 +209,6 @@ export function renderFlow(view, state) {
     svg.append(flowLabel(ns, index === 0 ? pad.left : width - pad.right, 254, value, index === 0 ? "start" : "end"));
   }
 
-﻿  let strip = 0;
   const pct = (value) => `${Math.round(value * 100)}%`;
 
   /**
@@ -259,37 +236,8 @@ export function renderFlow(view, state) {
     return line;
   };
 
-  if (ensemble) {
-    const top = 276 + strip * 70;
-    const stripH = 40;
-    strip += 1;
-    const bandTicks = ensemble.ticks;
-    const bandW = (width - pad.left - pad.right) / Math.max(1, bandTicks.length - 1);
-    const axis = stripAxis(bandTicks.flatMap((entry) => [entry.activeShare.low, entry.activeShare.high]));
-    const place = (value) => top + stripH * (1 - (Math.min(axis.high, Math.max(axis.low, Number(value) || 0)) - axis.low) / (axis.high - axis.low));
-    const at = (index, value) => `${pad.left + index * bandW},${place(value)}`;
-
-    const ribbon = document.createElementNS(ns, "polygon");
-    ribbon.setAttribute("points", [
-      ...bandTicks.map((entry, index) => at(index, entry.activeShare.high)),
-      ...bandTicks.map((entry, index) => at(index, entry.activeShare.low)).reverse(),
-    ].join(" "));
-    ribbon.setAttribute("class", "flow-range");
-    ribbon.append(Object.assign(document.createElementNS(ns, "title"), {
-      textContent: `Customer use across ${ensemble.count} repeat runs. The shaded band covers most results.`,
-    }));
-    svg.append(stripGuide(top), stripGuide(top + stripH), ribbon);
-
-    const median = document.createElementNS(ns, "polyline");
-    median.setAttribute("points", bandTicks.map((entry, index) => at(index, entry.activeShare.median)).join(" "));
-    median.setAttribute("class", "flow-median");
-    svg.append(median);
-
-    svg.append(flowLabel(ns, pad.left, top + stripH + 12, `${ensemble.count} repeat runs · shaded band covers most results · scale ${pct(axis.low)}–${pct(axis.high)}`));
-  }
-
   if (comparison) {
-    const top = 276 + strip * 70;
+    const top = 276;
     const stripH = 40;
     const rows = comparison.series;
     const step = (width - pad.left - pad.right) / Math.max(1, rows.length - 1);

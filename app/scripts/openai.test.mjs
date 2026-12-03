@@ -1,7 +1,7 @@
 import "./test-env.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { chatCompletionsUrl, normalizeOpenAIConfig, requestJson, requestOpenAIDecisions, requestOpenAIWebSearch, streamChat } from "../lib/openai.mjs";
+import { chatCompletionsUrl, normalizeOpenAIConfig, requestJson, requestOpenAIWebSearch, streamChat } from "../lib/openai.mjs";
 
 test("OpenAI-compatible base URLs normalize without duplicate paths", () => {
   assert.equal(chatCompletionsUrl(""), "https://api.openai.com/v1/chat/completions");
@@ -17,19 +17,24 @@ test("OpenAI-compatible base URLs normalize without duplicate paths", () => {
 test("structured requests use the selected model and fall back for limited compatible providers", async () => {
   const calls = [];
   let additionalAttempts = 0;
+  let starts = 0;
+  let usage;
   const fetchImpl = async (url, options) => {
     calls.push({ url, body: JSON.parse(options.body) });
     if (calls.length === 1) return Response.json({ error: { message: "response_format json_schema is unsupported" } }, { status: 400 });
-    return Response.json({ choices: [{ message: { content: "{\"ok\":true}" }, finish_reason: "stop" }] });
+    return Response.json({ choices: [{ message: { content: "{\"ok\":true}" }, finish_reason: "stop" }], usage: { prompt_tokens: 12, completion_tokens: 3 } });
   };
   const result = await requestJson({
     settings: { apiKey: "test", model: "vendor-x", baseUrl: "https://gateway.example/v1" },
     system: "Return JSON", prompt: "test", schemaName: "probe", schema: { type: "object" }, fetchImpl,
     onAdditionalAttempt: () => { additionalAttempts += 1; },
+    onRequestStart: async () => { starts += 1; }, onUsage: async (value) => { usage = value; },
   });
   assert.deepEqual(result, { ok: true });
   assert.equal(calls.length, 2);
   assert.equal(additionalAttempts, 1, "the structured-output fallback is counted as another provider request");
+  assert.equal(starts, 2, "both the failed format attempt and fallback pass through the request gate");
+  assert.deepEqual(usage, { prompt_tokens: 12, completion_tokens: 3 });
   assert.equal(calls[0].body.model, "vendor-x");
   assert.equal(calls[0].body.response_format.type, "json_schema");
   assert.equal(calls[1].body.response_format.type, "json_object");
@@ -50,9 +55,12 @@ test("guide chat streams SSE deltas and preserves the visible message history", 
     return new Response(new ReadableStream({ start(controller) { controller.enqueue(encoder.encode(payload)); controller.close(); } }), { status: 200 });
   };
   const deltas = [];
+  let starts = 0;
+  let receivedUsage;
   const result = await streamChat({
     settings: { apiKey: "secret", model: "gpt-4o-mini" },
     system: "You are Mara", messages: [{ role: "user", content: "What breaks?" }], onText: (text) => deltas.push(text), fetchImpl,
+    onRequestStart: async () => { starts += 1; }, onUsage: async (usage) => { receivedUsage = usage; },
   });
   const body = JSON.parse(request.options.body);
   assert.equal(request.options.headers.Authorization, "Bearer secret");
@@ -61,6 +69,8 @@ test("guide chat streams SSE deltas and preserves the visible message history", 
   assert.equal(result.text, "Cut the manual log.");
   assert.deepEqual(deltas, ["Cut the ", "manual log."]);
   assert.equal(result.usage.completion_tokens, 4);
+  assert.equal(starts, 1);
+  assert.equal(receivedUsage.prompt_tokens, 20);
 });
 
 test("a guide stream that stops sending data times out instead of hanging", async () => {
@@ -81,6 +91,8 @@ test("missing credentials fail before a provider request", async () => {
 
 test("OpenAI web search returns linked results from the Responses API citations", async () => {
   let request;
+  let starts = 0;
+  let receivedUsage;
   const result = await requestOpenAIWebSearch({
     settings: { apiKey: "test-key" },
     model: "gpt-4o-mini",
@@ -89,12 +101,14 @@ test("OpenAI web search returns linked results from the Responses API citations"
     fetchImpl: async (url, options) => {
       request = { url, options, body: JSON.parse(options.body) };
       return Response.json({
+        usage: { input_tokens: 30, output_tokens: 7 },
         output: [
           { type: "web_search_call", action: { type: "search", sources: [{ type: "url", title: "Pet records product", url: "https://pets.example/records" }] } },
           { type: "message", content: [{ type: "output_text", text: "A cited product offers digital pet records.", annotations: [{ type: "url_citation", start_index: 0, end_index: 44, title: "Pet records product", url: "https://pets.example/records" }] }] },
         ],
       });
     },
+    onRequestStart: async () => { starts += 1; }, onUsage: async (usage) => { receivedUsage = usage; },
   });
   assert.equal(request.url, "https://api.openai.com/v1/responses");
   assert.equal(request.options.headers.Authorization, "Bearer test-key");
@@ -106,31 +120,8 @@ test("OpenAI web search returns linked results from the Responses API citations"
   assert.equal(result.results[0].title, "Pet records product");
   assert.equal(result.results[0].url, "https://pets.example/records");
   assert.match(result.results[0].snippet, /digital pet records/i);
-});
-
-test("OpenAI Decisions sends aggregate JSON to the typed decision endpoint", async () => {
-  let request;
-  const result = await requestOpenAIDecisions({
-    apiKey: "your_api_key_here",
-    input: { simulation: { customerCount: 10 }, privateRowsExcluded: true },
-    questions: [{ type: "choice", name: "fit", instructions: "Does this fit?", choices: [{ value: "yes" }] }],
-    fetchImpl: async (url, options) => {
-      request = { url, options, body: JSON.parse(options.body) };
-      return Response.json({ answers: [{ type: "choice", name: "fit", choice: "yes" }] });
-    },
-  });
-  assert.equal(request.url, "https://api.openai.com/v1/decisions");
-  assert.equal(request.options.headers.Authorization, "Bearer your_api_key_here");
-  assert.equal(request.body.model, "gpt-6-luna");
-  assert.deepEqual(request.body.input[0].content[1], { type: "input_json", data: { simulation: { customerCount: 10 }, privateRowsExcluded: true } });
-  assert.equal(result.answers[0].choice, "yes");
-
-  let called = false;
-  await assert.rejects(() => requestOpenAIDecisions({
-    input: {}, questions: [{ type: "predicate", name: "x", instructions: "Check" }],
-    fetchImpl: async () => { called = true; },
-  }), /API key/i);
-  assert.equal(called, false, "a missing key fails before any network call");
+  assert.equal(starts, 1);
+  assert.equal(receivedUsage.input_tokens, 30);
 });
 
 test("web search refuses credentials for custom OpenAI-compatible endpoints", async () => {

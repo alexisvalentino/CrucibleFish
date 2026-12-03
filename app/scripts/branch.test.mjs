@@ -175,16 +175,6 @@ test("an intervention applies before the fork day is judged and is cited as a ca
   assert.equal(unjustifiedReturns(engine.events).length, 0);
 });
 
-test("an intervention with no numeric effect says so instead of inventing one", () => {
-  const message = normalizeIntervention({ kind: "message", detail: "New headline about speed." });
-  const { mods, active } = modifiersAt([{ ...message, seq: 1 }], 3);
-  assert.equal(active.length, 1);
-  for (const key of Object.keys(NEUTRAL_MODIFIERS)) {
-    assert.equal(mods[key], NEUTRAL_MODIFIERS[key], `${key} must not move for a message change`);
-  }
-  assert.match(message.detail, /moves no rate/);
-});
-
 test("a price cut raises the odds of paying for the same agent", async () => {
   const agent = { id: "a1", state: { stage: "active" }, traits: { skepticism: 0.5, activity: 0.5, priceSensitivity: 0.5 } };
   // The engine combines the brief's price with the intervention's factor before
@@ -209,7 +199,8 @@ test("an intervention stops applying when its window closes", () => {
 });
 
 test("unknown interventions are rejected with the list of what exists", () => {
-  assert.throws(() => normalizeIntervention({ kind: "vibes" }), /price, feature, channel, message, shock/);
+  assert.throws(() => normalizeIntervention({ kind: "message", detail: "New headline." }), /price, feature, channel, shock/);
+  assert.throws(() => normalizeIntervention({ kind: "vibes" }), /price, feature, channel, shock/);
 });
 
 // ── P5-04 / P5-05 · replicates and ranges ───────────────────────────────────

@@ -72,15 +72,6 @@ body{margin:0;background:var(--canvas);color:var(--ink);font:400 12.5px/1.6 Mont
 .rep-research-item{padding:4px 0 5px 2px;border-bottom:1px solid var(--line);break-inside:avoid;overflow-wrap:anywhere}
 .rep-research-title{font-size:11px;font-weight:600;color:#174c83;overflow-wrap:anywhere}
 .rep-research-meta{margin:1px 0 0;color:var(--muted);font-size:9.5px;line-height:1.4;text-transform:capitalize}
-.rep-ai-review{padding:10px 12px;border:1px solid var(--line);border-radius:6px;background:#fbfdff}
-.rep-ai-checks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:8px}
-.rep-ai-check{min-width:0;padding:8px 10px;border:1px solid var(--line);border-radius:5px;background:#fff;break-inside:avoid}
-.rep-ai-check>strong,.rep-ai-result{display:block}
-.rep-ai-check>strong{font-size:9px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
-.rep-ai-result{margin-top:2px;font-size:11px;font-weight:700;color:#123e7c}
-.rep-ai-check .rep-note{font-size:10px;line-height:1.45}
-.rep-ai-run{margin-top:8px;border:1px solid var(--line-strong);border-radius:5px;background:#fff;color:#123e7c;padding:7px 11px;font:600 11px Montserrat,Arial,sans-serif;cursor:pointer}
-.rep-ai-run:disabled{opacity:.65;cursor:wait}
 
 .rep-foot{margin-top:28px;padding-top:12px;border-top:1px solid var(--line);font-size:11px;color:var(--muted)}
 .rep-foot p{margin:0 0 4px}
@@ -164,7 +155,6 @@ body{margin:0;background:var(--canvas);color:var(--ink);font:400 12.5px/1.6 Mont
   .rep-head .rep-facts{grid-template-columns:1fr}
   .rep-action-grid{grid-template-columns:1fr}
   .rep-compare-grid{grid-template-columns:1fr}
-  .rep-ai-checks{grid-template-columns:1fr}
 }
 
 @page{size:A4;margin:0}
@@ -172,7 +162,6 @@ body{margin:0;background:var(--canvas);color:var(--ink);font:400 12.5px/1.6 Mont
 @media print{
   body{background:#fff;font-size:10.5pt}
   .report-toolbar{display:none}
-  .rep-ai-run{display:none}
   .report-shell{max-width:none;padding:14mm}
   .rep-section{break-inside:auto;margin-bottom:10px}
   .rep-section h2{break-after:avoid}

@@ -123,57 +123,6 @@ function keyFigure(label, value, note) {
   return box;
 }
 
-function decisionReviewSection(review, { available = false, runReview = null, example = false } = {}) {
-  if (example && !review) return null;
-  const box = section("Optional AI check", "A separate check of whether the advice fits your answers and these results. It cannot confirm that real customers want the product, and it does not change the verdict above.");
-  box.className += " rep-ai-review";
-  if (review?.checks) {
-    const fitCopy = {
-      fits_record: ["Fits the saved run", "The AI found the verdict broadly consistent with the supplied inputs and results."],
-      needs_review: ["Needs a closer look", "The AI found missing details or signals that may point in different directions."],
-      overstates_record: ["May overstate the result", "The AI thinks the recommendation may claim more than this run can support."],
-    };
-    const actionLabel = (value) => value >= 1.5 ? "Clear next step" : value >= 0.5 ? "Say what to track" : "Add a clearer next step";
-    const detailLabel = (value) => value >= 1.5 ? "Enough detail" : value >= 0.5 ? "Add more detail" : "Add key details";
-    const checks = [
-      ["Does the advice fit this run?", ...(fitCopy[review.checks.recommendationFit] || ["Could not classify", "Review the main recommendation directly."])],
-      ["Next step", actionLabel(Number(review.checks.actionability) || 0), "Does it say what to do, what to watch, and how to decide?"],
-      ["Information provided", detailLabel(Number(review.checks.inputCoverage) || 0), "Does the report use the details needed for this decision?"],
-      ["Claims about customers", Number(review.checks.realWorldClaimRisk) >= 0.5 ? "Check this wording" : "No obvious overclaim found", "Checks that computer-made results are not described as proof from real customers."],
-    ];
-    const grid = el("div", "rep-ai-checks");
-    for (const [label, result, detail] of checks) {
-      const card = el("article", "rep-ai-check");
-      card.append(el("strong", null, label), el("span", "rep-ai-result", result), el("p", "rep-note", detail));
-      grid.append(card);
-    }
-    box.append(grid);
-    box.append(el("p", "rep-note", `AI check saved ${review.reviewedAt ? reportDate(review.reviewedAt) : "with this report"}. This check has not been compared with what real customers did later.`));
-  } else if (!example) {
-    box.append(el("p", "rep-note", available
-      ? "Run an optional AI check after you’ve reviewed the simulation’s own recommendation."
-      : "Optional AI review is not set up on this server. Your simulation and recommendations are complete without it; ask the person who manages this app to enable the extra check."));
-  }
-  if (available && typeof runReview === "function") {
-    const button = el("button", "button secondary rep-ai-run", review ? "Run check again" : "Check recommendation with AI");
-    button.type = "button";
-    button.addEventListener("click", async () => {
-      button.disabled = true;
-      button.textContent = "Checking saved run…";
-      try {
-        const updated = await runReview();
-        box.replaceWith(decisionReviewSection(updated, { available, runReview, example }));
-      } catch (error) {
-        button.disabled = false;
-        button.textContent = review ? "Run check again" : "Check recommendation with AI";
-        box.append(el("p", "rep-caveat", error.message || "The AI check could not be completed. The simulation verdict is unchanged."));
-      }
-    });
-    box.append(button);
-  }
-  return box;
-}
-
 const KIND_WORD = {
   cascade: "word of mouth",
   "tipping-point": "a sudden change",
@@ -625,91 +574,11 @@ function triageSection(triage) {
   return box;
 }
 
-function rangeCount(value, total) {
-  if (!Number.isFinite(value?.median)) return "Not available";
-  const middle = Math.round(value.median);
-  const low = Number.isFinite(value.low) ? Math.round(value.low) : middle;
-  const high = Number.isFinite(value.high) ? Math.round(value.high) : middle;
-  return `${middle} of ${total} · range ${low}–${high}`;
-}
-
-function rangePercent(value) {
-  if (!Number.isFinite(value?.median)) return "Not available";
-  const middle = Math.round(value.median);
-  const low = Number.isFinite(value.low) ? Math.round(value.low) : middle;
-  const high = Number.isFinite(value.high) ? Math.round(value.high) : middle;
-  return `${middle}% · range ${low}–${high}%`;
-}
-
-function pairedDifferenceLabel(value, unit) {
-  if (!value?.n || !Number.isFinite(value.median)) return "Not enough comparisons using the same example customers to show a range";
-  const signed = (number) => `${number > 0 ? "+" : ""}${Math.round(number)}`;
-  const withUnit = (number) => `${signed(number)} ${Math.abs(Math.round(number)) === 1 ? unit : `${unit}s`}`;
-  return `${withUnit(value.median)} · observed range ${withUnit(value.low)} to ${withUnit(value.high)}`;
-}
-
-function repeatRangeSection(view) {
-  const ensemble = view.ensemble;
-  if (!ensemble?.count) return null;
-
-  const scenario = ensemble.scenario;
-  const isChanged = Boolean(scenario?.interventions?.length);
-  const box = section(
-    isChanged ? `Results across ${ensemble.count} repeats of this change` : `Results across ${ensemble.count} repeats`,
-    `The middle result and smallest-to-largest range across ${ensemble.count} practice runs with the same setup.`,
-  );
-  const facts = el("dl", "rep-facts");
-  for (const [label, metric, format] of [
-    ["Using it on the last day", "day30Active", (value) => rangePercent(value)],
-    ["Paying on the last day", "day30Paying", (value) => rangeCount(value, view.agents.length)],
-  ]) {
-    const row = el("div");
-    row.append(el("dt", null, label), el("dd", null, format(ensemble.headline?.[metric])));
-    facts.append(row);
-  }
-  box.append(facts);
-
-  if (isChanged) {
-    const changes = scenario.interventions.map((item) => {
-      const detail = String(item.detail || item.label || "the saved change").replace(/[.!?]+$/, "");
-      const startTick = Number.isInteger(item.startTick) ? item.startTick : scenario.forkTick;
-      const start = Number.isInteger(startTick) ? ` from day ${startTick + 1}` : "";
-      return `${detail}${start}`;
-    }).filter(Boolean).join("; ");
-    box.append(el("p", "rep-note", `These repeats included ${changes || "the saved change"}.`));
-  }
-  const paired = ensemble.pairedComparison;
-  if (isChanged && paired?.count) {
-    box.append(el("h3", null, `Change from the original in ${paired.count} comparisons using the same example customers`));
-    box.append(el("p", "rep-note", "Both versions used the same computer-made customer profiles and starting conditions."));
-    const differences = el("dl", "rep-facts");
-    for (const [label, metric, unit] of [
-      ["Still using it on the last day", "day30Active", "percentage point"],
-      ["Paying on the last day", "day30Paying", "customer"],
-    ]) {
-      const row = el("div");
-      row.append(el("dt", null, label), el("dd", null, pairedDifferenceLabel(paired.metrics?.[metric], unit)));
-      differences.append(row);
-    }
-    box.append(differences);
-    box.append(el("p", "rep-caveat", `This shows the smallest and largest change across ${paired.count} comparisons. Both versions started with the same computer-made customer examples. These model results are not proof about real customers or the market.`));
-  } else if (isChanged) {
-    box.append(el("p", "rep-caveat", "These repeat runs include only the changed version. The original was not run with those same example customers, so this report cannot compare the two."));
-  }
-  // A paired difference has its own model-only disclaimer above; otherwise
-  // explain what the absolute repeat range does and does not represent.
-  if (!isChanged || !paired?.count) {
-    box.append(el("p", "rep-caveat", "This range shows variation between computer runs. It is not a range for real customers or the market."));
-  }
-  return box;
-}
-
 function resultsByGroupSection(view, tick) {
   const groups = view.segments.length ? view.segments : [{ id: "all", name: "All customers" }];
-  const repeatedDay = view.ensemble?.cohortTicks?.find((entry) => entry.tick === tick);
   const box = section(
     "Results by customer group",
-    `What happened by day ${tick + 1} in each customer group. These customer groups are computer-made examples, not a survey. Repeating the same setup shows how much results can vary for each group.`,
+    `What happened by day ${tick + 1} in each customer group. These customer groups are computer-made examples, not a survey or a market estimate.`,
   );
   const grid = el("div", "rep-cohort-grid");
   for (const group of groups) {
@@ -721,21 +590,6 @@ function resultsByGroupSection(view, tick) {
     card.append(el("h3", null, group.name));
     card.append(el("p", null, `${members.length} computer-made profiles`));
     card.append(el("p", null, `Day ${tick + 1}: ${using} of ${members.length} still using (${Math.round(using / Math.max(1, members.length) * 100)}%); ${counts.paying} of ${members.length} paying.`));
-    const repeated = repeatedDay?.cohorts?.find((entry) => entry.id === group.id);
-    if (repeated && view.ensemble?.count) {
-      const fmt = (range, action) => {
-        const low = Math.floor(range.low);
-        const high = Math.ceil(range.high);
-        if (low === 0 && high === 0) return `no one ${action} in any repeat run`;
-        if (low === high) return `${low} of ${members.length} ${action} in all ${view.ensemble.count} repeat runs`;
-        return `${low}–${high} of ${members.length} ${action}`;
-      };
-      card.append(el("p", null, `Across ${view.ensemble.count} repeat runs: ${fmt(repeated.stillUsing, "still using it")}; ${fmt(repeated.paying, "paying")}.`));
-    } else if (view.ensemble?.count) {
-      card.append(el("p", null, "Group ranges are unavailable for these saved repeats."));
-    } else {
-      card.append(el("p", null, "No repeat runs yet, so this run cannot show how much the group result changes."));
-    }
     grid.append(card);
   }
   box.append(grid);
@@ -795,9 +649,7 @@ function branchComparisonSection(view, comparison) {
     return box;
   }
   box.append(grid);
-  box.append(el("p", "rep-caveat", view.ensemble?.pairedComparison?.count
-    ? "This card shows one pair of computer-made runs. The repeat section below compares both versions across the same profiles and starting conditions. Check the difference with real customers before treating it as a product effect."
-    : "This is one pair of computer-made runs. It shows what happened under the changed assumption in this run; it does not prove a real feature effect. Repeat both versions and check them with real customers before treating the difference as reliable."));
+  box.append(el("p", "rep-caveat", "This is one pair of computer-made runs. It shows what happened under the changed assumption in this run; it does not prove a real feature effect. Check the difference with real customers before treating it as a product effect."));
   return box;
 }
 
@@ -857,13 +709,6 @@ function render(view, tick, extra = {}) {
     example: Boolean(view.fixture),
   }));
 
-  const aiReview = decisionReviewSection(extra.decisionReview || view.decisionReview, {
-    available: Boolean(extra.decisionsAvailable) && !view.demo && !view.fixture,
-    runReview: extra.runDecisionReview,
-    example: Boolean(view.demo || view.fixture),
-  });
-  if (aiReview) root.append(aiReview);
-
   const branchComparison = branchComparisonSection(view, extra.comparison);
   if (branchComparison) root.append(branchComparison);
 
@@ -892,7 +737,7 @@ function render(view, tick, extra = {}) {
 
   // Keep the headline counts with the summary so the printed report does not
   // strand its only numeric recap on a mostly empty final page.
-  const numbers = section("The run at a glance", `Results through day ${day}. One run shows one possible outcome; repeat runs show how much results can vary.`);
+  const numbers = section("The run at a glance", `Results through day ${day}. These computer-made customer choices are one simulated outcome.`);
   numbers.className += " rep-run-glance";
   const figures = el("div", "rep-figures");
   figures.append(
@@ -918,8 +763,6 @@ function render(view, tick, extra = {}) {
   root.append(findingsSection(findings));
   root.append(publicResearchSection(view.publicResearch));
 
-  const repeats = repeatRangeSection(view);
-  if (repeats) root.append(repeats);
 
   // Limits after the substance, and before the tables.
   const limits = section("What this is, and what it is not");
@@ -1057,18 +900,7 @@ async function boot() {
         return path;
       }
     }));
-    let decisionsAvailable = false;
-    try {
-      const config = await fetch("/api/config");
-      if (config.ok) decisionsAvailable = Boolean((await config.json()).hasDecisionsKey);
-    } catch { /* The report still works if optional provider settings are unavailable. */ }
-    const runDecisionReview = async () => {
-      const answer = await fetch(`/api/runs/${encodeURIComponent(runId)}/decision-review`, { method: "POST" });
-      const body = await answer.json().catch(() => ({}));
-      if (!answer.ok) throw new Error(body.error || "The AI check could not be completed. The simulation verdict is unchanged.");
-      return body.review;
-    };
-    render(view, tick, { triage, triageError, degradedEvents, customerJourneys, comparison, decisionsAvailable, runDecisionReview });
+    render(view, tick, { triage, triageError, degradedEvents, customerJourneys, comparison });
   } catch (error) {
     root.setAttribute("aria-busy", "false");
     root.textContent = "";

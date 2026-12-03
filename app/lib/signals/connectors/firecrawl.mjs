@@ -10,8 +10,18 @@ function publicUrl(value) {
   } catch { return ""; }
 }
 
+function sourceTypeForUrl(value) {
+  try {
+    const hostname = new URL(value).hostname.toLowerCase().replace(/^www\./, "");
+    if (hostname === "play.google.com") return "play_store_review";
+    if (hostname === "reddit.com" || hostname.endsWith(".reddit.com")) return "forum";
+    if (["g2.com", "capterra.com"].some((domain) => hostname === domain || hostname.endsWith(`.${domain}`))) return "review_site";
+    return "web_search";
+  } catch { return "web_search"; }
+}
+
 export async function requestFirecrawlSearch({
-  apiKey = "", query = "", limit = 5, location = "", country = "", fetchImpl = globalThis.fetch, timeoutMs = 30_000,
+  apiKey = "", query = "", limit = 5, location = "", country = "", fetchImpl = globalThis.fetch, timeoutMs = 30_000, onRequestStart,
 } = {}) {
   const token = String(apiKey || "").trim();
   const phrase = clean(query, 500);
@@ -22,6 +32,7 @@ export async function requestFirecrawlSearch({
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
   try {
+    await onRequestStart?.();
     const response = await fetchImpl("https://api.firecrawl.dev/v2/search", {
       method: "POST",
       headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
@@ -46,14 +57,20 @@ export async function requestFirecrawlSearch({
       if (response.status === 429) throw new Error("Firecrawl reached its request limit. Wait a moment and try again.");
       throw new Error(clean(body.error, 240) || `Firecrawl could not complete the search (${response.status}).`);
     }
-    return {
-      results: (Array.isArray(body.data?.web) ? body.data.web : []).slice(0, 5).map((row) => ({
+    const webRows = (Array.isArray(body.data?.web) ? body.data.web : []).slice(0, 5);
+    const results = webRows.map((row) => ({
         url: publicUrl(row.url),
         title: clean(row.title || row.metadata?.title, 200),
         description: clean(row.description || row.metadata?.description, 700),
         markdown: clean(row.markdown, 2_000),
         publishedAt: clean(row.date || row.metadata?.publishedTime || row.metadata?.date, 80),
-      })).filter((row) => row.url && (row.markdown || row.description)),
+      })).filter((row) => row.url && (row.markdown || row.description));
+    return {
+      results,
+      // Search is 2 credits per 10 results, plus 1 credit per page when
+      // scrapeOptions returns full markdown. Reserve against the requested cap
+      // before sending, then settle from the rows actually returned.
+      credits: webRows.length ? 2 * Math.ceil(webRows.length / 10) + webRows.length : 0,
       warning: clean(body.warning, 240),
     };
   } catch (error) {
@@ -105,6 +122,7 @@ export function createFirecrawlSearchConnector({ apiKey = "", request = null } =
           title: clean(row.title, 200) || new URL(url).hostname,
           text,
           source: "firecrawl",
+          sourceType: sourceTypeForUrl(url),
           at: row.publishedAt || stamp,
           collectedAt: stamp,
           themes: String(phrase).toLowerCase().split(/\s+/).filter((word) => word.length > 3).slice(0, 4),

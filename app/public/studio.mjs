@@ -281,7 +281,6 @@ function renderTape() {
   item("messages", entry.posts ?? 0);
   item("people reached", entry.exposures ?? 0);
   if (entry.calls) item("AI requests", entry.calls);
-  if (view.ensemble?.count) item("repeat runs", view.ensemble.count, "live");
 }
 
 function renderRunBar() {
@@ -316,7 +315,6 @@ function renderRunBar() {
   // Customer activity is on the tape; the bar carries the remaining run details.
   add("Activity updates", view.eventCount || state.events.length);
   if (view.branch) add("Started from day", view.branch.forkTick + 1);
-  if (view.ensemble?.count) add("Repeat runs", view.ensemble.count);
 
   $("#clock").textContent = `Day ${state.tick + 1} / ${maxTick() + 1}`;
   renderTape();
@@ -424,33 +422,6 @@ async function toggleCompare() {
     state.compare = { on: false, data: null, loading: false };
     renderAll();
     showError(error);
-  }
-}
-
-async function runReplicates() {
-  if (!state.view) return showError(new Error("Choose a scenario before repeating it."));
-  const button = $("#ensembleRun");
-  if (button.disabled) return;
-  button.disabled = true;
-  const label = button.textContent;
-  button.textContent = "Repeating…";
-  try {
-    const response = await fetch(`/api/runs/${encodeURIComponent(state.view.id)}/ensemble`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ replicates: 5 }),
-    });
-    const body = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(body.error || "Could not repeat this scenario. Try again.");
-    const id = state.view.id;
-    await loadView(id);
-    state.lens = "flow";
-    renderWorld();
-  } catch (error) {
-    showError(error);
-  } finally {
-    button.disabled = false;
-    button.textContent = label;
   }
 }
 
@@ -895,7 +866,6 @@ function wire() {
   $("#forkAmount").addEventListener("input", (event) => {
     $("#forkAmountValue").textContent = `${event.target.value}%`;
   });
-  $("#ensembleRun").addEventListener("click", runReplicates);
   $("#compareRun").addEventListener("click", toggleCompare);
 
   $("#tPlay").addEventListener("click", play);

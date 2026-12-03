@@ -1,9 +1,7 @@
-import { CITIES } from "./sample.mjs";
+import { PHILIPPINES_MARKET } from "./markets/philippines.mjs";
 
-export const METRO_MANILA_CITIES = Object.freeze([
-  "BGC, Taguig", "Ortigas, Pasig", "Quezon City", "Makati", "Marikina",
-  "Mandaluyong", "Alabang, Muntinlupa", "Pasay",
-]);
+const PH_CITIES = PHILIPPINES_MARKET.cities;
+export const METRO_MANILA_CITIES = PHILIPPINES_MARKET.metroManilaCities;
 
 const ROLE_EXAMPLES = [
   {
@@ -61,16 +59,20 @@ const ROLE_EXAMPLES = [
 const clean = (value, limit) => typeof value === "string" ? value.trim().replace(/\s+/g, " ").slice(0, limit) : "";
 
 function locationsFor(value) {
-  if (!value) return { cities: [], mode: "not specified" };
+  if (!value) return { cities: [], marketId: "global-synthetic", mode: "not specified" };
+  const cityMatch = PH_CITIES.find((city) => value.toLowerCase().includes(city.split(",")[0].toLowerCase()));
+  const philippines = /\b(philippines|metro\s+manila|ncr|national capital region)\b/i.test(value)
+    || /^manila(?:\b|,)/i.test(value)
+    || Boolean(cityMatch);
+  if (!philippines) return { cities: [value], marketId: "global-synthetic", mode: "founder-entered area" };
   if (/\b(metro\s+manila|ncr|national capital region)\b/i.test(value) || /^manila(?:\b|,)/i.test(value)) {
-    return { cities: [...METRO_MANILA_CITIES], mode: "illustrative city mix" };
+    return { cities: [...METRO_MANILA_CITIES], marketId: "philippines", mode: "illustrative city mix" };
   }
-  const match = CITIES.find((city) => value.toLowerCase().includes(city.split(",")[0].toLowerCase()));
-  if (match) return { cities: [match], mode: "founder-entered area" };
+  if (cityMatch) return { cities: [cityMatch], marketId: "philippines", mode: "founder-entered area" };
   if (/\b(philippines|nationwide|countrywide|across the philippines)\b/i.test(value)) {
-    return { cities: [...CITIES], mode: "illustrative city mix" };
+    return { cities: [...PH_CITIES], marketId: "philippines", mode: "illustrative city mix" };
   }
-  return { cities: [value], mode: "founder-entered area" };
+  return { cities: [value], marketId: "philippines", mode: "founder-entered area" };
 }
 
 /**
@@ -94,6 +96,7 @@ export function samplingProfileForBrief(brief = {}) {
     : "These example profiles use the customer type you entered. You did not give a location, so they are not assigned to a local market. Their mix and behavior are assumptions.";
   return {
     cities: geography.cities,
+    marketId: geography.marketId,
     occupations,
     geography,
     audience,

@@ -89,34 +89,6 @@ function pct(value) {
   return `${Math.round((Number(value) || 0) * 100)}%`;
 }
 
-const oneDecimal = (value) => (Number.isFinite(Number(value)) ? Math.round(Number(value) * 10) / 10 : "—");
-
-/** A median with its spread and units, in the form a reader can check. */
-function rangeValue(entry, { suffix = "", total = null } = {}) {
-  if (!entry || !entry.n || !Number.isFinite(entry.median)) return "—";
-  const middle = `${oneDecimal(entry.median)}${suffix}`;
-  const low = `${oneDecimal(entry.low)}${suffix}`;
-  const high = `${oneDecimal(entry.high)}${suffix}`;
-  if (total !== null) return `Middle: ${oneDecimal(entry.median)} of ${total} · most runs: ${oneDecimal(entry.low)}–${oneDecimal(entry.high)}`;
-  return `Middle: ${middle} · most runs: ${low}–${high}`;
-}
-
-function groupRepeatValue(entry, total, action, repeats) {
-  if (!entry?.n || !Number.isFinite(entry.low) || !Number.isFinite(entry.high)) return "range unavailable";
-  const low = Math.floor(entry.low);
-  const high = Math.ceil(entry.high);
-  if (low === 0 && high === 0) return `no one ${action} in any of the ${repeats} repeat runs`;
-  if (low === high) return `${low} of ${total} ${action} in all ${repeats} repeat runs`;
-  return `${low}–${high} of ${total} ${action}`;
-}
-
-function pairedDifferenceText(entry, unit) {
-  if (!entry?.n || !Number.isFinite(entry.median)) return "Not enough comparisons using the same example customers to show a range";
-  const signed = (value) => `${value > 0 ? "+" : ""}${Math.round(value)}`;
-  const withUnit = (value) => `${signed(value)} ${Math.abs(Math.round(value)) === 1 ? unit : `${unit}s`}`;
-  return `${withUnit(entry.median)}; observed range ${withUnit(entry.low)} to ${withUnit(entry.high)}`;
-}
-
 // ── Timeline ────────────────────────────────────────────────────────────────
 
 /**
@@ -283,37 +255,8 @@ function runSummary(view, state) {
       lineage.append(fact(changeLabels[intervention.kind] || "Change", intervention.detail || intervention.label));
     }
     branch.append(lineage);
-    branch.append(el("p", "insp-hint", "The days before this point come from the original run. After this day, the run includes your change. Repeat it to see how much results vary."));
+    branch.append(el("p", "insp-hint", "The days before this point come from the original run. After this day, the run includes your change."));
     wrap.append(branch);
-  }
-
-  if (view.ensemble?.count) {
-    const range = el("section", "insp-section");
-    range.append(el("h3", null, `How results varied across ${view.ensemble.count} repeats`));
-    const headline = view.ensemble.headline || {};
-    const table = el("dl", "fact-list");
-    table.append(
-      fact("Using it, day 1", rangeValue(headline.day1Adoption, { suffix: "%" })),
-      fact("Using it, day 14", rangeValue(headline.day14Active, { suffix: "%" })),
-      fact("Using it, last day", rangeValue(headline.day30Active, { suffix: "%" })),
-      fact("Paying, last day", rangeValue(headline.day30Paying, { total: view.agents.length })),
-    );
-    range.append(table);
-    range.append(el("p", "insp-hint", "Each row shows the middle result and the range that covers most repeat runs. Small differences inside that range may be random."));
-    const paired = view.ensemble.pairedComparison;
-    if (paired?.count) {
-      const pairedTable = el("dl", "fact-list");
-      pairedTable.append(
-        fact("Still using it, change from original", pairedDifferenceText(paired.metrics?.day30Active, "percentage point")),
-        fact("Paying, change from original", pairedDifferenceText(paired.metrics?.day30Paying, "customer")),
-      );
-      range.append(el("h4", null, `Compared with the original in ${paired.count} comparisons using the same example customers`));
-      range.append(pairedTable);
-      range.append(el("p", "insp-hint", "Both versions used the same computer-made customers and starting conditions. This is evidence from the model, not proof about the market."));
-    } else if (view.ensemble.scenario?.interventions?.length) {
-      range.append(el("p", "insp-hint", "These repeat runs include only the changed version. The original was not run with those same example customers, so this report cannot compare the two."));
-    }
-    wrap.append(range);
   }
 
   if (state.compare?.on) {
@@ -365,9 +308,8 @@ function runSummary(view, state) {
   if (view.segments.length) {
     const segments = el("section", "insp-section");
     segments.append(el("h3", null, "Customer groups"));
-    segments.append(el("p", "insp-hint", "These customer groups are computer-made examples, not a survey. Repeating the same setup shows how much results can vary for each group."));
+    segments.append(el("p", "insp-hint", "These customer groups are computer-made examples, not a survey or a market estimate."));
     const list2 = el("dl", "fact-list");
-    const repeatedDay = view.ensemble?.cohortTicks?.find((entry) => entry.tick === state.tick);
     for (const segment of view.segments) {
       const members = view.agents.filter((agent) => agent.segmentId === segment.id);
       const counts = Object.fromEntries(STAGES.map((stage) => [stage, 0]));
@@ -375,16 +317,6 @@ function runSummary(view, state) {
       const using = counts.active + counts.paying;
       const share = Math.round(using / Math.max(1, members.length) * 100);
       let value = `${members.length} profiles · Day ${state.tick + 1}: ${using} of ${members.length} still using (${share}%), ${counts.paying} paying`;
-      const repeated = repeatedDay?.cohorts?.find((entry) => entry.id === segment.id);
-      if (repeated && view.ensemble?.count) {
-        value += `. Across ${view.ensemble.count} repeat runs: ${groupRepeatValue(repeated.stillUsing, members.length, "still using it", view.ensemble.count)}; ${groupRepeatValue(repeated.paying, members.length, "paying", view.ensemble.count)}.`;
-      } else if (view.ensemble?.count) {
-        value += view.ensemble.cohortTicks?.length
-          ? ". No group range is available for this day."
-          : ". These saved repeats do not include results by group.";
-      } else {
-        value += ". Repeat this run to see how the group results change.";
-      }
       list2.append(fact(segment.name, value));
     }
     segments.append(list2);

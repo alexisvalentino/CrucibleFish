@@ -35,6 +35,7 @@ export function createSearchAdapter({ provider = "null", apiKey = "", request = 
         })).filter((item) => item.url && item.text);
         return { ok: true, items, note: items.length ? "" : "The provider returned nothing for that query." };
       } catch (error) {
+        if (error?.code === "BUDGET_EXCEEDED") throw error;
         return { ok: false, items: [], note: String(error.message || error) };
       }
     },
