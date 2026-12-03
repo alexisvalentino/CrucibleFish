@@ -943,6 +943,40 @@ test("the report renders from the view model with its limits and provenance", as
   } finally { restore(); }
 });
 
+test("the report reuses identical customer-test guidance without hiding separate evidence", async () => {
+  const restore = installDom();
+  try {
+    const reportRoot = makeNode("main");
+    const printButton = makeNode("button");
+    globalThis.document.querySelector = (selector) => (selector === "#reportRoot" ? reportRoot : selector === "#printReportBtn" ? printButton : null);
+    globalThis.document.title = "";
+    const { render } = await import("../public/report.mjs");
+    const { view } = fixtureView();
+    const firstCheck = "Ask five real customers to try the first task without help.";
+    const sharedMeasure = "Record who finishes and where they pause.";
+    const sharedRule = "If two people hit the same barrier, fix it before adding features.";
+    const differentCheck = "Compare the current price with a paid pilot.";
+    render({
+      ...view,
+      findings: [
+        { kind: "friction", tick: 2, title: "A repeated setup barrier", detail: "Several profiles stopped at the first step.", nextTest: firstCheck, measure: sharedMeasure, decisionRule: sharedRule },
+        { kind: "friction", tick: 4, title: "A second setup barrier", detail: "Another group stopped at a different point.", nextTest: firstCheck, measure: sharedMeasure, decisionRule: sharedRule },
+        { kind: "spread", tick: 8, title: "Price changed the response", detail: "The paying count changed when the offer changed.", nextTest: differentCheck, measure: "Count completed payments at each price.", decisionRule: "Keep the price that reaches the stated pass mark." },
+      ],
+    }, 14);
+    const parts = [];
+    const walk = (node) => { if (node.textContent) parts.push(node.textContent); for (const child of node.children || []) walk(child); };
+    walk(reportRoot);
+    const flat = parts.join(" | ");
+    assert.equal(flat.split(firstCheck).length - 1, 1, "the same real-customer check is not repeated word for word");
+    assert.equal(flat.split(sharedMeasure).length - 1, 1, "the same tracking instruction is not repeated word for word");
+    assert.equal(flat.split(sharedRule).length - 1, 1, "the same decision rule is not repeated word for word");
+    assert.match(flat, /Use the same customer check described above/i);
+    assert.match(flat, new RegExp(differentCheck));
+    assert.match(flat, /Count completed payments at each price/);
+  } finally { restore(); }
+});
+
 test("a saved public-source list is separate and only safe web links become citations", async () => {
   const restore = installDom();
   try {

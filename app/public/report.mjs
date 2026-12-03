@@ -492,7 +492,7 @@ function customerJourneysSection(paths = [], tick = 0) {
   return box;
 }
 
-function findingCard(finding) {
+function findingCard(finding, repeatedGuidance = false) {
   const card = el("article", "rep-finding");
   const head = el("div", "rep-finding-head");
   head.append(el("span", "rep-finding-kind", KIND_WORD[finding.kind] || "pattern"));
@@ -505,15 +505,19 @@ function findingCard(finding) {
   card.append(foot);
   if (finding.nextTest) {
     const test = el("div", "rep-finding-test");
-    test.append(el("b", null, "Next customer check"));
-    test.append(el("p", null, finding.nextTest));
-    if (finding.measure) {
-      test.append(el("b", "rep-guide-label", "What to track"));
-      test.append(el("p", null, finding.measure));
-    }
-    if (finding.decisionRule) {
-      test.append(el("b", "rep-guide-label", "Decide before testing"));
-      test.append(el("p", null, finding.decisionRule));
+    if (repeatedGuidance) {
+      test.append(el("p", null, "Use the same customer check described above. This is a separate clue to compare with what real customers do."));
+    } else {
+      test.append(el("b", null, "Next customer check"));
+      test.append(el("p", null, finding.nextTest));
+      if (finding.measure) {
+        test.append(el("b", "rep-guide-label", "What to track"));
+        test.append(el("p", null, finding.measure));
+      }
+      if (finding.decisionRule) {
+        test.append(el("b", "rep-guide-label", "Decide before testing"));
+        test.append(el("p", null, finding.decisionRule));
+      }
     }
     card.append(test);
   }
@@ -527,7 +531,13 @@ function findingsSection(findings) {
     box.append(el("p", "rep-note", "No clear pattern showed up in this run. Talk with real customers or try a small real-world test before deciding what it means."));
     return box;
   }
-  for (const finding of findings) box.append(findingCard(finding));
+  const guidanceSeen = new Set();
+  for (const finding of findings) {
+    const guidance = JSON.stringify([finding.nextTest, finding.measure, finding.decisionRule].map((value) => String(value || "").trim()));
+    const repeatedGuidance = Boolean(finding.nextTest && guidanceSeen.has(guidance));
+    if (finding.nextTest) guidanceSeen.add(guidance);
+    box.append(findingCard(finding, repeatedGuidance));
+  }
   return box;
 }
 
