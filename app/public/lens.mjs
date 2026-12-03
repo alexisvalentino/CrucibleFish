@@ -58,6 +58,13 @@ function legend() {
 
 export function renderSegments(view, state) {
   const wrap = el("div", "seg-grid");
+  const hasRepeats = Boolean(view.ensemble?.count);
+  const hasGroupRanges = Boolean(view.ensemble?.cohortTicks?.length);
+  wrap.append(el("p", "seg-evidence-note", hasGroupRanges
+    ? "Groups are computer-made profiles, not a survey. Repeat ranges show how much the same setup changed across runs."
+    : hasRepeats
+      ? "These saved repeats do not include results by customer group. Repeat the scenario to compare groups."
+    : "These are computer-made profiles, not a real customer sample. Repeat the run to see how outcomes vary."));
   const segments = view.segments.length
     ? view.segments
     : [{ id: "all", name: "All customers", members: view.agents.length }];
@@ -73,10 +80,29 @@ export function renderSegments(view, state) {
     head.append(el("small", null, `${members.length} customers`));
     card.append(head);
 
+    const counts = Object.fromEntries(STAGES.map((stage) => [stage, 0]));
+    for (const agent of members) counts[stageAt(agent, state.tick)] += 1;
+    const using = counts.active + counts.paying;
+    const share = Math.round((using / Math.max(1, members.length)) * 100);
+    card.append(el("p", "seg-status", `Day ${state.tick + 1}: ${using} of ${members.length} still using (${share}%), ${counts.paying} paying.`));
+
+    const cohortDay = view.ensemble?.cohortTicks?.find((entry) => entry.tick === state.tick);
+    const repeated = cohortDay?.cohorts?.find((entry) => entry.id === segment.id);
+    if (repeated && view.ensemble?.count) {
+      const countRange = (range, action) => {
+        const low = Math.floor(range.low);
+        const high = Math.ceil(range.high);
+        if (low === 0 && high === 0) return `no one ${action} in any repeat run`;
+        if (low === high) return `${low} of ${members.length} ${action} in all ${view.ensemble.count} repeat runs`;
+        return `${low}–${high} of ${members.length} ${action}`;
+      };
+      card.append(el("p", "seg-repeat", `Across ${view.ensemble.count} repeat runs: ${countRange(repeated.stillUsing, "still used it")}; ${countRange(repeated.paying, "paid")}.`));
+    } else if (view.ensemble?.count) {
+      card.append(el("p", "seg-repeat", "Group range unavailable for this day."));
+    }
+
     if (typeof segment.share === "number") {
       const mix = el("div", "seg-mix");
-      const counts = Object.fromEntries(STAGES.map((stage) => [stage, 0]));
-      for (const agent of members) counts[stageAt(agent, state.tick)] += 1;
       for (const stage of STAGES) {
         if (!counts[stage]) continue;
         const bar = document.createElement("i");

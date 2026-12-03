@@ -692,6 +692,44 @@ function repeatRangeSection(view) {
   return box;
 }
 
+function resultsByGroupSection(view, tick) {
+  const groups = view.segments.length ? view.segments : [{ id: "all", name: "All customers" }];
+  const repeatedDay = view.ensemble?.cohortTicks?.find((entry) => entry.tick === tick);
+  const box = section(
+    "Results by customer group",
+    `What happened by day ${tick + 1} in each group of computer-made profiles. Groups are not a survey; repeat ranges show how much the same setup changed across runs.`,
+  );
+  const grid = el("div", "rep-cohort-grid");
+  for (const group of groups) {
+    const members = view.agents.filter((agent) => group.id === "all" || agent.segmentId === group.id);
+    const counts = Object.fromEntries(STAGES.map((stage) => [stage, 0]));
+    for (const agent of members) counts[stageAt(agent, tick)] += 1;
+    const using = counts.active + counts.paying;
+    const card = el("article", "rep-cohort");
+    card.append(el("h3", null, group.name));
+    card.append(el("p", null, `${members.length} computer-made profiles`));
+    card.append(el("p", null, `Day ${tick + 1}: ${using} of ${members.length} still using (${Math.round(using / Math.max(1, members.length) * 100)}%); ${counts.paying} of ${members.length} paying.`));
+    const repeated = repeatedDay?.cohorts?.find((entry) => entry.id === group.id);
+    if (repeated && view.ensemble?.count) {
+      const fmt = (range, action) => {
+        const low = Math.floor(range.low);
+        const high = Math.ceil(range.high);
+        if (low === 0 && high === 0) return `no one ${action} in any repeat run`;
+        if (low === high) return `${low} of ${members.length} ${action} in all ${view.ensemble.count} repeat runs`;
+        return `${low}–${high} of ${members.length} ${action}`;
+      };
+      card.append(el("p", null, `Across ${view.ensemble.count} repeat runs: ${fmt(repeated.stillUsing, "still using it")}; ${fmt(repeated.paying, "paying")}.`));
+    } else if (view.ensemble?.count) {
+      card.append(el("p", null, "Group ranges are unavailable for these saved repeats."));
+    } else {
+      card.append(el("p", null, "No repeat runs yet, so this run cannot show how much the group result changes."));
+    }
+    grid.append(card);
+  }
+  box.append(grid);
+  return box;
+}
+
 function finiteMetric(value) {
   if (typeof value === "number") return Number.isFinite(value) ? value : null;
   if (typeof value !== "string" || !value.trim()) return null;
@@ -887,8 +925,10 @@ function render(view, tick, extra = {}) {
   }
   root.append(limits);
 
+  root.append(resultsByGroupSection(view, tick));
+
   // Stage table.
-  const stages = section("Where customers ended up", `Each group and what its customers were doing on day ${day}.`);
+  const stages = section("Detailed customer status", `The full status counts for each group on day ${day}.`);
   stages.className += " rep-detail-table";
   const rows = (view.segments.length ? view.segments : [{ id: "all", name: "All customers" }]).map((segment) => {
     const members = view.agents.filter((agent) => segment.id === "all" || agent.segmentId === segment.id);
@@ -897,12 +937,12 @@ function render(view, tick, extra = {}) {
     return [segment.name, members.length, ...STAGES.map((stage) => stageCounts[stage]), stageCounts.active + stageCounts.paying];
   });
   stages.append(table(
-    "Customers by group and status",
-    ["Group", "Customers", ...STAGES.map((stage) => stage === "active" ? "Using, not paying" : STAGE_LABELS[stage]), "Still using, including paying"],
+    "Computer-made profiles by group and status",
+    ["Group", "Profiles", ...STAGES.map((stage) => stage === "active" ? "Using, not paying" : STAGE_LABELS[stage]), "Still using, including paying"],
     rows,
     ["All", total, ...STAGES.map((stage) => counts[stage]), active],
   ));
-  stages.append(el("p", "rep-note", "Status shows whether each customer has heard of the idea, tried it, uses or pays for it, stopped for now, or left for good."));
+  stages.append(el("p", "rep-note", "Status shows whether each computer-made profile has heard of the idea, tried it, uses or pays for it, stopped for now, or left for good. This is generated behavior, not survey feedback."));
   root.append(stages);
 
   // Appendix: the day-by-day numbers, out of the way of the explanation and PDF summary.

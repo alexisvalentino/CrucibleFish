@@ -116,11 +116,14 @@
 
 /* segments lens */
 .seg-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(188px,1fr));gap:8px}
+.seg-evidence-note{grid-column:1/-1;margin:0;padding:7px 9px;border:1px solid var(--line);background:#0d131c;color:var(--muted);font:10px/1.45 var(--mono)}
 .seg-card{border:1px solid var(--line);border-radius:2px;background:var(--paper);padding:9px;display:flex;flex-direction:column;gap:7px;min-width:0}
 .seg-card.selected{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent-dim)}
 .seg-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
 .seg-head strong{font-size:11px;letter-spacing:.02em}
 .seg-head small{font:10px/1 var(--mono);color:var(--muted)}
+.seg-status,.seg-repeat{margin:0;color:var(--text);font-size:11px;line-height:1.45}
+.seg-repeat{color:var(--muted);font-size:10px}
 .seg-body{display:flex;flex-wrap:wrap;gap:4px}
 .agent-dot{width:13px;height:13px;border-radius:50%;border:1px solid rgba(219,228,239,.16);padding:0;position:relative}
 .agent-dot:focus-visible{outline:1px solid var(--accent);outline-offset:2px}
@@ -339,6 +342,7 @@
 .studio .lens-table thead th{position:sticky;top:0;background:#111823;color:var(--faint);font-weight:500;font-size:9px;letter-spacing:.08em;text-transform:uppercase}
 .studio .lens-table tbody tr:hover td{background:var(--paper-2)}
 .studio .lens-table tbody tr.total{font-weight:700;background:#111823;color:var(--ink)}
+.studio .lens-table-note{margin:8px 0 0;color:var(--muted);font-size:10px;line-height:1.45}
 
 .studio .view-toggle{display:inline-flex;gap:1px;border:1px solid var(--line);border-radius:2px;padding:1px;background:var(--paper-2)}
 .studio .view-toggle button{border:1px solid transparent;border-radius:2px;background:transparent;padding:3px 7px;font-size:9.5px;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}

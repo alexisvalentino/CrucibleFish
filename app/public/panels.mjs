@@ -99,6 +99,15 @@ function rangeValue(entry, { suffix = "", total = null } = {}) {
   return `Middle: ${middle} · most runs: ${low}–${high}`;
 }
 
+function groupRepeatValue(entry, total, action, repeats) {
+  if (!entry?.n || !Number.isFinite(entry.low) || !Number.isFinite(entry.high)) return "range unavailable";
+  const low = Math.floor(entry.low);
+  const high = Math.ceil(entry.high);
+  if (low === 0 && high === 0) return `no one ${action} in any of the ${repeats} repeat runs`;
+  if (low === high) return `${low} of ${total} ${action} in all ${repeats} repeat runs`;
+  return `${low}–${high} of ${total} ${action}`;
+}
+
 function pairedDifferenceText(entry, unit) {
   if (!entry?.n || !Number.isFinite(entry.median)) return "Not enough matched repeats to compare";
   const signed = (value) => `${value > 0 ? "+" : ""}${Math.round(value)}`;
@@ -354,9 +363,27 @@ function runSummary(view, state) {
   if (view.segments.length) {
     const segments = el("section", "insp-section");
     segments.append(el("h3", null, "Customer groups"));
+    segments.append(el("p", "insp-hint", "Groups are computer-made profiles, not a survey. Repeat ranges show how much the same setup changed across runs."));
     const list2 = el("dl", "fact-list");
+    const repeatedDay = view.ensemble?.cohortTicks?.find((entry) => entry.tick === state.tick);
     for (const segment of view.segments) {
-      list2.append(fact(segment.name, `${segment.members} customers`));
+      const members = view.agents.filter((agent) => agent.segmentId === segment.id);
+      const counts = Object.fromEntries(STAGES.map((stage) => [stage, 0]));
+      for (const agent of members) counts[stageAt(agent, state.tick)] += 1;
+      const using = counts.active + counts.paying;
+      const share = Math.round(using / Math.max(1, members.length) * 100);
+      let value = `${members.length} profiles · Day ${state.tick + 1}: ${using} of ${members.length} still using (${share}%), ${counts.paying} paying`;
+      const repeated = repeatedDay?.cohorts?.find((entry) => entry.id === segment.id);
+      if (repeated && view.ensemble?.count) {
+        value += `. Across ${view.ensemble.count} repeat runs: ${groupRepeatValue(repeated.stillUsing, members.length, "still using it", view.ensemble.count)}; ${groupRepeatValue(repeated.paying, members.length, "paying", view.ensemble.count)}.`;
+      } else if (view.ensemble?.count) {
+        value += view.ensemble.cohortTicks?.length
+          ? ". No group range is available for this day."
+          : ". These saved repeats do not include results by group.";
+      } else {
+        value += ". Repeat this run to see how the group results change.";
+      }
+      list2.append(fact(segment.name, value));
     }
     segments.append(list2);
     wrap.append(segments);

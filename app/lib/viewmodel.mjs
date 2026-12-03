@@ -128,7 +128,7 @@ function build({ manifest, brief, population, graph, metrics, findings, threads,
       ? { parentRunId: manifest.parentRunId, forkTick: manifest.forkTick ?? null, label: manifest.branch?.label || "", interventions: manifest.branch?.interventions || [] }
       : null,
     ensemble: ensemble
-      ? { count: ensemble.count, horizon: ensemble.horizon, createdAt: ensemble.createdAt, headline: ensemble.headline || {}, ticks: ensemble.ticks || [], scenario: ensemble.scenario || null, pairedComparison: ensemble.pairedComparison || null }
+      ? { count: ensemble.count, horizon: ensemble.horizon, createdAt: ensemble.createdAt, headline: ensemble.headline || {}, ticks: ensemble.ticks || [], cohorts: ensemble.cohorts || [], cohortTicks: ensemble.cohortTicks || [], scenario: ensemble.scenario || null, pairedComparison: ensemble.pairedComparison || null }
       : null,
     // Public web context is included only when a founder saved a citation
     // snapshot. It is separate from agent events and never changes the verdict.

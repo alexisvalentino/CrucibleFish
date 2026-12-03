@@ -848,6 +848,8 @@ export function createAppServer(options = {}) {
           seeds: ensemble.seeds,
           headline: ensemble.aggregate.headline,
           ticks: ensemble.aggregate.ticks,
+          cohorts: ensemble.aggregate.cohorts,
+          cohortTicks: ensemble.aggregate.cohortTicks,
           scenario: ensemble.scenario,
           pairedComparison,
         };

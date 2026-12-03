@@ -364,6 +364,21 @@ test("each lens renders without throwing and shows every agent", () => {
     assert.equal(dots.length, 100, "every agent has a dot");
     assert.equal(segments.legend.length, STAGES.length);
 
+    const groupRows = view.segments.map((segment) => ({
+      id: segment.id,
+      members: segment.members,
+      stillUsing: { n: 3, median: 4, low: 2, high: 7 },
+      paying: { n: 3, median: 1, low: 0, high: 3 },
+    }));
+    const cohortView = { ...view, ensemble: { count: 3, cohortTicks: [{ tick: 12, cohorts: groupRows }] } };
+    const cohortLens = renderSegments(cohortView, state);
+    const cohortText = [];
+    const collect = (node) => { if (node.textContent) cohortText.push(node.textContent); for (const child of node.children || []) collect(child); };
+    collect(cohortLens.node);
+    assert.match(cohortText.join(" "), /Day 13: \d+ of \d+ still using/);
+    assert.match(cohortText.join(" "), /Across 3 repeat runs/);
+    assert.match(cohortText.join(" "), /not a survey/i);
+
     const flow = renderFlow(view, state);
     assert.equal(flow.node.tagName, "SVG");
     assert.ok(count(flow.node) > STAGES.length, "one polygon per stage at least");
@@ -422,6 +437,15 @@ test("timeline, inspector and feed render for both a fixture and a legacy run", 
       ensemble: {
         count: 5,
         headline: { day30Active: { n: 5, median: 40, low: 30, high: 50 }, day30Paying: { n: 5, median: 6, low: 3, high: 9 } },
+        cohortTicks: [{
+          tick: state.tick,
+          cohorts: view.segments.map((segment, index) => ({
+            id: segment.id,
+            members: segment.members,
+            stillUsing: { n: 5, low: index === 0 ? 2 : 1, high: index === 0 ? 5 : 3 },
+            paying: { n: 5, low: 0, high: 0 },
+          })),
+        }],
         scenario: { interventions: [{ kind: "price", detail: "Lower the price." }] },
         pairedComparison: {
           count: 5,
@@ -438,6 +462,8 @@ test("timeline, inspector and feed render for both a fixture and a legacy run", 
     assert.ok(pairedText.includes("+1 customer; observed range -1 customer to +2 customers"));
     assert.match(pairedText.join(" "), /Middle: 40% · most runs: 30%–50%/);
     assert.match(pairedText.join(" "), /Middle: 6 of 100 · most runs: 3–9/);
+    assert.match(pairedText.join(" "), /\d+ profiles · Day 10: \d+ of \d+ still using \(\d+%\), \d+ paying/);
+    assert.match(pairedText.join(" "), /Across 5 repeat runs: 2–5 of \d+ still using it; no one paying in any of the 5 repeat runs/);
 
     const agent = view.agents.find((entry) => entry.changes.length > 1);
     const detail = renderInspector(view, { ...state, selectedAgentId: agent.id }, {});
@@ -537,7 +563,7 @@ test("every lens has a table equivalent with the same numbers", async () => {
     const table = segments.children[0];
     assert.equal(table.tagName, "TABLE");
     const caption = table.children[0];
-    assert.match(caption.textContent, /day 14/);
+    assert.match(caption.textContent, /day 15/);
     const body = table.children[2];
     assert.equal(body.children.length, view.segments.length + 1, "one row per segment plus a total");
 
@@ -545,7 +571,7 @@ test("every lens has a table equivalent with the same numbers", async () => {
     const counts = stageCountsAt(view, state.tick);
     const total = body.children.at(-1);
     assert.equal(total.children[1].textContent, String(view.agents.length));
-    assert.equal(total.children.at(-1).textContent, String(counts.active + counts.paying));
+    assert.match(total.children.at(-2).textContent, new RegExp(`^${counts.active + counts.paying} of ${view.agents.length} \\(`));
 
     const flow = lensTable(view, { ...state, lens: "flow" });
     assert.equal(flow.children[0].children[2].children.length, view.series.length);
@@ -708,6 +734,15 @@ test("the report renders from the view model with its limits and provenance", as
             day30Paying: { n: 5, median: 1, low: -1, high: 2 },
           },
         },
+        cohortTicks: [{
+          tick: 14,
+          cohorts: view.segments.map((segment) => ({
+            id: segment.id,
+            members: segment.members,
+            stillUsing: { n: 5, median: 5, low: 3, high: 7 },
+            paying: { n: 5, median: 2, low: 1, high: 4 },
+          })),
+        }],
       },
     }, 14, {
       triage,
@@ -813,6 +848,9 @@ test("the report renders from the view model with its limits and provenance", as
     assert.match(flat, /Daily totals/, "the numbers are an appendix, not the opening");
     assert.match(flat, /Using, not paying/);
     assert.match(flat, /Still using, including paying/);
+    assert.match(flat, /Results by customer group/);
+    assert.match(flat, /Across 5 repeat runs/);
+    assert.match(flat, /Groups are not a survey; repeat ranges show how much the same setup changed across runs/i);
     assert.match(flat, /2 linked updates shown/);
     assert.equal(reportRoot.children.some((node) => node.className?.includes("rep-appendix")), true, "the daily table can paginate in print");
     const appendix = reportRoot.children.find((node) => node.className?.includes("rep-appendix"));

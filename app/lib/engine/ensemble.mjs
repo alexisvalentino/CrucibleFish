@@ -67,7 +67,7 @@ const HEADLINE_METRICS = ["day1Adoption", "day14Active", "day30Active", "day30Pa
  */
 export function aggregateRuns(runs, options = {}) {
   const list = (runs || []).filter((run) => run && Array.isArray(run.series));
-  if (!list.length) return { count: 0, ticks: [], headline: {}, stages: {} };
+  if (!list.length) return { count: 0, ticks: [], headline: {}, stages: {}, cohorts: [], cohortTicks: [] };
 
   const length = Math.max(...list.map((run) => run.series.length));
   const ticks = [];
@@ -98,7 +98,58 @@ export function aggregateRuns(runs, options = {}) {
     }
   }
 
-  return { count: list.length, seeds: list.map((run) => run.seed), ticks, headline, stages };
+  const aggregateCohortRows = (source, property) => {
+    const definitions = source.find((run) => Array.isArray(run[property]))?.[property] || [];
+    return definitions.map((definition) => {
+      const values = (metric) => source
+        .map((run) => run[property]?.find((cohort) => cohort.id === definition.id)?.[metric])
+        .filter((value) => Number.isFinite(Number(value)))
+        .map(Number);
+      const range = (samples) => samples.length
+        ? { n: samples.length, median: quantile(samples, 0.5), low: Math.min(...samples), high: Math.max(...samples) }
+        : { n: 0, median: null, low: null, high: null };
+      return {
+        id: definition.id,
+        name: definition.name,
+        members: definition.members,
+        stillUsing: range(values("stillUsing")),
+        paying: range(values("paying")),
+      };
+    });
+  };
+  const cohorts = aggregateCohortRows(list, "cohorts");
+  const cohortTickValues = [...new Set(list.flatMap((run) => (run.cohortTicks || []).map((entry) => entry.tick)))].sort((a, b) => a - b);
+  const cohortTicks = cohortTickValues.map((tick) => {
+    const source = list.map((run) => ({ cohorts: run.cohortTicks?.find((entry) => entry.tick === tick)?.cohorts || [] }));
+    return { tick, cohorts: aggregateCohortRows(source, "cohorts") };
+  });
+
+  return { count: list.length, seeds: list.map((run) => run.seed), ticks, headline, stages, cohorts, cohortTicks };
+}
+
+function snapshotCohorts(population, agents) {
+  const definitions = new Map((population?.segments || [])
+    .filter((segment) => segment?.id)
+    .map((segment) => [segment.id, segment.name || segment.id]));
+  for (const agent of agents) {
+    if (agent.segmentId && !definitions.has(agent.segmentId)) definitions.set(agent.segmentId, agent.segmentId);
+  }
+  const groups = [...definitions].map(([id, name]) => ({ id, name, members: [] }));
+  const byId = new Map(groups.map((group) => [group.id, group]));
+  for (const agent of agents) {
+    const group = byId.get(agent.segmentId);
+    if (group) group.members.push(agent);
+  }
+  const summarize = (group) => ({
+    id: group.id,
+    name: group.name,
+    members: group.members.length,
+    stillUsing: group.members.filter((agent) => agent.state.stage === "active" || agent.state.stage === "paying").length,
+    paying: group.members.filter((agent) => agent.state.stage === "paying").length,
+  });
+  const populated = groups.filter((group) => group.members.length > 0).map(summarize);
+  const all = summarize({ id: "all", name: "All customers", members: agents });
+  return [...populated, all];
 }
 
 /**
@@ -188,7 +239,14 @@ export async function runEnsemble({
     // also keeps a nested branch's earlier changes in the scenario it repeats.
     const splitAt = branchTick ?? 0;
     const series = [];
-    if (splitAt > 0) series.push(...await runTicks(engine, { fromTick: 0, toTick: splitAt - 1, policy }));
+    const cohortTicks = [];
+    const advance = async (fromTick, toTick) => {
+      for (let tick = fromTick; tick <= toTick; tick += 1) {
+        series.push(...await runTicks(engine, { fromTick: tick, toTick: tick, policy }));
+        cohortTicks.push({ tick, cohorts: snapshotCohorts(population, engine.agents) });
+      }
+    };
+    if (splitAt > 0) await advance(0, splitAt - 1);
     const schedules = new Map();
     for (const intervention of scenarioChanges) {
       const startTick = Math.max(splitAt, Number.isInteger(intervention?.startTick) ? intervention.startTick : splitAt);
@@ -198,13 +256,13 @@ export async function runEnsemble({
     for (const [startTick, interventionsAtTick] of [...schedules].sort(([left], [right]) => left - right)) {
       if (startTick >= horizon) continue;
       if (startTick > cursor) {
-        series.push(...await runTicks(engine, { fromTick: cursor, toTick: startTick - 1, policy }));
+        await advance(cursor, startTick - 1);
         cursor = startTick;
       }
       engine.applyInterventions(interventionsAtTick, { tick: startTick });
     }
     if (cursor < horizon) {
-      series.push(...await runTicks(engine, { fromTick: cursor, toTick: horizon - 1, policy }));
+      await advance(cursor, horizon - 1);
     }
 
     if (!scenario && (branchTick !== null || scenarioChanges.length)) {
@@ -217,7 +275,7 @@ export async function runEnsemble({
     const summary = summariseSeries(series, engine.events, world.agents.length);
     const stages = {};
     for (const agent of engine.agents) stages[agent.id] = agent.state.stage;
-    const run = { seed: replicateSeed, series, summary, stages };
+    const run = { seed: replicateSeed, series, summary, stages, cohorts: cohortTicks.at(-1)?.cohorts || snapshotCohorts(population, engine.agents), cohortTicks };
     runs.push(run);
     if (onReplicate) onReplicate(run);
   }

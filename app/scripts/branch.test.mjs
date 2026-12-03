@@ -236,9 +236,9 @@ test("quantiles and bands are the numbers they claim to be", () => {
 
 test("aggregation is a pure function over finished runs", () => {
   const runs = [
-    { seed: 1, series: [{ tick: 0, activeShare: 0.1, payingShare: 0.01 }, { tick: 1, activeShare: 0.2, payingShare: 0.02 }], summary: { day30Active: 20, day30Paying: 2 }, stages: { a1: "active", a2: "aware" } },
-    { seed: 2, series: [{ tick: 0, activeShare: 0.3, payingShare: 0.03 }, { tick: 1, activeShare: 0.4, payingShare: 0.04 }], summary: { day30Active: 40, day30Paying: 4 }, stages: { a1: "active", a2: "paying" } },
-    { seed: 3, series: [{ tick: 0, activeShare: 0.2, payingShare: 0.02 }, { tick: 1, activeShare: 0.3, payingShare: 0.03 }], summary: { day30Active: 30, day30Paying: 3 }, stages: { a1: "paying", a2: "aware" } },
+    { seed: 1, series: [{ tick: 0, activeShare: 0.1, payingShare: 0.01 }, { tick: 1, activeShare: 0.2, payingShare: 0.02 }], summary: { day30Active: 20, day30Paying: 2 }, stages: { a1: "active", a2: "aware" }, cohorts: [{ id: "s1", name: "Group 1", members: 2, stillUsing: 1, paying: 0 }] },
+    { seed: 2, series: [{ tick: 0, activeShare: 0.3, payingShare: 0.03 }, { tick: 1, activeShare: 0.4, payingShare: 0.04 }], summary: { day30Active: 40, day30Paying: 4 }, stages: { a1: "active", a2: "paying" }, cohorts: [{ id: "s1", name: "Group 1", members: 2, stillUsing: 2, paying: 1 }] },
+    { seed: 3, series: [{ tick: 0, activeShare: 0.2, payingShare: 0.02 }, { tick: 1, activeShare: 0.3, payingShare: 0.03 }], summary: { day30Active: 30, day30Paying: 3 }, stages: { a1: "paying", a2: "aware" }, cohorts: [{ id: "s1", name: "Group 1", members: 2, stillUsing: 1, paying: 1 }] },
   ];
   const aggregate = aggregateRuns(runs);
   assert.equal(aggregate.count, 3);
@@ -248,6 +248,11 @@ test("aggregation is a pure function over finished runs", () => {
   assert.equal(aggregate.headline.day30Active.median, 30);
   assert.equal(aggregate.headline.day30Paying.n, 3);
   assert.deepEqual(aggregate.stages.a1, { active: 2, paying: 1 });
+  assert.deepEqual(aggregate.cohorts, [{
+    id: "s1", name: "Group 1", members: 2,
+    stillUsing: { n: 3, median: 1, low: 1, high: 2 },
+    paying: { n: 3, median: 1, low: 0, high: 1 },
+  }], "cohort repeats retain their denominator and the observed model-run range");
 
   // The same runs in a different order must aggregate to the same numbers.
   assert.deepEqual(aggregateRuns([...runs].reverse()).headline, aggregate.headline);
@@ -304,6 +309,11 @@ test("five replicates of a free run finish and report a range with its count", a
   assert.ok(ensemble.aggregate.headline.day30Active.low <= ensemble.aggregate.headline.day30Active.high);
   assert.equal(ensemble.calls, 0, "a rule-policy ensemble costs nothing");
   assert.ok(ensemble.aggregate.ticks.every((entry) => entry.activeShare.n === 5), "every day carries its replicate count");
+  assert.equal(ensemble.aggregate.cohorts.find((cohort) => cohort.id === "all").members, count, "the all-customer group keeps the full denominator");
+  assert.equal(ensemble.aggregate.cohorts.filter((cohort) => cohort.id !== "all").reduce((sum, cohort) => sum + cohort.members, 0), count, "the demographic groups together account for the full population");
+  assert.ok(ensemble.aggregate.cohorts.every((cohort) => cohort.stillUsing.n === 5 && cohort.paying.n === 5), "each group carries its own repeat count");
+  assert.equal(ensemble.aggregate.cohortTicks.length, 8, "cohort variation is available at every simulated day");
+  assert.ok(ensemble.aggregate.cohortTicks.every((day) => day.cohorts.every((cohort) => cohort.stillUsing.n === 5)), "each day's group ranges use all repeats");
   assert.equal(new Set(ensemble.seeds).size, 5);
 });
 

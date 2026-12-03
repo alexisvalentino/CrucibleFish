@@ -1480,7 +1480,7 @@ test("a fork at a day the parent never wrote is a 400 with the reason", async (t
 
 test("an ensemble reports a range with the number of runs behind it", async (t) => {
   const { base } = await fixture(t, { streamChat: async () => { throw new Error("not used"); } });
-  const { id } = await startRuleRun(base);
+  const { id } = await startRuleRun(base, { ticks: 30, agents: 100 });
 
   const response = await fetch(`${base}/api/runs/${id}/ensemble`, {
     method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ replicates: 3 }),
@@ -1491,9 +1491,13 @@ test("an ensemble reports a range with the number of runs behind it", async (t) 
   assert.equal(ensemble.headline.day30Active.n, 3);
   assert.ok(ensemble.headline.day30Active.low <= ensemble.headline.day30Active.high);
   assert.ok(ensemble.ticks.every((entry) => entry.activeShare.n === 3), "every day says how many runs it rests on");
+  assert.equal(ensemble.cohorts.find((cohort) => cohort.id === "all").members, 100, "the all-customer repeat result keeps its denominator");
+  assert.equal(ensemble.cohortTicks.length, 30, "cohort ranges follow the selected day");
+  assert.ok(ensemble.cohortTicks.every((day) => day.cohorts.every((cohort) => cohort.stillUsing.n === 3)), "each group and day carries its repeat count");
 
   const view = await (await fetch(`${base}/api/runs/${id}/view`)).json();
   assert.equal(view.ensemble.count, 3, "the range travels with the run");
+  assert.deepEqual(view.ensemble.cohortTicks, ensemble.cohortTicks, "cohort behavior ranges persist into the shared UI and report view model");
 });
 
 test("repeats of a changed branch include the change and save which scenario was repeated", async (t) => {
@@ -1564,6 +1568,9 @@ test("paired customer-data repeats start both versions from the imported custome
   const ensemble = await response.json();
   assert.equal(ensemble.pairedComparison.count, 2);
   assert.equal(ensemble.pairedComparison.metrics.day30Active.n, 2);
+  assert.equal(ensemble.cohorts.find((cohort) => cohort.id === "all").members, 10, "imported customer repeats keep the source cohort denominator");
+  assert.equal(ensemble.cohortTicks.length, 3, "customer-data runs retain per-day group ranges");
+  assert.equal(ensemble.cohortTicks.at(-1).cohorts.find((cohort) => cohort.id === "all").stillUsing.n, 2, "both matched repeats contribute to the imported cohort range");
 });
 
 test("nested pivots replay every earlier change and compare with the original", async (t) => {
