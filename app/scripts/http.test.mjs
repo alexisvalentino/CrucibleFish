@@ -70,6 +70,88 @@ test("the retired single-pass routes are gone", async (t) => {
   }
 });
 
+test("live public sources can be attached to a completed run and appear separately in its report view", async (t) => {
+  const { base, runsDir } = await fixture(t);
+  const store = createRunStore(runsDir);
+  await store.createRun({
+    manifest: { id: "research-run", startupName: "Research Co", status: "complete", demo: false, fixture: false },
+    brief: { startupName: "Research Co", oneLinePitch: "A useful product for a clear audience." },
+  });
+  const decisionBefore = await (await fetch(`${base}/api/runs/research-run/triage`)).json();
+  const attached = await fetch(`${base}/api/runs/research-run/research`, {
+    method: "PUT", headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      demo: false,
+      search: "customer scheduling tools",
+      items: [{
+        source: "hackernews", tier: "community", title: "Scheduling tool discussion",
+        url: "https://news.ycombinator.com/item?id=42", at: "2026-11-28T12:00:00.000Z",
+        text: "People describe switching from shared spreadsheets.",
+      }],
+    }),
+  });
+  assert.equal(attached.status, 200);
+  const saved = (await attached.json()).research;
+  assert.match(saved.collectedAt, /^\d{4}-\d\d-\d\dT/);
+  assert.equal(saved.search, "customer scheduling tools");
+  assert.equal(saved.sources.length, 1);
+  assert.equal(saved.sources[0].title, "Scheduling tool discussion");
+  assert.equal(saved.sources[0].url, "https://news.ycombinator.com/item?id=42");
+
+  const view = await (await fetch(`${base}/api/runs/research-run/view`)).json();
+  assert.equal(view.publicResearch.sources[0].text, "People describe switching from shared spreadsheets.");
+  assert.equal(view.publicResearch.sources[0].tier, "community");
+  const decisionAfter = await (await fetch(`${base}/api/runs/research-run/triage`)).json();
+  assert.deepEqual(decisionAfter, decisionBefore, "public context does not alter the synthetic customer verdict");
+  const reportModule = await (await fetch(`${base}/report.mjs`)).text();
+  assert.match(reportModule, /publicResearchSection\(view\.publicResearch\)/, "the saved report renders the attached source snapshot");
+  assert.match(reportModule, /not customer feedback and did not change the simulated behavior/i);
+  const reloaded = await store.readRun("research-run");
+  assert.equal(reloaded.publicResearch.sources.length, 1, "the source snapshot survives a server reload");
+});
+
+test("public-source attachment rejects samples, unfinished runs, demo data, and unsafe links", async (t) => {
+  const { base, runsDir } = await fixture(t);
+  const store = createRunStore(runsDir);
+  await store.createRun({ manifest: { id: "running-research", status: "running" }, brief: {} });
+  await store.createRun({ manifest: { id: "example-research", status: "complete", demo: true, fixture: true }, brief: {} });
+  const payload = {
+    search: "a search", items: [{ source: "hackernews", tier: "community", title: "Post", text: "A post.", url: "https://news.ycombinator.com/item?id=1" }],
+  };
+  const put = (id, body = payload) => fetch(`${base}/api/runs/${id}/research`, {
+    method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+  });
+  assert.equal((await put("running-research")).status, 409);
+  assert.equal((await put("example-research")).status, 403);
+  assert.equal((await put("example-research", { ...payload, demo: true })).status, 403);
+  const unsafe = await put("running-research", {
+    ...payload, items: [{ ...payload.items[0], url: "javascript:alert(1)" }],
+  });
+  assert.equal(unsafe.status, 409, "run state is checked before attachment data");
+
+  await store.writeManifest("running-research", { status: "complete" });
+  const unsafeAfterCompletion = await put("running-research", {
+    ...payload, items: [{ ...payload.items[0], url: "javascript:alert(1)" }],
+  });
+  assert.equal(unsafeAfterCompletion.status, 400);
+  const privateAddress = await put("running-research", {
+    ...payload, items: [{ ...payload.items[0], url: "http://127.0.0.1/private" }],
+  });
+  assert.equal(privateAddress.status, 400, "local network addresses cannot be saved as source links");
+  const fakeSample = await put("running-research", {
+    ...payload, items: [{ ...payload.items[0], demo: true }],
+  });
+  assert.equal(fakeSample.status, 400);
+  const tooMany = await put("running-research", {
+    search: "a search",
+    items: Array.from({ length: 21 }, (_, index) => ({
+      ...payload.items[0], title: `Post ${index + 1}`, url: `https://news.ycombinator.com/item?id=${index + 1}`,
+    })),
+  });
+  assert.equal(tooMany.status, 400);
+  assert.match((await tooMany.json()).error, /no more than 20 sources/i);
+});
+
 test("website discovery fills only what the page provides and maps bad URLs to 400", async (t) => {
   const { base } = await fixture(t, {
     intakeDiscovery: async ({ websiteUrl }) => {

@@ -38,6 +38,7 @@ export function createRunStore(rootDir) {
       metrics: path.join(dir, "metrics.json"),
       findings: path.join(dir, "findings.json"),
       ensemble: path.join(dir, "ensemble.json"),
+      publicResearch: path.join(dir, "public-research.json"),
       snapshots: path.join(dir, "snapshots"),
     };
   };
@@ -139,6 +140,7 @@ export function createRunStore(rootDir) {
       events: await readEvents(runId),
       findings: await readJson(target.findings),
       ensemble: await readJson(target.ensemble),
+      publicResearch: await readJson(target.publicResearch),
     };
   }
 
@@ -189,6 +191,7 @@ export function createRunStore(rootDir) {
   const writeGraph = (runId, graph) => writeJson(paths(runId).graph, graph);
   const writeFindings = (runId, findings) => writeJson(paths(runId).findings, findings, { indent: 2 });
   const writeEnsemble = (runId, ensemble) => writeJson(paths(runId).ensemble, ensemble, { indent: 0 });
+  const writePublicResearch = (runId, research) => writeJson(paths(runId).publicResearch, research, { indent: 2 });
 
   /**
    * A snapshot is the state at the end of one tick, small enough to write often
@@ -229,7 +232,7 @@ export function createRunStore(rootDir) {
   return {
     rootDir, indexFile, paths, validId,
     createRun, readManifest, writeManifest, readRun, appendEvent, writeEvents, appendEvents, readEvents,
-    writeMetrics, writePopulation, writeGraph, writeFindings, writeEnsemble,
+    writeMetrics, writePopulation, writeGraph, writeFindings, writeEnsemble, writePublicResearch,
     writeSnapshot, readSnapshot, listSnapshots,
     listRuns, rebuildIndex, deleteRun,
   };

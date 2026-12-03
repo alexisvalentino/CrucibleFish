@@ -24,6 +24,7 @@ import { bandsFor } from "./lib/world/baserates.mjs";
 import { buildQueryPlan, editQueryPlan } from "./lib/signals/queryplan.mjs";
 import { createEvidenceStore } from "./lib/signals/store.mjs";
 import { collectForBrief, connectorsForBrief } from "./lib/signals/collect.mjs";
+import { makeResearchSnapshot } from "./lib/signals/research-snapshot.mjs";
 import { createSearchConnector } from "./lib/signals/connectors/websearch.mjs";
 import { createTapeFetch, tapeFor, tapes, DEMO_TAPE_NOTE } from "./lib/signals/demo.mjs";
 import { actionPlanFor, backfillFindingTicks, detectFindings, FINDINGS_VERSION, humanizeFinding } from "./lib/analyst/findings.mjs";
@@ -511,6 +512,24 @@ export function createAppServer(options = {}) {
           catch { return send(res, 500, { error: "That saved run could not be read." }); }
         }
         return send(res, 404, { error: "Run not found." });
+      }
+      const researchMatch = route.match(/^\/api\/runs\/([^/]+)\/research$/);
+      if (researchMatch && req.method === "PUT") {
+        const id = segment(researchMatch[1]);
+        if (!validId(id)) return send(res, 400, { error: "Invalid run id." });
+        if (EXAMPLE_IDS.includes(id)) await ensureExamples();
+        const stored = await store.readRun(id).catch(() => null);
+        if (!stored) return send(res, 404, { error: "Run not found." });
+        if (stored.manifest.demo || stored.manifest.fixture || EXAMPLE_IDS.includes(id)) {
+          return send(res, 403, { error: "Example runs cannot save live public sources." });
+        }
+        if (stored.manifest.status && stored.manifest.status !== "complete") {
+          return send(res, 409, { error: "Finish the simulation before adding sources to its report." });
+        }
+        const body = await readJson(req);
+        const snapshot = makeResearchSnapshot(body);
+        await store.writePublicResearch(id, snapshot);
+        return send(res, 200, { research: snapshot });
       }
       const logMatch = route.match(/^\/api\/runs\/([^/]+)\/log$/);
       if (logMatch && req.method === "GET") {
