@@ -139,9 +139,9 @@ test("a real collection is not marked as a demonstration", async () => {
 test("the plan is readable before anything is fetched", () => {
   const plan = buildQueryPlan(exampleBrief("tallyline"));
   const lines = planLines(plan);
-  assert.deepEqual(lines.map((line) => line.label), ["Search phrase", "Possible Wikipedia pages"]);
+  assert.deepEqual(lines.map((line) => line.label), ["Search phrase", "Wikipedia pages to check"]);
   const pawsLines = planLines(buildQueryPlan(exampleBrief("pawsmatch")));
-  assert.deepEqual(pawsLines.map((line) => line.label), ["Search phrase", "Possible Wikipedia pages", "App Store region"]);
+  assert.deepEqual(pawsLines.map((line) => line.label), ["Search phrase", "Wikipedia pages to check", "App Store country"]);
   assert.doesNotMatch(lines.map((line) => line.label).join(" "), /App Store/i, "B2B founders are not shown an unused source region");
   assert.ok(lines[0].value.length > 0, "the planned search phrase is shown before collecting");
   const empty = planLines({});

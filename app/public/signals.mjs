@@ -32,8 +32,8 @@ const SOURCE_COPY = {
   wikimedia: "Wikipedia",
   "itunes-search": "Apple App Store",
   hackernews: "Hacker News",
-  "web-search": "AI web search",
-  firecrawl: "Firecrawl web search",
+  "web-search": "Wider web search",
+  firecrawl: "Wider web search",
 };
 
 export function tierLabel(tier) {
@@ -74,8 +74,8 @@ export function planLines(plan) {
   const source = plan || {};
   return [
     { label: "Search phrase", value: source.search || "—" },
-    { label: "Possible Wikipedia pages", value: (source.articles || []).map((article) => article.replaceAll("_", " ")).join(", ") || "—" },
-    ...(source.storeSearchEnabled ? [{ label: "App Store region", value: source.country || String(source.storefront || "us").toUpperCase() }] : []),
+    { label: "Wikipedia pages to check", value: (source.articles || []).map((article) => article.replaceAll("_", " ")).join(", ") || "—" },
+    ...(source.storeSearchEnabled ? [{ label: "App Store country", value: source.country || String(source.storefront || "us").toUpperCase() }] : []),
   ];
 }
 
@@ -125,7 +125,7 @@ export function renderBriefText(markdown) {
 }
 
 function planCard(plan, handlers) {
-  const box = section("Before searching", "Check the phrase and country before collecting anything.");
+  const box = section("Before searching", "Review the search phrase and App Store country, if shown. Nothing is searched until you choose Search.");
   if (!plan) {
     box.append(el("p", "sig-hint", "Preparing a search for this idea…"));
     return box;
@@ -160,9 +160,9 @@ function planCard(plan, handlers) {
   box.append(aiSearch);
   box.append(el("p", "sig-hint", handlers.webSearchAvailable
     ? handlers.webSearchProvider === "firecrawl"
-      ? "Optional: Firecrawl searches and reads a few relevant pages. Results are linked and dated; your free public sources still work too."
-      : "Optional: OpenAI searches for more product, alternative, and pricing pages. It may cost money. Free public sources still work too."
-    : "Add a Firecrawl key on the server, or an OpenAI key in Settings, to search the wider web. Free public sources still work without them."));
+      ? "Optional: Search a few related pages across the wider web. Results include links and dates. Free public sources still work too."
+      : "Optional: Add a wider web search for more products, alternatives, and pricing pages. This may cost money. Free public sources still work too."
+    : "Wider web search isn't set up here. You can still search free public sources."));
 
   const actions = el("div", "sig-actions");
   const collect = el("button", "button secondary", "Search public sources");
@@ -170,7 +170,7 @@ function planCard(plan, handlers) {
   collect.addEventListener("click", () => handlers.onCollect?.());
   actions.append(collect);
   box.append(actions);
-  box.append(el("p", "sig-hint", "Searching public sources needs an internet connection. Or load a sample below to explore the page."));
+  box.append(el("p", "sig-hint", "Live search needs an internet connection. You can load a sample to explore this page instead."));
   return box;
 }
 
@@ -202,11 +202,13 @@ function sourcesCard(sources, sample = false) {
   );
   const list = el("div", "sig-sources");
   for (const source of list0) {
+    const fetched = Number.isFinite(Number(source.fetched)) ? Number(source.fetched) : 0;
+    const countUnit = fetched === 1 ? "item" : "items";
     const row = el("div", "sig-source " + (sample ? "demo" : (source.ok ? "ok" : "failed")));
     row.append(el("span", "sig-source-id", sourceName(source.id)));
     row.append(el("span", "sig-source-state", sample
-      ? `${source.fetched} example items`
-      : (source.ok ? source.fetched + " items found" : "Could not check")));
+      ? `${fetched} example ${countUnit}`
+      : (source.ok ? `${fetched} ${countUnit} found` : "Could not check")));
     if (source.skipped && !source.note && !sample) row.append(el("span", "sig-source-note", source.skipped + " results left out"));
     if (source.note && !sample) row.append(el("span", "sig-source-note", source.note));
     list.append(row);
@@ -218,19 +220,29 @@ function sourcesCard(sources, sample = false) {
 function coverageCard(brief, sample = false) {
   const coverage = (brief && brief.coverage) || { statements: [] };
   const box = section(
-    sample ? "Example coverage" : "What the search covered",
+    sample ? "Example search summary" : "Search summary",
     sample ? "These counts describe the sample, not a live search." : "See what information we found and what was missing.",
   );
   if (!sample) for (const statement of coverage.statements) box.append(el("p", "sig-statement", statement));
   const facts = el("div", "sig-facts");
+  const countLabel = (count, one, many) => Number(count) === 1 ? one : many;
   const add = (label, value) => {
     const cell = el("div", "sig-fact");
     cell.append(el("b", null, String(value)), el("small", null, label));
     facts.append(cell);
   };
-  add(sample ? "example items" : "items with a source", coverage.citable ?? 0);
-  add(sample ? "example trend lines" : "trends", coverage.series ?? 0);
-  add(sample ? "sources shown in cited items" : "sources in cited items", coverage.distinctSources ?? 0);
+  const citable = coverage.citable ?? 0;
+  const trends = coverage.series ?? 0;
+  const sources = coverage.distinctSources ?? 0;
+  add(sample
+    ? countLabel(citable, "example item", "example items")
+    : countLabel(citable, "item linked to a source", "items linked to sources"), citable);
+  add(sample
+    ? countLabel(trends, "example trend", "example trends")
+    : countLabel(trends, "trend", "trends"), trends);
+  add(sample
+    ? countLabel(sources, "different source", "different sources")
+    : countLabel(sources, "different source", "different sources"), sources);
   if (!sample && coverage.byTier?.model_inferred) add("AI estimates", coverage.byTier.model_inferred);
   box.append(facts);
   return box;
@@ -239,7 +251,7 @@ function coverageCard(brief, sample = false) {
 function trendsCard(trends, sample = false) {
   const list = trends || [];
   const box = section(
-    sample ? "Example trend lines" : "Changes over time",
+    sample ? "Example changes over time" : "Changes over time",
     sample ? "Illustrative values only; these do not show real search activity." : "We show a trend only when there is enough information to support it.",
   );
   if (!list.length) {
@@ -306,8 +318,9 @@ function themesCard(themes, incumbents, sample = false) {
     const list = el("div", "sig-themes");
     for (const theme of themeList.slice(0, 10)) {
       const row = el("div", "sig-theme");
+      const count = Number(theme.count) || 0;
       row.append(el("span", "sig-theme-name", theme.theme));
-      row.append(el("span", "sig-theme-count", `mentioned ${theme.count} times`));
+      row.append(el("span", "sig-theme-count", `mentioned ${count} ${count === 1 ? "time" : "times"}`));
       row.append(tierBadge(theme.tier, sample));
       list.append(row);
     }

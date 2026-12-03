@@ -28,7 +28,7 @@ test("the signals screen renders a plan that has not arrived yet without throwin
   }
 });
 
-test("example coverage names the source count unit clearly", () => {
+test("sample search summary uses readable singular and plural counts", () => {
   const previous = globalThis.document;
   globalThis.document = { createElement: makeNode, createElementNS: (_ns, tag) => makeNode(tag) };
   try {
@@ -40,11 +40,24 @@ test("example coverage names the source count unit clearly", () => {
       result: {
         demo: true,
         note: "Example data only.",
-        sources: [], items: [], series: [],
-        brief: { coverage: { statements: [], citable: 3, series: 1, distinctSources: 2 }, trends: [], themes: [], incumbents: [], quotes: [] },
+        sources: [{ id: "wikimedia", ok: true, fetched: 1 }], items: [], series: [],
+        brief: {
+          coverage: { statements: [], citable: 3, series: 1, distinctSources: 2 },
+          trends: [{ label: "Page views · Pet Health Records", points: 12, label_short: "rising", points_data: [] }],
+          themes: [{ theme: "health", count: 1 }, { theme: "medical", count: 2 }], incumbents: [], quotes: [],
+        },
       },
     } }, { tapes: [] });
-    assert.match(flatten(node).join(" "), /sources shown in cited items/i);
+    const text = flatten(node).join(" ");
+    assert.match(text, /3 example items/i);
+    assert.match(text, /1 example trend\b/i);
+    assert.match(text, /2 different sources/i);
+    assert.match(text, /Example changes over time/i);
+    assert.match(text, /mentioned 1 time\b/i);
+    assert.match(text, /mentioned 2 times\b/i);
+    assert.doesNotMatch(text, /mentioned 1 times/i);
+    assert.match(text, /1 example item\b/i);
+    assert.doesNotMatch(text, /1 example items/i);
   } finally { globalThis.document = previous; }
 });
 
@@ -160,7 +173,7 @@ test("live public sources can be saved to a finished run report but sample data 
   } finally { globalThis.document = previous; }
 });
 
-test("the source search phrase is editable and optional AI search is clearly gated", () => {
+test("the source search phrase is editable and wider-web setup uses plain language", () => {
   const previous = globalThis.document;
   globalThis.document = { createElement: makeNode, createElementNS: (_ns, tag) => makeNode(tag) };
   try {
@@ -181,14 +194,15 @@ test("the source search phrase is editable and optional AI search is clearly gat
     assert.equal(phrase.value, "pet health records");
     assert.equal(phrase.required, true, "the collection cannot be started with a blank phrase");
     assert.equal(aiSearch.disabled, true, "general web search is disabled without a supported provider");
-    assert.match(flatten(node).join(" "), /free public sources still work/i);
-    assert.match(flatten(node).join(" "), /OpenAI key in Settings/i);
+    assert.match(flatten(node).join(" "), /still search free public sources/i);
+    assert.match(flatten(node).join(" "), /wider web search isn't set up here/i);
+    assert.doesNotMatch(flatten(node).join(" "), /Firecrawl|OpenAI key/i);
     phrase.listeners.input({ target: { value: "cat health records" } });
     assert.equal(edited, "cat health records");
   } finally { globalThis.document = previous; }
 });
 
-test("Firecrawl is explained as the wider search provider and only live results can be attached", () => {
+test("wider-web search is explained without provider jargon and only live results can be attached", () => {
   const previous = globalThis.document;
   globalThis.document = { createElement: makeNode, createElementNS: (_ns, tag) => makeNode(tag) };
   try {
@@ -201,7 +215,8 @@ test("Firecrawl is explained as the wider search provider and only live results 
       error: null,
       tapes: [],
     } }, { tapes: [] });
-    assert.match(flatten(planView).join(" "), /Firecrawl searches and reads a few relevant pages/i);
+    assert.match(flatten(planView).join(" "), /search a few related pages across the wider web/i);
+    assert.doesNotMatch(flatten(planView).join(" "), /Firecrawl|OpenAI key/i);
 
     const live = renderSignals({
       view: { id: "run-1", status: "complete", demo: false, fixture: false },
@@ -218,7 +233,14 @@ test("Firecrawl is explained as the wider search provider and only live results 
         tapes: [],
       },
     }, { tapes: [], onAttachResearch: () => {} });
-    assert.match(flatten(live).join(" "), /Include sources in report/);
+    const liveText = flatten(live).join(" ");
+    assert.match(liveText, /Include sources in report/);
+    assert.match(liveText, /Wider web search/i);
+    assert.doesNotMatch(liveText, /Firecrawl|AI web search/i);
+    assert.match(liveText, /1 item linked to a source/i);
+    assert.match(liveText, /0 trends/i);
+    assert.match(liveText, /1 different source\b/i);
+    assert.doesNotMatch(liveText, /1 items linked to sources|1 different sources/i);
 
     const sample = renderSignals({
       view: { id: "run-1", status: "complete", demo: false, fixture: false },
