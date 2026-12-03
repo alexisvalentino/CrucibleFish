@@ -61,7 +61,7 @@ export function renderSegments(view, state) {
   const hasRepeats = Boolean(view.ensemble?.count);
   const hasGroupRanges = Boolean(view.ensemble?.cohortTicks?.length);
   wrap.append(el("p", "seg-evidence-note", hasGroupRanges
-    ? "Groups are computer-made profiles, not a survey. Repeat ranges show how much the same setup changed across runs."
+    ? "These customer groups are computer-made examples, not a survey. Repeating the same setup shows how much results can vary for each group."
     : hasRepeats
       ? "These saved repeats do not include results by customer group. Repeat the scenario to compare groups."
     : "These are computer-made profiles, not a real customer sample. Repeat the run to see how outcomes vary."));

@@ -709,7 +709,7 @@ function resultsByGroupSection(view, tick) {
   const repeatedDay = view.ensemble?.cohortTicks?.find((entry) => entry.tick === tick);
   const box = section(
     "Results by customer group",
-    `What happened by day ${tick + 1} in each group of computer-made profiles. Groups are not a survey; repeat ranges show how much the same setup changed across runs.`,
+    `What happened by day ${tick + 1} in each customer group. These customer groups are computer-made examples, not a survey. Repeating the same setup shows how much results can vary for each group.`,
   );
   const grid = el("div", "rep-cohort-grid");
   for (const group of groups) {

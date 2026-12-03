@@ -377,7 +377,7 @@ test("each lens renders without throwing and shows every agent", () => {
     collect(cohortLens.node);
     assert.match(cohortText.join(" "), /Day 13: \d+ of \d+ still using/);
     assert.match(cohortText.join(" "), /Across 3 repeat runs/);
-    assert.match(cohortText.join(" "), /not a survey/i);
+    assert.match(cohortText.join(" "), /These customer groups are computer-made examples, not a survey\. Repeating the same setup shows how much results can vary for each group/i);
 
     const flow = renderFlow(view, state);
     assert.equal(flow.node.tagName, "SVG");
@@ -880,7 +880,8 @@ test("the report renders from the view model with its limits and provenance", as
     assert.match(flat, /Still using, including paying/);
     assert.match(flat, /Results by customer group/);
     assert.match(flat, /Across 5 repeat runs/);
-    assert.match(flat, /Groups are not a survey; repeat ranges show how much the same setup changed across runs/i);
+    assert.match(flat, /These customer groups are computer-made examples, not a survey\. Repeating the same setup shows how much results can vary for each group/i);
+    assert.doesNotMatch(flat, /repeat ranges show how much the same setup changed/i);
     assert.match(flat, /2 linked updates shown/);
     assert.equal(reportRoot.children.some((node) => node.className?.includes("rep-appendix")), true, "the daily table can paginate in print");
     const appendix = reportRoot.children.find((node) => node.className?.includes("rep-appendix"));

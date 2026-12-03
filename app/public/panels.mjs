@@ -365,7 +365,7 @@ function runSummary(view, state) {
   if (view.segments.length) {
     const segments = el("section", "insp-section");
     segments.append(el("h3", null, "Customer groups"));
-    segments.append(el("p", "insp-hint", "Groups are computer-made profiles, not a survey. Repeat ranges show how much the same setup changed across runs."));
+    segments.append(el("p", "insp-hint", "These customer groups are computer-made examples, not a survey. Repeating the same setup shows how much results can vary for each group."));
     const list2 = el("dl", "fact-list");
     const repeatedDay = view.ensemble?.cohortTicks?.find((entry) => entry.tick === state.tick);
     for (const segment of view.segments) {
