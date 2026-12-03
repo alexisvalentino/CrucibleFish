@@ -67,11 +67,12 @@ function itemSection(title, note, lines, emptyText) {
     rationale.append(el("p", null, line.rationale || line.why || "The run does not give a clear answer for this feature."));
     item.append(rationale);
 
-    if (line.clue) {
+    const clues = [line.clue, line.secondaryClue].filter(Boolean);
+    for (const [index, clue] of clues.entries()) {
       const evidence = el("div", "tri-evidence");
-      evidence.append(el("b", null, "What happened in this run"));
-      evidence.append(el("p", null, line.clue.title || line.clue.detail || "A related pattern appeared in the run."));
-      if (line.clue.detail && line.clue.title) evidence.append(el("p", "tri-evidence-detail", line.clue.detail));
+      evidence.append(el("b", null, index === 0 ? "What happened in this run" : "Another clue in this run"));
+      evidence.append(el("p", null, clue.title || clue.detail || "A related pattern appeared in the run."));
+      if (clue.detail && clue.title) evidence.append(el("p", "tri-evidence-detail", clue.detail));
       item.append(evidence);
     }
 

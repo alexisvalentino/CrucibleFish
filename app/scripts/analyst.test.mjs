@@ -545,6 +545,27 @@ test("feature review turns matching simulation clues into cautious, actionable r
   assert.equal(triage.actions[3].label, "DON'T CUT YET");
 });
 
+test("a mixed feature signal keeps its positive and stopping clues visible", () => {
+  const triage = planTriage({
+    run: {
+      population: { agents: [], segments: [] },
+      events: [],
+      findings: [
+        { kind: "cascade", title: "Repeat booking reminders brought people back", detail: "The reminders were followed by more repeat bookings.", eventSeqs: [1], tick: 8, weight: 8 },
+        { kind: "friction", title: "Customers stopped after repeat booking reminders", detail: "The simulation assigned this reason: Repeat reminders felt like too many messages.", eventSeqs: [2], tick: 12, weight: 6 },
+      ],
+    },
+    brief: { currentPlan: "Repeat booking reminders" },
+  });
+  const feature = triage.planReview.current[0];
+  assert.equal(feature.signal, "mixed");
+  assert.equal(feature.verdict, "CHECK FIRST");
+  assert.match(feature.rationale, /both a positive clue and a repeated stopping reason/i);
+  assert.equal(feature.clue.kind, "friction");
+  assert.equal(feature.secondaryClue.kind, "cascade");
+  assert.match(triage.decision.reason, /both a positive clue and a repeated stopping reason/i);
+});
+
 test("feature and pivot recommendations name the task the founder needs customers to complete", () => {
   const task = "Match one bank line to its receipt and finish the month-end review";
   const triage = planTriage({

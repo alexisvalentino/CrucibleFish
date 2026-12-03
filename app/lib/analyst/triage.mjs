@@ -198,14 +198,19 @@ function currentPlanAction(item, run, vocab) {
   const found = assess(item, vocab);
   const findingKinds = found.friction ? ["friction"] : found.positive ? [...POSITIVE_KINDS] : [];
   const finding = findingKinds.length ? closestFinding(item, run?.findings, findingKinds) : null;
-  const clue = finding ? {
-    title: finding.title,
-    detail: finding.detail,
-    tick: Number.isInteger(finding.tick) ? finding.tick : null,
-    kind: finding.kind,
-    weight: finding.weight,
-    eventSeqs: (finding.eventSeqs || []).slice(0, MAX_EVIDENCE),
+  const secondaryFinding = found.signal === "mixed"
+    ? closestFinding(item, run?.findings, [...POSITIVE_KINDS])
+    : null;
+  const toClue = (entry) => entry ? {
+    title: entry.title,
+    detail: entry.detail,
+    tick: Number.isInteger(entry.tick) ? entry.tick : null,
+    kind: entry.kind,
+    weight: entry.weight,
+    eventSeqs: (entry.eventSeqs || []).slice(0, MAX_EVIDENCE),
   } : null;
+  const clue = toClue(finding);
+  const secondaryClue = toClue(secondaryFinding);
   const mention = found.exercised && !found.friction && !found.positive
     ? relatedEventClue(item, found, run)
     : null;
@@ -217,10 +222,13 @@ function currentPlanAction(item, run, vocab) {
       text: item.text,
       verdict: "CHECK FIRST",
       signal: found.signal,
-      rationale: `${evidence} Check this feature with real customers before changing it; the run cannot prove the feature caused them to stop.`,
+      rationale: found.signal === "mixed"
+        ? `The run links this feature wording to both a positive clue and a repeated stopping reason. ${evidence} Check both with real customers; neither proves this feature caused the result.`
+        : `${evidence} Check this feature with real customers before changing it; the run cannot prove the feature caused them to stop.`,
       nextStep: `Test “${item.text}” with five real customers before changing it.`,
       ...featureValidation("CHECK FIRST", item.text),
       clue,
+      secondaryClue,
     };
   }
 
@@ -838,12 +846,14 @@ export function planTriage({ run, brief = {} } = {}) {
         source: "current",
         text: found.text,
         signal: found.signal,
-        positive: false,
+        positive: found.positive,
         friction: found.friction,
         eventSeqs: found.eventSeqs,
         segments: found.segments,
-        why: found.exercised
-          ? "Related wording appeared alongside a repeated simulated reason for stopping. This does not show that this part of the offer caused the problem; ask real customers."
+        why: found.signal === "mixed"
+          ? "Related wording appears in both a positive clue and a repeated stopping reason. Neither shows that this part of the offer caused the result; check both with real customers."
+          : found.exercised
+            ? "Related wording appeared alongside a repeated simulated reason for stopping. This does not show that this part of the offer caused the problem; ask real customers."
           : "No related wording appeared in the run. That does not mean this part fails; the run did not test it directly.",
       });
     } else {

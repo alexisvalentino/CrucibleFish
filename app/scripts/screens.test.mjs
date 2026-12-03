@@ -244,6 +244,7 @@ test("the direction and feature review keep the next action visible and tuck mea
         current: [{
           text: "Getting started", verdict: "CHECK WITH CUSTOMERS FIRST", rationale: "Several example profiles stopped at setup.",
           clue: { title: "Day 4: several profiles stopped" }, nextStep: "Test setup with five real customers.",
+          secondaryClue: { title: "Day 8: more profiles began using the idea", detail: "A positive clue in this computer-made run." },
           measure: "Count who finishes the first task without help.", decisionRule: "Fix the step if two or more get stuck.",
         }],
         proposed: [{
@@ -256,6 +257,8 @@ test("the direction and feature review keep the next action visible and tuck mea
     const text = walk(rendered).map((node) => node.textContent || "").join(" ");
     assert.match(text, /Ask five real customers to complete the first task/);
     assert.match(text, /Test setup with five real customers/);
+    assert.match(text, /Day 8: more profiles began using the idea/);
+    assert.match(text, /A positive clue in this computer-made run/);
     assert.match(text, /Compare the current version with a version that adds photo scan/);
     const guides = walk(rendered).filter((node) => node.className === "tri-guide");
     assert.equal(guides.length, 3, "the direction and each feature retain their full measurement guidance");

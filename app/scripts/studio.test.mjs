@@ -1031,7 +1031,26 @@ test("a saved public-source list is separate and only safe web links become cita
         reviewedAt: "2026-12-03T00:00:00.000Z",
         checks: { recommendationFit: "fits_record", actionability: 2, inputCoverage: 1, realWorldClaimRisk: 0.1 },
       },
-    }, 0);
+    }, 0, { triage: {
+        hasPivot: true,
+        current: "Repeat booking reminders",
+        future: "",
+        decision: { word: "CHECK FIRST", title: "Check the mixed clue with customers.", reason: "Related wording appears in both a positive clue and a repeated stopping reason.", next: "Ask five real customers to try the reminders.", measure: "Record what helps and what gets in the way.", decisionRule: "Fix a repeated real barrier before adding features." },
+        direction: { word: "CHECK FIRST", title: "Check this feature with customers.", reason: "The run did not test the feature directly." },
+        planReview: {
+          current: [{
+            text: "Repeat booking reminders",
+            verdict: "CHECK FIRST",
+            rationale: "Related wording appears in both a positive clue and a repeated stopping reason.",
+            clue: { kind: "friction", title: "Day 12: some customers stopped after reminders", detail: "This is a simulated stopping clue." },
+            secondaryClue: { kind: "cascade", title: "Day 8: reminders were followed by more repeat bookings", detail: "This is a positive simulated clue." },
+            nextStep: "Ask five real customers to try the reminders.",
+            measure: "Record what helps and what gets in the way.",
+            decisionRule: "Fix a repeated real barrier before adding features.",
+          }],
+          proposed: [],
+        },
+      } });
     const nodes = [];
     const visit = (node) => { nodes.push(node); for (const child of node.children || []) visit(child); };
     visit(reportRoot);
@@ -1043,6 +1062,9 @@ test("a saved public-source list is separate and only safe web links become cita
     assert.match(reportText, /Optional AI check/);
     assert.match(reportText, /it does not change the verdict above/i);
     assert.match(reportText, /Recommendation fit/);
+    assert.match(reportText, /both a positive clue and a repeated stopping reason/i);
+    assert.match(reportText, /Day 12: some customers stopped after reminders/);
+    assert.match(reportText, /Day 8: reminders were followed by more repeat bookings/);
     const sectionNodes = [];
     const visitSection = (node) => { sectionNodes.push(node); for (const child of node.children || []) visitSection(child); };
     visitSection(publicSection);

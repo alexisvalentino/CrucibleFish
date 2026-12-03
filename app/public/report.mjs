@@ -591,12 +591,13 @@ function triageSection(triage) {
       rationale.append(el("p", null, line.rationale || line.why || "The run does not give a clear answer for this item."));
       item.append(rationale);
       if (line.observedUse?.note) item.append(el("p", "rep-note", line.observedUse.note));
-      if (line.clue) {
-        const clue = el("div", "rep-plan-clue");
-        clue.append(el("strong", null, "Simulation clue"));
-        clue.append(el("p", null, line.clue.title || line.clue.detail || "A related pattern appeared in the run."));
-        if (line.clue.detail && line.clue.title) clue.append(el("p", "rep-plan-detail", line.clue.detail));
-        item.append(clue);
+      const clues = [line.clue, line.secondaryClue].filter(Boolean);
+      for (const [index, clue] of clues.entries()) {
+        const clueBox = el("div", "rep-plan-clue");
+        clueBox.append(el("strong", null, index === 0 ? "Simulation clue" : "Another simulation clue"));
+        clueBox.append(el("p", null, clue.title || clue.detail || "A related pattern appeared in the run."));
+        if (clue.detail && clue.title) clueBox.append(el("p", "rep-plan-detail", clue.detail));
+        item.append(clueBox);
       }
       const next = el("div", "rep-plan-next");
       next.append(el("strong", null, "Do next"), el("p", null, line.nextStep || "Check this with real target customers before deciding."));
