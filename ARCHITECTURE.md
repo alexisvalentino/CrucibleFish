@@ -134,7 +134,9 @@ through the same budget gate.
   and [switching-cost research](https://doi.org/10.1177/0092070302250897); the
   studies do not establish those numeric coefficients.
 - The four Van Westendorp thresholds form an indicative stated range. It is neither
-  observed purchase behavior nor validated pricing guidance.
+  observed purchase behavior nor validated pricing guidance. Each saved replicate
+  includes an all-respondent interval alongside segment intervals; the historical
+  backtest freezes median lower and upper endpoints across its two Quick replicates.
 
 The one authorized live run has not yet been recorded: `OPENAI_API_KEY` is not set
 in the current process environment. The CLI intentionally does not load `.env` files.

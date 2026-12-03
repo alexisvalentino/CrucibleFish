@@ -18,16 +18,21 @@ import { estimatedFirecrawlCredits, planEvidenceSearches } from "../lib/simulati
 import { resolveSimulationPreset } from "../lib/simulation/presets.mjs";
 import { runSimulation } from "../lib/simulation/run.mjs";
 
-function argsOf(argv) {
-  const options = { file: "", preset: "standard", cutoff: "", seed: 1 };
+export function parseSimulationArgs(argv) {
+  const options = { file: "", preset: "standard", cutoff: "", seed: 1, runId: "" };
   for (const item of argv) {
     if (item.startsWith("--preset=")) options.preset = item.slice(9);
     else if (item.startsWith("--cutoff=")) options.cutoff = item.slice(9);
     else if (item.startsWith("--seed=")) options.seed = Number(item.slice(7)) || 1;
+    else if (item.startsWith("--run-id=")) {
+      options.runId = item.slice(9);
+      if (!options.runId) throw new Error("Simulation run ID cannot be empty.");
+    }
     else if (!options.file) options.file = item;
     else throw new Error(`Unexpected argument: ${item}`);
   }
-  if (!options.file || options.file.startsWith("--")) throw new Error("Usage: npm run sim -- idea.json [--preset=quick|standard|deep] [--cutoff=YYYY-MM-DD] [--seed=1]");
+  if (!options.file || options.file.startsWith("--")) throw new Error("Usage: npm run sim -- idea.json [--preset=quick|standard|deep] [--cutoff=YYYY-MM-DD] [--seed=1] [--run-id=id]");
+  if (options.runId && !/^[a-zA-Z0-9-]{1,80}$/.test(options.runId)) throw new Error("Simulation run ID must use 1–80 letters, numbers, or hyphens.");
   return options;
 }
 
@@ -37,7 +42,7 @@ function limitFromEnv(name, fallback) {
 }
 
 export async function main(argv = process.argv.slice(2)) {
-  const args = argsOf(argv);
+  const args = parseSimulationArgs(argv);
   const file = path.resolve(process.cwd(), args.file);
   const brief = JSON.parse(await fs.readFile(file, "utf8"));
   const apiKey = String(process.env.OPENAI_API_KEY || "").trim();
@@ -174,7 +179,7 @@ export async function main(argv = process.argv.slice(2)) {
   };
 
   const simulation = await runSimulation({
-    brief, preset: args.preset, cutoff: args.cutoff, seed: args.seed,
+    brief, runId: args.runId || undefined, preset: args.preset, cutoff: args.cutoff, seed: args.seed,
     collectEvidence, requestJson, settings, budgetGate: gate, store: runStore,
     estimatedAdditionalCalls,
   });

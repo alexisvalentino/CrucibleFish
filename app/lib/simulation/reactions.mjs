@@ -194,6 +194,9 @@ export async function reactPersonas({ personas = [], segments = [], findings = [
 export function aggregateReplicate({ reactions = [], personas = [], segments = [], features = [], price = null } = {}) {
   const personaById = new Map(personas.map((persona) => [persona.id, persona]));
   const shareById = new Map(segments.map((segment) => [segment.id, segment.share]));
+  const validPriceRows = (rows) => rows.map((row) => ({ tooCheap: row.priceTooCheap, bargain: row.priceBargain, expensive: row.priceExpensive, tooExpensive: row.priceTooExpensive }))
+    .filter((row) => [row.tooCheap, row.bargain, row.expensive, row.tooExpensive].every((value) => Number.isFinite(value) && value > 0)
+      && row.tooCheap <= row.bargain && row.bargain <= row.expensive && row.expensive <= row.tooExpensive);
   const bySegment = segments.map((segment) => {
     const rows = reactions.filter((row) => row.segmentId === segment.id);
     const adjustedIntent = rows.map((row) => {
@@ -210,9 +213,7 @@ export function aggregateReplicate({ reactions = [], personas = [], segments = [
     });
     const tryIntent = adjustedIntent.map((row) => row.try);
     const payIntent = adjustedIntent.map((row) => row.pay);
-    const prices = rows.map((row) => ({ tooCheap: row.priceTooCheap, bargain: row.priceBargain, expensive: row.priceExpensive, tooExpensive: row.priceTooExpensive }))
-      .filter((row) => [row.tooCheap, row.bargain, row.expensive, row.tooExpensive].every((value) => Number.isFinite(value) && value > 0)
-        && row.tooCheap <= row.bargain && row.bargain <= row.expensive && row.expensive <= row.tooExpensive);
+    const prices = validPriceRows(rows);
     const lower = psmIntersection(prices, "tooCheap", "expensive");
     const upper = psmIntersection(prices, "bargain", "tooExpensive");
     const observedPriceAnchor = price ? (segment.observedPriceAnchors || []).find((anchor) => anchor.currency === price.currency && anchor.period === price.period) || null : null;
@@ -267,7 +268,7 @@ export function aggregateReplicate({ reactions = [], personas = [], segments = [
       behaviorAdjustedPayIntent: meanPayIntent,
       meanComprehension: rows.length ? rows.reduce((sum, row) => sum + row.comprehensionScore, 0) / rows.length / 5 : 0,
       statedPayIntent: rows.length ? rows.reduce((sum, row) => sum + (Number.isFinite(row.payPurchaseProbability) ? row.payPurchaseProbability : Number(row.wouldPay)), 0) / rows.length : 0,
-      priceRange: lower !== null && upper !== null ? { lower, upper, currency: price?.currency || "", method: "Simulated Van Westendorp PMC–PME intersections using all four response thresholds; indicative stated range, not observed purchase behavior." } : null,
+      priceRange: lower !== null && upper !== null && lower <= upper ? { lower, upper, currency: price?.currency || "", cadence: price?.period === "unknown" ? "" : price?.period || "", method: "Simulated Van Westendorp PMC–PME intersections using all four response thresholds; indicative stated range, not observed purchase behavior." } : null,
       priceThresholds: prices.length ? {
         tooCheap: median(prices.map((row) => row.tooCheap)),
         bargain: median(prices.map((row) => row.bargain)),
@@ -310,8 +311,21 @@ export function aggregateReplicate({ reactions = [], personas = [], segments = [
     segmentIds: [...item.segmentIds],
   })).sort((a, b) => b.weightedShare - a.weightedShare || a.text.localeCompare(b.text)).slice(0, 5);
   const weightedComprehension = bySegment.reduce((sum, row) => sum + row.meanComprehension * row.segmentShare, 0) / totalShare;
+  const marketPrices = validPriceRows(reactions);
+  const marketPriceLower = psmIntersection(marketPrices, "tooCheap", "expensive");
+  const marketPriceUpper = psmIntersection(marketPrices, "bargain", "tooExpensive");
   return {
     segments: bySegment,
+    priceRange: marketPriceLower !== null && marketPriceUpper !== null && marketPriceLower <= marketPriceUpper
+      ? {
+          lower: marketPriceLower,
+          upper: marketPriceUpper,
+          currency: price?.currency || "",
+          cadence: price?.period === "unknown" ? "" : price?.period || "",
+          responseCount: marketPrices.length,
+          method: "Simulated Van Westendorp PMC–PME intersections across all responses in this replicate; indicative stated range, not observed purchase behavior.",
+        }
+      : null,
     behaviorAdjustedTryIntent: weightedIntent,
     behaviorAdjustedPayIntent: weightedPayIntent,
     comprehension: weightedComprehension,

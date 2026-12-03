@@ -78,8 +78,10 @@ checking engine behavior only, not market conclusions.
 
 The ten-case launch set, its separate outcome key, date cutoffs, and scoring limits
 are documented in [`docs/backtest/README.md`](docs/backtest/README.md). No historical
-predictions have been run or frozen yet. A price-compatibility check is possible for
-two subscription launches; it is not a measure of observed willingness to pay.
+predictions have been run or frozen yet. `npm run backtest:run` provides a resumable,
+budget-gated batch after the measured live-cost fixture passes. A price-compatibility
+check is possible for two subscription launches; it is not a measure of observed
+willingness to pay.
 
 ## Trust and data boundaries
 

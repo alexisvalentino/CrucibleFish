@@ -304,6 +304,12 @@ test("strong, weak, and overpriced offers produce distinct grounded verdicts and
   assert.ok(strong.verdict.reason);
   assert.ok(strong.aggregates[0].topObjections.every((item) => item.evidence.length > 0 && /^https:\/\//.test(item.evidence[0].sourceUrl)));
   assert.ok(overpriced.aggregates[0].priceFit < strong.aggregates[0].priceFit, "doubling price reduces simulated price fit");
+  assert.deepEqual(strong.aggregates[0].priceRange && {
+    currency: strong.aggregates[0].priceRange.currency,
+    lower: strong.aggregates[0].priceRange.lower,
+    upper: strong.aggregates[0].priceRange.upper,
+  }, { currency: "PHP", lower: 85, upper: 175 }, "replicates expose one all-persona price interval for frozen backtests");
+  assert.equal(strong.aggregates[0].priceRange.cadence, "month");
   assert.ok(noCore.aggregates[0].behaviorAdjustedTryIntent < strong.aggregates[0].behaviorAdjustedTryIntent, "removing the core feature lowers simulated intent");
   assert.ok(overpriced.aggregates[0].segments.every((segment) => segment.priceRange?.method.includes("Van Westendorp") && segment.priceRange.lower < segment.priceRange.upper));
   assert.ok(strong.aggregates[0].segments.every((segment) => segment.observedPriceAnchor?.amount === 49 && segment.offerVsObservedPriceRatio > 2));
