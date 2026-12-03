@@ -192,7 +192,7 @@ export function parseCustomerJson(text, { currentFeatures = [] } = {}) {
   try { parsed = JSON.parse(source); } catch { fail("This file is not valid JSON. Download the example file to see the required format."); }
   record(parsed, "The JSON file");
   onlyKeys(parsed, new Set(["schemaVersion", "customers"]), "The JSON file");
-  if (parsed.schemaVersion !== 1) fail("This file needs schemaVersion 1. Download the example JSON file for the current format.");
+  if (parsed.schemaVersion !== 1) fail("This customer data format is not supported. Download the example JSON file and use its format.");
   if (!Array.isArray(parsed.customers)) fail("The JSON file needs a customers list.");
   if (parsed.customers.length < CUSTOMER_DATA_MIN_RECORDS) fail(`Add at least ${CUSTOMER_DATA_MIN_RECORDS} customer rows to use this mode.`);
   if (parsed.customers.length > CUSTOMER_DATA_MAX_RECORDS) fail(`This file can include up to ${CUSTOMER_DATA_MAX_RECORDS} customer rows.`);

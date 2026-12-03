@@ -1022,6 +1022,7 @@ test("a saved public-source list is separate and only safe web links become cita
         version: 1, collectedAt: "2026-11-29T00:00:00.000Z", search: "customer scheduling tools",
         sources: [
           { source: "hackernews", tier: "community", title: "Scheduling tool discussion", url: "https://news.ycombinator.com/item?id=42", sourceDate: "2026-11-28T12:00:00.000Z" },
+          { source: "firecrawl", tier: "press", title: "Scheduling tool pricing", url: "https://example.com/pricing", sourceDate: null },
           { source: "web-search", tier: "press", title: "Unsafe URL stays plain text", url: "javascript:alert(1)", sourceDate: null },
           { source: "web-search", tier: "press", title: "Local URL stays plain text", url: "http://localhost/private", sourceDate: null },
         ],
@@ -1062,6 +1063,8 @@ test("a saved public-source list is separate and only safe web links become cita
     assert.match(reportText, /Optional AI check/);
     assert.match(reportText, /it does not change the verdict above/i);
     assert.match(reportText, /Recommendation fit/);
+    assert.match(reportText, /Wider web search/);
+    assert.doesNotMatch(reportText, /Firecrawl|OpenAI Decisions/);
     assert.match(reportText, /both a positive clue and a repeated stopping reason/i);
     assert.match(reportText, /Day 12: some customers stopped after reminders/);
     assert.match(reportText, /Day 8: reminders were followed by more repeat bookings/);
@@ -1072,9 +1075,10 @@ test("a saved public-source list is separate and only safe web links become cita
     assert.match(sectionNodes.map((node) => node.textContent || "").join(" "), /Search: customer scheduling tools.*Sources saved .*2026/i);
     assert.match(sectionNodes.map((node) => node.textContent || "").join(" "), /date in source Nov 28, 2026/i);
     const links = sectionNodes.filter((node) => node.tagName === "A");
-    assert.equal(links.length, 1, "unsafe schemes are not clickable citations");
+    assert.equal(links.length, 2, "safe source URLs are clickable while unsafe schemes stay plain text");
     assert.equal(links[0].href, "https://news.ycombinator.com/item?id=42");
     assert.equal(links[0].rel, "noopener noreferrer");
+    assert.equal(links[1].href, "https://example.com/pricing");
 
     reportRoot.children = [];
     render({ ...view, status: "complete", demo: false, fixture: false }, 0, { decisionsAvailable: false });

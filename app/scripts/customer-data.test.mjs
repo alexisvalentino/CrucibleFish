@@ -21,6 +21,13 @@ import {
 
 const makeJson = (customers) => JSON.stringify({ schemaVersion: 1, customers });
 
+test("an unsupported customer file version gives a plain-language recovery step", () => {
+  assert.throws(
+    () => parseCustomerJson(JSON.stringify({ schemaVersion: 2, customers: [] })),
+    /This customer data format is not supported.*Download the example JSON file/i,
+  );
+});
+
 test("the customer-data demo is safe fictional JSON with visible feature-use counts", () => {
   const demoRows = PAWSMATCH_CUSTOMER_JSON_DEMO.customers;
   assert.equal(demoRows.length, 20);

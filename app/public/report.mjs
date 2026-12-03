@@ -74,7 +74,7 @@ const RESEARCH_SOURCE_LABELS = {
   "itunes-search": "Apple App Store",
   hackernews: "Hacker News",
   "web-search": "Web search",
-  firecrawl: "Firecrawl web search",
+  firecrawl: "Wider web search",
 };
 const RESEARCH_TIER_LABELS = {
   primary: "firsthand source",
@@ -147,7 +147,7 @@ function decisionReviewSection(review, { available = false, runReview = null, ex
       grid.append(card);
     }
     box.append(grid);
-    box.append(el("p", "rep-note", `${review.provider || "AI"} review saved ${review.reviewedAt ? reportDate(review.reviewedAt) : "with this report"}. This review is not calibrated against real-world outcomes.`));
+    box.append(el("p", "rep-note", `AI review saved ${review.reviewedAt ? reportDate(review.reviewedAt) : "with this report"}. This review is not calibrated against real-world outcomes.`));
   } else if (!example) {
     box.append(el("p", "rep-note", available
       ? "Run an optional AI check after you’ve reviewed the simulation’s own recommendation."
