@@ -2,9 +2,11 @@
 
 import { STAGES, STAGE_LABELS, STAGE_STYLE, stageAt, stageCountsAt, el } from "./lens.mjs";
 
+export const DEFAULT_FEED_TYPE = "agent.state_changed";
+
 const FEED_TYPES = [
-  { id: "all", label: "All" },
   { id: "agent.state_changed", label: "Status changes" },
+  { id: "all", label: "All updates" },
   { id: "agent.state_initialized", label: "Starting status" },
   { id: "post.created", label: "Messages" },
   { id: "agent.exposed", label: "Heard about it" },
@@ -513,11 +515,14 @@ export function renderFeed(events, state, handlers = {}) {
     .filter((event) => event.tick <= state.tick)
     .filter((event) => state.feedType === "all" || event.type === state.feedType)
     .filter((event) => !(state.selectedSegmentId && event.actor && !event.actor.startsWith("a")))
-    .slice(-160)
+    .slice(-(state.feedType === DEFAULT_FEED_TYPE ? 40 : 160))
     .reverse();
 
   if (!filtered.length) {
-    const empty = el("li", "feed-empty", "No updates match this filter up to the current day.");
+    const message = state.feedType === DEFAULT_FEED_TYPE
+      ? "No customer status changes yet. Choose All updates to see other activity."
+      : "No updates match this filter up to the current day.";
+    const empty = el("li", "feed-empty", message);
     list.append(empty);
     return list;
   }

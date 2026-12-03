@@ -9,7 +9,7 @@ import { detectFindings } from "../lib/analyst/findings.mjs";
 import { planTriage } from "../lib/analyst/triage.mjs";
 import { createLegacySession } from "./fixtures/legacy.mjs";
 import { layoutNetwork, stageAt, stageCountsAt, STAGES, STAGE_STYLE, renderSegments, renderFlow, renderNetwork } from "../public/lens.mjs";
-import { renderTimeline, renderInspector, renderFeed, renderFeedFilters } from "../public/panels.mjs";
+import { DEFAULT_FEED_TYPE, renderTimeline, renderInspector, renderFeed, renderFeedFilters } from "../public/panels.mjs";
 import { selectInitialRun, selectCompletedFallback } from "../public/run-selection.mjs";
 import { PAWSMATCH_DEMO_BRIEF, TALLYLINE_AI_DEMO_BRIEF } from "../public/demo-samples.mjs";
 
@@ -546,6 +546,36 @@ test("the feed filters by day, by type, and reports an honest empty state", () =
     const empty = renderFeed(run.events, { ...state, tick: -1 }, {});
     assert.equal(empty.children[0].className, "feed-empty");
     void view;
+  } finally { restore(); }
+});
+
+test("customer activity opens on useful status changes and keeps every update available", () => {
+  const restore = installDom();
+  try {
+    assert.equal(DEFAULT_FEED_TYPE, "agent.state_changed");
+    const filters = renderFeedFilters({ feedType: DEFAULT_FEED_TYPE });
+    assert.equal(filters.children[0].textContent, "Status changes");
+    assert.ok(filters.children[0].className.includes("active"));
+    assert.equal(filters.children[1].textContent, "All updates");
+
+    const { run } = fixtureView();
+    const feed = renderFeed(run.events, { tick: 30, feedType: DEFAULT_FEED_TYPE, selectedEvent: null, selectedSegmentId: null }, {});
+    assert.ok(feed.children.length > 0);
+    assert.ok(feed.children.every((item) => item.children[0]?.children[1]?.textContent === "Status changed"));
+
+    const manyChanges = Array.from({ length: 80 }, (_, seq) => ({
+      seq,
+      tick: seq,
+      type: DEFAULT_FEED_TYPE,
+      actor: `a${seq}`,
+      payload: { from: "trial", to: "active" },
+    }));
+    const conciseFeed = renderFeed(manyChanges, { tick: 99, feedType: DEFAULT_FEED_TYPE, selectedEvent: null, selectedSegmentId: null }, {});
+    assert.equal(conciseFeed.children.length, 40, "the default view stays to the latest 40 changes");
+    assert.equal(conciseFeed.children[0].children[0].children[0].textContent, "Day 79", "the most recent change appears first");
+
+    const empty = renderFeed([], { tick: 0, feedType: DEFAULT_FEED_TYPE, selectedSegmentId: null }, {});
+    assert.equal(empty.children[0].textContent, "No customer status changes yet. Choose All updates to see other activity.");
   } finally { restore(); }
 });
 

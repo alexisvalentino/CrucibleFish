@@ -2,7 +2,7 @@
 // inspect. All state lives here; lenses and panels are pure renderers.
 
 import { renderSegments, renderNetwork, layoutNetwork, stageAt, stageCountsAt, STAGE_LABELS, STAGE_STYLE, STAGES, el } from "./lens.mjs";
-import { renderInspector, renderFeed, renderFeedFilters } from "./panels.mjs";
+import { DEFAULT_FEED_TYPE, renderInspector, renderFeed, renderFeedFilters } from "./panels.mjs";
 import { lensTable } from "./tables.mjs";
 import { initSetup } from "./setup.mjs";
 import { renderPalette, runCommand, filterCommands } from "./palette.mjs";
@@ -32,7 +32,7 @@ const state = {
   selectedAgentId: null,
   selectedSegmentId: null,
   selectedEvent: null,
-  feedType: "all",
+  feedType: DEFAULT_FEED_TYPE,
   playing: false,
   timer: null,
   netLayout: null,
@@ -151,6 +151,7 @@ async function loadView(id) {
   state.selectedAgentId = null;
   state.selectedSegmentId = null;
   state.selectedEvent = null;
+  state.feedType = DEFAULT_FEED_TYPE;
   state.netLayout = null;
   state.netRedraw = null;
   state.compare = { on: false, data: null, loading: false };
