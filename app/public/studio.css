@@ -163,6 +163,8 @@
 .studio .fact:last-child{border-bottom:0}
 .studio .fact dt{color:var(--muted);flex:0 0 auto}
 .studio .fact dd{margin:0;text-align:right;color:var(--ink);font-family:var(--mono);font-size:10.5px;min-width:0;overflow-wrap:anywhere}
+.studio .fact-long{display:grid;grid-template-columns:minmax(0,1fr);gap:2px}
+.studio .fact-long dd{text-align:left;font-family:var(--sans);font-size:inherit;line-height:1.5}
 .studio .fact input[type=search]{flex:1;min-width:120px;max-width:380px;padding:4px 7px;border:1px solid var(--line-strong);border-radius:2px;background:var(--canvas);color:var(--ink);font:11px/1.4 var(--sans)}
 .studio .sig-ai-search{display:flex;align-items:flex-start;gap:8px;margin-top:10px;color:var(--ink);font-size:11px;line-height:1.5;cursor:pointer}
 .studio .sig-ai-search input{width:16px;height:16px;flex:0 0 auto;margin:1px 0 0;accent-color:var(--accent)}

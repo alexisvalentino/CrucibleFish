@@ -187,8 +187,9 @@ function metric(label, value) {
 }
 
 function fact(label, value) {
-  const row = el("div", "fact");
-  row.append(el("dt", null, label), el("dd", null, value === undefined || value === null || value === "" ? "—" : String(value)));
+  const text = value === undefined || value === null || value === "" ? "—" : String(value);
+  const row = el("div", text.length > 40 ? "fact fact-long" : "fact");
+  row.append(el("dt", null, label), el("dd", null, text));
   return row;
 }
 

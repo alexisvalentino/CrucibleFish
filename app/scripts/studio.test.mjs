@@ -406,6 +406,16 @@ test("timeline, inspector and feed render for both a fixture and a legacy run", 
     collectSummaryText(summary);
     assert.ok(summaryText.includes("What they do today"));
     assert.ok(summaryText.includes(workaround));
+    const findFactRow = (node, label) => {
+      if (node.className?.split(" ").includes("fact") && node.children?.[0]?.textContent === label) return node;
+      for (const child of node.children || []) {
+        const match = findFactRow(child, label);
+        if (match) return match;
+      }
+      return null;
+    };
+    assert.ok(findFactRow(summary, "What they do today")?.className.includes("fact-long"), "long brief details can use the full inspector width");
+    assert.ok(!findFactRow(summary, "Days in this run")?.className.includes("fact-long"), "short numeric facts keep their compact label/value row");
 
     const agent = view.agents.find((entry) => entry.changes.length > 1);
     const detail = renderInspector(view, { ...state, selectedAgentId: agent.id }, {});
