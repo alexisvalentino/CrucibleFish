@@ -108,13 +108,18 @@ export function renderFinding(finding, state, handlers) {
     const test = el("div", "find-test");
     test.append(el("b", null, "Next customer check"));
     test.append(el("p", null, finding.nextTest));
-    if (finding.measure) {
-      test.append(el("b", "find-guide-label", "What to track"));
-      test.append(el("p", null, finding.measure));
-    }
-    if (finding.decisionRule) {
-      test.append(el("b", "find-guide-label", "Decide before testing"));
-      test.append(el("p", null, finding.decisionRule));
+    if (finding.measure || finding.decisionRule) {
+      const guide = el("details", "find-guide");
+      guide.append(el("summary", null, "What to track and how to decide"));
+      if (finding.measure) {
+        guide.append(el("b", "find-guide-label", "What to track"));
+        guide.append(el("p", null, finding.measure));
+      }
+      if (finding.decisionRule) {
+        guide.append(el("b", "find-guide-label", "Decide before testing"));
+        guide.append(el("p", null, finding.decisionRule));
+      }
+      test.append(guide);
     }
     card.append(test);
   }

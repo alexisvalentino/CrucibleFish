@@ -14,6 +14,7 @@ import { detectFindings, FINDINGS_VERSION, nextTestFor } from "../lib/analyst/fi
 import { sparklinePath, planLines, renderBriefText, tierLabel } from "../public/signals.mjs";
 import { missingInputNote } from "../public/setup.mjs";
 import { findingsByKind, findingLabel, firstTickOf, renderFindings } from "../public/findings.mjs";
+import { renderTriage } from "../public/triage.mjs";
 
 test("setup copy says what the run can and cannot tell a founder", () => {
   const html = fs.readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
@@ -214,6 +215,44 @@ test("finding days use the same one-based labels as the report", () => {
     assert.match(text, /Count who finishes the task/);
     assert.match(text, /Decide before testing/);
     assert.match(text, /fewer than four finish/i);
+    const guide = walk(rendered).find((node) => node.className === "find-guide");
+    assert.equal(guide?.tagName, "DETAILS", "the long measurement plan uses a native disclosure");
+    assert.equal(Boolean(guide.open), false, "the first screen keeps the main next step visible without expanding every detail");
+    assert.equal(guide.children[0]?.textContent, "What to track and how to decide");
+  } finally { restore(); }
+});
+
+test("the direction and feature review keep the next action visible and tuck measurement detail behind disclosures", () => {
+  const restore = installDom();
+  try {
+    const rendered = renderTriage({
+      direction: { word: "WAIT BEFORE PIVOT", title: "Check the first-use problem before switching.", reason: "The change was not tested." },
+      decision: {
+        word: "WAIT BEFORE PIVOT", title: "Check the first-use problem before switching.", reason: "Several profiles stopped at setup.",
+        next: "Ask five real customers to complete the first task.", measure: "Count who finishes without help.", decisionRule: "Fix the step if two or more get stuck.",
+      },
+      current: "Getting started", future: "Photo scan", hasPivot: true,
+      planReview: {
+        current: [{
+          text: "Getting started", verdict: "CHECK WITH CUSTOMERS FIRST", rationale: "Several example profiles stopped at setup.",
+          clue: { title: "Day 4: several profiles stopped" }, nextStep: "Test setup with five real customers.",
+          measure: "Count who finishes the first task without help.", decisionRule: "Fix the step if two or more get stuck.",
+        }],
+        proposed: [{
+          text: "Photo scan", verdict: "NOT TESTED", rationale: "This change was not applied in the run.",
+          nextStep: "Compare the current version with a version that adds photo scan.",
+          measure: "Record which version people choose.", decisionRule: "Keep the current version if there is no clear winner.",
+        }],
+      },
+    });
+    const text = walk(rendered).map((node) => node.textContent || "").join(" ");
+    assert.match(text, /Ask five real customers to complete the first task/);
+    assert.match(text, /Test setup with five real customers/);
+    assert.match(text, /Compare the current version with a version that adds photo scan/);
+    const guides = walk(rendered).filter((node) => node.className === "tri-guide");
+    assert.equal(guides.length, 3, "the direction and each feature retain their full measurement guidance");
+    assert.ok(guides.every((guide) => guide.tagName === "DETAILS" && !guide.open));
+    assert.ok(guides.every((guide) => guide.children[0]?.textContent === "What to track and how to decide"));
   } finally { restore(); }
 });
 

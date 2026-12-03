@@ -6,6 +6,18 @@ import { featureVerdictLabel } from "./decision-copy.mjs";
 
 const NOTE = "This run did not test each feature separately or try next ideas. Use these results to plan checks with real customers.";
 
+function guidanceDisclosure(rows) {
+  if (!rows.length) return null;
+  const details = el("details", "tri-guide");
+  details.append(el("summary", null, "What to track and how to decide"));
+  for (const row of rows) {
+    const item = el("div", "tri-next");
+    item.append(el("b", null, row.label), el("p", null, row.text));
+    details.append(item);
+  }
+  return details;
+}
+
 function decisionCard(decision = {}, { direction = null, decisionRule = "", example = false } = {}) {
   const box = el("section", "tri-decision");
   const head = el("div", "tri-decision-head");
@@ -22,18 +34,12 @@ function decisionCard(decision = {}, { direction = null, decisionRule = "", exam
   const next = el("div", "tri-decision-next");
   next.append(el("b", null, "Next step"), el("p", null, decision.next || "Show the idea to five real customers and watch them try the main task."));
   box.append(next);
-  if (decision.measure) {
-    const measure = el("div", "tri-decision-next");
-    measure.append(el("b", null, "What to track"), el("p", null, decision.measure));
-    box.append(measure);
-  }
-  const rule = el("div", "tri-decision-next");
   const ruleText = decisionRule || decision.decisionRule || "Before testing, write down what result would make you keep, change, or pause this idea.";
-  rule.append(
-    el("b", null, decisionRule ? (example ? "Example pass rule" : "Your pass rule") : "Decide before testing"),
-    el("p", null, ruleText),
-  );
-  box.append(rule);
+  const guidance = guidanceDisclosure([
+    ...(decision.measure ? [{ label: "What to track", text: decision.measure }] : []),
+    { label: decisionRule ? (example ? "Example pass rule" : "Your pass rule") : "Decide before testing", text: ruleText },
+  ]);
+  box.append(guidance);
   return box;
 }
 
@@ -72,16 +78,11 @@ function itemSection(title, note, lines, emptyText) {
     const next = el("div", "tri-next");
     next.append(el("b", null, "Next step"), el("p", null, line.nextStep || "Check this with real customers before deciding."));
     item.append(next);
-    if (line.measure) {
-      const measure = el("div", "tri-next");
-      measure.append(el("b", null, "What to track"), el("p", null, line.measure));
-      item.append(measure);
-    }
-    if (line.decisionRule) {
-      const rule = el("div", "tri-next");
-      rule.append(el("b", null, "How to decide"), el("p", null, line.decisionRule));
-      item.append(rule);
-    }
+    const guidance = guidanceDisclosure([
+      ...(line.measure ? [{ label: "What to track", text: line.measure }] : []),
+      ...(line.decisionRule ? [{ label: "How to decide", text: line.decisionRule }] : []),
+    ]);
+    if (guidance) item.append(guidance);
     list.append(item);
   }
   box.append(list);
