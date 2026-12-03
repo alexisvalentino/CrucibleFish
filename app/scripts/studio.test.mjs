@@ -1053,6 +1053,15 @@ test("a saved public-source list is separate and only safe web links become cita
     assert.equal(links.length, 1, "unsafe schemes are not clickable citations");
     assert.equal(links[0].href, "https://news.ycombinator.com/item?id=42");
     assert.equal(links[0].rel, "noopener noreferrer");
+
+    reportRoot.children = [];
+    render({ ...view, status: "complete", demo: false, fixture: false }, 0, { decisionsAvailable: false });
+    const unavailableText = [];
+    const collectUnavailableText = (node) => { if (node.textContent) unavailableText.push(node.textContent); for (const child of node.children || []) collectUnavailableText(child); };
+    collectUnavailableText(reportRoot);
+    assert.match(unavailableText.join(" "), /Optional AI review is not set up on this server/i);
+    assert.match(unavailableText.join(" "), /recommendations are complete without it/i);
+    assert.doesNotMatch(unavailableText.join(" "), /OPENAI_[A-Z_]+/);
   } finally { restore(); }
 });
 

@@ -151,7 +151,7 @@ function decisionReviewSection(review, { available = false, runReview = null, ex
   } else if (!example) {
     box.append(el("p", "rep-note", available
       ? "Run an optional AI check after you’ve reviewed the simulation’s own recommendation."
-      : "To use this check, add OPENAI_DECISIONS_API_KEY or OPENAI_API_KEY on the server, then restart it."));
+      : "Optional AI review is not set up on this server. Your simulation and recommendations are complete without it; ask the person who manages this app to enable the extra check."));
   }
   if (available && typeof runReview === "function") {
     const button = el("button", "button secondary rep-ai-run", review ? "Run check again" : "Check recommendation with AI");
