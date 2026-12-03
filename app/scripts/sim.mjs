@@ -15,6 +15,7 @@ import { createSearchConnector } from "../lib/signals/connectors/websearch.mjs";
 import { createGuardedFetch } from "../lib/signals/safety.mjs";
 import { scrubText } from "../lib/signals/scrub.mjs";
 import { estimatedFirecrawlCredits, planEvidenceSearches } from "../lib/simulation/sources.mjs";
+import { resolveSimulationPreset } from "../lib/simulation/presets.mjs";
 import { runSimulation } from "../lib/simulation/run.mjs";
 
 function argsOf(argv) {
@@ -68,6 +69,18 @@ export async function main(argv = process.argv.slice(2)) {
   const firecrawlApiKey = String(process.env.FIRECRAWL_API_KEY || "").trim();
   const runStore = createRunStore(runsDir);
   const signalFetch = createGuardedFetch();
+  const plan = resolveSimulationPreset(args.preset);
+  const firecrawlWillRun = Boolean(firecrawlApiKey && plan.firecrawlResults > 0);
+  const useOpenAISearch = !firecrawlWillRun
+    && process.env.SIM_WEB_SEARCH_PROVIDER === "openai"
+    && openAIWebSearchAvailable(settings);
+  const webSearchQuery = buildQueryPlan(brief).webSearch || "";
+  const estimatedAdditionalCalls = useOpenAISearch ? [{
+    job: "intake", model: models.intake,
+    estimatedInputTokens: 8_000 + Math.ceil(Buffer.byteLength(webSearchQuery, "utf8") / 3.2),
+    maxOutputTokens: 1_200,
+    fixedCostUsd: 0.01,
+  }] : [];
 
   const collectEvidence = async (input, { preset, runId, cutoff }) => {
     const firecrawl = firecrawlApiKey && preset.firecrawlResults > 0 ? createFirecrawlSearchConnector({
@@ -103,7 +116,6 @@ export async function main(argv = process.argv.slice(2)) {
         return { results: unique, credits: actualCredits };
       },
     }) : null;
-    const useOpenAISearch = process.env.SIM_WEB_SEARCH_PROVIDER === "openai" && openAIWebSearchAvailable(settings);
     const webSearch = !firecrawl && useOpenAISearch ? createSearchConnector({
       provider: "openai-web-search",
       apiKey,
@@ -164,6 +176,7 @@ export async function main(argv = process.argv.slice(2)) {
   const simulation = await runSimulation({
     brief, preset: args.preset, cutoff: args.cutoff, seed: args.seed,
     collectEvidence, requestJson, settings, budgetGate: gate, store: runStore,
+    estimatedAdditionalCalls,
   });
   const output = path.join(runsDir, simulation.id, "simulation.json");
   process.stdout.write(`${JSON.stringify({ id: simulation.id, verdict: simulation.verdict.label, coverage: simulation.coverage.status, evidenceItems: simulation.evidence.length, personas: simulation.personas.length, costUsd: simulation.budget.costUsd, output }, null, 2)}\n`);

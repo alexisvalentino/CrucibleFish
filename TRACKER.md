@@ -67,7 +67,8 @@ new customer-facing UI work begins.
 - [x] Add Quick, Standard, and Deep presets with bounded persona and Firecrawl counts.
 - [x] Keep all API keys outside run files and redact them from errors/logs.
 - [x] Route optional OpenAI web search through the shared gate, including its fixed
-  per-search provider charge and reported token usage. It requires explicit CLI opt-in.
+  per-search provider charge and reported token usage. Its one-call token reservation
+  and fixed fee are included in the pre-run estimate; it requires explicit CLI opt-in.
 
 ### 2a. Evidence collection
 
@@ -302,3 +303,4 @@ exit checks.
 - 2026-12-03: Revalidated `npm test`: 368 passed, 1 skipped, 0 failed; `npm run check`: 118 JavaScript modules; `npm run sim:demo`: all four offline mock scenarios pass with zero network or paid calls. Standard live-run preflight estimates US$0.16115 and 9/10 Firecrawl credits, within the configured caps.
 - 2026-12-03: Rechecked process environment: `OPENAI_API_KEY` remains absent. No live provider call or paid fixture was attempted. M2 stays open at its required measured-cost gate; no M3/backtest or new UI work starts before it passes.
 - 2026-12-03: Prepared `app/scripts/fixtures/live-cost-idea.json` as a clearly labeled, fictional Philippines sample brief. Schema validation passes; quick preflight is US$0.1271 with 23 model calls and no Firecrawl, while standard is US$0.16115 with 32 calls and 9/10 Firecrawl credits. These are estimates only; no provider request was made because the process key is absent.
+- 2026-12-03: Offline audit found optional OpenAI web search was cost-gated at execution but its fixed US$0.01 fee and token reservation were missing from the pre-run estimate. The estimator and CLI now include one bounded search call when explicitly enabled; tests verify the added estimate and that a cap breach stops before evidence collection. Latest verification: 370 passed, 1 skipped, 0 failed; syntax check covers 118 modules; offline demo still reports zero paid/network calls.

@@ -60,7 +60,7 @@ each result as a new version under `data/runs/`. `quick` does not use Firecrawl;
 `standard` and `deep` may use it when `FIRECRAWL_API_KEY` is configured.
 When Firecrawl is unavailable, optional OpenAI web search can be enabled by setting
 `SIM_WEB_SEARCH_PROVIDER=openai` in the process environment; its fixed search fee and
-token usage count toward the run cap.
+token usage count toward both the pre-run estimate and the run cap.
 
 The simulation output is synthetic research evidence, not a customer survey or sales
 forecast. A Juster-style purchase-probability response and Van Westendorp range are

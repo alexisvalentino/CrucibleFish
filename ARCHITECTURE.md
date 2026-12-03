@@ -93,7 +93,9 @@ The budget ledger uses a local file lock so concurrent processes on this machine
 cannot reserve the same remaining allowance. It is not an account-wide ledger across
 multiple machines. The simulator's active paid paths are OpenAI and Firecrawl. Optional
 OpenAI web search is explicitly enabled with `SIM_WEB_SEARCH_PROVIDER=openai` when
-Firecrawl is absent; its fixed search fee and reported tokens use the same budget gate.
+Firecrawl is unavailable for the selected preset; its fixed search fee and reserved
+model tokens are included in the pre-run estimate and its reported usage settles
+through the same budget gate.
 
 ## Simulator formulas and limits
 

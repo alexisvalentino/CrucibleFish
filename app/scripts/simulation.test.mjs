@@ -10,7 +10,7 @@ import { createRunStore } from "../lib/runstore.mjs";
 import { evidenceCoverage, extractEvidence, normalizeEvidence } from "../lib/simulation/evidence.mjs";
 import { aggregateReplicate, reactPersonas } from "../lib/simulation/reactions.mjs";
 import { generatePersonas } from "../lib/simulation/personas.mjs";
-import { runSimulation } from "../lib/simulation/run.mjs";
+import { estimateSimulationCost, runSimulation } from "../lib/simulation/run.mjs";
 import { decideVerdict, VERDICT_RULES } from "../lib/simulation/verdict.mjs";
 import { planEvidenceSearches, estimatedFirecrawlCredits } from "../lib/simulation/sources.mjs";
 import { createFirecrawlSearchConnector } from "../lib/signals/connectors/firecrawl.mjs";
@@ -282,6 +282,36 @@ test("pre-run estimates stop before evidence collection when the run cap is too 
     requestJson: async () => assert.fail("Model must not run after a rejected preflight."),
     collectEvidence: async () => { collected = true; return { items: [], sources: [] }; },
   }), /above the US\$0\.001 per-run cap/);
+  assert.equal(collected, false);
+});
+
+test("pre-run estimate includes optional OpenAI search cost, tokens, and call count", () => {
+  const gate = createBudgetGate();
+  const base = estimateSimulationCost({ budgetGate: gate, preset: "quick", expectedEvidence: 20, segments: 6 });
+  const searchCall = {
+    job: "intake", model: DEFAULT_JOB_MODELS.intake,
+    estimatedInputTokens: 8_010, maxOutputTokens: 1_200, fixedCostUsd: 0.01,
+  };
+  const withSearch = estimateSimulationCost({
+    budgetGate: gate, preset: "quick", expectedEvidence: 20, segments: 6,
+    extraCalls: [searchCall],
+  });
+  const modelCost = gate.estimate({ model: searchCall.model, inputTokens: searchCall.estimatedInputTokens, outputTokens: searchCall.maxOutputTokens });
+  assert.equal(withSearch.estimatedCalls, base.estimatedCalls + 1);
+  assert.equal(withSearch.fixedCostUsd, searchCall.fixedCostUsd);
+  assert.equal(withSearch.estimatedCostUsd, Number((base.estimatedCostUsd + modelCost + searchCall.fixedCostUsd).toFixed(6)));
+});
+
+test("pre-run OpenAI search estimate stops before evidence collection when its fixed fee breaks the cap", async () => {
+  const base = estimateSimulationCost({ budgetGate: createBudgetGate(), preset: "quick", expectedEvidence: 20, segments: 6 });
+  const gate = createBudgetGate({ limits: { runUsd: base.estimatedCostUsd + 0.005 } });
+  let collected = false;
+  await assert.rejects(() => runSimulation({
+    brief: inputFor("strong"), preset: "quick", budgetGate: gate,
+    estimatedAdditionalCalls: [{ job: "intake", model: DEFAULT_JOB_MODELS.intake, estimatedInputTokens: 8_010, maxOutputTokens: 1_200, fixedCostUsd: 0.01 }],
+    requestJson: async () => assert.fail("Model must not run after the additional search estimate breaks the cap."),
+    collectEvidence: async () => { collected = true; return { items: [], sources: [] }; },
+  }), new RegExp(`above the US\\$${(base.estimatedCostUsd + 0.005).toFixed(4)} per-run cap`));
   assert.equal(collected, false);
 });
 

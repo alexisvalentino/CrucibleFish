@@ -23,7 +23,7 @@ function safeError(error) {
     .slice(0, 500);
 }
 
-export function estimateSimulationCost({ budgetGate, models = DEFAULT_JOB_MODELS, preset = "standard", expectedEvidence = 20, segments = 6 } = {}) {
+export function estimateSimulationCost({ budgetGate, models = DEFAULT_JOB_MODELS, preset = "standard", expectedEvidence = 20, segments = 6, extraCalls = [] } = {}) {
   const plan = resolveSimulationPreset(preset);
   const extractionCalls = Math.ceil(Math.max(0, expectedEvidence) / 5);
   const personaCalls = segments * Math.ceil(plan.personaCountPerSegment / 50);
@@ -34,15 +34,25 @@ export function estimateSimulationCost({ budgetGate, models = DEFAULT_JOB_MODELS
     ...Array.from({ length: personaCalls }, () => ["personas", 9000, 6500]),
     ...Array.from({ length: reactionCalls }, () => ["swarm", 12_000, 7000]),
   ];
+  const fixedCostUsd = (Array.isArray(extraCalls) ? extraCalls : []).reduce((sum, call) => {
+    const model = String(call?.model || models[call?.job] || DEFAULT_JOB_MODELS[call?.job] || "");
+    calls.push([
+      String(call?.job || "followup"),
+      Math.max(0, Math.ceil(Number(call?.estimatedInputTokens) || 0)),
+      Math.max(0, Math.ceil(Number(call?.maxOutputTokens) || 0)),
+      model,
+    ]);
+    return sum + Math.max(0, Number(call?.fixedCostUsd) || 0);
+  }, 0);
   let unpricedModel = "";
-  const total = calls.reduce((sum, [job, inputTokens, outputTokens]) => {
-    const model = models[job] || DEFAULT_JOB_MODELS[job];
+  const total = calls.reduce((sum, [job, inputTokens, outputTokens, modelOverride = ""]) => {
+    const model = modelOverride || models[job] || DEFAULT_JOB_MODELS[job];
     const price = budgetGate?.estimate({ model, inputTokens, outputTokens });
     if (price === null) unpricedModel ||= model;
     return sum + (price ?? 0);
   }, 0);
   const firecrawlSearches = planEvidenceSearches("", plan.firecrawlResults);
-  return { estimatedCostUsd: unpricedModel ? null : Number(total.toFixed(6)), unpricedModel, estimatedCalls: calls.length, firecrawlCredits: estimatedFirecrawlCredits(firecrawlSearches), preset: plan.name };
+  return { estimatedCostUsd: unpricedModel ? null : Number((total + fixedCostUsd).toFixed(6)), unpricedModel, estimatedCalls: calls.length, fixedCostUsd: Number(fixedCostUsd.toFixed(6)), firecrawlCredits: estimatedFirecrawlCredits(firecrawlSearches), preset: plan.name };
 }
 
 function hasFeatureBrief(brief) {
@@ -84,7 +94,7 @@ export async function runSimulation({
   brief: rawBrief = {}, runId = `sim-${Date.now()}-${randomUUID().slice(0, 8)}`,
   preset = "standard", cutoff = "", parentRunId = null, seed = 1,
   collectEvidence, requestJson, settings = {}, budgetGate, store = null,
-  createdAt = isoNow(),
+  createdAt = isoNow(), estimatedAdditionalCalls = [],
 } = {}) {
   if (typeof collectEvidence !== "function") throw new Error("Simulation needs an evidence collection function.");
   if (typeof requestJson !== "function") throw new Error("Simulation needs a model request function.");
@@ -101,7 +111,7 @@ export async function runSimulation({
   if (store && !(await store.validId(runId))) throw new Error("The run ID is not valid for the versioned run store.");
   const plan = resolveSimulationPreset(preset);
   const modelIds = { ...DEFAULT_JOB_MODELS, ...(settings.models || {}) };
-  const preflight = estimateSimulationCost({ budgetGate, models: modelIds, preset: plan.name, expectedEvidence: plan.evidenceCap, segments: 6 });
+  const preflight = estimateSimulationCost({ budgetGate, models: modelIds, preset: plan.name, expectedEvidence: plan.evidenceCap, segments: 6, extraCalls: estimatedAdditionalCalls });
   if (preflight.estimatedCostUsd === null) throw new Error(`No current price row exists for model “${preflight.unpricedModel}”. Add its rates to app/lib/budget/model-prices.mjs before using it.`);
   if (preflight.estimatedCostUsd > budgetGate.limits.runUsd) {
     const error = new Error(`This simulation is estimated at US$${preflight.estimatedCostUsd}, above the US$${budgetGate.limits.runUsd} per-run cap.`);
