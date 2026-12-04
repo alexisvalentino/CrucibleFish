@@ -36,10 +36,28 @@ test("structured requests use the selected model and fall back for limited compa
   assert.equal(starts, 2, "both the failed format attempt and fallback pass through the request gate");
   assert.deepEqual(usage, { prompt_tokens: 12, completion_tokens: 3 });
   assert.equal(calls[0].body.model, "vendor-x");
+  assert.equal(calls[0].body.temperature, 0.4, "models outside GPT-6 keep their configured temperature");
   assert.equal(calls[0].body.response_format.type, "json_schema");
   assert.equal(calls[1].body.response_format.type, "json_object");
   assert.equal(calls[0].body.max_tokens, undefined);
   assert.ok(calls[0].body.max_completion_tokens > 0);
+});
+
+test("GPT-6 structured requests omit unsupported custom temperatures", async () => {
+  let request;
+  await requestJson({
+    settings: { apiKey: "test-key" },
+    model: "gpt-6-luna",
+    system: "Return JSON",
+    prompt: "test",
+    schema: { type: "object" },
+    temperature: 0.1,
+    fetchImpl: async (_url, options) => {
+      request = JSON.parse(options.body);
+      return Response.json({ choices: [{ message: { content: "{}" } }], usage: { prompt_tokens: 1, completion_tokens: 1 } });
+    },
+  });
+  assert.equal(request.temperature, undefined);
 });
 
 test("guide chat streams SSE deltas and preserves the visible message history", async () => {
@@ -66,11 +84,27 @@ test("guide chat streams SSE deltas and preserves the visible message history", 
   assert.equal(request.options.headers.Authorization, "Bearer secret");
   assert.deepEqual(body.messages.at(-1), { role: "user", content: "What breaks?" });
   assert.equal(body.stream, true);
+  assert.equal(body.temperature, 0.5, "models outside GPT-6 keep the guide's configured temperature");
   assert.equal(result.text, "Cut the manual log.");
   assert.deepEqual(deltas, ["Cut the ", "manual log."]);
   assert.equal(result.usage.completion_tokens, 4);
   assert.equal(starts, 1);
   assert.equal(receivedUsage.prompt_tokens, 20);
+});
+
+test("GPT-6 guide chat omits unsupported custom temperatures", async () => {
+  const encoder = new TextEncoder();
+  let body;
+  const payload = `data: ${JSON.stringify({ choices: [{ delta: { content: "Ready." }, finish_reason: "stop" }], usage: { prompt_tokens: 1, completion_tokens: 1 } })}\n\ndata: [DONE]\n\n`;
+  await streamChat({
+    settings: { apiKey: "test-key", model: "gpt-6-luna" },
+    messages: [{ role: "user", content: "Ready?" }],
+    fetchImpl: async (_url, options) => {
+      body = JSON.parse(options.body);
+      return new Response(new ReadableStream({ start(controller) { controller.enqueue(encoder.encode(payload)); controller.close(); } }), { status: 200 });
+    },
+  });
+  assert.equal(body.temperature, undefined);
 });
 
 test("a guide stream that stops sending data times out instead of hanging", async () => {

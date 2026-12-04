@@ -174,14 +174,15 @@ new customer-facing UI work begins.
 - [x] Every displayed objection requires a relevant exact source quote and public URL;
   unsupported or weakly matched objections are dropped. The offline demo checks this.
 
-**Current milestone status:** the mock sensitivity checks pass. The single measured
-live-cost fixture is the remaining M2 exit item. Rechecked 2026-12-04: the current
-Codex process does not have `OPENAI_API_KEY`; no paid request was attempted and no
-`.env` file was accessed.
-The input fixture is ready at `app/scripts/fixtures/live-cost-idea.json`. Once the key
-is present, run `npm run sim -- app/scripts/fixtures/live-cost-idea.json --preset=quick`
-and record the provider-reported cost. Keep M3 and all new UI work behind the M2/M3
-exit checks.
+**Current milestone status:** the mock sensitivity checks pass. The measured-cost
+fixture is the remaining M2 exit item. The 2026-12-04 live attempt
+`m2-live-20261204-e38b71bc` recorded two provider calls and 30,120 tokens at
+US$0.0154104, then failed on a GPT-6 request with unsupported `temperature: 0.1`.
+Its saved status is `error` and its mixed cost source does not qualify as the required
+completed provider-metered run. The GPT-6 request path now omits custom temperatures;
+offline regression tests cover structured requests and guide streaming. A further
+paid attempt is pending because the single authorized live attempt was consumed. Keep
+M3 and all new UI work behind the M2/M3 exit checks.
 
 ## 3. Backtest set
 
@@ -192,7 +193,7 @@ exit checks.
 - [ ] Score verdict direction and the limited price-compatibility proxy. Scoring code and CLI are ready; only HOOQ Philippines and Viu Malaysia have comparable documented monthly launch prices, and this proxy is not observed willingness to pay.
 - [ ] Compare with a simple baseline and record every case, including misses, in this tracker.
 
-**Current milestone status:** Offline case selection, source-date handling, a resumable runner, and deterministic scorer are prepared. No backtest predictions have run or been frozen. Rechecked 2026-12-04: the M2 measured-cost fixture remains blocked on `OPENAI_API_KEY`. The runner requires that measured fixture first and then enforces the approved per-run, daily, monthly, and Firecrawl caps across the ten-case batch. The price metric is limited to two comparable subscription cases and cannot establish actual willingness to pay. Keep new UI work gated until the live M2 check and M3 backtest exit check pass.
+**Current milestone status:** Offline case selection, source-date handling, a resumable runner, and deterministic scorer are prepared. No backtest predictions have run or been frozen. The M2 gate remains open because its only authorized live attempt failed before completion; another completed provider-metered fixture run is required. The runner enforces the approved per-run, daily, monthly, and Firecrawl caps across the ten-case batch. The price metric is limited to two comparable subscription cases and cannot establish actual willingness to pay. Keep new UI work gated until the live M2 check and M3 backtest exit check pass.
 
 ### Milestone 3 exit check
 
@@ -285,6 +286,15 @@ exit checks.
 - [ ] Continuous watch mode.
 - [ ] Markets beyond the first target.
 
+## Current blockers
+
+- **M2 live-cost completion:** The one authorized live attempt recorded US$0.0154104
+  in provider usage before a GPT-6 temperature error left the saved run incomplete.
+  The model request fix now passes offline tests. A second paid attempt is outside the
+  one-run allowance and needs renewed authorization.
+- **M3 backtest:** Waiting on a completed M2 fixture run; predictions remain unfrozen.
+- **New UI milestones:** Stay gated until the M2 and M3 exit checks pass.
+
 ## Progress log
 
 - 2026-12-03: User approved the proposed market, provider, UI stack, and budget defaults.
@@ -314,3 +324,6 @@ exit checks.
 - 2026-12-03: Added `npm run backtest:run` to execute the ten cases sequentially after verifying a completed, provider-metered run of the approved live-cost fixture. Each run gets a stable ID and cutoff; progress resumes without rerunning completed cases, stops on uncertain in-flight runs, and freezes predictions only when all cases complete. The runner reads no outcome data. The simulation artifact now includes an all-respondent Van Westendorp interval per replicate, and the frozen prediction uses the median endpoints across Quick's two replicates. Automated runner tests use injected mock runs only. The runtime key remains absent, so this path has not made provider calls or created predictions.
 - 2026-12-03: Verified the backtest runner and price interval changes with `npm test`: 383 passed, 1 skipped, 0 failed; `npm run check`: 126 JavaScript modules. The live runner exits before reading the M2 run or starting a provider process when `OPENAI_API_KEY` is absent.
 - 2026-12-04: Rechecked the process key (absent) and confirmed there is no saved provider-metered run of the live-cost fixture; no paid call was made. Auditing the outcome sources found that Grab's 45 million figure was app downloads, not bookings. Corrected the `grab_mytaksi` outcome summary and added a regression assertion against that mix-up; the source is Grab's official fifth-anniversary report. Replaced Viu's annual-results URL with PCCW's official 2024 results announcement, which directly reports 15.5 million subscribers and 15% subscription revenue growth.
+- 2026-12-04: First two live-cost-fixture invocations recorded zero provider usage because the shared evidence-collection cache key did not identify the active provider. Added a regression test and versioned the key to include provider mode and preset; the regression failed before the fix and passes after it.
+- 2026-12-04: One capped live attempt reached OpenAI, recorded 2 calls / 30,120 tokens / US$0.0154104, then failed on GPT-6's unsupported custom temperature. Updated structured and streaming requests to omit custom temperature for GPT-6; focused offline tests pass and preserve prior settings for older models. Official model/pricing documentation was checked; configured rates still match. A second paid attempt is not authorized by the one-run allowance and is listed as a blocker.
+- 2026-12-04: Full offline verification after these fixes: `npm test` passed; `npm run check` reports 126 valid modules; `npm run sim:demo` reports zero paid and network calls; `git diff --check` passed. Historical backtest brief inputs use generic startup names, with no company-name leakage found.

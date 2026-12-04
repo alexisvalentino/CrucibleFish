@@ -36,6 +36,14 @@ export function parseSimulationArgs(argv) {
   return options;
 }
 
+export function buildSimulationCollectionCacheKey({ cutoff, queryPlan, providerMode, presetName, providerLimit }) {
+  return [
+    "sim-collection-v2", providerMode, presetName, providerLimit, cutoff,
+    queryPlan.start || "", queryPlan.end || "", queryPlan.search, queryPlan.audience,
+    queryPlan.geography, queryPlan.storefront, queryPlan.articles.join(","),
+  ].join(":");
+}
+
 function limitFromEnv(name, fallback) {
   const value = Number(process.env[name]);
   return process.env[name] && Number.isFinite(value) && value >= 0 ? value : fallback;
@@ -154,7 +162,16 @@ export async function main(argv = process.argv.slice(2)) {
       queryPlan.start = start.toISOString().slice(0, 10).replaceAll("-", "");
       queryPlan.end = queryPlan.at;
     }
-    const cacheKey = `sim-collection-v1:${cutoff}:${queryPlan.start || ""}:${queryPlan.end || ""}:${queryPlan.search}:${queryPlan.audience}:${queryPlan.geography}:${queryPlan.storefront}:${queryPlan.articles.join(",")}`;
+    const providerMode = firecrawl
+      ? "firecrawl"
+      : webSearch ? `openai-web-search:${models.intake}` : "public-only";
+    const cacheKey = buildSimulationCollectionCacheKey({
+      cutoff,
+      queryPlan,
+      providerMode,
+      presetName: preset.name,
+      providerLimit: preset.firecrawlResults,
+    });
     const cached = await cache.cached(cacheKey, async () => {
       const result = await collectForBrief({
         brief: input,

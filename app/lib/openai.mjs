@@ -17,6 +17,9 @@ const sleep = (ms, signal) => new Promise((resolve, reject) => {
   signal?.addEventListener("abort", cancel, { once: true });
 });
 const clean = (value) => String(value || "").trim();
+function samplingOptions(model, temperature) {
+  return /^gpt-6(?:[.-]|$)/i.test(clean(model)) ? {} : { temperature };
+}
 function badRequest(message) { const error = new Error(message); error.status = 400; return error; }
 function abortError() {
   const error = new Error("The AI request was cancelled.");
@@ -314,9 +317,12 @@ export async function requestJson({
   maxTokens = 12000, temperature = 0.4, fetchImpl = globalThis.fetch,
   signal, timeoutMs = 30000, onAdditionalAttempt, onRequestStart, onUsage,
 }) {
+  const selectedModel = clean(model) || normalizeOpenAIConfig(settings).model;
   const body = {
-    model, messages: [{ role: "system", content: String(system || "") }, { role: "user", content: String(prompt || "") }],
-    max_completion_tokens: maxTokens, temperature,
+    model: selectedModel,
+    messages: [{ role: "system", content: String(system || "") }, { role: "user", content: String(prompt || "") }],
+    max_completion_tokens: maxTokens,
+    ...samplingOptions(selectedModel, temperature),
   };
   let result;
   if (schema) {
@@ -341,6 +347,7 @@ export async function streamChat({
   settings = {}, system, messages, maxTokens = 2200, onText = () => {}, fetchImpl = globalThis.fetch,
   signal, timeoutMs = 30000, streamTimeoutMs = 120000, onRequestStart, onUsage,
 }) {
+  const selectedModel = normalizeOpenAIConfig(settings).model;
   const history = (Array.isArray(messages) ? messages : [])
     .filter((message) => message && ["user", "assistant"].includes(message.role) && typeof message.content === "string")
     .slice(-18)
@@ -348,7 +355,8 @@ export async function streamChat({
   if (history.at(-1)?.role !== "user") throw new Error("Send a message before asking the guide to reply.");
   const response = await request(settings, {
     messages: [{ role: "system", content: String(system || "") }, ...history],
-    max_completion_tokens: maxTokens, stream: true, stream_options: { include_usage: true }, temperature: 0.5,
+    max_completion_tokens: maxTokens, stream: true, stream_options: { include_usage: true },
+    ...samplingOptions(selectedModel, 0.5),
   }, fetchImpl, { signal, timeoutMs, onRequestStart });
   let text = "";
   let finish = null;
