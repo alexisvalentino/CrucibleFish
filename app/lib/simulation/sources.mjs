@@ -1,5 +1,3 @@
-const SOURCED_DOMAINS = ["play.google.com", "reddit.com", "g2.com", "capterra.com"];
-
 export function planEvidenceSearches(query, requestedLimit = 5) {
   const limit = Math.max(0, Math.min(5, Math.trunc(Number(requestedLimit) || 0)));
   if (!limit) return [];
@@ -7,10 +5,9 @@ export function planEvidenceSearches(query, requestedLimit = 5) {
   if (limit <= 2) return [{ kind: "general", query: base, limit }];
   const generalLimit = Math.ceil(limit * 0.6);
   const platformLimit = limit - generalLimit;
-  const siteQuery = SOURCED_DOMAINS.map((domain) => `site:${domain}`).join(" OR ");
   return [
     { kind: "general", query: base, limit: generalLimit },
-    { kind: "platforms", query: `${base} (${siteQuery})`, limit: platformLimit },
+    { kind: "alternatives", query: `${base} alternatives workaround pricing`, limit: platformLimit },
   ];
 }
 

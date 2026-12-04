@@ -94,6 +94,12 @@ test("a real-customer decision rule is optional, preserved and bounded", () => {
   assert.throws(() => validateStartupInput({ ...CORE, realWorldTestRule: 42 }), /must be text/i);
 });
 
+test("the founder's decision question is preserved as a bounded field", () => {
+  const question = "Should we keep building this before hiring the first engineer?";
+  assert.equal(validateStartupInput({ ...CORE, decisionQuestion: ` ${question} ` }).decisionQuestion, question);
+  assert.throws(() => validateStartupInput({ ...CORE, decisionQuestion: "x".repeat(501) }), /decision question.*500/i);
+});
+
 test("feature lists are validated item by item and bounded", () => {
   const feature = { name: "Split by item", description: "Each diner taps what they ordered." };
   const ok = validateStartupInput({ ...CORE, currentFeatures: [feature], plannedRoadmapFeatures: [{ name: "Tip split", description: "Tip goes where the diner says." }] });

@@ -27,8 +27,9 @@ import { buildQueryPlan, editQueryPlan } from "./lib/signals/queryplan.mjs";
 import { createEvidenceStore } from "./lib/signals/store.mjs";
 import { collectForBrief, connectorsForBrief } from "./lib/signals/collect.mjs";
 import { makeResearchSnapshot } from "./lib/signals/research-snapshot.mjs";
-import { createSearchConnector } from "./lib/signals/connectors/websearch.mjs";
-import { createFirecrawlSearchConnector, requestFirecrawlSearch } from "./lib/signals/connectors/firecrawl.mjs";
+import { createSearchConnector, meta as webSearchConnectorMeta } from "./lib/signals/connectors/websearch.mjs";
+import { createFirecrawlSearchConnector, meta as firecrawlConnectorMeta, requestFirecrawlSearch } from "./lib/signals/connectors/firecrawl.mjs";
+import { createConnectorRateGate } from "./lib/signals/connectors/rate-gate.mjs";
 import { createTapeFetch, tapeFor, tapes, DEMO_TAPE_NOTE } from "./lib/signals/demo.mjs";
 import { actionPlanFor, backfillFindingTicks, detectFindings, FINDINGS_VERSION, humanizeFinding } from "./lib/analyst/findings.mjs";
 import { planTriage, triageSentence } from "./lib/analyst/triage.mjs";
@@ -37,6 +38,13 @@ import { createGuardedFetch } from "./lib/signals/safety.mjs";
 import { createAnalyst, localAnswer } from "./lib/analyst/answer.mjs";
 import { runToView, sessionToView } from "./lib/viewmodel.mjs";
 import { applyCustomerDataToPopulation, customerDataFields, customerDataSegments, customerFeatureLabels, validateCustomerSummary } from "./public/customer-data.mjs";
+import { runSimulation, estimateSimulationCost } from "./lib/simulation/run.mjs";
+import { resolveSimulationPreset } from "./lib/simulation/presets.mjs";
+import { reactPersonas, aggregateReplicate } from "./lib/simulation/reactions.mjs";
+import { decideVerdict } from "./lib/simulation/verdict.mjs";
+import { applyWhatIf, compareWhatIf, validateRealResult, scoreRealResult, updatedWithRealData, answerFromSavedSimulation } from "./lib/simulation/lifecycle.mjs";
+import { createValidationStore } from "./lib/simulation/validation-store.mjs";
+import { runOfflineDemo } from "./lib/simulation/demo.mjs";
 
 const PUBLIC = path.join(APP_ROOT, "public");
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".webp": "image/webp", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".ico": "image/x-icon", ".json": "application/json", ".ttf": "font/ttf", ".txt": "text/plain; charset=utf-8" };
@@ -165,6 +173,7 @@ export function createAppServer(options = {}) {
   const runsDir = options.runsDir || path.join(REPO_ROOT, "data", "runs");
   fs.mkdirSync(sessionsDir, { recursive: true });
   const store = options.store || createRunStore(runsDir);
+  const validationStore = options.validationStore || createValidationStore(options.validationDir || path.join(REPO_ROOT, "data", "validation"));
   const evidenceRoot = options.evidenceDir || path.join(REPO_ROOT, "data", "evidence");
   const evidence = createEvidenceStore({ rootDir: evidenceRoot });
   const budgetGate = options.budgetGate || createBudgetGate({
@@ -176,6 +185,7 @@ export function createAppServer(options = {}) {
   });
   // Injected in tests so a collection pass never touches the network.
   const signalFetch = options.signalFetch || createGuardedFetch();
+  const connectorRateGate = options.connectorRateGate || createConnectorRateGate();
   const chatCompletion = options.streamChat || streamChat;
   const intakeDiscovery = options.intakeDiscovery || discoverIntake;
   // Injected so a policy can be exercised without a provider.
@@ -203,21 +213,22 @@ export function createAppServer(options = {}) {
       request: (hooks) => chatCompletion({ ...requestOptions, ...hooks }),
     });
   };
-  const gatedWebSearch = ({ settings, model, query, limit, runId = `research-${randomUUID()}` }) => budgetGate.execute({
+  const gatedWebSearch = ({ settings, model, query, limit, runId = `research-${randomUUID()}` }) => connectorRateGate.run(webSearchConnectorMeta, () => budgetGate.execute({
     provider: "openai", runId, job: "intake", model,
     estimatedInputTokens: 8_000 + estimateInputTokens(query), maxOutputTokens: 1_200,
     fixedCostUsd: 0.01, // OpenAI web search: US$10 per 1,000 calls, plus tokens.
     request: (hooks) => webSearchRequest({ settings, model, query, limit, ...hooks }),
-  });
+  }));
   const gatedFirecrawlSearch = ({ apiKey, query, limit, location, country, runId }) => {
     const requestedPages = Math.min(5, Math.max(1, Math.trunc(Number(limit) || 5)));
     const searchCredits = 2 * Math.ceil(requestedPages / 10) + requestedPages;
-    return budgetGate.execute({
+    return connectorRateGate.run(firecrawlConnectorMeta, () => budgetGate.execute({
       provider: "firecrawl", runId, firecrawlCredits: searchCredits,
       request: (hooks) => firecrawlSearchRequest({ apiKey, query, limit: requestedPages, location, country, ...hooks }),
-    });
+    }));
   };
   const runs = new Map();
+  const v2Runs = new Map();
   const ownerInstanceId = randomUUID();
   activeServerInstances.add(ownerInstanceId);
 
@@ -244,7 +255,7 @@ export function createAppServer(options = {}) {
   const settleStalled = async () => {
     const rows = await store.listRuns().catch(() => []);
     for (const row of rows) {
-      if (row.status !== "running" || runs.has(row.id)) continue;
+      if (row.status !== "running" || runs.has(row.id) || v2Runs.has(row.id)) continue;
       const ownerIsAlive = row.ownerPid === process.pid
         ? activeServerInstances.has(row.ownerInstanceId)
         : processIsRunning(row.ownerPid);
@@ -383,10 +394,308 @@ export function createAppServer(options = {}) {
     return { cancelled: false, series };
   };
 
+  const safeV2Error = (value) => clean(value, 800)
+    .replace(/\bsk-[A-Za-z0-9_-]{12,}\b/g, "[credential redacted]")
+    .replace(/(api[_-]?key\s*[=:]\s*)[^\s,;]+/ig, "$1[credential redacted]");
+  const v2StateView = (state) => ({
+    id: state.id, status: state.status, phases: state.phases, review: state.review,
+    error: state.error ? safeV2Error(state.error) : "", updatedAt: state.updatedAt,
+    ...(state.comparison ? { comparison: state.comparison } : {}),
+  });
+  const beginV2Run = ({ id, brief, evidenceItems, evidenceSeries = [], preset, parentRunId = null, versionLabel = "", budgetRunId = id, inputMode = "original" }) => {
+    const providerSettings = normalizeOpenAIConfig();
+    const state = {
+      id, status: "starting", phases: {}, review: null, error: "", comparison: null,
+      updatedAt: new Date().toISOString(), controller: new AbortController(), resumeReview: null,
+      budgetRunId, inputMode, request: { brief: structuredClone(brief), evidenceItems: structuredClone(evidenceItems), evidenceSeries: structuredClone(evidenceSeries), preset },
+    };
+    v2Runs.set(id, state);
+    const modelIds = { ...DEFAULT_JOB_MODELS, ...(providerSettings.models || {}) };
+    state.promise = Promise.resolve().then(() => runSimulation({
+      runId: id, brief, preset, parentRunId, store, requestJson: policyRequest,
+      settings: providerSettings, budgetGate, signal: state.controller.signal,
+      budgetRunId,
+      manifestMetadata: {
+        ownerPid: process.pid, ownerInstanceId, mode: "evidence-persona-simulation",
+        versionLabel, inputMode,
+      },
+      collectEvidence: async () => ({
+        items: evidenceItems,
+        series: evidenceSeries,
+        sources: [...new Set(evidenceItems.map((item) => {
+          try { return new URL(item.sourceUrl || item.url).hostname; } catch { return "user-supplied"; }
+        }))].map((host) => ({ id: host, ok: true, fetched: evidenceItems.filter((item) => {
+          try { return new URL(item.sourceUrl || item.url).hostname === host; } catch { return host === "user-supplied"; }
+        }).length, skipped: 0, note: "Reviewed by the founder before simulation." })),
+      }),
+      onProgress: (progress) => {
+        state.phases = progress.phases;
+        state.updatedAt = new Date().toISOString();
+        if (progress.phase === "review" && progress.status === "awaiting-review") state.status = "awaiting-review";
+        else if (progress.phase !== "complete") state.status = "running";
+        if (progress.status === "error" || progress.status === "cancelled") state.error = progress.error || "";
+      },
+      onReview: async (review) => {
+        state.review = review;
+        state.status = "awaiting-review";
+        state.updatedAt = new Date().toISOString();
+        return await new Promise((resolve) => { state.resumeReview = resolve; });
+      },
+    })).then((simulation) => {
+      state.status = "complete";
+      state.review = null;
+      state.result = simulation;
+      state.updatedAt = new Date().toISOString();
+      state.phases = simulation.phases;
+      return simulation;
+    }).catch((error) => {
+      state.status = state.controller.signal.aborted || error?.code === "ABORT_ERR" ? "cancelled" : "error";
+      state.error = safeV2Error(error.message || "The simulation failed.");
+      state.review = null;
+      state.updatedAt = new Date().toISOString();
+      return null;
+    });
+    return state;
+  };
+
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, `http://${req.headers.host || "localhost"}`);
     const route = url.pathname;
     try {
+      if (route === "/api/v2/config" && req.method === "GET") {
+        const provider = normalizeOpenAIConfig();
+        const models = { ...DEFAULT_JOB_MODELS, ...(provider.models || {}) };
+        const presets = Object.keys({ quick: 1, standard: 1, deep: 1 }).map((preset) => ({
+          preset,
+          ...estimateSimulationCost({ budgetGate, models, preset, expectedEvidence: resolveSimulationPreset(preset).evidenceCap, segments: 6 }),
+        }));
+        return send(res, 200, { providerReady: Boolean(provider.apiKey) || Boolean(options.requestJson), models, budgetLimits: budgetGate.limits, presets });
+      }
+      if (route === "/api/v2/demo" && req.method === "GET") {
+        return send(res, 200, await runOfflineDemo());
+      }
+      if (route === "/api/v2/quality" && req.method === "GET") {
+        const file = path.join(REPO_ROOT, "docs", "backtest", "results", "bt-20261204-v2-score.json");
+        try {
+          const score = JSON.parse(fs.readFileSync(file, "utf8"));
+          return send(res, 200, {
+            batchId: "bt-20261204-v2", frozenAt: score.frozenAt,
+            direction: score.direction, priceCompatibility: score.priceCompatibility,
+            limit: "All ten cases had insufficient pre-launch evidence; this score is not predictive validation.",
+          });
+        } catch {
+          return send(res, 200, { direction: null, priceCompatibility: null, limit: "No historical backtest score is available." });
+        }
+      }
+      if (route === "/api/v2/evidence" && req.method === "POST") {
+        const body = await readJson(req);
+        const brief = validateStartupInput(body.brief);
+        const plan = buildQueryPlan(brief);
+        const outcome = await collectForBrief({ brief, plan, fetch: signalFetch, store: null, connectors: connectorsForBrief(brief), connectorRateGate });
+        return send(res, 200, {
+          plan: outcome.plan, sources: outcome.sources, series: outcome.series,
+          items: outcome.items.map((item) => ({ ...item, reliability: item.reliability || item.tier || "community" })),
+          note: "Public sources only. Review and remove unsupported or off-market results before simulation.",
+        });
+      }
+      if (route === "/api/v2/runs" && req.method === "GET") {
+        const rows = await store.listRuns();
+        const runsV2 = [];
+        for (const row of rows) {
+          const simulation = await store.readSimulation(row.id);
+          if (simulation?.schemaVersion !== 1 || !simulation?.input) continue;
+          runsV2.push({
+            id: simulation.id, startupName: simulation.input.startupName, status: v2Runs.get(row.id)?.status || simulation.status,
+            createdAt: simulation.createdAt || row.createdAt, version: simulation.version || 1, parentRunId: simulation.parentRunId || null,
+            verdict: simulation.verdict?.label || "", costUsd: simulation.budget?.costUsd ?? null,
+          });
+        }
+        return send(res, 200, { runs: runsV2 });
+      }
+      if (route === "/api/v2/track-record" && req.method === "GET") {
+        const [runsRows, results] = await Promise.all([store.listRuns(), validationStore.list()]);
+        const runsV2 = [];
+        for (const row of runsRows) {
+          const simulation = await store.readSimulation(row.id);
+          if (simulation?.schemaVersion !== 1 || !simulation?.input || simulation.parentRunId) continue;
+          const outcomes = results.filter((entry) => entry.runId === simulation.id);
+          runsV2.push({
+            id: simulation.id, startupName: simulation.input.startupName, createdAt: simulation.createdAt,
+            version: simulation.version || 1, verdict: simulation.verdict?.label || "Not enough signal",
+            prediction: outcomes.length ? outcomes[0].score : null,
+            outcomes,
+          });
+        }
+        const scored = results.filter((entry) => typeof entry.score?.directionHit === "boolean");
+        return send(res, 200, { runs: runsV2, results, summary: { predictions: runsV2.length, loggedTests: results.length, directionHitRate: scored.length ? scored.filter((row) => row.score.directionHit).length / scored.length : null, scoredTests: scored.length } });
+      }
+      if (route === "/api/v2/runs" && req.method === "POST") {
+        const body = await readJson(req);
+        const provider = normalizeOpenAIConfig();
+        if (!provider.apiKey && !options.requestJson) return send(res, 503, { error: "Set an OpenAI key in this app's server environment before starting a simulation. The mock demo remains available without a key." });
+        const retryOf = clean(body.retryOf, 80);
+        const retrySource = retryOf ? v2Runs.get(retryOf) : null;
+        if (retryOf && (!retrySource || !["error", "cancelled"].includes(retrySource.status) || !retrySource.request)) {
+          return send(res, 409, { error: "Retry is available only for a failed or cancelled run in this server session." });
+        }
+        const brief = validateStartupInput(body.brief || retrySource?.request.brief);
+        const evidenceItems = Array.isArray(body.evidence) ? body.evidence.slice(0, 40) : retrySource?.request.evidenceItems || [];
+        const preset = ["quick", "standard", "deep"].includes(body.preset) ? body.preset : retrySource?.request.preset || "quick";
+        const plan = resolveSimulationPreset(preset);
+        const models = { ...DEFAULT_JOB_MODELS, ...(provider.models || {}) };
+        const estimate = estimateSimulationCost({ budgetGate, models, preset, expectedEvidence: plan.evidenceCap, segments: 6 });
+        if (estimate.estimatedCostUsd === null) return send(res, 400, { error: `No price row exists for ${estimate.unpricedModel}.` });
+        const budgetRunId = retrySource?.budgetRunId || `budget-${Date.now()}-${randomUUID().slice(0, 8)}`;
+        const priorBudget = retrySource ? await budgetGate.summary(budgetRunId) : null;
+        if ((priorBudget?.costUsd || 0) + estimate.estimatedCostUsd > budgetGate.limits.runUsd) return send(res, 429, { error: `The retry plus prior usage is estimated at US$${Number((priorBudget?.costUsd || 0) + estimate.estimatedCostUsd).toFixed(4)}, above the US$${budgetGate.limits.runUsd} run cap.` });
+        const id = `sim-${Date.now()}-${randomUUID().slice(0, 8)}`;
+        const evidenceSeries = Array.isArray(body.series) ? body.series.slice(0, 100) : retrySource?.request.evidenceSeries || [];
+        const state = beginV2Run({ id, brief, evidenceItems, evidenceSeries, preset, budgetRunId });
+        return send(res, 202, { id, status: state.status, estimate, costCapUsd: budgetGate.limits.runUsd });
+      }
+      const v2Match = route.match(/^\/api\/v2\/runs\/([^/]+)(?:\/(status|continue|cancel|analyst|what-if|results|versions))?$/);
+      if (v2Match) {
+        const id = segment(v2Match[1]);
+        if (!validId(id)) return send(res, 400, { error: "Invalid simulation ID." });
+        const action = v2Match[2] || "view";
+        const active = v2Runs.get(id);
+        if (req.method === "GET" && action === "status") {
+          const manifest = await store.readManifest(id);
+          if (!active && !manifest) return send(res, 404, { error: "Simulation not found." });
+          return send(res, 200, active ? v2StateView(active) : { id, status: manifest.status, phases: manifest.phases || {}, error: manifest.error || "", updatedAt: manifest.completedAt || manifest.updatedAt });
+        }
+        if (req.method === "GET" && action === "results") return send(res, 200, { results: await validationStore.listByRun(id) });
+        if (req.method === "GET" && action === "versions") {
+          const rows = await store.listRuns();
+          return send(res, 200, { versions: rows.filter((row) => row.parentRunId === id).map(({ id: childId, startupName, status, createdAt, branchLabel, version }) => ({ id: childId, startupName, status, createdAt, label: branchLabel || "Version", version })) });
+        }
+        if (req.method === "GET" && action === "view") {
+          const simulation = active?.result || await store.readSimulation(id);
+          const manifest = await store.readManifest(id);
+          if (!active && !simulation && !manifest) return send(res, 404, { error: "Simulation not found." });
+          const rows = await store.listRuns();
+          const versions = rows.filter((row) => row.parentRunId === id).map(({ id: childId, startupName, status, createdAt, branchLabel }) => ({ id: childId, startupName, status, createdAt, label: branchLabel || "Version" }));
+          return send(res, 200, { ...(active ? v2StateView(active) : {}), simulation: simulation || null, manifest: manifest || null, versions });
+        }
+        if (req.method === "POST" && action === "continue") {
+          if (!active || active.status !== "awaiting-review" || !active.resumeReview) return send(res, 409, { error: "This simulation is not waiting for evidence review." });
+          const body = await readJson(req);
+          if (active.review?.coverage?.status === "insufficient" && body.override !== true) return send(res, 409, { error: "Coverage is insufficient. Add evidence or explicitly record an override before continuing." });
+          const segments = Array.isArray(body.segments) ? body.segments : [];
+          active.status = "running";
+          active.updatedAt = new Date().toISOString();
+          const resume = active.resumeReview;
+          active.resumeReview = null;
+          resume({ continue: true, override: body.override === true, segments });
+          return send(res, 202, { id, status: "running", overrideRecorded: body.override === true });
+        }
+        if (req.method === "POST" && action === "cancel") {
+          if (!active || !["starting", "running", "awaiting-review"].includes(active.status)) return send(res, 409, { error: "This simulation is no longer running." });
+          active.controller.abort();
+          active.resumeReview?.({ continue: false });
+          active.resumeReview = null;
+          return send(res, 202, { id, status: "cancelling" });
+        }
+        if (req.method === "POST" && action === "analyst") {
+          const body = await readJson(req);
+          const simulation = await store.readSimulation(id);
+          if (simulation?.status !== "complete") return send(res, 409, { error: "Follow-up is available only after the full report is saved." });
+          return send(res, 200, answerFromSavedSimulation(simulation, body.question));
+        }
+        if (req.method === "POST" && action === "what-if") {
+          const parent = await store.readSimulation(id);
+          if (parent?.status !== "complete") return send(res, 409, { error: "Finish the simulation before creating a what-if version." });
+          const body = await readJson(req);
+          const change = applyWhatIf(parent.input, body.change || body);
+          const provider = normalizeOpenAIConfig();
+          if (!provider.apiKey && !options.requestJson) return send(res, 503, { error: "Set an OpenAI key before running a what-if. The saved report remains available." });
+          const models = { ...DEFAULT_JOB_MODELS, ...(provider.models || {}) };
+          const preset = ["quick", "standard", "deep"].includes(parent.preset) ? parent.preset : "quick";
+          const estimate = estimateSimulationCost({ budgetGate, models, preset, expectedEvidence: 0, segments: parent.segments?.length || 0 });
+          if (estimate.estimatedCostUsd === null || estimate.estimatedCostUsd > budgetGate.limits.runUsd) return send(res, 429, { error: `This what-if is estimated at US$${estimate.estimatedCostUsd}; it exceeds the US$${budgetGate.limits.runUsd} run cap.` });
+          const childId = `sim-${Date.now()}-${randomUUID().slice(0, 8)}`;
+          const state = { id: childId, status: "starting", phases: { reactions: "pending", verdict: "pending" }, error: "", controller: new AbortController(), updatedAt: new Date().toISOString(), comparison: null };
+          v2Runs.set(childId, state);
+          state.promise = Promise.resolve().then(async () => {
+            await store.createRun({ manifest: {
+              id: childId, startupName: change.brief.startupName, status: "running", version: (Number(parent.version) || 1) + 1,
+              parentRunId: id, mode: "evidence-persona-simulation", preset, branchLabel: change.label, versionLabel: change.label,
+              ownerPid: process.pid, ownerInstanceId, modelIds: models, createdAt: new Date().toISOString(),
+            }, brief: change.brief });
+            state.status = "running";
+            state.phases.reactions = "running";
+            const gatedRequest = (requestOptions = {}) => {
+              const job = requestOptions.job || "swarm";
+              const model = requestOptions.model || models[job];
+              return budgetGate.execute({
+                provider: "openai", runId: childId, job, model,
+                estimatedInputTokens: estimateInputTokens({ system: requestOptions.system, prompt: requestOptions.prompt, schema: requestOptions.schema }),
+                maxOutputTokens: requestOptions.maxTokens || 5000,
+                request: (hooks) => policyRequest({ ...requestOptions, settings: provider, model, ...hooks, signal: state.controller.signal }),
+              });
+            };
+            const reactionResult = await reactPersonas({
+              personas: parent.personas || [], segments: parent.segments || [], findings: parent.findings || [], brief: change.brief,
+              requestJson: gatedRequest, settings: provider, model: models.swarm, runId: childId, seeds: parent.seeds || [1, 2, 3],
+            });
+            if (state.controller.signal.aborted) throw new Error("The what-if was cancelled.");
+            state.phases.reactions = "complete";
+            state.phases.verdict = "running";
+            const aggregates = reactionResult.replicates.map((replicate) => ({
+              seed: replicate.seed,
+              ...aggregateReplicate({ reactions: replicate.reactions, personas: parent.personas || [], segments: parent.segments || [], features: reactionResult.features, price: reactionResult.price }),
+              sourceCount: parent.coverage?.sources || 0,
+            }));
+            const verdict = decideVerdict({ aggregate: aggregates[0], replicates: aggregates, coverage: parent.coverage?.status || "insufficient" });
+            const budget = await budgetGate.summary(childId);
+            const result = {
+              ...structuredClone(parent), id: childId, version: (Number(parent.version) || 1) + 1, parentRunId: id,
+              status: "complete", createdAt: new Date().toISOString(), input: change.brief,
+              reactions: reactionResult.replicates, aggregates, verdict,
+              budget: { ...budget, costCapUsd: budgetGate.limits.runUsd },
+              versionLabel: change.label, whatIf: { kind: body.change?.kind || body.kind, changedField: change.changedField, label: change.label },
+            };
+            state.comparison = compareWhatIf(parent, result);
+            await store.writeSimulation(childId, result);
+            await store.writeManifest(childId, { status: "complete", verdict: verdict.label, budget: result.budget, completedAt: result.createdAt, version: result.version });
+            state.phases.verdict = "complete";
+            state.status = "complete";
+            state.result = result;
+            state.updatedAt = new Date().toISOString();
+            return result;
+          }).catch(async (error) => {
+            state.status = state.controller.signal.aborted ? "cancelled" : "error";
+            state.error = safeV2Error(error.message || "The what-if failed.");
+            state.updatedAt = new Date().toISOString();
+            await store.writeManifest(childId, { status: state.status, error: state.error, completedAt: state.updatedAt }).catch(() => {});
+            return null;
+          });
+          return send(res, 202, { id: childId, status: state.status, estimate, label: change.label });
+        }
+        if (req.method === "POST" && action === "results") {
+          const simulation = await store.readSimulation(id);
+          if (simulation?.status !== "complete") return send(res, 409, { error: "Log real results after the original prediction is complete." });
+          const body = await readJson(req);
+          const realResult = validateRealResult(body.result || body);
+          const record = {
+            id: `result-${Date.now()}-${randomUUID().slice(0, 8)}`, runId: id,
+            createdAt: new Date().toISOString(), result: realResult, score: scoreRealResult(simulation, realResult),
+          };
+          await validationStore.add(record);
+          const allResults = await validationStore.listByRun(id);
+          const updated = updatedWithRealData(simulation, allResults, { id: `sim-${Date.now()}-${randomUUID().slice(0, 8)}`, createdAt: new Date().toISOString() });
+          await store.createRun({ manifest: {
+            id: updated.id, startupName: simulation.input.startupName, status: "complete", version: updated.version,
+            parentRunId: id, mode: "evidence-persona-simulation", branchLabel: "updated with real data",
+            versionLabel: "updated with real data", updatedFromRealData: true, createdAt: updated.createdAt,
+          }, brief: updated.input });
+          await store.writeSimulation(updated.id, updated);
+          await store.writeManifest(updated.id, { status: "complete", verdict: updated.verdict?.label, completedAt: updated.createdAt });
+          const parentManifest = await store.readManifest(id);
+          if (parentManifest) await store.writeManifest(id, { realResultCount: allResults.length, realDataVersionId: updated.id });
+          return send(res, 201, { result: record, updatedRunId: updated.id, calibration: updated.limits.realDataCalibration });
+        }
+      }
       if (route === "/api/config" && req.method === "GET") return send(res, 200, {
         hasServerOpenAIKey: Boolean(env("OPENAI_API_KEY")),
         hasFirecrawlKey: Boolean(firecrawlApiKey),
@@ -489,6 +798,7 @@ export function createAppServer(options = {}) {
             fetch: signalFetch,
             store: evidence,
             connectors: connectorsForBrief(brief, { webSearch: webConnector, firecrawl: firecrawlConnector }),
+            connectorRateGate,
           });
           return send(res, 200, {
             plan: outcome.plan,
@@ -1206,7 +1516,11 @@ RUN CONTEXT (JSON): ${JSON.stringify({
       if (!["GET", "HEAD"].includes(req.method)) return send(res, 405, "Method not allowed", "text/plain; charset=utf-8");
       const decodedRoute = segment(route);
       if (decodedRoute === null) return send(res, 404, "Not found", "text/plain; charset=utf-8");
-      let file = path.resolve(PUBLIC, `.${decodedRoute}`);
+      let file = decodedRoute === "/"
+        ? path.join(PUBLIC, "validation.html")
+        : ["/studio", "/studio/"].includes(decodedRoute)
+          ? path.join(PUBLIC, "index.html")
+          : path.resolve(PUBLIC, `.${decodedRoute}`);
       if (file !== PUBLIC && !file.startsWith(PUBLIC + path.sep)) return send(res, 404, "Not found", "text/plain; charset=utf-8");
       if (file === PUBLIC || (fs.existsSync(file) && fs.statSync(file).isDirectory())) file = path.join(file, "index.html");
       if (!fs.existsSync(file) || !fs.statSync(file).isFile()) return send(res, 404, "Not found", "text/plain; charset=utf-8");

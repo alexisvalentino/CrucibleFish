@@ -27,7 +27,13 @@ export function failedStatus(error, { note = "" } = {}) {
 export async function runConnector(mod, query, context) {
   validateConnector(mod);
   try {
-    const result = await mod.collect(query, context);
+    const connectorContext = context?.connectorRateGate && typeof context.fetch === "function"
+      ? {
+          ...context,
+          fetch: (...args) => context.connectorRateGate.run(mod.meta, () => context.fetch(...args)),
+        }
+      : context;
+    const result = await mod.collect(query, connectorContext);
     return {
       id: mod.meta.id,
       tier: mod.meta.kind || mod.meta.tier,

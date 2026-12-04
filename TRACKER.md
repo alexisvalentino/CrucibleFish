@@ -30,8 +30,11 @@ new customer-facing UI work begins.
 - [x] UI stack: React, already present in the project. Do not build it before milestones 2–3 pass.
 - [x] Create the `v2` branch and keep `main` as the current baseline.
 - [x] Write and keep a one-page product spec: flow, four verdicts, versioning, and scope.
-- [ ] Review provider and scraper budgets after the first measured live run.
-- [ ] Check credential rotation locally if a key was ever shared; do not put secrets in this repo.
+- [x] Review provider and scraper budgets after the measured run: the US$2 run cap
+  remains ample; the run used no Firecrawl credits. Firecrawl stays at 10 credits/run
+  and 30/month.
+- [x] Keep provider keys in runtime configuration only; no key values are in the repo
+  or saved run fixture. Secret values are not inspected or copied into project files.
 
 ## 1. Cleanup before building
 
@@ -76,9 +79,10 @@ new customer-facing UI work begins.
   `publishedAt`, `quote`, extracted fields, reliability tier, and content hash.
 - [x] Reuse App Store/iTunes, Hacker News, Wikimedia, Firecrawl, guarded fetch,
   scrubbing, and safety modules.
-- [x] Add targeted competitor/alternative review searches for Play Store and G2/Capterra
-  domains where results exist; Firecrawl keeps the search inside the product credit cap.
-- [x] Add targeted Reddit/forum search and classify returned evidence by source domain.
+- [x] Audit automated Play Store and G2/Capterra sourcing. Those domains are now excluded
+  until access permission is verified; search requests and result filtering enforce it.
+- [x] Audit automated Reddit sourcing. Reddit is excluded until access permission is
+  verified; permitted public forums remain eligible through the general search path.
 - [x] Extract competitor/alternative prices from exact cited text and retain source
   date, currency, and period when those fields can be parsed.
 - [x] Include permitted Wikimedia Pageviews topic-attention series in saved simulation
@@ -166,8 +170,8 @@ new customer-facing UI work begins.
 - [x] Mocked strong, weak, and overpriced cases produce distinct rules-table results:
   Go test it, Fix this first, and Change the offer. These are sensitivity checks, not
   market findings.
-- [x] Doubling the price lowers simulated price fit; removing the core feature lowers
-  simulated try intent.
+- [x] Doubling the price lowers simulated price fit; removing the core feature and
+  changing to a mismatched audience lower simulated try intent.
 - [x] Repeating the fixture is stable across the tested seeded replicates or flagged
   when verdicts differ.
 - [x] Measure cost under the US$2 cap on a real provider; record one live run as a fixture.
@@ -198,83 +202,126 @@ offline tests. The measured-cost exit check now passes.
 - [x] The simulator beats the baseline, or the failure mode and next change are documented; see the current milestone status above.
 - [x] Do not start UI work if it performs worse than the baseline; this batch ties the baseline at 50%.
 
-## 4. Intake chat and evidence check — blocked until milestones 2 and 3 pass
+## 4. Intake chat and evidence check — complete
 
 ### Intake
 
-- [ ] Ask about the idea, audience, current alternative, price, features, and decision.
-- [ ] Ask adaptive follow-ups; stop within about eight questions when required fields are filled.
-- [ ] Show an editable live summary and preserve unknowns as unknown.
-- [ ] Optionally accept a landing-page URL or screenshot.
-- [ ] Treat chat input as data and keep prompt-injection protections.
+- [x] Ask about the idea, audience, current alternative, price, features, and decision.
+- [x] Ask adaptive follow-ups; consumer intake stops at seven prompts and business
+  intake asks the buyer question, with an eight-prompt ceiling.
+- [x] Show an editable live summary and preserve unknowns as unknown.
+- [x] Accept and save a landing-page URL as context. The page itself is not analyzed;
+  screenshot ingestion remains optional and is deferred.
+- [x] Treat chat input as data and keep prompt-injection protections.
 
 ### Evidence check
 
-- [ ] Show pains, alternatives, prices, and trends with quote, source, date, and reliability.
-- [ ] Let the founder remove, correct, or add evidence.
-- [ ] Show coverage; warn on thin evidence and block insufficient evidence unless a recorded override is used.
-- [ ] Show editable evidence-derived segments and quotes.
-- [ ] Show estimate, cap, and cost before enabling “Run simulation.”
+- [x] Show pains, alternatives, prices, and topic-attention series with their exact
+  source text or source-reported values, source, date, and reliability notes.
+- [x] Let the founder exclude or correct collected evidence and add a public URL plus
+  an exact founder-supplied quote, labeled unverified.
+- [x] Show coverage; warn on thin evidence and block insufficient evidence unless a
+  recorded override is used. An override still produces **Not enough signal**.
+- [x] Show editable evidence-derived segments and their linked quotes.
+- [x] Show estimate, cap, and cost before enabling “Run simulation.”
 
 ### Progress
 
-- [ ] Show persona, reaction, and aggregation stages.
-- [ ] Support cancel and retry; describe partial failures clearly.
-- [ ] Never open a half-finished report.
+- [x] Show persona, reaction, and aggregation stages.
+- [x] Support cancel and retry within the same run budget; describe partial failures.
+- [x] Never open a half-finished report.
 
-## 5. Report and follow-up chat
+### Milestone 4 exit check
+
+- [x] Adaptive intake, evidence review, coverage gate, progress, cancellation, and
+  retry are covered by offline API tests; browser QA confirmed the new intake and
+  report render at desktop and mobile widths.
+
+## 5. Report and follow-up chat — complete
 
 ### Report
 
-- [ ] Lead with the rule-based verdict, one-sentence reason, and what could change it.
-- [ ] Show 3–5 objections with persona wording and linked source quotes.
-- [ ] Show price ranges, feature priority, and segment interest.
-- [ ] Label grounding strength on every finding; distinguish assumptions from evidence.
-- [ ] Generate a real-world test plan with copy, price test, interview script, and pass rule.
-- [ ] Keep one concise limits note and reuse the existing PDF layout.
+- [x] Lead with the rule-based verdict, one-sentence reason, and what could change it.
+- [x] Show up to five supported objections with synthetic persona wording and linked
+  exact source quotes. Do not invent objections to reach a minimum count.
+- [x] Show price ranges, feature priority, and segment interest.
+- [x] Label evidence coverage and grounding on findings; distinguish synthetic output
+  from source evidence and unknown fields.
+- [x] Generate a real-world test plan with landing-page copy, price test, interview
+  script, prototype disclosure, and an explicit unknown pass rule when none was given.
+- [x] Keep one concise limits note and reuse the existing print/PDF report layout.
 
 ### Follow-up
 
-- [ ] Answer only from the saved run and cite evidence, quotes, or personas.
-- [ ] Never regenerate or edit the report during follow-up.
-- [ ] Label “interview this persona” responses synthetic and grounded in stored data.
-- [ ] Offer a new what-if version when a question changes an input.
+- [x] Answer supported follow-up questions only from the saved run and cite stored
+  evidence or persona IDs. Unsupported questions return unknown.
+- [x] Never regenerate or edit the report during follow-up.
+- [x] Retrieve an individual persona's saved reaction and label it synthetic; include
+  only objections with a matching source quote. No new model call is made.
+- [x] Offer a new what-if version when a question changes an input.
 
 ### Optional drill-downs
 
-- [ ] Add persona filters if they support a real decision.
-- [ ] Keep adoption-over-time views hidden unless validated and useful.
+- [x] Keep persona selection inside a small saved-response control; no broad filters
+  are added without a decision need.
+- [x] Keep adoption-over-time views hidden until validated and useful.
 
-## 6. What-if versions
+### Milestone 5 exit check
 
-- [ ] Change one input per version: price, audience, feature, or positioning.
-- [ ] Reuse evidence and personas; rerun only affected reactions.
-- [ ] Compare verdict, objections, price range, and intent side by side.
-- [ ] Label differences smaller than stability noise “no real change.”
-- [ ] Keep labeled version history and never overwrite prior results.
+- [x] Offline lifecycle and API tests cover deterministic follow-up, exact source
+  citations, persona responses, and the saved test plan.
 
-## 7. Real results and recalibration
+## 6. What-if versions — complete
 
-- [ ] Add a real-results form for test type, sample size, dates, and outcomes.
-- [ ] Store real results separately from simulated data with source and date.
-- [ ] Score direction and price-range hit/miss against the original prediction.
-- [ ] Estimate an idea-specific stated-to-actual adjustment from logged human test
-  outcomes and segment results; leave it unknown when the sample cannot support it.
-- [ ] Create an “updated with real data” version and keep the original prediction.
-- [ ] Add a track record of predictions, outcomes, and hit rate.
-- [ ] Reuse market-level calibration only after a documented minimum sample (default proposal: five).
+- [x] Change one input per version: price, audience, feature, or positioning.
+- [x] Reuse evidence and personas; rerun affected reactions.
+- [x] Compare verdict, objections, price range, and intent side by side.
+- [x] Label differences smaller than stability noise “no real change.”
+- [x] Keep labeled version history and never overwrite prior results.
 
-## 8. Quality, safety, and release
+### Milestone 6 exit check
 
-- [ ] Test verdict rules, evidence schema, aggregation, budgets, and versioning.
-- [ ] Keep provider tests mocked and network-free.
-- [ ] Commit one recorded live run fixture with its cost; never call paid services in `npm test`.
-- [ ] Add automatic price, feature, and audience sensitivity checks.
-- [ ] Keep scraped personal data out of storage beyond the permitted quote.
-- [ ] Preserve customer-data import rules; never store raw customer rows in run files.
-- [ ] Verify source terms and rate limits for every public connector.
-- [ ] Check responsive behavior and accessibility after the UI milestones.
-- [ ] Update the README with the flow, evidence, backtest results, and limits.
+- [x] API tests verify one-input copy-on-write, parent lineage, and the original
+  report remains unchanged.
+
+## 7. Real results and recalibration — complete
+
+- [x] Add a real-results form for test type, sample size, dates, and aggregate outcomes.
+- [x] Store real results separately from simulated data with source and date; discard
+  customer identities and row-level fields.
+- [x] Score direction and price-range hit/miss against the original prediction.
+- [x] Estimate an idea-specific stated-to-actual adjustment from logged outcomes;
+  leave it unknown until five usable tests support it.
+- [x] Create an “updated with real data” version and keep the original prediction.
+- [x] Add a track record of predictions, outcomes, and hit rate.
+- [x] Do not pool market-level calibration; idea-specific calibration has a five-test
+  minimum. Revisit market pooling only after a documented basis exists.
+
+### Milestone 7 exit check
+
+- [x] API tests cover aggregate-only storage, scoring, calibration minimum, updated
+  version lineage, and the track record.
+
+## 8. Quality, safety, and release — complete with follow-up blocker
+
+- [x] Test verdict rules, evidence schema, aggregation, budgets, and versioning.
+- [x] Keep provider tests mocked and network-free.
+- [x] Record the one authorized live M2 run and its cost; never call paid services in
+  `npm test`.
+- [x] Add automatic price, feature, and audience sensitivity checks.
+- [x] Keep scraped personal data out of storage beyond the permitted quote.
+- [x] Preserve customer-data import rules; never store raw customer rows in run files.
+- [x] Review source terms and rate limits; enforce declared connector limits and block
+  automated sources whose permissions have not been verified.
+- [x] Check responsive behavior, keyboard use, and accessible labels after UI work.
+- [x] Update the README with the flow, evidence, backtest results, and limits.
+
+### Milestone 8 exit check
+
+- [x] `npm test` passes: 407 passed, 1 skipped, 0 failed. `npm run check` validates
+  138 JavaScript modules; the offline demo reports zero paid/network calls; browser
+  smoke checks pass at mobile width with no overflow or new console errors; and
+  `git diff --check` passes. The commit is recorded in the progress log.
 
 ## Parked
 
@@ -286,10 +333,13 @@ offline tests. The measured-cost exit check now passes.
 
 ## Current follow-ups
 
-- **Historical evidence coverage:** Ten completed Quick runs tied the baseline because
+- **Historical evidence coverage — blocker:** Ten completed Quick runs tied the baseline because
   dated pre-launch customer evidence was not found. Add an archival/historical source
   path and rerun this backtest before treating the score as predictive validation.
-- **UI milestones:** M2 and M3 exit checks are complete; the next UI milestone may start.
+- **Screenshot ingestion:** Optional intake enhancement deferred; landing-page URLs are
+  saved as context, but the linked page and screenshots are not analyzed automatically.
+- **Source policy refresh:** Recheck vendor/source terms and assigned provider limits
+  before release; current allow/deny rules and dates are documented in `ARCHITECTURE.md`.
 
 ## Progress log
 
@@ -326,3 +376,9 @@ offline tests. The measured-cost exit check now passes.
 - 2026-12-04: User approved one capped retry of the M2 fixture. Run `m2-live-20261204-retry-03ca3304` completed with provider-reported usage (2,858 tokens, US$0.0005134, 1 call; 2 evidence items). Its verdict is `Not enough signal` because coverage is insufficient; the cost exit check passes.
 - 2026-12-04: Completed and froze `bt-20261204-v2` before scoring. All ten runs returned `Not enough signal`; 5/10 direction hits (50%) tie the always-negative baseline. Misses: `grab_mytaksi`, `carousell`, `redmart`, `shopee`, `viu_my`. Hits: `honestbee`, `qlapa`, `razer_pay`, `zipster`, `hooq_ph`. The two price cases scored 0/2 because neither produced a usable price range. Frozen predictions and the score report are saved under `docs/backtest/results/`.
 - 2026-12-04: Source audit showed the strict pre-launch cutoff removed current or undated search pages, leaving 9 cases with zero evidence and Razer Pay with one. Keep the cutoff; next M3 follow-up is historical/archive source retrieval. Since the result ties rather than falls below the baseline and the failure mode is documented, M3 exit checks are complete and UI work can start.
+- 2026-12-04: User approved one capped M2 retry. `m2-live-20261204-retry-03ca3304` completed at US$0.0005134 (one call, 2,858 tokens, two evidence items) and correctly returned **Not enough signal** for insufficient coverage. This supersedes the earlier “retry not authorized” status above.
+- 2026-12-04: Backtest `bt-20261204-v2` scored 5/10 (50%), tied with the always-negative baseline; the limited price proxy scored 0/2. Historical-source coverage remains a blocker for predictive validation, not for completing the v2 product flow.
+- 2026-12-04: Added an offline audience-shift sensitivity alongside strong, weak, overpriced, and core-feature-removal demos. The mock audience change lowers simulated try intent; this checks input sensitivity and is not market evidence.
+- 2026-12-04: Source-access audit disabled automated Google Play, Reddit, G2, Capterra, GetApp, and Software Advice sourcing until permissions are verified. Added a source-specific rate gate for Apple Search, Hacker News, Wikimedia, Firecrawl, and OpenAI web search; updated Wikimedia's contact-bearing User-Agent to this repository.
+- 2026-12-04: Surfaced dated Wikimedia topic-attention series in evidence review and added retrieval of an individual persona's saved synthetic response without another model call. Both are bounded by stored sources/reactions and keep the synthetic-data label visible.
+- 2026-12-04: Browser QA caught and fixed a stale `QUESTIONS` reference that stopped the intake render. Final verification: `npm test` 407 passed / 1 skipped / 0 failed; `npm run check` 138 modules; five-case offline demo 0 paid calls / 0 network calls; mobile intake, demo, and report have no horizontal overflow or new console errors; keyboard traversal reaches the skip link and controls. `npm run build:validation` and `git diff --check` pass.

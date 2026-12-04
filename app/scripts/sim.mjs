@@ -10,8 +10,9 @@ import { requestOpenAIWebSearch, openAIWebSearchAvailable } from "../lib/openai.
 import { collectForBrief, connectorsForBrief } from "../lib/signals/collect.mjs";
 import { buildQueryPlan } from "../lib/signals/queryplan.mjs";
 import { createEvidenceStore } from "../lib/signals/store.mjs";
-import { createFirecrawlSearchConnector, requestFirecrawlSearch } from "../lib/signals/connectors/firecrawl.mjs";
-import { createSearchConnector } from "../lib/signals/connectors/websearch.mjs";
+import { createFirecrawlSearchConnector, meta as firecrawlConnectorMeta, requestFirecrawlSearch } from "../lib/signals/connectors/firecrawl.mjs";
+import { createConnectorRateGate } from "../lib/signals/connectors/rate-gate.mjs";
+import { createSearchConnector, meta as webSearchConnectorMeta } from "../lib/signals/connectors/websearch.mjs";
 import { createGuardedFetch } from "../lib/signals/safety.mjs";
 import { scrubText } from "../lib/signals/scrub.mjs";
 import { estimatedFirecrawlCredits, planEvidenceSearches } from "../lib/simulation/sources.mjs";
@@ -82,6 +83,7 @@ export async function main(argv = process.argv.slice(2)) {
   const firecrawlApiKey = String(process.env.FIRECRAWL_API_KEY || "").trim();
   const runStore = createRunStore(runsDir);
   const signalFetch = createGuardedFetch();
+  const connectorRateGate = createConnectorRateGate();
   const plan = resolveSimulationPreset(args.preset);
   const firecrawlWillRun = Boolean(firecrawlApiKey && plan.firecrawlResults > 0);
   const useOpenAISearch = !firecrawlWillRun
@@ -106,11 +108,11 @@ export async function main(argv = process.argv.slice(2)) {
         for (const search of searches) {
           const key = `sim-v1:${country}:${location}:${search.kind}:${search.query}:${search.limit}`;
           const response = await cache.cached(key, async () => {
-            const raw = await gate.execute({
+            const raw = await connectorRateGate.run(firecrawlConnectorMeta, () => gate.execute({
               provider: "firecrawl", runId,
               firecrawlCredits: estimatedFirecrawlCredits([search]),
               request: (hooks) => requestFirecrawlSearch({ apiKey: token, query: search.query, limit: search.limit, location, country, ...hooks }),
-            });
+            }));
             const results = [];
             for (const row of raw.results || []) {
               const page = await cache.cached(`sim-page-v1:${row.url}`, async () => ({
@@ -135,13 +137,13 @@ export async function main(argv = process.argv.slice(2)) {
       request: async ({ query, limit }) => {
         const key = `sim-openai-search-v1:${models.intake}:${query}:${limit}`;
         const cachedResult = await cache.cached(key, async () => {
-          const response = await gate.execute({
+          const response = await connectorRateGate.run(webSearchConnectorMeta, () => gate.execute({
             provider: "openai", runId, job: "intake", model: models.intake,
             estimatedInputTokens: 8_000 + Math.ceil(Buffer.byteLength(query, "utf8") / 3.2),
             maxOutputTokens: 1_200,
             fixedCostUsd: 0.01,
             request: (hooks) => requestOpenAIWebSearch({ settings, model: models.intake, query, limit, ...hooks }),
-          });
+          }));
           return {
             ...response,
             results: (response.results || []).map((row) => ({
@@ -179,6 +181,7 @@ export async function main(argv = process.argv.slice(2)) {
         fetch: signalFetch,
         store: null,
         connectors: connectorsForBrief(input, { firecrawl, webSearch }),
+        connectorRateGate,
       });
       return {
         plan: result.plan,

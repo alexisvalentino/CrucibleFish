@@ -1,35 +1,15 @@
 # CrucibleFish
 
-CrucibleFish is being rebuilt as a research workbench for founders who need to
-decide what to test next. The intended v2 flow starts with an adaptive intake
-conversation, gathers public evidence for review, simulates reactions to one
-specific offer, and saves a report that can be compared with later versions.
+CrucibleFish is a local research workbench for founders deciding what to test
+next. The v2 flow collects public evidence, lets the founder review it, runs one
+budgeted simulation, and saves a fixed report with version history and later
+real-world outcomes.
 
-The report is a research aid, not a sales forecast. Synthetic personas are not
-interviews, reviews do not represent the whole market, and unsupported claims
-must not appear as findings.
+This is a research aid, not a sales forecast. Synthetic personas are not
+interviews, public posts are not a representative sample, and unsupported
+claims are not shown as findings.
 
-## Product flow
-
-1. Describe the idea, audience, current alternative, price, features, and decision.
-2. Review sourced evidence and correct or remove anything that does not fit.
-3. Run the simulation once and save its inputs, evidence, reactions, cost, and verdict.
-4. Ask follow-up questions against that saved run; answers do not regenerate it.
-5. Change one input to create a new version, or log real results to create a
-   separately labeled recalibrated version.
-
-The four rule-based verdicts are **Go test it**, **Fix this first**,
-**Change the offer**, and **Not enough signal**. The rules table determines the
-verdict; the current simulator also writes its reason deterministically.
-
-## Build status
-
-Work is happening on the `v2` branch. The existing local app is still the earlier
-prototype while the new evidence-first core is built. Milestone 2 (core sensitivity)
-and milestone 3 (backtest) are exit gates before new intake or report UI work starts.
-The implementation status and next tasks are in [`TRACKER.md`](TRACKER.md).
-
-## Run the current prototype
+## Use the app
 
 Requirements: Node.js 20 or newer.
 
@@ -38,71 +18,76 @@ npm install
 npm run dev
 ```
 
-Open the local URL printed by the command. Stop with Ctrl+C. The current app uses
-the existing dashboard; it does not yet provide the v2 chat-first flow.
+Open `http://localhost:4740/`. The current v2 flow is served at `/`; the earlier
+simulation studio remains at `/studio`. The dev command rebuilds the React app
+bundle before starting the local server. Runs, evidence, and real-result records
+are stored under `data/`.
 
-## Run the v2 simulator
+The app guides the founder through the idea, customer, alternative, price,
+features, and decision; collects and reviews evidence; shows a pre-run estimate
+and cap; then produces a versioned report. Follow-up answers retrieve only the
+saved run. A what-if changes one input and creates a sibling version. Real tests
+are logged separately and scored against the frozen prediction.
 
-The first v2 milestone is a CLI with no new UI. Prepare an idea JSON file with a
-pitch, target customer and geography, proposed price, current workaround, and at
-least one concrete feature. Set `OPENAI_API_KEY` in the process environment, then
-run:
+The verdict is selected by a deterministic rules table: **Go test it**, **Fix
+this first**, **Change the offer**, or **Not enough signal**. Objections without
+a matching source quote are dropped. A founder may explicitly override an
+insufficient evidence gate, but that run remains labeled **Not enough signal**.
+
+## Defaults and budgets
+
+- Initial target: Southeast Asian consumer apps, starting with the Philippines.
+- Provider: OpenAI; model IDs and prices are configured in the app.
+- OpenAI hard cap: US$2 per run, US$6 per day, and US$60 per month by default.
+- Firecrawl cap: 10 credits per run and 30 credits per month.
+- Automated provider tests use mocks and recorded fixtures. `npm test` makes no
+  network or paid calls.
+
+API keys are read from process configuration and are never saved in run files.
+The CLI does not load `.env` files. See [`ARCHITECTURE.md`](ARCHITECTURE.md) for
+the budget gate, model pricing references, and source policies.
+
+## Offline examples and checks
 
 ```bash
-npm run sim -- path/to/idea.json --preset=standard
+npm run sim:demo
+npm test
+npm run check
 ```
 
-Choose `quick`, `standard`, or `deep`; `--cutoff=YYYY-MM-DD` limits evidence to
-items published by that date, and `--seed=1` selects the replicate seed offset.
-The CLI reads process environment variables directly and never loads `.env` files.
-It applies the per-run and aggregate spend limits before provider calls and saves
-each result as a new version under `data/runs/`. `quick` does not use Firecrawl;
-`standard` and `deep` may use it when `FIRECRAWL_API_KEY` is configured.
-When Firecrawl is unavailable, optional OpenAI web search can be enabled by setting
-`SIM_WEB_SEARCH_PROVIDER=openai` in the process environment; its fixed search fee and
-token usage count toward both the pre-run estimate and the run cap.
+The demo exercises strong, weak, overpriced, and core-feature-removed offers
+using synthetic `.example` sources. It makes zero network or paid calls. These
+fixtures check that the engine responds to changed inputs; they are not market
+findings.
 
-The simulation output is synthetic research evidence, not a customer survey or sales
-forecast. A Juster-style purchase-probability response and Van Westendorp range are
-still uncalibrated against local launches or real outcomes. Switching and setup
-penalties are disclosed heuristics. Read [`ARCHITECTURE.md`](ARCHITECTURE.md) for
-the formulas and current limitations; see [`TRACKER.md`](TRACKER.md) for the exit
-gates before any new UI work.
+## Backtest status
 
-To inspect the deterministic sensitivity examples without credentials, run
-`npm run sim:demo`. It uses synthetic `.example` sources, makes no network or paid
-calls, and writes its temporary records outside the project; these examples are for
-checking engine behavior only, not market conclusions.
+Ten Southeast Asian app launches were scored in `bt-20261204-v2`, with
+predictions frozen before outcome comparison. The simulator returned **Not
+enough signal** for all ten cases. Direction accuracy was 5/10 (50%), tied with
+the always-negative baseline. The price proxy scored 0/2 eligible cases, so its
+coverage is 0%. The strict publication-date cutoff left nine cases with no
+evidence and Razer Pay with one item. This does not validate predictive
+accuracy; the next step is adding dated historical sources without weakening
+the cutoff. See [`TRACKER.md`](TRACKER.md) and
+[`docs/backtest/README.md`](docs/backtest/README.md) for the case-level results.
 
-## Historical backtest
+One authorized live M2 run completed at US$0.0005134 (one provider call, 2,858
+tokens). It had two evidence items and correctly returned **Not enough signal**
+for insufficient coverage. The ten-run backtest cost US$0.1250505. These are
+development measurements, not a price promise or evidence of market validity.
 
-The ten-case launch set, its separate outcome key, date cutoffs, and scoring limits
-are documented in [`docs/backtest/README.md`](docs/backtest/README.md). No historical
-predictions have been run or frozen yet. `npm run backtest:run` provides a resumable,
-budget-gated batch after the measured live-cost fixture passes. A price-compatibility
-check is possible for two subscription launches; it is not a measure of observed
-willingness to pay.
+## Known limits
 
-## Trust and data boundaries
+- The historical backtest ties a trivial baseline and lacks dated evidence for
+  most cases. Do not treat it as predictive validation.
+- Price ranges and persona reactions are synthetic and uncalibrated against
+  actual purchases. The app keeps the stated-to-actual factor unknown until five
+  usable real tests exist for that idea.
+- A landing-page URL is saved as context; the page is not analyzed automatically.
+- Google Play, Reddit, G2, Capterra, GetApp, and Software Advice are excluded
+  from automated scraping/search until source-specific permission is verified.
 
-- Public-source text is untrusted input. Keep guarded fetching, scrubbing, and
-  prompt-injection handling in every evidence path.
-- Every objection shown in a report must link to an exact source quote. Drop claims
-  that cannot be traced to a source.
-- Backtest evidence needs a source publication date on or before its cutoff. Drop
-  undated evidence; a retrieval time is not a publication date.
-- Customer uploads remain grouped summaries. Do not store or replay raw customer rows.
-- API keys stay in runtime configuration and never enter saved run files.
-- `npm test` must use mocks and recorded fixtures only; it makes no live paid calls.
-
-## Defaults for v2
-
-The initial market is Southeast Asian consumer mobile apps, with the Philippines as
-the first evidence locale. OpenAI is the selected provider; GPT-6 Luna is assigned to
-high-volume jobs and GPT-6.2 Sol to clustering and report wording. The planned cap is
-US$2 per run, with configurable US$6/day and US$60/month guards. Firecrawl is capped
-at 10 credits per run and 30 credits per month. The v2 simulator enforces these
-budgets before paid requests.
-
-See [`ARCHITECTURE.md`](ARCHITECTURE.md) for the system design and provider price
-references. See [`TRACKER.md`](TRACKER.md) for the milestone checklist and exit checks.
+The active milestones, verified checks, and remaining blocker are in
+[`TRACKER.md`](TRACKER.md). The technical flow and source rules are in
+[`ARCHITECTURE.md`](ARCHITECTURE.md).

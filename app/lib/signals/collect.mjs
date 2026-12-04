@@ -85,7 +85,7 @@ export function connectorsForBrief(brief = {}, { webSearch = null, firecrawl = n
  * @param {object} options.store         an evidence store
  * @param {Function} [options.now]
  */
-export async function collectSignals({ plan, connectors = CONNECTORS, fetch, store, now = Date.now, demo = false } = {}) {
+export async function collectSignals({ plan, connectors = CONNECTORS, fetch, store, now = Date.now, demo = false, connectorRateGate = null } = {}) {
   if (!plan) throw new Error("collectSignals needs a query plan.");
   if (typeof fetch !== "function") throw new Error("collectSignals needs a guarded fetch.");
 
@@ -97,7 +97,7 @@ export async function collectSignals({ plan, connectors = CONNECTORS, fetch, sto
     const id = module?.meta?.id || "unknown";
     const query = connectorQuery(id, plan);
     if (plan.edited && plan.query) Object.assign(query, plan.query);
-    const result = await runConnector(module, query, { fetch, now });
+    const result = await runConnector(module, query, { fetch, now, connectorRateGate });
     sources.push({ id, ok: result.status.ok, fetched: result.status.fetched, skipped: result.status.skipped, note: result.status.note });
     items.push(...result.items);
     series.push(...result.series);
@@ -123,7 +123,7 @@ function withId(item) {
  * The whole feature, from a brief: plan, collect, brief. Used by the server so
  * there is one path and the tests exercise it.
  */
-export async function collectForBrief({ brief, fetch, store, now = Date.now, connectors = CONNECTORS, plan = null, demo = false } = {}) {
+export async function collectForBrief({ brief, fetch, store, now = Date.now, connectors = CONNECTORS, plan = null, demo = false, connectorRateGate = null } = {}) {
   const resolved = plan ? { ...plan, brief } : { ...buildQueryPlan(brief), brief };
-  return collectSignals({ plan: resolved, connectors, fetch, store, now, demo });
+  return collectSignals({ plan: resolved, connectors, fetch, store, now, demo, connectorRateGate });
 }

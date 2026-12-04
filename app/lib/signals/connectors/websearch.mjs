@@ -7,6 +7,7 @@
 import { htmlToText } from "../../discover.mjs";
 import { scrubText } from "../scrub.mjs";
 import { vetUrl } from "../safety.mjs";
+import { isPolicyRestrictedSourceUrl } from "../source-policy.mjs";
 
 export const SEARCH_PROVIDERS = Object.freeze(["null", "openai-web-search"]);
 
@@ -76,7 +77,7 @@ export function createSearchAdapter({ provider = "null", apiKey = "", request = 
           publishedAt: String(result.publishedAt || result.date || "").slice(0, 80) || null,
           source: "web-search",
           themes: String(query || "").toLowerCase().split(/\s+/).filter((word) => word.length > 3).slice(0, 3),
-        })).filter((item) => item.url && item.text);
+        })).filter((item) => item.url && item.text && !isPolicyRestrictedSourceUrl(item.url));
         return { ok: true, items, note: items.length ? "" : "The provider returned nothing for that query." };
       } catch (error) {
         if (error?.code === "BUDGET_EXCEEDED") throw error;
@@ -113,6 +114,7 @@ export function createSearchConnector(options = {}) {
       let skipped = 0;
       for (const row of result.items) {
         try {
+          if (isPolicyRestrictedSourceUrl(row.url)) { skipped += 1; continue; }
           if (typeof fetch !== "function") { skipped += 1; continue; }
           vetUrl(row.url);
           const page = await fetch(row.url);

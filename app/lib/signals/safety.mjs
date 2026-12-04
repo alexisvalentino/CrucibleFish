@@ -25,7 +25,7 @@ export const DEFAULT_LIMITS = Object.freeze({
   maxRedirectBytes: 64_000,
 });
 
-export const USER_AGENT = "CrucibleFish/2.0 (local market simulator; +https://github.com/cruciblefish)";
+export const USER_AGENT = "CrucibleFish/2.0 (local market simulator; +https://github.com/alexisvalentino/CrucibleFish)";
 
 /** Private, loopback, link-local, multicast and reserved ranges, v4 and v6. */
 export function isPrivateAddress(address) {

@@ -24,7 +24,7 @@ export function inputFor(kind) {
     oneLinePitch: kind === "weak"
       ? "A weekly meal planning app that shuffles random recipes without using your budget or grocery list."
       : "A mobile meal planning app that turns a family's budget into a weekly grocery list.",
-    targetCustomer: "Philippine households planning weekly meals",
+    targetCustomer: kind === "audience-shift" ? "College students who do not cook or plan meals at home" : "Philippine households planning weekly meals",
     targetGeography: "Philippines",
     proposedPricing: price,
     currentPlan: kind === "weak"
@@ -73,7 +73,8 @@ export function mockModel() {
       const offerEnd = prompt.indexOf("\nSegment:", offerStart);
       const offer = JSON.parse(prompt.slice(offerStart, offerEnd));
       const overpriced = prompt.includes("PHP 198 per month");
-      const weak = prompt.includes("random recipes without using your budget or grocery list") || !offer.features.includes("Weekly budget-aware meal plan");
+      const audienceMismatch = /college students who do not cook/i.test(offer.audience);
+      const weak = prompt.includes("random recipes without using your budget or grocery list") || !offer.features.includes("Weekly budget-aware meal plan") || audienceMismatch;
       return { reactions: personas.map((persona) => ({
         personaId: persona.id,
         comprehension: weak ? "I do not understand it." : "It makes a weekly meal plan and grocery list from a budget.",
@@ -143,6 +144,7 @@ export async function runOfflineDemo() {
       ["Weak offer", "weak"],
       ["Overpriced offer", "overpriced"],
       ["Core feature removed", "no-core"],
+      ["Audience changed", "audience-shift"],
     ];
     const cases = [];
     for (const [name, kind] of scenarios) cases.push(summarize(name, await runFixture(kind, root)));

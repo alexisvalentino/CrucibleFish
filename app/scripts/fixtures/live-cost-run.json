@@ -1,0 +1,288 @@
+{
+  "schemaVersion": 1,
+  "rulesVersion": "2026-12-03",
+  "id": "m2-live-20261204-retry-03ca3304",
+  "version": 1,
+  "parentRunId": null,
+  "status": "complete",
+  "createdAt": "2026-12-04T02:49:48.477Z",
+  "preset": "quick",
+  "input": {
+    "startupName": "Sample Budget Meal Planner (Live Cost Fixture)",
+    "oneLinePitch": "A mobile app that creates a weekly meal plan and grocery list from a household budget and dietary preferences.",
+    "targetCustomer": "Filipino households that plan weekly meals and grocery shopping",
+    "targetGeography": "Philippines",
+    "proposedPricing": "PHP 99 per month",
+    "currentPlan": "Budget-aware weekly meal plan\nEditable grocery list\nShared household plan",
+    "currentWorkaround": "Spreadsheets, family chat messages, and recipe websites",
+    "firstUsefulTask": "Create a week of meals and a grocery list that fit a stated household budget.",
+    "decisionFocus": "idea",
+    "websiteUrl": "",
+    "businessModel": "",
+    "currentTraction": "",
+    "unfairAdvantages": "",
+    "seedMaterial": "",
+    "futurePlan": "",
+    "realWorldTestRule": "",
+    "buyerRole": "",
+    "currentFeatures": [],
+    "plannedRoadmapFeatures": [],
+    "launchChannels": [],
+    "initialReach": null,
+    "founderRates": {}
+  },
+  "coverage": {
+    "status": "insufficient",
+    "items": 5,
+    "sources": 4,
+    "fields": 3,
+    "quotes": 3,
+    "byField": {
+      "pain": {
+        "fields": 1,
+        "evidenceIds": [
+          "5efcce25f48d4030"
+        ]
+      },
+      "alternative": {
+        "fields": 1,
+        "evidenceIds": [
+          "5efcce25f48d4030"
+        ]
+      },
+      "switchingCost": {
+        "fields": 0,
+        "evidenceIds": []
+      },
+      "objection": {
+        "fields": 0,
+        "evidenceIds": []
+      },
+      "pricePaid": {
+        "fields": 1,
+        "evidenceIds": [
+          "ddbd1f17eb9bbbe2"
+        ]
+      },
+      "customerWords": {
+        "fields": 0,
+        "evidenceIds": []
+      }
+    },
+    "cutItems": 0,
+    "sourceStatus": [
+      {
+        "id": "wikimedia",
+        "ok": true,
+        "fetched": 0,
+        "skipped": 0,
+        "note": "No closely related Wikipedia topic page was found for this phrase."
+      },
+      {
+        "id": "itunes-search",
+        "ok": true,
+        "fetched": 0,
+        "skipped": 4,
+        "note": "None of the 4 App Store listings closely matched “budget aware weekly meal app”. Try a shorter or broader phrase."
+      },
+      {
+        "id": "hackernews",
+        "ok": true,
+        "fetched": 2,
+        "skipped": 0,
+        "note": ""
+      },
+      {
+        "id": "web-search",
+        "ok": true,
+        "fetched": 4,
+        "skipped": 1,
+        "note": ""
+      }
+    ],
+    "droppedClaims": {
+      "unsupportedQuote": 0,
+      "malformed": 0
+    }
+  },
+  "evidence": [
+    {
+      "id": "5efcce25f48d4030",
+      "sourceUrl": "https://grubl.app",
+      "sourceType": "hackernews",
+      "retrievedAt": "2026-12-04T02:49:48.515Z",
+      "publishedAt": "2026-02-26T10:08:46Z",
+      "contentHash": "5efcce25f48d4030c41ed0a195f27a89cc97d19991c19d6930e3516def2bbb97",
+      "relevanceScore": 0.16666666666666666,
+      "matchedTerms": [
+        "budget",
+        "preferences"
+      ],
+      "reliability": "community",
+      "title": "Show HN: Grubl – AI and structured recipe generation",
+      "extracted": [
+        {
+          "id": "5efcce25f48d4030:1",
+          "kind": "pain",
+          "value": "The daily decision of what to make for dinner.",
+          "quote": "the daily “what’s for dinner?” decision",
+          "evidenceId": "5efcce25f48d4030",
+          "sourceUrl": "https://grubl.app"
+        },
+        {
+          "id": "5efcce25f48d4030:2",
+          "kind": "alternative",
+          "value": "Recipe apps that function as searchable databases.",
+          "quote": "Most recipe apps are essentially searchable databases.",
+          "evidenceId": "5efcce25f48d4030",
+          "sourceUrl": "https://grubl.app"
+        }
+      ],
+      "quote": "the daily “what’s for dinner?” decision"
+    },
+    {
+      "id": "ddbd1f17eb9bbbe2",
+      "sourceUrl": "https://mypantri.ph/",
+      "sourceType": "web_search",
+      "retrievedAt": "2026-12-04T02:40:33.051Z",
+      "publishedAt": null,
+      "contentHash": "ddbd1f17eb9bbbe262c6802a742a4f3b7e10931908a670ac42536458e267f9b7",
+      "relevanceScore": 0.5833333333333334,
+      "matchedTerms": [
+        "grocery",
+        "household",
+        "list",
+        "meal",
+        "households",
+        "filipino",
+        "shopping"
+      ],
+      "reliability": "press",
+      "title": "mypantri.ph",
+      "extracted": [
+        {
+          "id": "ddbd1f17eb9bbbe2:1",
+          "kind": "pricePaid",
+          "value": "₱559 for a week's groceries.",
+          "quote": "Fig. 1 — A week's groceries, ₱559, from one receipt",
+          "evidenceId": "ddbd1f17eb9bbbe2",
+          "sourceUrl": "https://mypantri.ph/"
+        }
+      ],
+      "quote": "Fig. 1 — A week's groceries, ₱559, from one receipt"
+    }
+  ],
+  "trends": [],
+  "findings": [
+    {
+      "id": "5efcce25f48d4030:1",
+      "kind": "pain",
+      "value": "The daily decision of what to make for dinner.",
+      "quote": "the daily “what’s for dinner?” decision",
+      "evidenceId": "5efcce25f48d4030",
+      "sourceUrl": "https://grubl.app"
+    },
+    {
+      "id": "5efcce25f48d4030:2",
+      "kind": "alternative",
+      "value": "Recipe apps that function as searchable databases.",
+      "quote": "Most recipe apps are essentially searchable databases.",
+      "evidenceId": "5efcce25f48d4030",
+      "sourceUrl": "https://grubl.app"
+    },
+    {
+      "id": "ddbd1f17eb9bbbe2:1",
+      "kind": "pricePaid",
+      "value": "₱559 for a week's groceries.",
+      "quote": "Fig. 1 — A week's groceries, ₱559, from one receipt",
+      "evidenceId": "ddbd1f17eb9bbbe2",
+      "sourceUrl": "https://mypantri.ph/"
+    }
+  ],
+  "segments": [],
+  "personas": [],
+  "reactions": [],
+  "aggregates": [],
+  "verdict": {
+    "label": "Not enough signal",
+    "reason": "Evidence coverage is insufficient; the evidence threshold is not met.",
+    "rule": "Not enough signal",
+    "metrics": {
+      "coverage": "insufficient",
+      "sourceCount": 4,
+      "responseCount": 0,
+      "behaviorAdjustedTryIntent": 0,
+      "priceFit": null,
+      "dominantObjectionShare": 0,
+      "comprehension": 0,
+      "coreFeature": "",
+      "coreFeatureRank": 1,
+      "stable": true,
+      "replicateVerdicts": [],
+      "stabilityThreshold": 0.08
+    },
+    "wording": {
+      "reasonSentence": "Evidence coverage is insufficient; the evidence threshold is not met.",
+      "whatWouldChange": "Collect relevant quoted evidence until coverage reaches “enough” (current status: insufficient)."
+    },
+    "authority": "deterministic-rules-table"
+  },
+  "budget": {
+    "runId": "m2-live-20261204-retry-03ca3304",
+    "calls": 1,
+    "promptTokens": 2289,
+    "completionTokens": 569,
+    "totalTokens": 2858,
+    "costUsd": 0.0005134,
+    "estimatedCostUsd": 0.138505,
+    "firecrawlCredits": 0,
+    "costSource": "provider-usage",
+    "byModel": {
+      "gpt-6-luna": {
+        "calls": 1,
+        "inputTokens": 2289,
+        "outputTokens": 569,
+        "costUsd": 0.0005134
+      }
+    },
+    "limits": {
+      "runUsd": 2,
+      "dayUsd": 6,
+      "monthUsd": 60,
+      "runTokens": 5000000,
+      "firecrawlRunCredits": 10,
+      "firecrawlMonthCredits": 30
+    },
+    "costCapUsd": 2,
+    "firecrawlCreditCap": 10,
+    "firecrawlCreditsBudgeted": 0
+  },
+  "modelIds": {
+    "intake": "gpt-6-luna",
+    "extraction": "gpt-6-luna",
+    "clustering": "gpt-6.2-sol",
+    "personas": "gpt-6-luna",
+    "swarm": "gpt-6-luna",
+    "report": "gpt-6.2-sol",
+    "followup": "gpt-6-luna"
+  },
+  "seeds": [
+    1,
+    2
+  ],
+  "phases": {
+    "evidence": "complete",
+    "extraction": "complete",
+    "personas": "pending",
+    "reactions": "pending",
+    "verdict": "complete"
+  },
+  "limits": {
+    "share": "Segment shares represent this sample of extracted pain references, not market prevalence.",
+    "persona": "Personas and reactions are synthetic hypotheses, not interviews or a representative survey.",
+    "intent": {
+      "factor": null,
+      "status": "uncalibrated"
+    }
+  }
+}

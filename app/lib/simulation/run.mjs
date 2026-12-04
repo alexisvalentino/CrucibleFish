@@ -9,6 +9,7 @@ import { decideVerdict } from "./verdict.mjs";
 import { resolveSimulationPreset } from "./presets.mjs";
 import { summarizeTrendSeries } from "./trends.mjs";
 import { estimatedFirecrawlCredits, planEvidenceSearches } from "./sources.mjs";
+import { buildRealWorldTestPlan } from "./lifecycle.mjs";
 
 export const SIMULATION_SCHEMA_VERSION = 1;
 export const SIMULATION_RULES_VERSION = "2026-12-03";
@@ -94,7 +95,7 @@ export async function runSimulation({
   brief: rawBrief = {}, runId = `sim-${Date.now()}-${randomUUID().slice(0, 8)}`,
   preset = "standard", cutoff = "", parentRunId = null, seed = 1,
   collectEvidence, requestJson, settings = {}, budgetGate, store = null,
-  createdAt = isoNow(), estimatedAdditionalCalls = [],
+  createdAt = isoNow(), estimatedAdditionalCalls = [], onProgress = null, onReview = null, signal = null, manifestMetadata = {}, budgetRunId = runId,
 } = {}) {
   if (typeof collectEvidence !== "function") throw new Error("Simulation needs an evidence collection function.");
   if (typeof requestJson !== "function") throw new Error("Simulation needs a model request function.");
@@ -131,6 +132,7 @@ export async function runSimulation({
       id: runId, startupName: brief.startupName, status: "running", version: 1,
       parentRunId, createdAt, mode: "evidence-persona-simulation", preset: plan.name,
       modelIds, seed, budget: { estimatedCostUsd: preflight.estimatedCostUsd, costCapUsd: budgetGate.limits.runUsd, firecrawlCreditCap: budgetGate.limits.firecrawlRunCredits },
+      ...manifestMetadata,
     },
     brief,
   });
@@ -140,20 +142,31 @@ export async function runSimulation({
     const model = options.model || modelIds[job] || DEFAULT_JOB_MODELS[job];
     const maxOutputTokens = Number(options.maxTokens) || 3000;
     return budgetGate.execute({
-      provider: "openai", runId, job, model,
+      provider: "openai", runId: budgetRunId, job, model,
       estimatedInputTokens: tokenEstimate({ system: options.system, prompt: options.prompt, schema: options.schema }),
       maxOutputTokens,
-      request: (hooks) => requestJson({ ...options, settings, model, ...hooks }),
+      request: (hooks) => requestJson({ ...options, settings, model, ...hooks, signal: signal || options.signal }),
     });
   };
 
-  let phases = { evidence: "pending", extraction: "pending", personas: "pending", reactions: "pending", verdict: "pending" };
+  let phases = { evidence: "pending", extraction: "pending", review: "pending", personas: "pending", reactions: "pending", verdict: "pending" };
+  const notify = (phase, status, details = {}) => onProgress?.({ runId, phase, status, phases: { ...phases }, ...details });
+  const setPhase = (phase, status) => { phases[phase] = status; notify(phase, status); };
+  const throwIfCancelled = () => {
+    if (!signal?.aborted) return;
+    const error = new Error("The simulation was cancelled.");
+    error.code = "ABORT_ERR";
+    throw error;
+  };
+  let overrideRecorded = false;
   try {
-    phases.evidence = "running";
-    const collected = await collectEvidence(brief, { preset: plan, cutoff, runId });
+    throwIfCancelled();
+    setPhase("evidence", "running");
+    const collected = await collectEvidence(brief, { preset: plan, cutoff, runId, signal });
+    throwIfCancelled();
     const normalized = normalizeEvidence(collected?.items || [], { cutoff, maxItems: plan.evidenceCap, perSource: plan.sourceCap, brief });
     const trends = summarizeTrendSeries(collected?.series || [], { cutoff });
-    phases.evidence = "complete";
+    setPhase("evidence", "complete");
 
     let evidenceItems = normalized.items;
     let findings = [];
@@ -166,45 +179,81 @@ export async function runSimulation({
     let verdict;
     let wording = { reasonSentence: "", whatWouldChange: "" };
 
+    let canReact = false;
     const canExtract = evidenceItems.length >= 3 && new Set(evidenceItems.map((item) => new URL(item.sourceUrl).hostname.replace(/^www\./, ""))).size >= 2;
     if (canExtract) {
-      phases.extraction = "running";
+      setPhase("extraction", "running");
       extraction = await extractEvidence({ items: evidenceItems, requestJson: gatedRequestJson, settings, model: modelIds.extraction, runId });
+      throwIfCancelled();
       evidenceItems = extraction.items;
       findings = evidenceItems.flatMap((item) => item.extracted || []);
       coverage = extraction.coverage;
-      phases.extraction = "complete";
+      setPhase("extraction", "complete");
 
       if (coverage.status !== "insufficient") {
         const clustered = await deriveSegments({ findings, requestJson: gatedRequestJson, settings, model: modelIds.clustering, runId });
+        throwIfCancelled();
         segments = clustered.segments;
         if (segments.length >= 3) {
-          phases.personas = "running";
-          personas = await generatePersonas({ segments, countPerSegment: plan.personaCountPerSegment, findings, requestJson: gatedRequestJson, settings, model: modelIds.personas, runId });
-          phases.personas = "complete";
-          const completeSegments = segments.filter((segment) => personas.filter((persona) => persona.segmentId === segment.id).length >= plan.personaCountPerSegment);
-          if (completeSegments.length !== segments.length) coverage = { ...coverage, status: "insufficient", note: "At least one segment did not receive its full persona sample." };
-          else {
-            phases.reactions = "running";
-            reactionResult = await reactPersonas({ personas, segments, findings, brief, requestJson: gatedRequestJson, settings, model: modelIds.swarm, runId, seeds: plan.seeds.map((value) => value + Number(seed || 0) - 1) });
-            aggregates = reactionResult.replicates.map((replicate) => ({ seed: replicate.seed, ...aggregateReplicate({ reactions: replicate.reactions, personas, segments, features: reactionResult.features, price: reactionResult.price }), sourceCount: coverage.sources }));
-            phases.reactions = "complete";
-          }
+          canReact = true;
         } else {
           coverage = { ...coverage, status: "insufficient", note: clustered.dropped || "Evidence could not support three segments." };
         }
       }
     } else {
-      phases.extraction = "skipped";
+      setPhase("extraction", "skipped");
     }
 
-    phases.verdict = "running";
+    if (typeof onReview === "function") {
+      setPhase("review", "awaiting-review");
+      const reviewed = await onReview({
+        runId, coverage, evidence: evidenceForStorage(evidenceItems), findings: structuredClone(findings),
+        segments: structuredClone(segments), trends: structuredClone(trends),
+        preflight: structuredClone(preflight),
+      });
+      throwIfCancelled();
+      if (reviewed?.continue !== true) throw new Error("The evidence review was not confirmed.");
+      if (coverage.status === "insufficient" && reviewed.override !== true) {
+        const error = new Error("Insufficient evidence is blocked until you record an explicit override.");
+        error.code = "EVIDENCE_OVERRIDE_REQUIRED";
+        error.status = 409;
+        throw error;
+      }
+      overrideRecorded = coverage.status === "insufficient" && reviewed.override === true;
+      if (Array.isArray(reviewed.segments)) {
+        const labels = new Map(reviewed.segments.map((row) => [String(row?.id || ""), String(row?.name || "").trim().slice(0, 120)]));
+        if (labels.size !== segments.length || segments.some((segment) => !labels.has(segment.id) || !labels.get(segment.id))) {
+          throw new Error("Segment edits must keep each evidence-derived segment and its source quotes.");
+        }
+        segments = segments.map((segment) => ({ ...segment, name: labels.get(segment.id) }));
+      }
+      setPhase("review", "complete");
+    }
+
+    throwIfCancelled();
+    if (canReact) {
+      setPhase("personas", "running");
+      personas = await generatePersonas({ segments, countPerSegment: plan.personaCountPerSegment, findings, requestJson: gatedRequestJson, settings, model: modelIds.personas, runId });
+      throwIfCancelled();
+      setPhase("personas", "complete");
+      const completeSegments = segments.filter((segment) => personas.filter((persona) => persona.segmentId === segment.id).length >= plan.personaCountPerSegment);
+      if (completeSegments.length !== segments.length) coverage = { ...coverage, status: "insufficient", note: "At least one segment did not receive its full persona sample." };
+      else {
+        setPhase("reactions", "running");
+        reactionResult = await reactPersonas({ personas, segments, findings, brief, requestJson: gatedRequestJson, settings, model: modelIds.swarm, runId, seeds: plan.seeds.map((value) => value + Number(seed || 0) - 1) });
+        throwIfCancelled();
+        aggregates = reactionResult.replicates.map((replicate) => ({ seed: replicate.seed, ...aggregateReplicate({ reactions: replicate.reactions, personas, segments, features: reactionResult.features, price: reactionResult.price }), sourceCount: coverage.sources }));
+        setPhase("reactions", "complete");
+      }
+    }
+
+    setPhase("verdict", "running");
     const aggregate = aggregates[0] || { segments: [], topObjections: [], features: [], sourceCount: coverage.sources, priceFit: null, behaviorAdjustedTryIntent: 0, sampleCounts: 0 };
     verdict = decideVerdict({ aggregate, replicates: aggregates, coverage: coverage.status });
     wording = { reasonSentence: verdict.reason, whatWouldChange: whatWouldChange(verdict, coverage) };
     verdict.wording = wording;
-    phases.verdict = "complete";
-    const budget = await budgetGate.summary(runId);
+    setPhase("verdict", "complete");
+    const budget = await budgetGate.summary(budgetRunId);
     const result = {
       schemaVersion: SIMULATION_SCHEMA_VERSION,
       rulesVersion: SIMULATION_RULES_VERSION,
@@ -224,10 +273,12 @@ export async function runSimulation({
       reactions: reactionResult.replicates,
       aggregates,
       verdict,
-      budget: { ...budget, estimatedCostUsd: preflight.estimatedCostUsd, costCapUsd: budgetGate.limits.runUsd, firecrawlCreditCap: budgetGate.limits.firecrawlRunCredits, firecrawlCreditsBudgeted: preflight.firecrawlCredits },
+      budget: { ...budget, budgetRunId, estimatedCostUsd: preflight.estimatedCostUsd, costCapUsd: budgetGate.limits.runUsd, firecrawlCreditCap: budgetGate.limits.firecrawlRunCredits, firecrawlCreditsBudgeted: preflight.firecrawlCredits },
       modelIds,
       seeds: plan.seeds.map((value) => value + Number(seed || 0) - 1),
       phases,
+      testPlan: buildRealWorldTestPlan(brief),
+      evidenceOverride: overrideRecorded ? { recorded: true, reason: "Founder chose to continue despite insufficient source coverage.", at: isoNow() } : null,
       limits: {
         share: "Segment shares represent this sample of extracted pain references, not market prevalence.",
         persona: "Personas and reactions are synthetic hypotheses, not interviews or a representative survey.",
@@ -236,16 +287,18 @@ export async function runSimulation({
     };
     if (store) {
       await store.writeSimulation(runId, result);
-      await store.writeManifest(runId, { status: "complete", budget: result.budget, verdict: verdict.label, completedAt: isoNow() });
+      await store.writeManifest(runId, { status: "complete", budget: result.budget, verdict: verdict.label, completedAt: isoNow(), evidenceOverride: result.evidenceOverride });
     }
     return result;
   } catch (error) {
-    const budget = await budgetGate.summary(runId).catch(() => null);
-    const failure = { id: runId, status: "error", createdAt, preset: plan.name, phases, error: safeError(error), budget, schemaVersion: SIMULATION_SCHEMA_VERSION };
+    const budget = await budgetGate.summary(budgetRunId).catch(() => null);
+    const status = signal?.aborted || error?.code === "ABORT_ERR" ? "cancelled" : "error";
+    const failure = { id: runId, status, createdAt, preset: plan.name, phases, error: safeError(error), budget, schemaVersion: SIMULATION_SCHEMA_VERSION };
     if (store) {
       await store.writeSimulation(runId, failure).catch(() => {});
-      await store.writeManifest(runId, { status: "error", error: safeError(error), budget, completedAt: isoNow() }).catch(() => {});
+      await store.writeManifest(runId, { status, error: safeError(error), budget, completedAt: isoNow() }).catch(() => {});
     }
+    notify("complete", status, { error: safeError(error) });
     throw error;
   }
 }

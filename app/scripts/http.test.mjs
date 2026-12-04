@@ -408,7 +408,7 @@ test("customer-data mode rejects AI policy and raw or missing customer summaries
 
 test("browser modules and the app shell are served with executable MIME types", async (t) => {
   const { base } = await fixture(t);
-  for (const file of ["studio.mjs", "lens.mjs", "panels.mjs", "tables.mjs", "setup.mjs", "report.mjs", "customer-data.mjs", "demo-samples.mjs", "decision-copy.mjs", "charts.bundle.js"]) {
+  for (const file of ["studio.mjs", "lens.mjs", "panels.mjs", "tables.mjs", "setup.mjs", "report.mjs", "customer-data.mjs", "demo-samples.mjs", "decision-copy.mjs", "charts.bundle.js", "validation.bundle.js"]) {
     const response = await fetch(`${base}/${file}`);
     assert.equal(response.status, 200, file);
     assert.match(response.headers.get("content-type"), /^text\/javascript/, file);
@@ -416,7 +416,11 @@ test("browser modules and the app shell are served with executable MIME types", 
   const shell = await fetch(`${base}/`);
   assert.equal(shell.status, 200);
   assert.match(shell.headers.get("content-type"), /^text\/html/);
-  const shellHtml = await shell.text();
+  const newShellHtml = await shell.text();
+  assert.match(newShellHtml, /Validate an idea/i);
+  assert.match(newShellHtml, /validation\.bundle\.js/);
+  assert.match(newShellHtml, /validation\.css/);
+  const shellHtml = await (await fetch(`${base}/studio`)).text();
   assert.match(shellHtml, /example customers created by a computer/i);
   assert.match(shellHtml, /id="worldStage"/);
   assert.match(shellHtml, /id="setupPage"/);
@@ -646,6 +650,7 @@ test("the studio shell and its modules are served with the right types", async (
   const { base } = await fixture(t, { streamChat: async () => { throw new Error("not used"); } });
   const expectations = [
     ["/", "text/html"],
+    ["/studio", "text/html"],
     ["/base.css", "text/css"],
     ["/studio.css", "text/css"],
     ["/report.css", "text/css"],
@@ -658,7 +663,7 @@ test("the studio shell and its modules are served with the right types", async (
     const body = await response.text();
     assert.ok(body.length > 200, `${route} should not be empty`);
   }
-  const html = await (await fetch(`${base}/`)).text();
+  const html = await (await fetch(`${base}/studio`)).text();
   assert.match(html, /id="worldStage"/);
   assert.match(html, /id="timeline"/);
   assert.match(html, /id="inspector"/);
@@ -1137,6 +1142,7 @@ test("a plan is served before anything is fetched, and collection cites what it 
 test("public-source search applies edits, keeps AI search opt-in, and caches cited results", async (t) => {
   const publicRequests = [];
   const webRequests = [];
+  const rateLimitedConnectors = [];
   const brief = exampleBrief("tallyline");
   const signalFetch = async (url) => {
     publicRequests.push(String(url));
@@ -1149,6 +1155,7 @@ test("public-source search applies edits, keeps AI search opt-in, and caches cit
     return { status: 200, headers: {}, body: JSON.stringify({ hits: [] }) };
   };
   const { base } = await fixture(t, {
+    connectorRateGate: { run: async (meta, operation) => { rateLimitedConnectors.push(meta.id); return operation(); } },
     signalFetch,
     webSearchRequest: async (request) => {
       webRequests.push(request);
@@ -1184,6 +1191,7 @@ test("public-source search applies edits, keeps AI search opt-in, and caches cit
   assert.equal(withWeb.status, 200);
   const withWebBody = await withWeb.json();
   assert.equal(webRequests.length, 1);
+  assert.ok(rateLimitedConnectors.includes("web-search"), "optional paid search is behind its declared connector rate cap");
   assert.match(webRequests[0].query, /receipt reconciliation software.*accounting.*Philippines/i);
   assert.equal(withWebBody.sources.find((source) => source.id === "web-search").fetched, 1);
   assert.ok(withWebBody.brief.coverage.citable >= 1, "linked public findings join the cited brief");
@@ -1207,7 +1215,9 @@ test("public-source search applies edits, keeps AI search opt-in, and caches cit
 
 test("Firecrawl replaces optional broad search and live citations attach to a completed run", async (t) => {
   const firecrawlCalls = [];
+  const rateLimitedConnectors = [];
   const { base } = await fixture(t, {
+    connectorRateGate: { run: async (meta, operation) => { rateLimitedConnectors.push(meta.id); return operation(); } },
     firecrawlApiKey: "your_firecrawl_key_here",
     firecrawlSearchRequest: async (request) => {
       firecrawlCalls.push(request);
@@ -1238,6 +1248,7 @@ test("Firecrawl replaces optional broad search and live citations attach to a co
   assert.equal(collected.status, 200);
   const sources = await collected.json();
   assert.equal(firecrawlCalls.length, 1);
+  assert.ok(rateLimitedConnectors.includes("firecrawl"), "Firecrawl search is behind its declared connector rate cap");
   assert.equal(firecrawlCalls[0].apiKey, "your_firecrawl_key_here");
   assert.equal(sources.sources.find((source) => source.id === "firecrawl").fetched, 1);
   assert.equal(sources.items[0].source, "firecrawl");

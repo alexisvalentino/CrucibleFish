@@ -89,6 +89,43 @@ be added outside the test command, with its cost noted. Source connectors must o
 their declared rate limits and date cutoffs. Every displayed objection must resolve to
 at least one real source quote.
 
+### Public source policy and rate limits (reviewed 2026-12-04)
+
+The public connectors are limited by both their source-specific rate gate and guarded
+fetch. Apple Search is capped at 20 requests/minute; Hacker News and Wikimedia are
+app-capped at 30/minute; Firecrawl is capped at 10/minute and also uses the spend and
+credit gate; optional OpenAI web search is app-capped at 10/minute and uses the OpenAI
+budget gate. The OpenAI provider's actual RPM/TPM limits vary by project and model, so
+the app's cap does not replace provider limits. A provider rejection is shown as a
+failed or degraded source.
+
+Automated discovery excludes Google Play, Reddit, G2, Capterra, GetApp, and Software
+Advice domains. Search requests send an exclusion list and the app filters returned
+URLs before retaining or fetching them. This is a conservative policy while the
+sources' automated access requirements have not been verified for this product. A
+founder may still add a public URL and quote manually; it is labeled founder-supplied
+and unverified.
+
+Rate limits and access rules should be rechecked before release:
+
+- [Apple iTunes Search API](https://performance-partners.apple.com/search-api)
+  documents an approximate 20 calls/minute limit.
+- [Hacker News Algolia API](https://hn.algolia.com/api) documents its search API
+  request allowance; the app's 30/minute cap is substantially lower.
+- [Wikimedia API rate limits](https://www.mediawiki.org/wiki/Wikimedia_APIs/Rate_limits)
+  require a meaningful contact-bearing User-Agent and observing server backoff.
+- [Firecrawl rate limits](https://docs.firecrawl.dev/rate-limits) vary by plan;
+  the app also applies its own 10/minute and credit caps.
+- [OpenAI API rate limits](https://developers.openai.com/api/docs/guides/rate-limits)
+  are assigned by organization/project/model.
+- Automated crawling is disabled for [Google services](https://policies.google.com/terms),
+  [Reddit](https://redditinc.com/policies/user-agreement), and
+  [G2/Capterra](https://legal.g2.com/terms-of-use) until access is verified.
+
+The guarded fetch User-Agent identifies the actual repository URL as its contact
+reference. Search snippets are discovery hints only: the app fetches and scrubs a
+permitted page before using its text as evidence.
+
 Historical runs require source publication dates. Firecrawl and OpenAI search results
 preserve a provider-supplied date when available, and Hacker News uses its post creation
 date. Results without a publication date are excluded when a cutoff is active; current
@@ -138,14 +175,18 @@ through the same budget gate.
   includes an all-respondent interval alongside segment intervals; the historical
   backtest freezes median lower and upper endpoints across its two Quick replicates.
 
-The one authorized live run has not yet been recorded: `OPENAI_API_KEY` is not set
-in the current process environment. The CLI intentionally does not load `.env` files.
-The mock-only strong, weak, and overpriced sensitivity cases pass, but they do not
-substitute for a live provider cost fixture or a Southeast Asian launch backtest.
+One authorized live M2 fixture completed on 2026-12-04 at US$0.0005134: one provider
+call, 2,858 tokens, and two evidence items. Coverage was insufficient, so the fixed
+rules table returned **Not enough signal**. The ten-case backtest also completed and
+is recorded in `docs/backtest/results/`; see `TRACKER.md` for its baseline comparison
+and historical-source coverage limitation. The offline strong, weak, overpriced, and
+core-feature-removal cases remain sensitivity checks, not market findings.
 
 ## Implementation gates
 
 Use [`TRACKER.md`](TRACKER.md) as the source of truth for tasks and exit checks.
-Milestones 2 (core sensitivity) and 3 (backtest) must pass before building the new
-chat-first UI. Existing connectors, fetch safety, scrubbing, customer-data rules, run
-storage, and report/PDF layout remain reusable foundations.
+Milestones 2 (core sensitivity and measured cost) and 3 (backtest) passed their
+documented gates before the new intake and report UI was built. Historical evidence
+coverage remains a follow-up blocker for predictive validation. Existing connectors,
+fetch safety, scrubbing, customer-data rules, run storage, and report/PDF layout remain
+reusable foundations.

@@ -10,10 +10,12 @@ import { looksLikeInjection, safeQuote, scrubText, wrapUntrusted } from "../lib/
 import { buildSignalBrief, evidenceShare, incumbentsFrom, renderBrief, themesFrom } from "../lib/signals/brief.mjs";
 import { buildQueryPlan, countryFrom, editQueryPlan, termsFrom } from "../lib/signals/queryplan.mjs";
 import { collectForBrief, collectSignals, connectorQuery, connectorsForBrief } from "../lib/signals/collect.mjs";
+import { runConnector } from "../lib/signals/connectors/contract.mjs";
+import { createConnectorRateGate } from "../lib/signals/connectors/rate-gate.mjs";
 import * as wikimedia from "../lib/signals/connectors/wikimedia.mjs";
 import * as itunes from "../lib/signals/connectors/itunes-search.mjs";
 import * as hackernews from "../lib/signals/connectors/hackernews.mjs";
-import { createFirecrawlSearchConnector, requestFirecrawlSearch } from "../lib/signals/connectors/firecrawl.mjs";
+import { createFirecrawlSearchConnector, requestFirecrawlSearch, RESTRICTED_WEB_DOMAINS } from "../lib/signals/connectors/firecrawl.mjs";
 import { parseFounderFile } from "../lib/signals/founderfile.mjs";
 import { bandsFor } from "../lib/world/baserates.mjs";
 import { exampleBrief } from "../lib/fixture-run.mjs";
@@ -123,6 +125,7 @@ test("Firecrawl search fetches a small cited set and keeps only safe, readable p
   assert.equal(request.options.headers.Authorization, "Bearer your_firecrawl_key_here");
   assert.equal(request.body.limit, 5, "the app bounds result count even if the caller asks for more");
   assert.deepEqual(request.body.scrapeOptions.formats, [{ type: "markdown" }]);
+  assert.ok(RESTRICTED_WEB_DOMAINS.every((domain) => request.body.excludeDomains.includes(domain)));
   assert.equal(request.body.location, "Philippines");
   assert.equal(request.body.country, "PH");
   assert.equal(response.results.length, 1, "unsafe links and empty pages are dropped");
@@ -140,6 +143,45 @@ test("Firecrawl search fetches a small cited set and keeps only safe, readable p
   assert.equal(fetched.items[0].source, "firecrawl");
   assert.equal(fetched.items[0].text, "Readable page content");
   assert.equal(fetched.items[0].collectedAt, "2026-12-03T00:00:00.000Z");
+});
+
+test("Firecrawl blocks policy-restricted public domains even if a provider returns them", async () => {
+  const connector = createFirecrawlSearchConnector({
+    apiKey: "your_api_key_here",
+    request: async () => ({ results: [
+      { url: "https://play.google.com/store/apps/details?id=example", markdown: "Store content" },
+      { url: "https://www.reddit.com/r/apps/comments/example", markdown: "Forum content" },
+      { url: "https://g2.com/products/example/reviews", markdown: "Review content" },
+      { url: "https://capterra.com/p/example/reviews", markdown: "Review content" },
+      { url: "https://pets.example/records", markdown: "Allowed public page" },
+    ] }),
+  });
+  const result = await connector.collect({ search: "pet records reviews", limit: 5 });
+  assert.deepEqual(result.items.map((item) => item.url), ["https://pets.example/records"]);
+});
+
+test("connector rate gate enforces declared per-minute limits and serializes requests", async () => {
+  let clock = 0;
+  const waits = [];
+  const starts = [];
+  const rateGate = createConnectorRateGate({
+    now: () => clock,
+    sleep: async (ms) => { waits.push(ms); clock += ms; },
+  });
+  const connector = {
+    meta: { id: "fixture-source", tier: "A", rateLimit: { perMinute: 1 } },
+    async collect(_query, { fetch }) {
+      await fetch("https://api.example/data");
+      return { items: [], series: [], status: { ok: true, fetched: 0, skipped: 0 } };
+    },
+  };
+  const fetch = async () => { starts.push(clock); return { status: 200, headers: {}, body: "{}" }; };
+  await Promise.all([
+    runConnector(connector, {}, { fetch, connectorRateGate: rateGate }),
+    runConnector(connector, {}, { fetch, connectorRateGate: rateGate }),
+  ]);
+  assert.deepEqual(starts, [0, 60_000]);
+  assert.deepEqual(waits, [60_000]);
 });
 
 // ── P2-04/P2-05 · connectors against recorded fixtures ─────────────────────

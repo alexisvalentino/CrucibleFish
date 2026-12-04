@@ -18,18 +18,18 @@ import { createSearchConnector } from "../lib/signals/connectors/websearch.mjs";
 
 function tempDir() { return fs.mkdtemp(path.join(os.tmpdir(), "cf-simulation-")); }
 
-test("Firecrawl allocates a broad and platform-focused search within the 10-credit run cap", () => {
+test("Firecrawl allocates broad and alternative-focused searches without restricted domains", () => {
   const plan = planEvidenceSearches("meal planning reviews", 5);
   assert.deepEqual(plan.map((row) => row.limit), [3, 2]);
-  assert.match(plan[1].query, /site:play\.google\.com/);
-  assert.match(plan[1].query, /site:reddit\.com/);
+  assert.match(plan[1].query, /alternatives|pricing/i);
+  assert.doesNotMatch(JSON.stringify(plan), /play\.google\.com|reddit\.com|g2\.com|capterra\.com/i);
   assert.ok(estimatedFirecrawlCredits(plan) <= 10);
   assert.equal(estimatedFirecrawlCredits(plan), 9);
   assert.equal(estimatedFirecrawlCredits(planEvidenceSearches("meal planning", 2)), 4);
   assert.equal(estimatedFirecrawlCredits(planEvidenceSearches("meal planning", 0)), 0);
 });
 
-test("Firecrawl results retain review and forum source types from their public domains", async () => {
+test("Firecrawl results retain only permitted generic web sources", async () => {
   const connector = createFirecrawlSearchConnector({
     apiKey: "your_api_key_here",
     request: async () => ({ results: [
@@ -39,7 +39,8 @@ test("Firecrawl results retain review and forum source types from their public d
     ] }),
   });
   const result = await connector.collect({ search: "product reviews", limit: 3 });
-  assert.deepEqual(result.items.map((item) => item.sourceType), ["play_store_review", "forum", "review_site"]);
+  assert.deepEqual(result.items, []);
+  assert.equal(result.status.skipped, 3);
 });
 
 test("backtest cutoffs retain provider publication dates and reject undated results", async () => {
@@ -56,6 +57,26 @@ test("backtest cutoffs retain provider publication dates and reject undated resu
   assert.deepEqual(normalized.items.map((item) => item.sourceUrl), ["https://source.example/old"]);
   assert.equal(normalized.items[0].publishedAt, "2025-04-01");
   assert.equal(normalized.cut, 2);
+});
+
+test("OpenAI web search never fetches links from policy-restricted domains", async () => {
+  const fetched = [];
+  const connector = createSearchConnector({
+    provider: "openai-web-search",
+    apiKey: "your_api_key_here",
+    request: async () => ({ results: [
+      { url: "https://www.reddit.com/r/apps/comments/example", title: "Forum result", snippet: "A summary." },
+      { url: "https://source.example/allowed", title: "Public article", snippet: "A summary." },
+    ] }),
+  });
+  const result = await connector.collect({ search: "consumer app feedback" }, {
+    fetch: async (url) => {
+      fetched.push(String(url));
+      return { url: String(url), status: 200, headers: {}, body: "<article>A public article with enough readable detail to cite.</article>" };
+    },
+  });
+  assert.deepEqual(fetched, ["https://source.example/allowed"]);
+  assert.equal(result.items.length, 1);
 });
 
 test("OpenAI search connector passes source dates through to the backtest cutoff", async () => {
@@ -192,7 +213,7 @@ function inputFor(kind) {
     oneLinePitch: kind === "weak"
       ? "A weekly meal planning app that shuffles random recipes without using your budget or grocery list."
       : "A mobile meal planning app that turns a family's budget into a weekly grocery list.",
-    targetCustomer: "Philippine households planning weekly meals",
+    targetCustomer: kind === "audience-shift" ? "College students who do not cook or plan meals at home" : "Philippine households planning weekly meals",
     targetGeography: "Philippines",
     proposedPricing: price,
     currentPlan: kind === "weak"
@@ -239,7 +260,8 @@ function mockModel() {
       const offerEnd = prompt.indexOf("\nSegment:", offerStart);
       const offer = JSON.parse(prompt.slice(offerStart, offerEnd));
       const overpriced = prompt.includes("PHP 198 per month");
-      const weak = prompt.includes("random recipes without using your budget or grocery list") || !offer.features.includes("Weekly budget-aware meal plan");
+      const audienceMismatch = /college students who do not cook/i.test(offer.audience);
+      const weak = prompt.includes("random recipes without using your budget or grocery list") || !offer.features.includes("Weekly budget-aware meal plan") || audienceMismatch;
       return { reactions: personas.map((persona) => ({
         personaId: persona.id,
         comprehension: weak ? "I do not understand it." : "It makes a weekly meal plan and grocery list from a budget.",
@@ -266,7 +288,7 @@ function mockModel() {
   };
 }
 
-async function runFixture(kind, root) {
+async function runFixture(kind, root, hooks = {}) {
   const runId = `sim-${kind}`;
   const store = createRunStore(path.join(root, "runs"));
   const gate = createBudgetGate({
@@ -276,6 +298,7 @@ async function runFixture(kind, root) {
     runId, preset: "quick", brief: inputFor(kind), store, requestJson: mockModel(), budgetGate: gate,
     settings: { apiKey: "your_api_key_here", models: DEFAULT_JOB_MODELS },
     collectEvidence: async () => ({ items: evidenceFixture(), sources: [1, 2, 3].map((id) => ({ id: `source-${id}`, ok: true, fetched: 4, skipped: 0, note: "" })) }),
+    ...hooks,
   });
 }
 
@@ -323,6 +346,15 @@ test("strong, weak, and overpriced offers produce distinct grounded verdicts and
   assert.equal(JSON.stringify(saved.simulation).includes("Sample 1:"), false, "saved runs retain selected quotes, not full page text");
 });
 
+test("changing only the target audience changes the mocked reaction outcome", async (t) => {
+  const root = await tempDir();
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const strong = await runFixture("strong", root);
+  const shifted = await runFixture("audience-shift", root);
+  assert.notEqual(shifted.input.targetCustomer, strong.input.targetCustomer);
+  assert.ok(shifted.aggregates[0].behaviorAdjustedTryIntent < strong.aggregates[0].behaviorAdjustedTryIntent);
+});
+
 test("pre-run estimates stop before evidence collection when the run cap is too low", async () => {
   const gate = createBudgetGate({ limits: { runUsd: 0.001 } });
   let collected = false;
@@ -332,6 +364,40 @@ test("pre-run estimates stop before evidence collection when the run cap is too 
     collectEvidence: async () => { collected = true; return { items: [], sources: [] }; },
   }), /above the US\$0\.001 per-run cap/);
   assert.equal(collected, false);
+});
+
+test("simulation pauses for evidence and segment review before persona generation, then resumes with reviewed labels", async (t) => {
+  const root = await tempDir();
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const progress = [];
+  const result = await runFixture("strong", root, {
+    onProgress: (entry) => progress.push(entry),
+    onReview: async (review) => {
+      assert.equal(review.coverage.status, "enough");
+      assert.equal(review.segments.length, 3);
+      assert.equal(progress.at(-1).phase, "review");
+      return { continue: true, segments: review.segments.map((segment) => ({ id: segment.id, name: `${segment.name} checked` })) };
+    },
+  });
+  assert.ok(result.personas.length > 0);
+  assert.ok(result.segments.every((segment) => segment.name.endsWith("checked")));
+  assert.ok(progress.findIndex((entry) => entry.phase === "review") < progress.findIndex((entry) => entry.phase === "personas" && entry.status === "running"));
+});
+
+test("simulation can be cancelled while waiting at the evidence review gate without a report", async (t) => {
+  const root = await tempDir();
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const controller = new AbortController();
+  const store = createRunStore(path.join(root, "runs"));
+  const gate = createBudgetGate({ ledgerPath: path.join(root, "cancel-ledger.json") });
+  await assert.rejects(() => runSimulation({
+    runId: "sim-cancel-review", preset: "quick", brief: inputFor("strong"), store,
+    requestJson: mockModel(), budgetGate: gate, settings: { apiKey: "your_api_key_here", models: DEFAULT_JOB_MODELS }, signal: controller.signal,
+    collectEvidence: async () => ({ items: evidenceFixture(), sources: [] }),
+    onReview: async () => { controller.abort(); return { continue: false }; },
+  }), /cancel/i);
+  assert.equal((await store.readManifest("sim-cancel-review")).status, "cancelled");
+  assert.equal((await store.readSimulation("sim-cancel-review")).status, "cancelled");
 });
 
 test("pre-run estimate includes optional OpenAI search cost, tokens, and call count", () => {

@@ -9,7 +9,7 @@ const FIELD_LABELS = {
   buyerRole: "Buyer or approver",
 };
 
-const TEXT_FIELDS = ["websiteUrl", "businessModel", "targetGeography", "currentTraction", "unfairAdvantages", "proposedPricing", "seedMaterial", "currentPlan", "futurePlan", "realWorldTestRule", "currentWorkaround", "firstUsefulTask", "buyerRole"];
+const TEXT_FIELDS = ["websiteUrl", "businessModel", "targetGeography", "currentTraction", "unfairAdvantages", "proposedPricing", "seedMaterial", "currentPlan", "futurePlan", "realWorldTestRule", "currentWorkaround", "firstUsefulTask", "buyerRole", "decisionQuestion"];
 const LIST_FIELDS = ["currentFeatures", "plannedRoadmapFeatures"];
 const PLAN_FIELDS = ["currentPlan", "futurePlan"];
 const DECISION_FOCUSES = new Set(["idea", "features", "pivot"]);
@@ -56,6 +56,8 @@ export function validateStartupInput(input = {}) {
   if (normalized.firstUsefulTask.length > 240) throw badRequest("Keep the first useful task under 240 characters.");
   normalized.buyerRole = normalized.buyerRole.trim();
   if (normalized.buyerRole.length > 200) throw badRequest("Keep the buyer role under 200 characters.");
+  normalized.decisionQuestion = normalized.decisionQuestion.trim();
+  if (normalized.decisionQuestion.length > 500) throw badRequest("Keep the decision question under 500 characters.");
   if (normalized.seedMaterial.length > 20000) throw badRequest("Describe the seed material in under 20,000 characters.");
   for (const key of PLAN_FIELDS) {
     if (normalized[key].length > 4000) throw badRequest(`Keep the ${key === "currentPlan" ? "current plan" : "future plan"} under 4,000 characters.`);

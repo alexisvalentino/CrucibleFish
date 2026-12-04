@@ -1,6 +1,10 @@
 // Firecrawl search. Optional and server-keyed; the rest of public-source
 // collection continues to work when this provider is not configured.
 
+import { isPolicyRestrictedSourceUrl, RESTRICTED_AUTOMATED_SOURCE_DOMAINS } from "../source-policy.mjs";
+
+export const RESTRICTED_WEB_DOMAINS = RESTRICTED_AUTOMATED_SOURCE_DOMAINS;
+
 const clean = (value, max = 500) => String(value || "").replace(/\s+/g, " ").trim().slice(0, max);
 
 function publicUrl(value) {
@@ -40,6 +44,7 @@ export async function requestFirecrawlSearch({
         query: phrase,
         limit: Math.min(5, Math.max(1, Math.trunc(Number(limit) || 5))),
         sources: [{ type: "web" }],
+        excludeDomains: [...RESTRICTED_WEB_DOMAINS],
         safe: true,
         location: clean(location, 100) || undefined,
         country: /^[a-z]{2}$/i.test(country) ? country.toUpperCase() : undefined,
@@ -64,7 +69,7 @@ export async function requestFirecrawlSearch({
         description: clean(row.description || row.metadata?.description, 700),
         markdown: clean(row.markdown, 2_000),
         publishedAt: clean(row.date || row.metadata?.publishedTime || row.metadata?.date, 80),
-      })).filter((row) => row.url && (row.markdown || row.description));
+      })).filter((row) => row.url && (row.markdown || row.description) && !isPolicyRestrictedSourceUrl(row.url));
     return {
       results,
       // Search is 2 credits per 10 results, plus 1 credit per page when
@@ -128,7 +133,7 @@ export function createFirecrawlSearchConnector({ apiKey = "", request = null } =
           collectedAt: stamp,
           themes: String(phrase).toLowerCase().split(/\s+/).filter((word) => word.length > 3).slice(0, 4),
         };
-      }).filter(Boolean);
+      }).filter((item) => item && !isPolicyRestrictedSourceUrl(item.url));
       return {
         items,
         series: [],
