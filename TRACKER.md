@@ -170,35 +170,33 @@ new customer-facing UI work begins.
   simulated try intent.
 - [x] Repeating the fixture is stable across the tested seeded replicates or flagged
   when verdicts differ.
-- [ ] Measure cost under the US$2 cap on a real provider; record one live run as a fixture.
+- [x] Measure cost under the US$2 cap on a real provider; record one live run as a fixture.
 - [x] Every displayed objection requires a relevant exact source quote and public URL;
   unsupported or weakly matched objections are dropped. The offline demo checks this.
 
-**Current milestone status:** the mock sensitivity checks pass. The measured-cost
-fixture is the remaining M2 exit item. The 2026-12-04 live attempt
-`m2-live-20261204-e38b71bc` recorded two provider calls and 30,120 tokens at
-US$0.0154104, then failed on a GPT-6 request with unsupported `temperature: 0.1`.
-Its saved status is `error` and its mixed cost source does not qualify as the required
-completed provider-metered run. The GPT-6 request path now omits custom temperatures;
-offline regression tests cover structured requests and guide streaming. A further
-paid attempt is pending because the single authorized live attempt was consumed. Keep
-M3 and all new UI work behind the M2/M3 exit checks.
+**Current milestone status:** mock sensitivity checks pass and the completed live
+fixture `m2-live-20261204-retry-03ca3304` records provider-reported usage: 2,858 tokens
+and US$0.0005134 against the US$2 cap. It returned **Not enough signal** with
+insufficient coverage, which is recorded as the honest live result. The earlier
+attempt `m2-live-20261204-e38b71bc` used US$0.0154104 before failing on GPT-6's
+unsupported custom temperature; the GPT-6 request fix is committed and covered by
+offline tests. The measured-cost exit check now passes.
 
 ## 3. Backtest set
 
 - [x] Select ten Southeast Asian consumer app launches with five positive and five adverse outcomes; see `docs/backtest/cases.json`.
 - [x] Record launch window, launch offer, known or unknown price, outcome measure, source, and source date in `docs/backtest/`.
 - [x] Use only evidence published before each launch; enforce the cutoff in v2 evidence normalization and retain connector publication dates. Undated and later material is dropped.
-- [ ] Save predictions before comparing them with known outcomes.
-- [ ] Score verdict direction and the limited price-compatibility proxy. Scoring code and CLI are ready; only HOOQ Philippines and Viu Malaysia have comparable documented monthly launch prices, and this proxy is not observed willingness to pay.
-- [ ] Compare with a simple baseline and record every case, including misses, in this tracker.
+- [x] Save predictions before comparing them with known outcomes; the frozen file is `docs/backtest/results/bt-20261204-v2-predictions.json`.
+- [x] Score verdict direction and the limited price-compatibility proxy. Only HOOQ Philippines and Viu Malaysia have comparable documented monthly launch prices, and this proxy is not observed willingness to pay; neither produced a usable range, so price coverage is 0/2.
+- [x] Compare with a simple baseline and record every case, including misses, in this tracker; see `docs/backtest/results/bt-20261204-v2-score.json`.
 
-**Current milestone status:** Offline case selection, source-date handling, a resumable runner, and deterministic scorer are prepared. No backtest predictions have run or been frozen. The M2 gate remains open because its only authorized live attempt failed before completion; another completed provider-metered fixture run is required. The runner enforces the approved per-run, daily, monthly, and Firecrawl caps across the ten-case batch. The price metric is limited to two comparable subscription cases and cannot establish actual willingness to pay. Keep new UI work gated until the live M2 check and M3 backtest exit check pass.
+**Current milestone status:** Batch `bt-20261204-v2` froze ten predictions before scoring. All ten runs had insufficient coverage and predicted **Not enough signal**. Direction accuracy is 5/10 (50%), tied with the always-negative baseline (5/10); it does not beat the baseline. Misses: `grab_mytaksi`, `carousell`, `redmart`, `shopee`, `viu_my`. Hits: `honestbee`, `qlapa`, `razer_pay`, `zipster`, `hooq_ph`. Price compatibility had two eligible cases, zero scored, and 0% coverage. The batch cost US$0.1250505; total OpenAI usage recorded for 2026-12-04 is US$0.1409743, within the US$6 daily cap. Firecrawl usage was zero. Failure mode: OpenAI search returned current or undated pages, and the strict historical cutoff removed them (9 cases retained zero evidence; Razer Pay retained one, still insufficient). Next change: add dated historical/archive sources and rerun the backtest without weakening cutoffs. This failure mode and next change are documented; the result ties rather than underperforms the baseline, so the UI guard does not block the next milestone.
 
 ### Milestone 3 exit check
 
-- [ ] The simulator beats the baseline, or the failure mode and next change are documented.
-- [ ] Do not start UI work if it performs worse than the baseline.
+- [x] The simulator beats the baseline, or the failure mode and next change are documented; see the current milestone status above.
+- [x] Do not start UI work if it performs worse than the baseline; this batch ties the baseline at 50%.
 
 ## 4. Intake chat and evidence check — blocked until milestones 2 and 3 pass
 
@@ -286,14 +284,12 @@ M3 and all new UI work behind the M2/M3 exit checks.
 - [ ] Continuous watch mode.
 - [ ] Markets beyond the first target.
 
-## Current blockers
+## Current follow-ups
 
-- **M2 live-cost completion:** The one authorized live attempt recorded US$0.0154104
-  in provider usage before a GPT-6 temperature error left the saved run incomplete.
-  The model request fix now passes offline tests. A second paid attempt is outside the
-  one-run allowance and needs renewed authorization.
-- **M3 backtest:** Waiting on a completed M2 fixture run; predictions remain unfrozen.
-- **New UI milestones:** Stay gated until the M2 and M3 exit checks pass.
+- **Historical evidence coverage:** Ten completed Quick runs tied the baseline because
+  dated pre-launch customer evidence was not found. Add an archival/historical source
+  path and rerun this backtest before treating the score as predictive validation.
+- **UI milestones:** M2 and M3 exit checks are complete; the next UI milestone may start.
 
 ## Progress log
 
@@ -327,3 +323,6 @@ M3 and all new UI work behind the M2/M3 exit checks.
 - 2026-12-04: First two live-cost-fixture invocations recorded zero provider usage because the shared evidence-collection cache key did not identify the active provider. Added a regression test and versioned the key to include provider mode and preset; the regression failed before the fix and passes after it.
 - 2026-12-04: One capped live attempt reached OpenAI, recorded 2 calls / 30,120 tokens / US$0.0154104, then failed on GPT-6's unsupported custom temperature. Updated structured and streaming requests to omit custom temperature for GPT-6; focused offline tests pass and preserve prior settings for older models. Official model/pricing documentation was checked; configured rates still match. A second paid attempt is not authorized by the one-run allowance and is listed as a blocker.
 - 2026-12-04: Full offline verification after these fixes: `npm test` passed; `npm run check` reports 126 valid modules; `npm run sim:demo` reports zero paid and network calls; `git diff --check` passed. Historical backtest brief inputs use generic startup names, with no company-name leakage found.
+- 2026-12-04: User approved one capped retry of the M2 fixture. Run `m2-live-20261204-retry-03ca3304` completed with provider-reported usage (2,858 tokens, US$0.0005134, 1 call; 2 evidence items). Its verdict is `Not enough signal` because coverage is insufficient; the cost exit check passes.
+- 2026-12-04: Completed and froze `bt-20261204-v2` before scoring. All ten runs returned `Not enough signal`; 5/10 direction hits (50%) tie the always-negative baseline. Misses: `grab_mytaksi`, `carousell`, `redmart`, `shopee`, `viu_my`. Hits: `honestbee`, `qlapa`, `razer_pay`, `zipster`, `hooq_ph`. The two price cases scored 0/2 because neither produced a usable price range. Frozen predictions and the score report are saved under `docs/backtest/results/`.
+- 2026-12-04: Source audit showed the strict pre-launch cutoff removed current or undated search pages, leaving 9 cases with zero evidence and Razer Pay with one. Keep the cutoff; next M3 follow-up is historical/archive source retrieval. Since the result ties rather than falls below the baseline and the failure mode is documented, M3 exit checks are complete and UI work can start.
