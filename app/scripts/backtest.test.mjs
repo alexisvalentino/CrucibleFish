@@ -26,6 +26,9 @@ test("the historical challenge set has ten balanced cases and a separate outcome
   assert.match(grab.summary, /45 million app downloads/i);
   assert.match(grab.summary, /2\.5 million daily rides/i);
   assert.doesNotMatch(grab.summary, /45 million bookings/i);
+  const viu = outcomes.outcomes.find((item) => item.caseId === "viu_my");
+  assert.match(viu.summary, /15\.5 million/i);
+  assert.match(viu.source.url, /e01_PCCW%202024%20annual%20results%20announcement/i);
   for (const item of outcomes.outcomes) {
     assert.match(item.source.url, /^https:\/\//);
     assert.match(item.source.publishedAt, /^\d{4}-\d{2}-\d{2}$/);
