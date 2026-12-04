@@ -493,7 +493,7 @@ flowchart LR
 
 ## Solution requirements and status
 
-The full specification is in [cruciblefish_final_solution_requirements_design_system.md](cruciblefish_final_solution_requirements_design_system.md). This table maps each requirement to the current build.
+This table maps each requirement in the project specification (kept private, outside the repo) to the current build.
 
 **Legend:** ✅ built · 🟡 partly built or built differently · ⬜ not built
 
