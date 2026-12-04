@@ -22,6 +22,10 @@ test("the historical challenge set has ten balanced cases and a separate outcome
   assert.deepEqual(new Set(outcomes.outcomes.map((item) => item.caseId)), new Set(cases.cases.map((item) => item.id)));
   assert.equal(outcomes.outcomes.filter((item) => item.direction === "positive").length, 5);
   assert.equal(outcomes.outcomes.filter((item) => item.direction === "negative").length, 5);
+  const grab = outcomes.outcomes.find((item) => item.caseId === "grab_mytaksi");
+  assert.match(grab.summary, /45 million app downloads/i);
+  assert.match(grab.summary, /2\.5 million daily rides/i);
+  assert.doesNotMatch(grab.summary, /45 million bookings/i);
   for (const item of outcomes.outcomes) {
     assert.match(item.source.url, /^https:\/\//);
     assert.match(item.source.publishedAt, /^\d{4}-\d{2}-\d{2}$/);

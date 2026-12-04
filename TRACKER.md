@@ -175,8 +175,9 @@ new customer-facing UI work begins.
   unsupported or weakly matched objections are dropped. The offline demo checks this.
 
 **Current milestone status:** the mock sensitivity checks pass. The single measured
-live-cost fixture is the remaining M2 exit item. The current Codex process does not
-have `OPENAI_API_KEY`; no paid request was attempted and no `.env` file was accessed.
+live-cost fixture is the remaining M2 exit item. Rechecked 2026-12-04: the current
+Codex process does not have `OPENAI_API_KEY`; no paid request was attempted and no
+`.env` file was accessed.
 The input fixture is ready at `app/scripts/fixtures/live-cost-idea.json`. Once the key
 is present, run `npm run sim -- app/scripts/fixtures/live-cost-idea.json --preset=quick`
 and record the provider-reported cost. Keep M3 and all new UI work behind the M2/M3
@@ -191,7 +192,7 @@ exit checks.
 - [ ] Score verdict direction and the limited price-compatibility proxy. Scoring code and CLI are ready; only HOOQ Philippines and Viu Malaysia have comparable documented monthly launch prices, and this proxy is not observed willingness to pay.
 - [ ] Compare with a simple baseline and record every case, including misses, in this tracker.
 
-**Current milestone status:** Offline case selection, source-date handling, a resumable runner, and deterministic scorer are prepared. No backtest predictions have run or been frozen. The M2 measured-cost fixture remains blocked on `OPENAI_API_KEY`. The runner requires that measured fixture first and then enforces the approved per-run, daily, monthly, and Firecrawl caps across the ten-case batch. The price metric is limited to two comparable subscription cases and cannot establish actual willingness to pay. Keep new UI work gated until the live M2 check and M3 backtest exit check pass.
+**Current milestone status:** Offline case selection, source-date handling, a resumable runner, and deterministic scorer are prepared. No backtest predictions have run or been frozen. Rechecked 2026-12-04: the M2 measured-cost fixture remains blocked on `OPENAI_API_KEY`. The runner requires that measured fixture first and then enforces the approved per-run, daily, monthly, and Firecrawl caps across the ten-case batch. The price metric is limited to two comparable subscription cases and cannot establish actual willingness to pay. Keep new UI work gated until the live M2 check and M3 backtest exit check pass.
 
 ### Milestone 3 exit check
 
@@ -312,3 +313,4 @@ exit checks.
 - 2026-12-03: Added deterministic backtest scoring and `npm run backtest:score` for a separately frozen prediction file. It validates one prediction and saved run ID per case, scores the fixed verdict direction against an always-negative baseline, and reports price-proxy hits, misses, and coverage. Focused tests and syntax check pass; no predictions have been generated or scored.
 - 2026-12-03: Added `npm run backtest:run` to execute the ten cases sequentially after verifying a completed, provider-metered run of the approved live-cost fixture. Each run gets a stable ID and cutoff; progress resumes without rerunning completed cases, stops on uncertain in-flight runs, and freezes predictions only when all cases complete. The runner reads no outcome data. The simulation artifact now includes an all-respondent Van Westendorp interval per replicate, and the frozen prediction uses the median endpoints across Quick's two replicates. Automated runner tests use injected mock runs only. The runtime key remains absent, so this path has not made provider calls or created predictions.
 - 2026-12-03: Verified the backtest runner and price interval changes with `npm test`: 383 passed, 1 skipped, 0 failed; `npm run check`: 126 JavaScript modules. The live runner exits before reading the M2 run or starting a provider process when `OPENAI_API_KEY` is absent.
+- 2026-12-04: Rechecked the process key (absent) and confirmed there is no saved provider-metered run of the live-cost fixture; no paid call was made. Auditing the outcome sources found that Grab's 45 million figure was app downloads, not bookings. Corrected the `grab_mytaksi` outcome summary and added a regression assertion against that mix-up; the source is Grab's official fifth-anniversary report.
