@@ -51,6 +51,13 @@ function sourceLabel(item) {
   return item.reliability || item.tier || item.sourceType || item.source || "Community source";
 }
 
+const EVIDENCE_SOURCE_LABELS = Object.freeze({
+  wikimedia: "Wikipedia trends",
+  "itunes-search": "App Store search",
+  hackernews: "Hacker News",
+  firecrawl: "Firecrawl wider-web search",
+});
+
 function useV2Data() {
   const [config, setConfig] = useState(null);
   const [runs, setRuns] = useState([]);
@@ -91,6 +98,7 @@ function App() {
   const [editingKey, setEditingKey] = useState("");
   const [evidencePlan, setEvidencePlan] = useState(null);
   const [evidenceSearched, setEvidenceSearched] = useState(false);
+  const [evidenceSources, setEvidenceSources] = useState([]);
   const [items, setItems] = useState([]);
   const [series, setSeries] = useState([]);
   const [review, setReview] = useState(null);
@@ -206,6 +214,7 @@ function App() {
       const response = await jsonRequest("/api/signals/plan", "POST", { brief });
       setEvidencePlan(response.plan || null);
       setEvidenceSearched(false);
+      setEvidenceSources([]);
       setItems([]); setSeries([]); setOverrideEvidence(false);
       setView("evidence");
     } catch (cause) { setError(cause.message); }
@@ -215,12 +224,14 @@ function App() {
   const collectEvidence = async () => {
     const search = String(evidencePlan?.search || "").trim();
     if (!search) return setError("Add a search phrase before collecting public evidence.");
-    setError(""); setBusy(true); setEvidenceSearched(true); setReview(null);
+    setError(""); setBusy(true); setEvidenceSearched(false); setEvidenceSources([]); setReview(null);
     try {
       const scope = budgetRunId || `research-${globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`}`;
       setBudgetRunId(scope);
       const response = await jsonRequest("/api/v2/evidence", "POST", { brief, plan: { search }, includeWiderSearch, budgetRunId: scope });
       setEvidencePlan(response.plan || evidencePlan);
+      setEvidenceSources(response.sources || []);
+      setEvidenceSearched(true);
       if (response.budgetRunId) setBudgetRunId(response.budgetRunId);
       const rows = (response.items || []).map((item, index) => ({ ...item, id: item.id || `source-${index + 1}`, included: item.quoteEligible !== false, originalText: item.text || item.quote || "" }));
       setItems(rows); setSeries(response.series || []); setReview(null);
@@ -420,7 +431,7 @@ function App() {
   const startNew = () => {
     setBrief(EMPTY_BRIEF); setQuestionIndex(0); setAnswer(""); setTaskAnswer(""); setFeatureAnswer(""); setPassAnswer("");
     setChat([{ role: "assistant", text: "Let’s get the idea clear before looking for evidence." }]);
-    setUnknowns([]); setIncludeWiderSearch(false); setBudgetRunId(""); setIntakeDone(false); setEvidencePlan(null); setEvidenceSearched(false); setItems([]); setReview(null); setSimulation(null); setOriginal(null); setRunId(""); setError(""); setView("idea");
+    setUnknowns([]); setIncludeWiderSearch(false); setBudgetRunId(""); setIntakeDone(false); setEvidencePlan(null); setEvidenceSearched(false); setEvidenceSources([]); setItems([]); setReview(null); setSimulation(null); setOriginal(null); setRunId(""); setError(""); setView("idea");
   };
 
   const goTo = (name) => {
@@ -482,7 +493,7 @@ function App() {
           manualEvidenceOpen={manualEvidenceOpen} setManualEvidenceOpen={setManualEvidenceOpen}
           manualUrl={manualUrl} setManualUrl={setManualUrl} manualQuote={manualQuote} setManualQuote={setManualQuote}
           manualBusy={manualBusy} verifyingEvidenceId={verifyingEvidenceId}
-          evidencePlan={evidencePlan} setEvidencePlan={setEvidencePlan} evidenceSearched={evidenceSearched}
+          evidencePlan={evidencePlan} setEvidencePlan={setEvidencePlan} evidenceSearched={evidenceSearched} evidenceSources={evidenceSources} includeWiderSearch={includeWiderSearch}
           collectEvidence={collectEvidence} busy={busy} config={config} estimate={chosenPreset} selectedCount={selectedItems.length}
           review={review} overrideEvidence={overrideEvidence} setOverrideEvidence={setOverrideEvidence} setReview={setReview}
           continueReviewedRun={continueReviewedRun} startSimulation={startSimulation} cancelRun={cancelRun}
@@ -562,7 +573,7 @@ function IntakeView(props) {
 
 function EvidenceView(props) {
   const { brief, items, series = [], updateEvidence, addManualEvidence, manualEvidenceOpen, setManualEvidenceOpen, manualUrl, setManualUrl, manualQuote, setManualQuote,
-    evidencePlan, setEvidencePlan, evidenceSearched, collectEvidence, busy, config, estimate, selectedCount, review, overrideEvidence, setOverrideEvidence, setReview, continueReviewedRun, startSimulation, cancelRun, runId, manualBusy, verifyingEvidenceId } = props;
+    evidencePlan, setEvidencePlan, evidenceSearched, evidenceSources = [], includeWiderSearch, collectEvidence, busy, config, estimate, selectedCount, review, overrideEvidence, setOverrideEvidence, setReview, continueReviewedRun, startSimulation, cancelRun, runId, manualBusy, verifyingEvidenceId } = props;
   const reviewed = Boolean(review);
   const visibleItems = items.filter((item) => item.removed !== true);
   const rawGroups = ["Customer problems", "Alternatives", "Price", "Trends"];
@@ -626,6 +637,19 @@ function EvidenceView(props) {
         <div className="cf-meter"><span style={{ width: `${meter}%` }} /></div>
         <p>{selectedCount >= 8 ? "A starting set is ready. The model still has to extract exact quotes and measure field coverage before reactions." : "Source evidence is sparse so far. You can add links with exact quotes; the final coverage gate appears after extraction."}</p>
       </div>}
+      {evidenceSearched && <section className="cf-review-block cf-source-status" aria-labelledby="source-status-title">
+        <div className="cf-block-heading"><div><span className="cf-small-label">CONNECTOR ACTIVITY</span><h2 id="source-status-title">Which sources ran?</h2></div><span>{evidenceSources.length} connectors</span></div>
+        <div className="cf-source-status-list">{evidenceSources.map((source) => <article className="cf-source-status-row" key={source.id}>
+          <strong>{EVIDENCE_SOURCE_LABELS[source.id] || source.id}</strong>
+          <span className={source.ok ? "complete" : "failed"}>{source.ok ? `${source.fetched || 0} results` : "Search failed"}</span>
+          <small>{source.note || (source.ok ? `${source.skipped || 0} entries skipped.` : "The connector could not complete the search.")}</small>
+        </article>)}
+          {!evidenceSources.some((source) => source.id === "firecrawl") && <article className="cf-source-status-row">
+            <strong>Firecrawl wider-web search</strong><span>Not run</span>
+            <small>{config?.hasFirecrawlKey ? "The optional Firecrawl search was not selected during intake." : "Firecrawl is not configured in the running app."}</small>
+          </article>}
+        </div>
+      </section>}
       {series.length > 0 && <section className="cf-review-block cf-trend-review" aria-labelledby="trend-review-title">
         <div className="cf-block-heading"><div><span className="cf-small-label">TOPIC ATTENTION</span><h2 id="trend-review-title">Search interest over time</h2></div><span>{series.length} public series</span></div>
         <p className="cf-cost-caption">These page views measure attention to a topic, not demand for this product. Monthly source values are shown as reported.</p>
