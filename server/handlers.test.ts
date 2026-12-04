@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { AI_CALL_CAP, GUIDE_LIMITS, aiAssist, audit, guide, research, researchQuery, resetGuideRateLimit, status } from './handlers'
-import { handle, redact, type Deps } from './http'
+import { AI_CALL_CAP, GUIDE_LIMITS, RATE_LIMITS, aiAssist, audit, guide, research, researchQuery, resetRateLimits, status } from './handlers'
+import { handle, redact, safeEqual, type Deps } from './http'
 
 const brief = {
   ideaName: 'FixFinder',
@@ -26,6 +26,7 @@ function deps(env: Record<string, string>, responder: (url: string, init: Reques
 }
 
 describe('api handlers', () => {
+  beforeEach(() => resetRateLimits())
   it('status reports configured providers without exposing keys', async () => {
     const res = await status(new Request('http://x/api/status'), deps({ OPENAI_API_KEY: 'sk-secret' }, () => new Response()))
     const text = await res.text()
@@ -94,7 +95,7 @@ describe('api handlers', () => {
     const context = { result: { day30ActivePct: { p50: 7 } }, brief: { ideaName: 'FixFinder', targetUsers: 'mail ann@example.com' } }
     const ask = (d: Deps, extra: Record<string, unknown> = {}, headers: Record<string, string> = {}) =>
       handle((r) => guide(r, d))(post('/api/guide', { question: 'Why TRIM?', asked: 0, context, ...extra }, headers))
-    beforeEach(() => resetGuideRateLimit())
+    beforeEach(() => resetRateLimits())
 
     it('answers with one capped call, sends redacted context and trims history', async () => {
       const d = deps({ OPENAI_API_KEY: 'k' }, () => openaiReply({ answer: 'Because P50 is 7%.', inScope: true }))
@@ -158,6 +159,32 @@ describe('api handlers', () => {
     await expect(research(post('/api/research', { brief: good }), d)).rejects.toThrow(/No API key/)
     const bad = { ...brief, market: { buyer: 'aliens', pricePerMonth: -1, frequency: 'weekly', trustRisk: false } }
     await expect(research(post('/api/research', { brief: bad }), d)).rejects.toThrow(/Invalid request/)
+  })
+
+  it('ignores a key sent by the client and uses only the server key', async () => {
+    const d = deps({}, () => new Response('{}'))
+    const res = await handle((r) => research(r, d))(post('/api/research', { brief }, { 'x-provider-key': 'fc-attacker' }))
+    expect(res.status).toBe(400)
+    expect(d.calls).toHaveLength(0)
+  })
+
+  it('rate-limits each paid endpoint per client address', async () => {
+    resetRateLimits()
+    const d = deps({ FIRECRAWL_API_KEY: 'fc-1' }, () => new Response(JSON.stringify({ data: { web: [] } })))
+    const ip = { 'x-forwarded-for': '203.0.113.50' }
+    for (let i = 0; i < RATE_LIMITS.research; i++) expect((await handle((r) => research(r, d))(post('/api/research', { brief }, ip))).status).toBe(200)
+    const blocked = await handle((r) => research(r, d))(post('/api/research', { brief }, ip))
+    expect(blocked.status).toBe(429)
+    expect(d.calls).toHaveLength(RATE_LIMITS.research)
+    // Limits are per endpoint and per address.
+    expect((await handle((r) => research(r, d))(post('/api/research', { brief }, { 'x-forwarded-for': '198.51.100.7' }))).status).toBe(200)
+    resetRateLimits()
+  })
+
+  it('compares the API token in constant time and still rejects near misses', () => {
+    expect(safeEqual('Bearer abc', 'Bearer abc')).toBe(true)
+    expect(safeEqual('Bearer abd', 'Bearer abc')).toBe(false)
+    expect(safeEqual('', 'Bearer abc')).toBe(false)
   })
 
   it('enforces the optional shared API token', async () => {

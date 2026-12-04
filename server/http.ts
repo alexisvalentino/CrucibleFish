@@ -1,4 +1,11 @@
+import { createHash, timingSafeEqual } from 'node:crypto'
 import { z } from 'zod'
+
+/** Compare secrets in constant time. Hashing first makes the lengths equal. */
+export function safeEqual(a: string, b: string): boolean {
+  const h = (s: string) => createHash('sha256').update(s).digest()
+  return timingSafeEqual(h(a), h(b))
+}
 
 export interface Deps {
   fetch: typeof fetch
@@ -28,7 +35,7 @@ export const json = (data: unknown, status = 200) =>
 /** Reject oversized or malformed bodies, enforce the optional shared token, and validate with Zod. */
 export async function readBody<T extends z.ZodType>(req: Request, schema: T, deps: Deps): Promise<z.infer<T>> {
   const token = deps.env.CRUCIBLE_API_TOKEN
-  if (token && req.headers.get('authorization') !== `Bearer ${token}`) throw new HttpError(401, 'Missing or invalid API token.')
+  if (token && !safeEqual(req.headers.get('authorization') ?? '', `Bearer ${token}`)) throw new HttpError(401, 'Missing or invalid API token.')
   if (req.method !== 'POST') throw new HttpError(405, 'Use POST.')
   const text = await req.text()
   if (text.length > MAX_BODY) throw new HttpError(413, 'Request body too large.')

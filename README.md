@@ -481,13 +481,14 @@ flowchart LR
 ```
 
 - **Customer data stays in the browser.** Reduction happens client-side, and only group counts reach the simulation. Nothing from the file is sent to any server or AI provider.
-- **Keys stay on the server.** They are read from environment variables and never use the `VITE_` prefix, so they are not bundled into the client.
+- **Keys stay on the server.** They are read from environment variables and never use the `VITE_` prefix, so they are not bundled into the client. The server never accepts a provider key from a request.
 - **Inputs are validated.** Every endpoint checks the request with Zod, rejects bodies over 64 KB and only accepts POST (`/api/status` uses GET).
 - **Text is redacted.** Emails, phone numbers and card-like numbers are replaced before any text goes to OpenAI or Firecrawl, and in returned citations.
 - **Provider errors are hidden.** Upstream error text can include request details, so the client only receives a generic message.
-- **Optional shared token.** When `CRUCIBLE_API_TOKEN` is set, every endpoint requires `Authorization: Bearer <token>`.
+- **Optional shared token.** When `CRUCIBLE_API_TOKEN` is set, every endpoint requires `Authorization: Bearer <token>`. The token is compared in constant time.
+- **Per-address request limits.** Each endpoint that spends provider credit has its own limit per client address: 10 requests per 10 minutes for AI-Assisted runs, citations and the audit, and 30 for Run Guide questions.
 - **Links are safe.** Citation links open with `rel="noopener noreferrer nofollow"`, and only `http(s)` URLs are kept.
-- **Security headers.** [vercel.json](vercel.json) sets `nosniff`, `X-Frame-Options: DENY` and a strict referrer policy.
+- **Security headers.** [vercel.json](vercel.json) sets a Content-Security-Policy that only allows scripts, workers, fonts and API calls from the app's own origin, and blocks framing. It also sets HSTS, `nosniff`, `X-Frame-Options: DENY`, a strict referrer policy and a Permissions-Policy that turns off camera, microphone, location and payment. [e2e/csp-check.mjs](e2e/csp-check.mjs) serves the production build with these headers and fails on any policy violation.
 
 ---
 
@@ -517,7 +518,7 @@ This table maps each requirement in the project specification (kept private, out
 | 2.1 | Workaround carried into suggested tests and AI context | ✅ | |
 | 2.2 | Free rule-based run, offline, zero AI calls | ✅ | |
 | 2.2 | AI-assisted run with a hard cap of 100 calls | ✅ | Uses 4 calls by default. |
-| 2.2 | User-supplied AI key, never saved | 🟡 | The server accepts an `x-provider-key` header for one request, but the UI has no field for it yet. Server keys are the normal route. |
+| 2.2 | User-supplied AI key, never saved | ⬜ | Removed for security: keys come only from server configuration. |
 | 2.2 | Show a call estimate before starting | 🟡 | The button tooltip and the line under it show the call count. There is no confirm step. |
 | 2.2 | Customer-data run | ✅ | |
 | 2.2 | Depth tiers 5 / 10 / 15 | ✅ | |
@@ -544,7 +545,7 @@ This table maps each requirement in the project specification (kept private, out
 | 3.1 | Runs at `localhost:4740` | ✅ | |
 | 3.1 | Node server `app/server.mjs` with SSE, runs saved to `data/runs/` | 🟡 | Built differently, for Vercel. The simulation runs in a Web Worker and posts progress messages, `/api/*` are serverless functions, and runs are saved in localStorage behind a `RunStore` interface ready for Supabase. |
 | 3.1 | Local chart bundle, no CDN | ✅ | Recharts, plus a custom SVG for the driver graph. Fonts are bundled. |
-| 3.1 | `npm test` with mocked providers, `npm run check` | ✅ | 51 unit tests, plus a 29-step browser test (`npm run e2e`). `check` is a TypeScript type check. |
+| 3.1 | `npm test` with mocked providers, `npm run check` | ✅ | 54 unit tests, a 29-step browser test (`npm run e2e`) and a security-header check on the production build (`node e2e/csp-check.mjs`). `check` is a TypeScript type check. |
 | 3.2 | Zod checks and regex redaction | ✅ | Presidio and Playwright are not used. |
 | 3.2 | Job queue for ensembles and AI batches | 🟡 | The Web Worker runs ensembles. AI calls run one after another inside one request. |
 | 3.2 | Seeded random numbers and P10 / P50 / P90 | ✅ | |
@@ -646,7 +647,7 @@ Each AI question is one OpenAI call, so the Run Guide has fixed limits. All of t
 
 Profile lookups and the no-AI fallback cost nothing. With the default `gpt-4.1-mini`, a question uses roughly 3,000 input tokens and at most 300 output tokens, so all 20 questions for one idea cost about $0.03 at gpt-4.1-mini's $0.40 / $1.60 per million token prices. Check OpenAI's pricing page, as prices change.
 
-The per-address limit is kept in memory, so on Vercel each server instance counts separately. It is a cost brake, not a security boundary. Set `CRUCIBLE_API_TOKEN` before a public deploy.
+The per-address limits (see [Privacy and safety](#privacy-and-safety)) are kept in memory, so on Vercel each server instance counts separately. They slow down abuse but are not a security boundary. Before a public deploy, set `CRUCIBLE_API_TOKEN` and set monthly spending limits in your OpenAI and Firecrawl dashboards.
 
 ---
 ## Testing
@@ -659,7 +660,7 @@ npm run e2e        # in another
 ```
 
 - **Engine tests** ([src/engine/engine.test.ts](src/engine/engine.test.ts), [src/engine/ontology.test.ts](src/engine/ontology.test.ts), [src/engine/market.test.ts](src/engine/market.test.ts), [src/engine/pricing.test.ts](src/engine/pricing.test.ts), [src/engine/advice.test.ts](src/engine/advice.test.ts)): reproducible runs, percentile order, branching, recommendation rules, privacy reduction, calibration maths, ontology extraction, market inputs moving results the right way, the current-spend reference and the price check, trend fit, Run Guide lookups, the Run Guide context size, next steps, and the plan (wording for every verdict and driver, and go / stop counts that use the same number Log outcome scores against).
-- **Server tests** ([server/handlers.test.ts](server/handlers.test.ts)): the call cap and value clamping, PII redaction before sending, missing keys, citation limits and filtering, audit gap-filling, hidden provider errors, the token check, the launch region in the search query, and every Run Guide limit (per-idea cap, rate limit, question and context size, history trimming, output ceiling, off-topic refusal). `fetch` is mocked, so nothing touches the network.
+- **Server tests** ([server/handlers.test.ts](server/handlers.test.ts)): the call cap and value clamping, PII redaction before sending, missing keys, citation limits and filtering, audit gap-filling, hidden provider errors, the token check (including the constant-time compare), ignoring client-sent provider keys, per-endpoint rate limits, the launch region in the search query, and every Run Guide limit (per-idea cap, rate limit, question and context size, history trimming, output ceiling, off-topic refusal). `fetch` is mocked, so nothing touches the network.
 - **Browser test** ([e2e/flows.mjs](e2e/flows.mjs)): enters the HomeSwarm robot-dispatch idea for San Francisco, then clicks through every flow: runs, renaming, market inputs, the price check, empty region, sliders, chart views, tools, branching, the watchlist, the Run Guide (a free profile lookup, a live question, a follow-up, an off-topic refusal and stale marking), customer JSON upload, citations, the AI review, publishing, checking that logging after a re-run still scores the published prediction, logging an outcome, reloading after a refresh, the report with its plan, and the audit. It also fails on any browser console error. It uses the Chromium that Playwright caches, or `CHROME_PATH`. Screenshots go to `.shots/e2e/`.
 
 ---
@@ -667,7 +668,7 @@ npm run e2e        # in another
 ## Deploying to Vercel
 
 1. Import the repository into Vercel. [vercel.json](vercel.json) sets the Vite build, the `dist` output and the SPA rewrite.
-2. Add `OPENAI_API_KEY`, `FIRECRAWL_API_KEY` and **`CRUCIBLE_API_TOKEN`** in Project → Settings → Environment Variables. Without the token, anyone with the URL can spend your API credits.
+2. Add `OPENAI_API_KEY`, `FIRECRAWL_API_KEY` and **`CRUCIBLE_API_TOKEN`** in Project → Settings → Environment Variables. Without the token, anyone with the URL can spend your API credits. Also set monthly spending limits in your OpenAI and Firecrawl accounts, which hold even if a limit in the app is bypassed.
 3. Deploy. The files in `api/` become serverless functions automatically.
 
 The browser client sends a token from `sessionStorage` (`cruciblefish.apiToken`), but the UI has no field to enter it yet. Until that is added, a deployment that sets the token needs it entered manually in the browser console:
