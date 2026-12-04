@@ -519,7 +519,10 @@ export function createAppServer(options = {}) {
       if (route === "/api/v2/evidence" && req.method === "POST") {
         const body = await readJson(req);
         const brief = validateStartupInput(body.brief);
-        const plan = buildQueryPlan(brief);
+        const plan = body.plan && typeof body.plan === "object"
+          ? editQueryPlan(buildQueryPlan(brief), { search: body.plan.search }, brief)
+          : buildQueryPlan(brief);
+        if (!plan.search) return send(res, 400, { error: "Add a search phrase before collecting public evidence." });
         const includeWiderSearch = body.includeWiderSearch === true;
         if (includeWiderSearch && !firecrawlApiKey) return send(res, 503, { error: "Wider-web search is unavailable because Firecrawl is not configured on this server." });
         const suppliedScope = clean(body.budgetRunId, 80);

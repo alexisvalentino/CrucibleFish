@@ -18,33 +18,50 @@ const QUERY_NOISE = new Set([
   ...STOPWORDS,
   "ai", "app", "apps", "business", "client", "community", "controls", "digital", "feature", "features",
   "first", "getting", "guided", "manual", "mobile", "network", "new", "platform", "product", "software",
-  "ready", "solution", "started", "support", "useful",
+  "ready", "solution", "started", "support", "useful", "help", "helps", "helped", "find", "finds",
+  "finding", "reduce", "reduces", "reducing", "allow", "allows", "enable", "enables", "offer", "offers",
+  "provide", "provides", "create", "creates", "build", "builds", "today", "currently", "through", "high",
+  "keep", "keeps", "keeping", "already", "join", "joins", "offline", "event", "events",
 ]);
 
 const CURRENCY_COUNTRY = { PHP: "ph", USD: "us", SGD: "sg", EUR: "de", GBP: "gb", INR: "in", AUD: "au", MYR: "my", IDR: "id", THB: "th" };
 
-/** The meaningful words of a brief, longest first, without duplicates. */
+function queryWords(text, { minimumLength = 4 } = {}) {
+  return String(text || "").toLowerCase().replace(/[^a-z0-9\s-]/g, " ").replace(/-/g, " ")
+    .split(/\s+/).filter((word) => word.length >= minimumLength && !QUERY_NOISE.has(word));
+}
+
+/** The meaningful words of a brief, prioritizing the problem and customer. */
 export function termsFrom(brief = {}, { limit = 8 } = {}) {
-  const text = [brief.oneLinePitch, brief.targetCustomer, brief.currentPlan, brief.currentFeatures?.map?.((feature) => feature?.name).join(" ")]
-    .filter(Boolean).join(" ").toLowerCase();
-  const words = text.replace(/[^a-z0-9\s-]/g, " ").replace(/-/g, " ").split(/\s+/).filter((word) => word.length > 3 && !QUERY_NOISE.has(word));
-  const counts = new Map();
-  for (const word of words) counts.set(word, (counts.get(word) || 0) + 1);
-  return [...counts.entries()]
-    .sort((a, b) => b[1] - a[1] || b[0].length - a[0].length || a[0].localeCompare(b[0]))
+  const fields = [
+    [brief.oneLinePitch, 4],
+    [brief.targetCustomer, 3],
+    [brief.currentWorkaround, 2],
+    [brief.currentPlan, 1],
+    [brief.currentFeatures?.map?.((feature) => feature?.name).join(" "), 1],
+  ];
+  const scores = new Map();
+  let order = 0;
+  for (const [text, weight] of fields) {
+    for (const word of queryWords(text)) {
+      const current = scores.get(word) || { score: 0, count: 0, order: order++ };
+      current.score += weight;
+      current.count += 1;
+      scores.set(word, current);
+    }
+  }
+  return [...scores.entries()]
+    .sort((a, b) => b[1].score - a[1].score || b[1].count - a[1].count || b[0].length - a[0].length || a[1].order - b[1].order)
     .slice(0, limit)
     .map(([word]) => word);
 }
 
 /** Two-word phrases carry more meaning than single words for a search query. */
 export function phrasesFrom(brief = {}, { limit = 4 } = {}) {
-  const text = [brief.oneLinePitch, brief.targetCustomer, brief.currentPlan].filter(Boolean).join(" ").toLowerCase();
-  const words = text.replace(/[^a-z0-9\s-]/g, " ").replace(/-/g, " ").split(/\s+/).filter((word) => word.length > 3 && !QUERY_NOISE.has(word));
   const phrases = [];
-  for (let index = 0; index < words.length - 1; index += 1) {
-    const [first, second] = [words[index], words[index + 1]];
-    if (QUERY_NOISE.has(first) || QUERY_NOISE.has(second) || first.length < 4 || second.length < 4) continue;
-    phrases.push(`${first} ${second}`);
+  for (const text of [brief.oneLinePitch, brief.targetCustomer, brief.currentWorkaround, brief.currentPlan]) {
+    const words = queryWords(text);
+    for (let index = 0; index < words.length - 1; index += 1) phrases.push(`${words[index]} ${words[index + 1]}`);
   }
   return [...new Set(phrases)].slice(0, limit);
 }
@@ -57,23 +74,72 @@ function currentPlanItems(brief = {}) {
   return [...listed, ...written].map((item) => String(item || "").trim()).filter(Boolean);
 }
 
+function relatedWord(left, right) {
+  if (left === right) return true;
+  const singular = (word) => word.length > 4 ? word.replace(/ies$/, "y").replace(/s$/, "") : word;
+  const a = singular(left); const b = singular(right);
+  if (a === b || a.startsWith(b) || b.startsWith(a)) return true;
+  let prefix = 0;
+  while (prefix < Math.min(a.length, b.length) && a[prefix] === b[prefix]) prefix += 1;
+  return prefix >= 6 && a.length >= 7 && b.length >= 7;
+}
+
 function productSearch(brief = {}, terms = []) {
-  const context = [brief.oneLinePitch, brief.targetCustomer].join(" ").toLowerCase();
-  const contextWords = new Set(context.replace(/[^a-z0-9\s-]/g, " ").replace(/-/g, " ").split(/\s+/).filter((word) => !QUERY_NOISE.has(word)));
+  const pitchWords = queryWords(brief.oneLinePitch);
+  const geographyWords = new Set(queryWords(brief.targetGeography, { minimumLength: 3 }));
+  const audienceWords = queryWords(brief.targetCustomer).filter((word) => !geographyWords.has(word));
+  const workaroundWords = queryWords(brief.currentWorkaround);
+  const contexts = [
+    [pitchWords, 4],
+    [queryWords(brief.firstUsefulTask), 3],
+    [workaroundWords, 2],
+    [audienceWords, 1],
+  ];
   const candidates = currentPlanItems(brief)
     .map((text, index) => {
-      const words = [...new Set(text.toLowerCase().replace(/[^a-z0-9\s-]/g, " ").replace(/-/g, " ").split(/\s+/).filter((word) => word.length > 2 && !QUERY_NOISE.has(word)))];
-      return { text, words, index, score: words.length * 10 + words.filter((word) => contextWords.has(word)).length * 5 };
+      const words = [...new Set(queryWords(text, { minimumLength: 3 }))];
+      const matches = contexts.map(([context, weight]) => words.filter((word) => context.some((candidate) => relatedWord(word, candidate))).length * weight);
+      return { text, words, index, pitchMatches: matches[0] / 4, audienceMatches: matches[3], score: matches.reduce((sum, value) => sum + value, 0) };
     })
     .filter((candidate) => candidate.words.length)
     .sort((a, b) => b.score - a.score || a.index - b.index);
-  if (candidates[0]) return candidates[0].words.slice(0, 4).join(" ");
-  return terms.slice(0, 3).join(" ");
+  const selected = [];
+  const append = (words, maximum = Infinity) => {
+    let added = 0;
+    for (const word of words) {
+      if (selected.some((existing) => relatedWord(word, existing))) continue;
+      selected.push(word);
+      added += 1;
+      if (added >= maximum) break;
+    }
+  };
+  const anchor = candidates[0];
+  // A feature can anchor the search only when the founder's problem or
+  // customer description independently points to it.
+  if (anchor && (anchor.pitchMatches >= 2 || anchor.audienceMatches >= 2)) append(anchor.words, 4);
+  append(pitchWords, selected.length ? 4 : 6);
+  append(audienceWords, selected.length ? 2 : 3);
+  if (selected.length < 4) append(workaroundWords, 4 - selected.length);
+  if (selected.length < 4) append(candidates[0]?.words || terms, 4 - selected.length);
+  return selected.slice(0, 8).join(" ");
 }
 
-function searchForWeb(search, audience = "", geography = "") {
-  return [search, audience && `for ${audience}`, geography && `in ${geography}`, "reviews complaints problems current alternatives competitor pricing"]
-    .filter(Boolean).join(" ").slice(0, 300);
+function searchForWeb(search, audience = "", geography = "", workaround = "") {
+  const locationWords = new Set(queryWords(geography, { minimumLength: 3 }));
+  const audienceWords = String(audience || "").replace(/[.,;]+/g, " ").split(/\s+/).filter(Boolean);
+  const scopedWords = [];
+  for (const word of audienceWords) {
+    if (locationWords.has(word.toLowerCase())) {
+      if (["in", "at", "from", "of"].includes(scopedWords.at(-1)?.toLowerCase())) scopedWords.pop();
+      continue;
+    }
+    scopedWords.push(word);
+  }
+  const scopedAudience = scopedWords.join(" ").trim();
+  const context = [search, scopedAudience && `for ${scopedAudience}`, geography && `in ${geography}`, workaround && `alternatives to ${String(workaround).slice(0, 90)}`]
+    .filter(Boolean).join(" ");
+  const suffix = "customer complaints reviews pricing";
+  return `${context.slice(0, 420 - suffix.length - 1)} ${suffix}`.trim();
 }
 
 function isMobileProduct(brief = {}) {
@@ -119,7 +185,8 @@ export function buildQueryPlan(brief = {}, { maxArticles = 3 } = {}) {
   const articles = search ? [toArticle(search)].filter(Boolean).slice(0, maxArticles) : [];
   const audience = String(brief.targetCustomer || "").trim();
   const geography = String(brief.targetGeography || country || "").trim();
-  const webSearch = searchForWeb(search, audience, geography);
+  const workaround = String(brief.currentWorkaround || "").trim();
+  const webSearch = searchForWeb(search, audience, geography, workaround);
 
   return {
     id: `plan:${terms.slice(0, 3).join("-") || "empty"}`,
@@ -134,6 +201,7 @@ export function buildQueryPlan(brief = {}, { maxArticles = 3 } = {}) {
     webSearch,
     audience,
     geography,
+    workaround,
     storefront,
     country,
     countryCode: COUNTRY_CODES[country] || "",
@@ -172,7 +240,7 @@ export function editQueryPlan(plan, changes = {}, brief = null) {
       next.storeQuery = searchForStore(next.search, brief || {
         oneLinePitch: /\bapp\b/i.test(String(plan.storeQuery || "")) ? "mobile app" : "",
       });
-      next.webSearch = searchForWeb(next.search, brief?.targetCustomer || plan.audience || "", brief?.targetGeography || plan.geography || plan.country || "");
+      next.webSearch = searchForWeb(next.search, brief?.targetCustomer || plan.audience || "", brief?.targetGeography || plan.geography || plan.country || "", brief?.currentWorkaround || plan.workaround || "");
       next.note = "";
     }
   }

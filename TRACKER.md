@@ -347,6 +347,11 @@ offline tests. The measured-cost exit check now passes.
   page through the existing safety guard and require an exact text match. Edited
   quotes must be rechecked; generated objections must reproduce the full source
   excerpt; platform listing summaries are excluded from quote-based analysis.
+- [x] **Idea-specific evidence search:** The V2 flow previews an editable search
+  phrase before collection. Search planning prioritizes the stated problem and
+  customer, considers relevant features and workarounds, and carries the audience,
+  geography, and current workaround into wider-web searches. Evidence relevance
+  filtering now considers the workaround as well.
 - **Historical evidence coverage — blocker for predictive validation:** The exact-URL
   Wayback path is implemented and covered, but the ten-case rerun found no eligible
   captures. Keep the strict cutoffs. Next workday, curate genuinely pre-launch source
@@ -421,3 +426,4 @@ offline tests. The measured-cost exit check now passes.
 - 2026-12-04: Added offline Wayback cutoff, source-identity, PII-scrubbing, restricted-domain, rate-gate, simulator-integration, and configured-cap tests. `npm test` passes 419 tests with one skipped; `npm run check` validates 140 modules; `npm run sim:demo` reports zero network and paid calls; `npm run build:validation` and `git diff --check` pass.
 - 2026-12-04: Ran and froze archive-enabled batch `bt-20261204-wayback`. Wayback found zero eligible captures; all ten cases remained at zero evidence and **Not enough signal**, direction score 5/10 (50%, tied with baseline), and price proxy 0/2. The rerun added no provider cost and used zero Firecrawl credits. Frozen predictions and score are in `docs/backtest/results/`.
 - 2026-12-04: Committed the Wayback, source-policy, runtime-configuration, regression-test, and backtest follow-up on branch `v2`; `tmp/` remains untracked.
+- 2026-12-04: Fixed the V2 evidence flow so founders can inspect and edit the idea-based search phrase before collection. The query planner now weighs the problem, customer, related features, and workaround; the wider-web query includes the audience, geography, and current workaround; evidence relevance checks include workaround terms. Offline idea comparisons and the UI bundle build passed; no automated tests or live provider calls were run.

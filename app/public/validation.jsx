@@ -89,6 +89,8 @@ function App() {
   const [budgetRunId, setBudgetRunId] = useState("");
   const [intakeDone, setIntakeDone] = useState(false);
   const [editingKey, setEditingKey] = useState("");
+  const [evidencePlan, setEvidencePlan] = useState(null);
+  const [evidenceSearched, setEvidenceSearched] = useState(false);
   const [items, setItems] = useState([]);
   const [series, setSeries] = useState([]);
   const [review, setReview] = useState(null);
@@ -198,16 +200,31 @@ function App() {
     setUnknowns((rows) => value.trim() ? rows.filter((row) => row !== key) : [...new Set([...rows, key])]);
   };
 
+  const prepareEvidence = async () => {
+    setError(""); setBusy(true); setReview(null);
+    try {
+      const response = await jsonRequest("/api/signals/plan", "POST", { brief });
+      setEvidencePlan(response.plan || null);
+      setEvidenceSearched(false);
+      setItems([]); setSeries([]); setOverrideEvidence(false);
+      setView("evidence");
+    } catch (cause) { setError(cause.message); }
+    finally { setBusy(false); }
+  };
+
   const collectEvidence = async () => {
-    setError(""); setBusy(true); setView("evidence"); setReview(null);
+    const search = String(evidencePlan?.search || "").trim();
+    if (!search) return setError("Add a search phrase before collecting public evidence.");
+    setError(""); setBusy(true); setEvidenceSearched(true); setReview(null);
     try {
       const scope = budgetRunId || `research-${globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`}`;
       setBudgetRunId(scope);
-      const response = await jsonRequest("/api/v2/evidence", "POST", { brief, includeWiderSearch, budgetRunId: scope });
+      const response = await jsonRequest("/api/v2/evidence", "POST", { brief, plan: { search }, includeWiderSearch, budgetRunId: scope });
+      setEvidencePlan(response.plan || evidencePlan);
       if (response.budgetRunId) setBudgetRunId(response.budgetRunId);
       const rows = (response.items || []).map((item, index) => ({ ...item, id: item.id || `source-${index + 1}`, included: item.quoteEligible !== false, originalText: item.text || item.quote || "" }));
       setItems(rows); setSeries(response.series || []); setReview(null);
-      if (!rows.length) setError("The public connectors found no usable pages. Add a public source link and an exact quote, or review the empty result before choosing whether to override.");
+      if (!rows.length) setError(`The public sources found no usable quote pages for “${search}”. Edit the phrase above and search again, or add a public source quote.`);
     } catch (cause) { setError(cause.message); }
     finally { setBusy(false); }
   };
@@ -403,7 +420,7 @@ function App() {
   const startNew = () => {
     setBrief(EMPTY_BRIEF); setQuestionIndex(0); setAnswer(""); setTaskAnswer(""); setFeatureAnswer(""); setPassAnswer("");
     setChat([{ role: "assistant", text: "Let’s get the idea clear before looking for evidence." }]);
-    setUnknowns([]); setIncludeWiderSearch(false); setBudgetRunId(""); setIntakeDone(false); setItems([]); setReview(null); setSimulation(null); setOriginal(null); setRunId(""); setError(""); setView("idea");
+    setUnknowns([]); setIncludeWiderSearch(false); setBudgetRunId(""); setIntakeDone(false); setEvidencePlan(null); setEvidenceSearched(false); setItems([]); setReview(null); setSimulation(null); setOriginal(null); setRunId(""); setError(""); setView("idea");
   };
 
   const goTo = (name) => {
@@ -457,7 +474,7 @@ function App() {
           taskAnswer={taskAnswer} setTaskAnswer={setTaskAnswer} featureAnswer={featureAnswer} setFeatureAnswer={setFeatureAnswer}
           passAnswer={passAnswer} setPassAnswer={setPassAnswer} submit={submitIntakeAnswer} markUnknown={markUnknown}
           intakeDone={intakeDone} questionCount={intakeQuestions.length} unknowns={unknowns} setBriefField={setBriefField} editingKey={editingKey} setEditingKey={setEditingKey}
-          onEdit={editField} startEvidence={collectEvidence} busy={busy} config={config}
+          onEdit={editField} startEvidence={prepareEvidence} busy={busy} config={config}
           includeWiderSearch={includeWiderSearch} setIncludeWiderSearch={setIncludeWiderSearch}
         />}
         {view === "evidence" && <EvidenceView
@@ -465,6 +482,7 @@ function App() {
           manualEvidenceOpen={manualEvidenceOpen} setManualEvidenceOpen={setManualEvidenceOpen}
           manualUrl={manualUrl} setManualUrl={setManualUrl} manualQuote={manualQuote} setManualQuote={setManualQuote}
           manualBusy={manualBusy} verifyingEvidenceId={verifyingEvidenceId}
+          evidencePlan={evidencePlan} setEvidencePlan={setEvidencePlan} evidenceSearched={evidenceSearched}
           collectEvidence={collectEvidence} busy={busy} config={config} estimate={chosenPreset} selectedCount={selectedItems.length}
           review={review} overrideEvidence={overrideEvidence} setOverrideEvidence={setOverrideEvidence} setReview={setReview}
           continueReviewedRun={continueReviewedRun} startSimulation={startSimulation} cancelRun={cancelRun}
@@ -515,7 +533,7 @@ function IntakeView(props) {
           <div className="cf-answer-actions">{question.optional && <button type="button" className="cf-text-button" onClick={markUnknown}>I don’t know yet</button>}<button type="submit" className="cf-button cf-button-primary">{questionIndex === questionCount - 1 ? "Finish intake" : "Continue"}<span aria-hidden="true">→</span></button></div>
         </form>}
         {intakeDone && config?.hasFirecrawlKey && <label className="cf-credit-opt-in"><input type="checkbox" checked={includeWiderSearch} onChange={(event) => setIncludeWiderSearch(event.target.checked)} /><span><strong>Include wider-web search with Firecrawl</strong><small>Optional. Up to {config.firecrawlSearchCredits} credits for a new search; caps are {config.budgetLimits.firecrawlRunCredits}/run, {config.budgetLimits.firecrawlDayCredits}/day, and {config.budgetLimits.firecrawlMonthCredits}/month. Cached results use no new credits.</small></span></label>}
-        {intakeDone && <div className="cf-finish-intake"><div><span className="cf-checkmark">✓</span><strong>Intake is ready to review</strong><p>Unknown fields stay unknown. Nothing in this summary is treated as customer evidence.</p></div><button type="button" className="cf-button cf-button-primary" onClick={startEvidence} disabled={busy}>{busy ? "Collecting public sources…" : "Find public evidence"}<span aria-hidden="true">→</span></button></div>}
+        {intakeDone && <div className="cf-finish-intake"><div><span className="cf-checkmark">✓</span><strong>Intake is ready to review</strong><p>Unknown fields stay unknown. You’ll check the idea-based search phrase before any sources are fetched.</p></div><button type="button" className="cf-button cf-button-primary" onClick={startEvidence} disabled={busy}>{busy ? "Preparing search phrase…" : "Review evidence search"}<span aria-hidden="true">→</span></button></div>}
       </section>
       <aside className="cf-summary-card" aria-label="Editable idea summary">
         <div className="cf-summary-head"><div><span className="cf-small-label">LIVE SUMMARY</span><h2>What I understand</h2></div><span className="cf-summary-count">{Object.values(brief).filter((value) => typeof value === "string" && value.trim()).length} saved</span></div>
@@ -544,7 +562,7 @@ function IntakeView(props) {
 
 function EvidenceView(props) {
   const { brief, items, series = [], updateEvidence, addManualEvidence, manualEvidenceOpen, setManualEvidenceOpen, manualUrl, setManualUrl, manualQuote, setManualQuote,
-    collectEvidence, busy, config, estimate, selectedCount, review, overrideEvidence, setOverrideEvidence, setReview, continueReviewedRun, startSimulation, cancelRun, runId, manualBusy, verifyingEvidenceId } = props;
+    evidencePlan, setEvidencePlan, evidenceSearched, collectEvidence, busy, config, estimate, selectedCount, review, overrideEvidence, setOverrideEvidence, setReview, continueReviewedRun, startSimulation, cancelRun, runId, manualBusy, verifyingEvidenceId } = props;
   const reviewed = Boolean(review);
   const visibleItems = items.filter((item) => item.removed !== true);
   const rawGroups = ["Customer problems", "Alternatives", "Price", "Trends"];
@@ -562,10 +580,19 @@ function EvidenceView(props) {
   }));
   return <section className="cf-page cf-evidence" aria-labelledby="evidence-title">
     <div className="cf-eyebrow"><span>02</span> EVIDENCE REVIEW <span className="cf-eyebrow-line" /></div>
-    <div className="cf-page-title-row"><div><h1 id="evidence-title">Here’s what I found.</h1><p>Review the source quotes first. Anything removed here will not be used by the simulator.</p></div>
-      {!reviewed && <button type="button" className="cf-button cf-button-quiet" onClick={collectEvidence} disabled={busy}>{busy ? "Searching public sources…" : "Search again"}</button>}
-    </div>
+    <div className="cf-page-title-row"><div><h1 id="evidence-title">Evidence for this idea.</h1><p>Check the search phrase and idea context, then review the source quotes. Anything removed here will not be used by the simulator.</p></div></div>
     <div className="cf-brief-strip"><span>{brief.startupName}</span><i>·</i><span>{brief.targetCustomer}</span><i>·</i><span>{brief.proposedPricing || "Price unknown"}</span></div>
+    {!reviewed && <section className="cf-search-plan" aria-labelledby="search-plan-title">
+      <div className="cf-block-heading"><div><span className="cf-small-label">IDEA-BASED SOURCE PLAN</span><h2 id="search-plan-title">Check the search phrase</h2></div><span>Nothing searches until you click below</span></div>
+      <p className="cf-search-plan-intro">The draft starts from the problem and customer, with relevant current features and workarounds as context. Edit it if it misses what you want to investigate.</p>
+      <label className="cf-field"><span>Search phrase</span><input type="search" maxLength={120} value={evidencePlan?.search || ""} disabled={busy} onChange={(event) => setEvidencePlan((current) => current ? { ...current, search: event.target.value } : current)} placeholder="Describe the customer problem or need" /></label>
+      <div className="cf-search-context">
+        <p><strong>Customer</strong><span>{brief.targetCustomer || "Not provided"}</span></p>
+        <p><strong>Geography</strong><span>{brief.targetGeography || "Not specified"}</span></p>
+        <p><strong>Current workaround</strong><span>{brief.currentWorkaround || "Not provided; alternative searches will be broad"}</span></p>
+      </div>
+      <div className="cf-search-plan-footer"><p>The phrase goes to free public sources. Wider-web search also uses the customer, geography, and workaround above, and runs only if you opted in during intake.</p><button type="button" className="cf-button cf-button-primary" onClick={collectEvidence} disabled={busy || !String(evidencePlan?.search || "").trim()}>{busy ? "Searching public sources…" : evidenceSearched ? "Search again" : "Search public sources"}<span aria-hidden="true">→</span></button></div>
+    </section>}
     {reviewed ? <>
       <div className={`cf-coverage-card ${coverage?.status || "insufficient"}`}>
         <div className="cf-coverage-head"><div><span className="cf-small-label">SOURCE COVERAGE</span><h2>{coverage?.status === "enough" ? "Enough to proceed" : coverage?.status === "thin" ? "Thin evidence" : "Insufficient evidence"}</h2></div><span className="cf-coverage-stat">{coverage?.items || 0} items · {coverage?.sources || 0} sources · {coverage?.quotes || 0} exact quotes</span></div>
@@ -594,11 +621,11 @@ function EvidenceView(props) {
       <div className="cf-review-actions"><button type="button" className="cf-button cf-button-quiet" onClick={() => cancelRun(true)} disabled={busy}>Cancel and edit sources</button><button type="button" className="cf-button cf-button-primary" onClick={continueReviewedRun} disabled={busy || (coverage?.status === "insufficient" && !overrideEvidence)}>Approve evidence & continue <span aria-hidden="true">→</span></button></div>
       <p className="cf-cost-caption">The checked segments and their quotes will be saved with this run. Your approval is recorded before personas are generated.</p>
     </> : <>
-      <div className={`cf-coverage-card ${statusLabel}`}>
+      {evidenceSearched && <div className={`cf-coverage-card ${statusLabel}`}>
         <div className="cf-coverage-head"><div><span className="cf-small-label">PUBLIC SOURCE CHECK</span><h2>{selectedCount} quote sources selected</h2></div><span className="cf-coverage-stat">{new Set(visibleItems.filter((item) => item.included !== false && item.quoteEligible !== false).map((item) => { try { return new URL(item.sourceUrl || item.url).hostname; } catch { return ""; } }).filter(Boolean)).size} domains</span></div>
         <div className="cf-meter"><span style={{ width: `${meter}%` }} /></div>
         <p>{selectedCount >= 8 ? "A starting set is ready. The model still has to extract exact quotes and measure field coverage before reactions." : "Source evidence is sparse so far. You can add links with exact quotes; the final coverage gate appears after extraction."}</p>
-      </div>
+      </div>}
       {series.length > 0 && <section className="cf-review-block cf-trend-review" aria-labelledby="trend-review-title">
         <div className="cf-block-heading"><div><span className="cf-small-label">TOPIC ATTENTION</span><h2 id="trend-review-title">Search interest over time</h2></div><span>{series.length} public series</span></div>
         <p className="cf-cost-caption">These page views measure attention to a topic, not demand for this product. Monthly source values are shown as reported.</p>
@@ -629,7 +656,7 @@ function EvidenceView(props) {
             </div>
           </article>)}</div>
         </section>;
-      }) : <div className="cf-empty-box"><strong>No pages found yet.</strong><p>Add a public source link and an exact quote, or search again. Dates and source links are never guessed.</p></div>}
+      }) : <div className="cf-empty-box"><strong>{evidenceSearched ? "No matching pages found yet." : "Ready to search this idea."}</strong><p>{evidenceSearched ? "Edit the phrase above and search again, or add a public source link with an exact quote. Dates and source links are never guessed." : "Review the search phrase above, then search public sources. You can add an exact source quote at any time."}</p></div>}
       <details className="cf-manual-source" open={manualEvidenceOpen} onToggle={(event) => setManualEvidenceOpen(event.currentTarget.open)}>
         <summary>Add a source quote</summary>
         <form onSubmit={addManualEvidence}>
