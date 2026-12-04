@@ -6,6 +6,7 @@ import { isDeepStrictEqual } from "node:util";
 import { validateStartupInput } from "../lib/brief.mjs";
 import { env as appEnv } from "../lib/env.mjs";
 import { runBacktestBatch } from "../lib/simulation/backtest-runner.mjs";
+import { resolveFirecrawlCreditLimit } from "../lib/budget/gate.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const RUNS_ROOT = path.join(ROOT, "data", "runs");
@@ -78,8 +79,8 @@ export function simulationEnvironment() {
     OPENAI_MONTHLY_CAP_USD: cappedEnv("OPENAI_MONTHLY_CAP_USD", 60),
     OPENAI_RUN_TOKEN_CAP: cappedEnv("OPENAI_RUN_TOKEN_CAP", 5_000_000),
     FIRECRAWL_RUN_CREDIT_CAP: cappedEnv("FIRECRAWL_RUN_CREDIT_CAP", 10),
-    FIRECRAWL_DAILY_CREDIT_CAP: cappedEnv("FIRECRAWL_DAILY_CREDIT_CAP", 10),
-    FIRECRAWL_MONTHLY_CREDIT_CAP: cappedEnv("FIRECRAWL_MONTHLY_CREDIT_CAP", 30),
+    FIRECRAWL_DAILY_CREDIT_CAP: String(resolveFirecrawlCreditLimit(process.env.FIRECRAWL_DAILY_CREDIT_CAP || appEnv("FIRECRAWL_DAILY_CREDIT_CAP"), { legacyDefault: 10, cap: 50 })),
+    FIRECRAWL_MONTHLY_CREDIT_CAP: String(resolveFirecrawlCreditLimit(process.env.FIRECRAWL_MONTHLY_CREDIT_CAP || appEnv("FIRECRAWL_MONTHLY_CREDIT_CAP"), { legacyDefault: 30, cap: 1_000 })),
     OPENAI_REQUESTS_PER_MINUTE: cappedEnv("OPENAI_REQUESTS_PER_MINUTE", 30),
     FIRECRAWL_REQUESTS_PER_MINUTE: cappedEnv("FIRECRAWL_REQUESTS_PER_MINUTE", 10),
     PROVIDER_CONCURRENCY: cappedEnv("PROVIDER_CONCURRENCY", 2),

@@ -136,8 +136,8 @@ test("v2 evidence uses paid Firecrawl only after opt-in and keeps its credits on
   const config = await json(`${base}/api/v2/config`);
   assert.equal(config.body.hasFirecrawlKey, true);
   assert.equal(config.body.firecrawlSearchCredits, 7);
-  assert.equal(config.body.budgetLimits.firecrawlDayCredits, 10);
-  assert.equal(config.body.budgetLimits.firecrawlMonthCredits, 30);
+  assert.equal(config.body.budgetLimits.firecrawlDayCredits, 50);
+  assert.equal(config.body.budgetLimits.firecrawlMonthCredits, 1_000);
 
   const brief = inputFor("strong");
   const free = await json(`${base}/api/v2/evidence`, "POST", { brief, budgetRunId: "research-v2-test" });

@@ -22,11 +22,11 @@ test("backtest runtime wiring uses private dummy config and caps Firecrawl daily
   try {
     process.env.OPENAI_API_KEY = "your_openai_key_here";
     process.env.FIRECRAWL_API_KEY = "your_firecrawl_key_here";
-    process.env.FIRECRAWL_DAILY_CREDIT_CAP = "30";
+    process.env.FIRECRAWL_DAILY_CREDIT_CAP = "80";
     const configured = simulationEnvironment();
     assert.equal(configured.OPENAI_API_KEY, "your_openai_key_here");
     assert.equal(configured.FIRECRAWL_API_KEY, "your_firecrawl_key_here");
-    assert.equal(configured.FIRECRAWL_DAILY_CREDIT_CAP, "10");
+    assert.equal(configured.FIRECRAWL_DAILY_CREDIT_CAP, "50");
   } finally {
     for (const name of names) {
       if (previous[name] === undefined) delete process.env[name];

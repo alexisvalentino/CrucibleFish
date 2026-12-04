@@ -125,7 +125,7 @@ Rate limits and access rules should be rechecked before release:
   currently allow 200 requests/minute for an unauthenticated bot with a compliant
   User-Agent; the app's 30/minute cap is lower, and it observes server backoff.
 - [Firecrawl rate limits](https://docs.firecrawl.dev/rate-limits) vary by plan;
-  the app also applies its own 10/minute, 10/day, 10/run, and 30/month credit caps.
+  the app also applies its own 10/minute, 50/day, 10/run, and 1,000/month credit caps.
 - [OpenAI API rate limits](https://developers.openai.com/api/docs/guides/rate-limits)
   are assigned by organization/project/model.
 - The [Internet Archive CDX API](https://github.com/internetarchive/wayback/blob/master/wayback-cdx-server/README.md)

@@ -3,7 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { env as appEnv, REPO_ROOT } from "../lib/env.mjs";
 import { requestJson } from "../lib/openai.mjs";
-import { createBudgetGate } from "../lib/budget/gate.mjs";
+import { createBudgetGate, resolveFirecrawlCreditLimit } from "../lib/budget/gate.mjs";
 import { DEFAULT_JOB_MODELS } from "../lib/budget/model-prices.mjs";
 import { createRunStore } from "../lib/runstore.mjs";
 import { requestOpenAIWebSearch, openAIWebSearchAvailable } from "../lib/openai.mjs";
@@ -78,8 +78,8 @@ export async function main(argv = process.argv.slice(2)) {
       monthUsd: limitFromEnv("OPENAI_MONTHLY_CAP_USD", 60),
       runTokens: limitFromEnv("OPENAI_RUN_TOKEN_CAP", 5_000_000),
       firecrawlRunCredits: limitFromEnv("FIRECRAWL_RUN_CREDIT_CAP", 10),
-      firecrawlDayCredits: limitFromEnv("FIRECRAWL_DAILY_CREDIT_CAP", 10),
-      firecrawlMonthCredits: limitFromEnv("FIRECRAWL_MONTHLY_CREDIT_CAP", 30),
+      firecrawlDayCredits: resolveFirecrawlCreditLimit(process.env.FIRECRAWL_DAILY_CREDIT_CAP || appEnv("FIRECRAWL_DAILY_CREDIT_CAP"), { legacyDefault: 10, cap: 50 }),
+      firecrawlMonthCredits: resolveFirecrawlCreditLimit(process.env.FIRECRAWL_MONTHLY_CREDIT_CAP || appEnv("FIRECRAWL_MONTHLY_CREDIT_CAP"), { legacyDefault: 30, cap: 1_000 }),
       requestsPerMinute: limitFromEnv("OPENAI_REQUESTS_PER_MINUTE", 30),
       firecrawlRequestsPerMinute: limitFromEnv("FIRECRAWL_REQUESTS_PER_MINUTE", 10),
       concurrency: limitFromEnv("PROVIDER_CONCURRENCY", 2),

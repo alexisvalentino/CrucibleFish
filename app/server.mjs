@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { APP_ROOT, REPO_ROOT, env } from "./lib/env.mjs";
 import { normalizeOpenAIConfig, openAIWebSearchAvailable, requestOpenAIWebSearch, streamChat, listProviderModels, requestJson } from "./lib/openai.mjs";
-import { calculateModelCost, createBudgetGate } from "./lib/budget/gate.mjs";
+import { calculateModelCost, createBudgetGate, resolveFirecrawlCreditLimit } from "./lib/budget/gate.mjs";
 import { DEFAULT_JOB_MODELS } from "./lib/budget/model-prices.mjs";
 import { validateStartupInput } from "./lib/brief.mjs";
 import { discoverIntake, DISCOVERY_SYSTEM_PROMPT, buildDiscoveryPrompt, DISCOVERY_SCHEMA, htmlToText } from "./lib/discover.mjs";
@@ -147,8 +147,8 @@ function configuredBudgetLimits() {
     monthUsd: number("OPENAI_MONTHLY_CAP_USD", 60),
     runTokens: number("OPENAI_RUN_TOKEN_CAP", 5_000_000),
     firecrawlRunCredits: number("FIRECRAWL_RUN_CREDIT_CAP", 10),
-    firecrawlDayCredits: number("FIRECRAWL_DAILY_CREDIT_CAP", 10),
-    firecrawlMonthCredits: number("FIRECRAWL_MONTHLY_CREDIT_CAP", 30),
+    firecrawlDayCredits: resolveFirecrawlCreditLimit(env("FIRECRAWL_DAILY_CREDIT_CAP"), { legacyDefault: 10, cap: 50 }),
+    firecrawlMonthCredits: resolveFirecrawlCreditLimit(env("FIRECRAWL_MONTHLY_CREDIT_CAP"), { legacyDefault: 30, cap: 1_000 }),
     requestsPerMinute: number("OPENAI_REQUESTS_PER_MINUTE", 30),
     firecrawlRequestsPerMinute: number("FIRECRAWL_REQUESTS_PER_MINUTE", 10),
     concurrency: number("PROVIDER_CONCURRENCY", 2),

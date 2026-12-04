@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { INTAKE_QUESTIONS, intakeQuestionsForBrief } from "../lib/intake.mjs";
 
@@ -152,7 +152,7 @@ function App() {
       const nextIndex = questionIndex + 1;
       if (nextIndex >= nextQuestions.length) setIntakeDone(true);
       else setQuestionIndex(nextIndex);
-      setChat((rows) => [...rows, { role: "user", text }, { role: "assistant", text: "What decision are you trying to make, and what real test result would change your mind?" }]);
+      setChat((rows) => [...rows, { role: "user", text }]);
       setTaskAnswer(""); setFeatureAnswer("");
     } else if (currentQuestion.decision) {
       setBriefField("decisionQuestion", answer.trim());
@@ -176,10 +176,8 @@ function App() {
       const nextBrief = { ...brief, [currentQuestion.key]: value };
       const nextQuestions = intakeQuestionsForBrief(nextBrief);
       const next = questionIndex + 1;
-      const nextQuestion = nextQuestions[next];
       setChat((rows) => [...rows,
         { role: "user", text: value || "I don’t know yet" },
-        ...(nextQuestion ? [{ role: "assistant", text: nextQuestion.question }] : []),
       ]);
       setAnswer("");
       if (next >= nextQuestions.length) setIntakeDone(true);
@@ -196,8 +194,7 @@ function App() {
     const nextBrief = { ...brief, [key]: "" };
     const nextQuestions = intakeQuestionsForBrief(nextBrief);
     const next = questionIndex + 1;
-    const nextQuestion = nextQuestions[next];
-    setChat((rows) => [...rows, { role: "user", text: "I don’t know yet" }, ...(nextQuestion ? [{ role: "assistant", text: nextQuestion.question }] : [])]);
+    setChat((rows) => [...rows, { role: "user", text: "I don’t know yet" }]);
     setAnswer("");
     if (next >= nextQuestions.length) setIntakeDone(true); else setQuestionIndex(next);
     setError("");
@@ -235,7 +232,11 @@ function App() {
       if (response.budgetRunId) setBudgetRunId(response.budgetRunId);
       const rows = (response.items || []).map((item, index) => ({ ...item, id: item.id || `source-${index + 1}`, included: item.quoteEligible !== false, originalText: item.text || item.quote || "" }));
       setItems(rows); setSeries(response.series || []); setReview(null);
-      if (!rows.length) setError(`The public sources found no usable quote pages for “${search}”. Edit the phrase above and search again, or add a public source quote.`);
+      if (!rows.some((item) => item.quoteEligible !== false)) {
+        setError(includeWiderSearch
+          ? `No pages with usable customer quotes were found for “${search}”. Broaden the phrase or add a public source quote.`
+          : `No pages with usable customer quotes were found for “${search}”. Only the enabled free sources ran; ${config?.hasFirecrawlKey ? "enable Firecrawl below or " : ""}add a public source quote.`);
+      }
     } catch (cause) { setError(cause.message); }
     finally { setBusy(false); }
   };
@@ -499,7 +500,7 @@ function App() {
           manualEvidenceOpen={manualEvidenceOpen} setManualEvidenceOpen={setManualEvidenceOpen}
           manualUrl={manualUrl} setManualUrl={setManualUrl} manualQuote={manualQuote} setManualQuote={setManualQuote}
           manualBusy={manualBusy} verifyingEvidenceId={verifyingEvidenceId}
-          evidencePlan={evidencePlan} setEvidencePlan={setEvidencePlan} evidenceSearched={evidenceSearched} evidenceSources={evidenceSources} includeWiderSearch={includeWiderSearch}
+          evidencePlan={evidencePlan} setEvidencePlan={setEvidencePlan} evidenceSearched={evidenceSearched} evidenceSources={evidenceSources} includeWiderSearch={includeWiderSearch} setIncludeWiderSearch={setIncludeWiderSearch}
           collectEvidence={collectEvidence} busy={busy} config={config} estimate={chosenPreset} selectedCount={selectedItems.length}
           review={review} overrideEvidence={overrideEvidence} setOverrideEvidence={setOverrideEvidence} setReview={setReview}
           continueReviewedRun={continueReviewedRun} startSimulation={startSimulation} cancelRun={cancelRun}
@@ -526,20 +527,30 @@ function IntakeView(props) {
     passAnswer, setPassAnswer, submit, markUnknown, intakeDone, unknowns, editingKey, setEditingKey, onEdit, startEvidence, busy,
     config, includeWiderSearch, setIncludeWiderSearch } = props;
   const maxChars = question?.features ? 2000 : question?.decision ? 500 : question?.key === "oneLinePitch" ? 800 : 300;
+  const chatEndRef = useRef(null);
+  const questionText = question?.adaptive
+    ? (/business|clinic|team|company|office|marketplace|seller|creator|school/i.test(`${brief.targetCustomer} ${brief.oneLinePitch}`) ? "Who approves payment?" : "Is the buyer different from the user?")
+    : question?.question;
+  useEffect(() => {
+    if (chatEndRef.current) chatEndRef.current.parentElement.scrollTop = chatEndRef.current.parentElement.scrollHeight;
+  }, [chat, questionIndex, intakeDone]);
   return <section className="cf-page cf-intake" aria-labelledby="intake-title">
     <div className="cf-eyebrow"><span>01</span> IDEA INTAKE <span className="cf-eyebrow-line" /></div>
-    <div className="cf-page-title-row"><div><h1 id="intake-title">Start with the idea.</h1><p>About seven or eight short prompts, then you review what the sources say before anything is simulated.</p></div><span className="cf-question-count">{Math.min(questionIndex + 1, questionCount)} / {questionCount}</span></div>
+    <div className="cf-page-title-row"><div><h1 id="intake-title">Let’s work through the idea.</h1><p>Answer in your own words. I’ll ask a few short questions, keep the conversation here, and leave earlier answers editable.</p></div><span className="cf-question-count">{Math.min(questionIndex + 1, questionCount)} / {questionCount}</span></div>
     <div className="cf-intake-grid">
       <section className="cf-chat-panel" aria-label="Idea intake conversation">
-        <div className="cf-chat-head"><span className="cf-live-dot" /> Guided intake <span className="cf-small-label">Your answers stay editable</span></div>
-        <div className="cf-chat-log" aria-live="polite">
+        <div className="cf-chat-head"><span className="cf-live-dot" /> Idea chat <span className="cf-small-label">{question ? `Question ${Math.min(questionIndex + 1, questionCount)} of ${questionCount}` : "Ready to review"}</span></div>
+        <div className="cf-chat-log" role="log" aria-label="Idea intake messages" aria-live="polite" aria-relevant="additions text">
           {chat.map((row, index) => <div className={`cf-message ${row.role}`} key={`${row.role}-${index}`}>
             {row.role === "assistant" && <div className="cf-avatar" aria-hidden="true">C</div>}
             <div className="cf-message-body"><span>{row.role === "assistant" ? "CrucibleFish" : "You"}</span><p>{row.text}</p></div>
           </div>)}
+          {!intakeDone && question && <div className="cf-message assistant cf-active-prompt" key={`prompt-${question.key}`}>
+            <div className="cf-avatar" aria-hidden="true">C</div><div className="cf-message-body"><span>CrucibleFish</span><p>{questionText}</p>{question.hint && <small>{question.hint}</small>}</div>
+          </div>}
+          <div ref={chatEndRef} aria-hidden="true" />
         </div>
         {!intakeDone && question && <form className="cf-answer-form" onSubmit={submit}>
-          <div className="cf-current-question"><span>QUESTION {String(questionIndex + 1).padStart(2, "0")}</span><strong>{question.adaptive ? (/business|clinic|team|company|office|marketplace|seller|creator|school/i.test(`${brief.targetCustomer} ${brief.oneLinePitch}`) ? "Who approves payment?" : "Is the buyer different from the user?") : question.question}</strong><small>{question.hint}</small></div>
           {question.features ? <>
             <label className="cf-field"><span>First useful customer task</span><input value={taskAnswer} onChange={(event) => setTaskAnswer(event.target.value)} placeholder="Complete one booking without calling" maxLength={240} /></label>
             <label className="cf-field"><span>Features in the first version</span><textarea value={featureAnswer} onChange={(event) => setFeatureAnswer(event.target.value)} rows={3} maxLength={2000} placeholder={'One feature per line\nSearch nearby providers\nBook and pay in the app'} /></label>
@@ -547,7 +558,7 @@ function IntakeView(props) {
             <label className="cf-field"><span>Decision</span><input value={answer} onChange={(event) => setAnswer(event.target.value)} maxLength={maxChars} placeholder="Whether to build the first version or test the price" /></label>
             <label className="cf-field"><span>What result would count as a pass? <em>Optional</em></span><input value={passAnswer} onChange={(event) => setPassAnswer(event.target.value)} maxLength={1000} placeholder="Leave blank if you have not set a threshold yet" /></label>
           </> : <label className="cf-field"><span>{question.label}</span>{question.key === "oneLinePitch" ? <textarea value={answer} onChange={(event) => setAnswer(event.target.value)} rows={3} maxLength={maxChars} placeholder={question.hint} /> : <input autoComplete="off" value={answer} onChange={(event) => setAnswer(event.target.value)} maxLength={maxChars} placeholder={question.hint} />}</label>}
-          <div className="cf-answer-actions">{question.optional && <button type="button" className="cf-text-button" onClick={markUnknown}>I don’t know yet</button>}<button type="submit" className="cf-button cf-button-primary">{questionIndex === questionCount - 1 ? "Finish intake" : "Continue"}<span aria-hidden="true">→</span></button></div>
+          <div className="cf-answer-actions">{question.optional && <button type="button" className="cf-text-button" onClick={markUnknown}>I don’t know yet</button>}<button type="submit" className="cf-button cf-button-primary">{question.decision ? "Finish intake" : "Send"}<span aria-hidden="true">→</span></button></div>
         </form>}
         {intakeDone && config?.hasFirecrawlKey && <label className="cf-credit-opt-in"><input type="checkbox" checked={includeWiderSearch} onChange={(event) => setIncludeWiderSearch(event.target.checked)} /><span><strong>Include wider-web search with Firecrawl</strong><small>Optional. Up to {config.firecrawlSearchCredits} credits for a new search; caps are {config.budgetLimits.firecrawlRunCredits}/run, {config.budgetLimits.firecrawlDayCredits}/day, and {config.budgetLimits.firecrawlMonthCredits}/month. Cached results use no new credits.</small></span></label>}
         {intakeDone && <div className="cf-finish-intake"><div><span className="cf-checkmark">✓</span><strong>Intake is ready to review</strong><p>Unknown fields stay unknown. You’ll check the idea-based search phrase before any sources are fetched.</p></div><button type="button" className="cf-button cf-button-primary" onClick={startEvidence} disabled={busy}>{busy ? "Preparing search phrase…" : "Review evidence search"}<span aria-hidden="true">→</span></button></div>}
@@ -579,7 +590,7 @@ function IntakeView(props) {
 
 function EvidenceView(props) {
   const { brief, items, series = [], updateEvidence, addManualEvidence, manualEvidenceOpen, setManualEvidenceOpen, manualUrl, setManualUrl, manualQuote, setManualQuote,
-    evidencePlan, setEvidencePlan, evidenceSearched, evidenceSources = [], includeWiderSearch, collectEvidence, busy, config, estimate, selectedCount, review, overrideEvidence, setOverrideEvidence, setReview, continueReviewedRun, startSimulation, cancelRun, runId, manualBusy, verifyingEvidenceId } = props;
+    evidencePlan, setEvidencePlan, evidenceSearched, evidenceSources = [], includeWiderSearch, setIncludeWiderSearch, collectEvidence, busy, config, estimate, selectedCount, review, overrideEvidence, setOverrideEvidence, setReview, continueReviewedRun, startSimulation, cancelRun, runId, manualBusy, verifyingEvidenceId } = props;
   const reviewed = Boolean(review);
   const visibleItems = items.filter((item) => item.removed !== true);
   const rawGroups = ["Customer problems", "Alternatives", "Price", "Trends"];
@@ -608,7 +619,8 @@ function EvidenceView(props) {
         <p><strong>Geography</strong><span>{brief.targetGeography || "Not specified"}</span></p>
         <p><strong>Current workaround</strong><span>{brief.currentWorkaround || "Not provided; alternative searches will be broad"}</span></p>
       </div>
-      <div className="cf-search-plan-footer"><p>The phrase goes to free public sources. Wider-web search also uses the customer, geography, and workaround above, and runs only if you opted in during intake.</p><button type="button" className="cf-button cf-button-primary" onClick={collectEvidence} disabled={busy || !String(evidencePlan?.search || "").trim()}>{busy ? "Searching public sources…" : evidenceSearched ? "Search again" : "Search public sources"}<span aria-hidden="true">→</span></button></div>
+      {config?.hasFirecrawlKey && <label className="cf-credit-opt-in cf-search-opt-in"><input type="checkbox" checked={includeWiderSearch} disabled={busy} onChange={(event) => setIncludeWiderSearch(event.target.checked)} /><span><strong>Include wider-web search with Firecrawl</strong><small>Searches broader public pages that may contain customer wording. Uses up to {config.firecrawlSearchCredits} credits for a new search, within the {config.budgetLimits.firecrawlRunCredits}/run, {config.budgetLimits.firecrawlDayCredits}/day, and {config.budgetLimits.firecrawlMonthCredits}/month caps. Cached results use no new credits.</small></span></label>}
+      <div className="cf-search-plan-footer"><p>{config?.hasFirecrawlKey ? "The search phrase goes to the enabled free sources. If selected, Firecrawl also searches using the customer, geography, and workaround above." : "The search phrase goes to the free public sources configured for this idea. No wider-web provider is currently configured."}</p><button type="button" className="cf-button cf-button-primary" onClick={collectEvidence} disabled={busy || !String(evidencePlan?.search || "").trim()}>{busy ? includeWiderSearch ? "Searching sources + Firecrawl…" : "Searching free sources…" : evidenceSearched ? includeWiderSearch ? "Search again with Firecrawl" : "Search free sources again" : includeWiderSearch ? "Search free sources + Firecrawl" : "Search free sources"}<span aria-hidden="true">→</span></button></div>
     </section>}
     {reviewed ? <>
       <div className={`cf-coverage-card ${coverage?.status || "insufficient"}`}>

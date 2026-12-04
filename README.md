@@ -49,7 +49,7 @@ customer records.
 - Initial target: Southeast Asian consumer apps, starting with the Philippines.
 - Provider: OpenAI; model IDs and prices are configured in the app.
 - OpenAI hard cap: US$2 per run, US$6 per day, and US$60 per month by default.
-- Firecrawl cap: 10 credits per run, 10 per UTC day, and 30 per month by default.
+- Firecrawl cap: 10 credits per run, 50 per UTC day, and 1,000 per month by default.
 - Wider-web Firecrawl search is opt-in before evidence collection; its estimated
   credits and all three caps appear before the request. Cached searches spend no new credits.
 - Automated provider tests use mocks and recorded fixtures. `npm test` makes no

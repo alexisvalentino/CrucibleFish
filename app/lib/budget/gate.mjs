@@ -9,13 +9,24 @@ export const DEFAULT_BUDGET_LIMITS = Object.freeze({
   monthUsd: 60,
   runTokens: 5_000_000,
   firecrawlRunCredits: 10,
-  firecrawlDayCredits: 10,
-  firecrawlMonthCredits: 30,
+  firecrawlDayCredits: 50,
+  firecrawlMonthCredits: 1_000,
   requestsPerMinute: 30,
   firecrawlRequestsPerMinute: 10,
   concurrency: 2,
   reservationTtlMs: 10 * 60_000,
 });
+
+// Upgrade the former product defaults (10/day and 30/month) when they are
+// still present in runtime config. Lower custom limits remain in force, and
+// the new values are hard ceilings for higher overrides.
+export function resolveFirecrawlCreditLimit(raw, { legacyDefault, cap }) {
+  const text = String(raw ?? "").trim();
+  if (!text) return cap;
+  const value = Number(text);
+  if (!Number.isFinite(value) || value < 0 || value === legacyDefault) return cap;
+  return Math.min(value, cap);
+}
 
 const round = (value, digits = 8) => Number(Number(value || 0).toFixed(digits));
 const safeNumber = (value, fallback) => Number.isFinite(Number(value)) && Number(value) >= 0 ? Number(value) : fallback;

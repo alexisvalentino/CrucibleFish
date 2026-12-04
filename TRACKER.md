@@ -17,6 +17,15 @@ new customer-facing UI work begins.
 - [x] Preserve reusable connectors, fetch guard, scrub and safety modules, run store,
   customer-data import, and report/PDF layout.
 
+## Current status — 2026-12-04
+
+- [x] Intake now keeps the current question in a continuous conversation, with prior answers and the live summary still editable.
+- [x] Firecrawl opt-in is visible beside the search action. The UI reports 10 credits/run, 50/day, and 1,000/month; the old 10/day and 30/month defaults migrate to the new ceilings. Lower custom caps remain supported.
+- [x] Live provider path confirmed. Two Firecrawl searches returned five pages each. The first extraction kept 3 items across 3 sources and 4 exact quotes, but only 2 pain findings; the evidence gate stopped before persona and reaction generation. The second search mostly returned unrelated or company-authored pages, not direct target-customer accounts.
+- [x] Offline demo still shows five distinct mocked cases with 0 paid calls and 0 network calls.
+- [ ] Evidence-quality blocker: collect at least 3 relevant, source-backed customer pain findings across at least 2 domains before live personas can run. Do not use the override to imply a simulation happened.
+- Current ledger: Firecrawl 21/50 credits today and 21/1,000 this month; OpenAI US$0.1414976/US$6 today and US$0.1414976/US$60 this month. The app is left on the second live source list for review.
+
 ## 0. Decisions and setup
 
 - [x] First market: Southeast Asian consumer mobile apps, with the Philippines as
@@ -25,14 +34,14 @@ new customer-facing UI work begins.
   swarm reactions, and follow-up; GPT-6.2 Sol for clustering and report wording.
 - [x] Set a US$2 hard cap per run. Proposed configurable aggregate guards: US$6/day
   and US$60/month.
-- [x] Firecrawl cap: 30 credits/month, 10/day, and 10/run. Treat the cap as an app
+- [x] Firecrawl cap: 1,000 credits/month, 50/day, and 10/run. Treat the cap as an app
   guard even though Firecrawl currently lists a larger free allowance.
 - [x] UI stack: React, already present in the project. Do not build it before milestones 2–3 pass.
 - [x] Create the `v2` branch and keep `main` as the current baseline.
 - [x] Write and keep a one-page product spec: flow, four verdicts, versioning, and scope.
 - [x] Review provider and scraper budgets after the measured run: the US$2 run cap
-  remains ample; the run used no Firecrawl credits. Firecrawl stays at 10 credits/run
-  and 30/month, with a 10-credit daily limit.
+  remains ample; the run used no Firecrawl credits. Firecrawl stays at 10 credits/run,
+  50/day, and 1,000/month.
 - [x] Keep provider keys in runtime configuration only; no key values are in the repo
   or saved run fixture. Secret values are not inspected or copied into project files.
 
@@ -438,3 +447,5 @@ offline tests. The measured-cost exit check now passes.
 - 2026-12-04: Fixed the V2 evidence flow so founders can inspect and edit the idea-based search phrase before collection. The query planner now weighs the problem, customer, related features, and workaround; the wider-web query includes the audience, geography, and current workaround; evidence relevance checks include workaround terms. Offline idea comparisons and the UI bundle build passed; no automated tests or live provider calls were run.
 - 2026-12-04: Confirmed Firecrawl is available in the running app configuration, but the V2 flow sends it only when the founder selects the wider-web opt-in. Added per-connector status and result counts to the evidence screen so an empty result identifies which providers ran. No provider search was triggered.
 - 2026-12-04: Ran the local V2 flow end to end with a fictional PawPath QA brief. Wikipedia and Hacker News returned no usable quote sources; App Store listings were correctly excluded from customer-quote evidence; Firecrawl was not selected. After the explicit evidence override, the saved report correctly returned **Not enough signal** at zero cost and with zero provider calls, before persona generation. Added a visible Customer simulation section that renders saved synthetic reactions for evidence-complete runs and explains this evidence-gate outcome for empty runs. Added a narrow-screen saved-report selector after finding that a refresh returned to intake and hid the workspace rail; browser review confirms the PawPath report reopens through it. Added three deterministic mock-persona responses per offline-demo case; browser review confirms the sample responses render. The five-case demo reports zero paid and network calls.
+- 2026-12-04: Reworked intake into a continuous chat-style question loop, moved the Firecrawl opt-in next to the search button, and made empty/catalog-only searches report that they produced no quote-eligible pages. Updated Firecrawl hard ceilings to 10/run, 50/day, and 1,000/month in the API, simulator, backtest runner, example config, and product docs. The running config confirms those limits; the prior 10/day and 30/month defaults are upgraded without editing `.env`.
+- 2026-12-04: Live PawPath QA used two Firecrawl searches (5 pages each; 21 total credits including the prior 7-credit smoke search). The first extraction produced 4 exact quoted findings from 3 sources, but only 2 qualifying pain findings, so the evidence gate stopped before personas and synthetic reactions. The second search returned mostly unrelated or company-authored material. No override was used. Current ledger remains under cap at 21/50 daily and 21/1,000 monthly Firecrawl credits, and US$0.1414976/US$6 daily OpenAI spend. The user-facing browser is left on the returned-source list; this is an evidence-quality blocker, not a Firecrawl connectivity failure.
