@@ -127,6 +127,7 @@ export function createSearchConnector(options = {}) {
             url: page.url || row.url,
             title: row.title || new URL(page.url || row.url).hostname,
             text,
+            quoteEligible: true,
             publishedAt,
             source: "web-search",
             sourceType: "web_search",

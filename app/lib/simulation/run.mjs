@@ -72,6 +72,7 @@ function summarizeCoverage(collection, normalized, extraction, coverage) {
     cutItems: normalized.cut + (Number(collection?.cutItems) || 0),
     sourceStatus: (collection?.sources || []).map((row) => ({ id: row.id, ok: row.ok, fetched: row.fetched, skipped: row.skipped, note: row.note })),
     droppedClaims: extraction?.dropped || { unsupportedQuote: 0, malformed: 0 },
+    excludedWithoutQuotes: normalized.excludedWithoutQuotes || 0,
   };
 }
 

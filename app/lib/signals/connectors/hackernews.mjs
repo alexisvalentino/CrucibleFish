@@ -60,6 +60,7 @@ export function itemFromHit(hit, terms = []) {
     url: hit.url || (hit.objectID ? `https://news.ycombinator.com/item?id=${hit.objectID}` : ""),
     title: String(hit.title || hit.story_title || "").slice(0, 160),
     text: text.slice(0, 600),
+    quoteEligible: true,
     source: "hackernews",
     at: hit.created_at || new Date().toISOString(),
     publishedAt: hit.created_at || null,

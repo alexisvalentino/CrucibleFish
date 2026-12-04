@@ -103,6 +103,8 @@ function App() {
   const [manualEvidenceOpen, setManualEvidenceOpen] = useState(false);
   const [manualUrl, setManualUrl] = useState("");
   const [manualQuote, setManualQuote] = useState("");
+  const [manualBusy, setManualBusy] = useState(false);
+  const [verifyingEvidenceId, setVerifyingEvidenceId] = useState("");
   const [followup, setFollowup] = useState("");
   const [answerCard, setAnswerCard] = useState(null);
   const [whatIfKind, setWhatIfKind] = useState("price");
@@ -119,7 +121,7 @@ function App() {
   const currentQuestion = intakeQuestions[questionIndex];
   const chosenPreset = config?.presets?.find((row) => row.preset === "quick");
   const waitingForReview = progress?.status === "awaiting-review" && Boolean(review);
-  const selectedItems = items.filter((item) => item.included !== false);
+  const selectedItems = items.filter((item) => item.removed !== true && item.included !== false && item.quoteEligible !== false);
 
   const setBriefField = (key, value) => setBrief((current) => ({ ...current, [key]: value }));
 
@@ -203,29 +205,57 @@ function App() {
       setBudgetRunId(scope);
       const response = await jsonRequest("/api/v2/evidence", "POST", { brief, includeWiderSearch, budgetRunId: scope });
       if (response.budgetRunId) setBudgetRunId(response.budgetRunId);
-      const rows = (response.items || []).map((item, index) => ({ ...item, id: item.id || `source-${index + 1}`, included: true, originalText: item.text || item.quote || "" }));
+      const rows = (response.items || []).map((item, index) => ({ ...item, id: item.id || `source-${index + 1}`, included: item.quoteEligible !== false, originalText: item.text || item.quote || "" }));
       setItems(rows); setSeries(response.series || []); setReview(null);
       if (!rows.length) setError("The public connectors found no usable pages. Add a public source link and an exact quote, or review the empty result before choosing whether to override.");
     } catch (cause) { setError(cause.message); }
     finally { setBusy(false); }
   };
 
-  const addManualEvidence = (event) => {
+  const addManualEvidence = async (event) => {
     event.preventDefault();
+    if (manualBusy) return;
     try {
       const parsed = new URL(manualUrl.trim());
       if (!/^https?:$/.test(parsed.protocol) || parsed.username || parsed.password) throw new Error("Use a public http or https link without a login.");
       if (manualQuote.trim().length < 20) throw new Error("Add an exact quote of at least 20 characters.");
+      if (manualQuote.trim().length > 400) throw new Error("Keep the quote to 400 characters or fewer.");
+      setManualBusy(true); setError("");
+      const checked = await jsonRequest("/api/v2/evidence/verify-quote", "POST", { sourceUrl: parsed.toString(), quote: manualQuote.trim() });
       const item = {
-        id: `founder-${Date.now()}`, sourceUrl: parsed.toString(), sourceType: "founder_supplied",
-        reliability: "Founder supplied · not independently checked", retrievedAt: new Date().toISOString(),
-        publishedAt: null, title: "Founder supplied quote", text: manualQuote.trim(), originalText: manualQuote.trim(), included: true,
+        id: `founder-${Date.now()}`, sourceUrl: checked.sourceUrl, sourceType: "founder_supplied",
+        reliability: "Matched to the public page", retrievedAt: checked.retrievedAt,
+        publishedAt: null, title: "Founder supplied quote", text: checked.quote, originalText: checked.quote,
+        quoteEligible: true, quoteVerified: true, verificationId: checked.verificationId, included: true,
       };
       setItems((rows) => [item, ...rows]); setManualUrl(""); setManualQuote(""); setManualEvidenceOpen(false); setError("");
     } catch (cause) { setError(cause.message || "Check that link and quote."); }
+    finally { setManualBusy(false); }
   };
 
-  const updateEvidence = (id, updates) => setItems((rows) => rows.map((item) => item.id === id ? { ...item, ...updates } : item));
+  const updateEvidence = async (id, updates) => {
+    const current = items.find((item) => item.id === id);
+    if (!current) return;
+    if (updates.editing === true) {
+      setItems((rows) => rows.map((item) => item.id === id ? { ...item, editing: true, included: false, quoteEligible: true, verificationId: "", sourceType: "founder_edited", reliability: "Edited · needs a page recheck" } : item));
+      setError("");
+      return;
+    }
+    if (updates.editing === false) {
+      setVerifyingEvidenceId(id); setError("");
+      try {
+        const checked = await jsonRequest("/api/v2/evidence/verify-quote", "POST", { sourceUrl: current.sourceUrl || current.url, quote: current.text || current.quote || "" });
+        setItems((rows) => rows.map((item) => item.id === id ? {
+          ...item, sourceUrl: checked.sourceUrl, text: checked.quote, originalText: checked.quote,
+          sourceType: "founder_supplied", reliability: "Matched to the public page", retrievedAt: checked.retrievedAt,
+          quoteEligible: true, quoteVerified: true, verificationId: checked.verificationId, included: true, editing: false,
+        } : item));
+      } catch (cause) { setError(cause.message || "That quote could not be checked. Correct it or remove this source."); }
+      finally { setVerifyingEvidenceId(""); }
+      return;
+    }
+    setItems((rows) => rows.map((item) => item.id === id ? { ...item, ...updates } : item));
+  };
 
   const pollRun = async (id) => {
     setBusy(true); setError(""); setRunId(id);
@@ -434,6 +464,7 @@ function App() {
           brief={brief} items={items} updateEvidence={updateEvidence} addManualEvidence={addManualEvidence}
           manualEvidenceOpen={manualEvidenceOpen} setManualEvidenceOpen={setManualEvidenceOpen}
           manualUrl={manualUrl} setManualUrl={setManualUrl} manualQuote={manualQuote} setManualQuote={setManualQuote}
+          manualBusy={manualBusy} verifyingEvidenceId={verifyingEvidenceId}
           collectEvidence={collectEvidence} busy={busy} config={config} estimate={chosenPreset} selectedCount={selectedItems.length}
           review={review} overrideEvidence={overrideEvidence} setOverrideEvidence={setOverrideEvidence} setReview={setReview}
           continueReviewedRun={continueReviewedRun} startSimulation={startSimulation} cancelRun={cancelRun}
@@ -513,13 +544,14 @@ function IntakeView(props) {
 
 function EvidenceView(props) {
   const { brief, items, series = [], updateEvidence, addManualEvidence, manualEvidenceOpen, setManualEvidenceOpen, manualUrl, setManualUrl, manualQuote, setManualQuote,
-    collectEvidence, busy, config, estimate, selectedCount, review, overrideEvidence, setOverrideEvidence, setReview, continueReviewedRun, startSimulation, cancelRun, runId } = props;
+    collectEvidence, busy, config, estimate, selectedCount, review, overrideEvidence, setOverrideEvidence, setReview, continueReviewedRun, startSimulation, cancelRun, runId, manualBusy, verifyingEvidenceId } = props;
   const reviewed = Boolean(review);
+  const visibleItems = items.filter((item) => item.removed !== true);
   const rawGroups = ["Customer problems", "Alternatives", "Price", "Trends"];
   const displayed = reviewed ? (review.findings || []).map((finding, index) => {
     const evidence = (review.evidence || []).find((item) => item.id === finding.evidenceId) || {};
     return { ...finding, id: finding.id || `${finding.evidenceId}-${index}`, title: finding.kind, sourceUrl: finding.sourceUrl || evidence.sourceUrl, publishedAt: evidence.publishedAt, reliability: evidence.reliability || "community" };
-  }) : items;
+  }) : visibleItems;
   const coverage = review?.coverage;
   const statusLabel = coverage?.status || (selectedCount >= 8 ? "candidate" : selectedCount >= 3 ? "thin" : "insufficient");
   const meter = statusLabel === "enough" ? 100 : statusLabel === "thin" ? 55 : Math.min(35, selectedCount * 4);
@@ -563,7 +595,7 @@ function EvidenceView(props) {
       <p className="cf-cost-caption">The checked segments and their quotes will be saved with this run. Your approval is recorded before personas are generated.</p>
     </> : <>
       <div className={`cf-coverage-card ${statusLabel}`}>
-        <div className="cf-coverage-head"><div><span className="cf-small-label">PUBLIC SOURCE CHECK</span><h2>{selectedCount} items selected</h2></div><span className="cf-coverage-stat">{new Set(items.map((item) => { try { return new URL(item.sourceUrl || item.url).hostname; } catch { return ""; } }).filter(Boolean)).size} domains</span></div>
+        <div className="cf-coverage-head"><div><span className="cf-small-label">PUBLIC SOURCE CHECK</span><h2>{selectedCount} quote sources selected</h2></div><span className="cf-coverage-stat">{new Set(visibleItems.filter((item) => item.included !== false && item.quoteEligible !== false).map((item) => { try { return new URL(item.sourceUrl || item.url).hostname; } catch { return ""; } }).filter(Boolean)).size} domains</span></div>
         <div className="cf-meter"><span style={{ width: `${meter}%` }} /></div>
         <p>{selectedCount >= 8 ? "A starting set is ready. The model still has to extract exact quotes and measure field coverage before reactions." : "Source evidence is sparse so far. You can add links with exact quotes; the final coverage gate appears after extraction."}</p>
       </div>
@@ -582,17 +614,18 @@ function EvidenceView(props) {
           </article>;
         })}</div>
       </section>}
-      {items.length ? rawGroups.map((group) => {
-        const rows = items.filter((item) => categorize(item) === group);
+      {visibleItems.length ? rawGroups.map((group) => {
+        const rows = visibleItems.filter((item) => categorize(item) === group);
         if (!rows.length) return null;
         return <section className="cf-evidence-group" key={group}>
           <div className="cf-group-title"><h2>{group}</h2><span>{rows.filter((row) => row.included !== false).length} / {rows.length} included</span></div>
           <div className="cf-evidence-list">{rows.map((item) => <article className={`cf-evidence-card ${item.included === false ? "excluded" : ""}`} key={item.id}>
-            <label className="cf-evidence-check"><input type="checkbox" checked={item.included !== false} onChange={(event) => updateEvidence(item.id, { included: event.target.checked })} /><span className="sr-only">Include this source</span></label>
+            <label className="cf-evidence-check"><input type="checkbox" checked={item.quoteEligible !== false && item.included !== false} disabled={item.quoteEligible === false || Boolean(verifyingEvidenceId)} onChange={(event) => updateEvidence(item.id, { included: event.target.checked })} /><span className="sr-only">Include this source</span></label>
             <div className="cf-evidence-content"><div className="cf-finding-meta"><span className="cf-kind">{sourceLabel(item)}</span><span>{sourceDate(item)}</span></div>
-              {item.editing ? <textarea rows={3} value={item.text || item.quote || ""} onChange={(event) => updateEvidence(item.id, { text: event.target.value, sourceType: "founder_edited", reliability: "Founder edited · not independently checked" })} /> : <blockquote>“{item.text || item.quote || item.snippet || item.description || "No quote text available."}”</blockquote>}
+              {item.quoteEligible === false ? <p className="cf-cost-caption">{item.text || item.quote || item.snippet || item.description || "No listing details available."}</p> : item.editing ? <textarea rows={3} value={item.text || item.quote || ""} onChange={(event) => updateEvidence(item.id, { text: event.target.value })} /> : <blockquote>“{item.text || item.quote || item.snippet || item.description || "No quote text available."}”</blockquote>}
               <a href={item.sourceUrl || item.url} target="_blank" rel="noreferrer">{item.title || item.sourceUrl || item.url || "Open source"} ↗</a>
-              <div className="cf-evidence-controls"><span>Reliability: {sourceLabel(item)}</span><button type="button" className="cf-edit-link" onClick={() => updateEvidence(item.id, { editing: !item.editing })}>{item.editing ? "Done editing" : "Correct quote"}</button><button type="button" className="cf-edit-link remove" onClick={() => updateEvidence(item.id, { included: false })}>Remove</button></div>
+              {item.quoteEligible === false && <small>This is a platform listing fact, not customer wording. It is excluded from objection analysis.</small>}
+              <div className="cf-evidence-controls"><span>Reliability: {sourceLabel(item)}</span>{item.quoteEligible === false && <button type="button" className="cf-edit-link" onClick={() => updateEvidence(item.id, { editing: true })}>Add a page quote</button>}{item.quoteEligible !== false && <button type="button" className="cf-edit-link" disabled={Boolean(verifyingEvidenceId)} onClick={() => updateEvidence(item.id, { editing: !item.editing })}>{verifyingEvidenceId === item.id ? "Checking page…" : item.editing ? "Check this quote" : "Correct quote"}</button>}<button type="button" className="cf-edit-link remove" onClick={() => updateEvidence(item.id, { removed: true, included: false })}>Remove</button></div>
             </div>
           </article>)}</div>
         </section>;
@@ -600,10 +633,10 @@ function EvidenceView(props) {
       <details className="cf-manual-source" open={manualEvidenceOpen} onToggle={(event) => setManualEvidenceOpen(event.currentTarget.open)}>
         <summary>Add a source quote</summary>
         <form onSubmit={addManualEvidence}>
-          <label className="cf-field"><span>Public source URL</span><input type="url" required value={manualUrl} onChange={(event) => setManualUrl(event.target.value)} placeholder="https://..." /></label>
-          <label className="cf-field"><span>Exact quote from that page</span><textarea required minLength={20} rows={3} value={manualQuote} onChange={(event) => setManualQuote(event.target.value)} placeholder="Copy the words that support the claim. This will be checked against the source text you provide." /></label>
-          <p>Founder-supplied quotes are labelled as unverified. Do not paste names, emails, private messages, or customer rows.</p>
-          <button type="submit" className="cf-button cf-button-quiet">Add quote</button>
+          <label className="cf-field"><span>Public source URL</span><input type="url" required disabled={manualBusy} value={manualUrl} onChange={(event) => setManualUrl(event.target.value)} placeholder="https://..." /></label>
+          <label className="cf-field"><span>Exact quote from that page</span><textarea required minLength={20} maxLength={400} rows={3} disabled={manualBusy} value={manualQuote} onChange={(event) => setManualQuote(event.target.value)} placeholder="Copy an exact passage from the public page. The app checks it against the linked page." /></label>
+          <p>The app fetches this public page and checks the quote before adding it. Personal contact details are removed. Do not paste private messages or customer rows.</p>
+          <button type="submit" className="cf-button cf-button-quiet" disabled={manualBusy}>{manualBusy ? "Checking public page…" : "Check and add quote"}</button>
         </form>
       </details>
       <div className="cf-run-launch-card"><div><span className="cf-small-label">QUICK SIMULATION · {estimate?.estimatedCalls || 0} ESTIMATED MODEL CALLS</span><h2>Reactions run after you approve the evidence.</h2><p>Estimated {money(estimate?.estimatedCostUsd)} · hard run cap {money(config?.budgetLimits?.runUsd)} · daily cap {money(config?.budgetLimits?.dayUsd)}. Final cost is shown in the report.</p></div>
@@ -664,7 +697,7 @@ function ReportView(props) {
         <dl className="rep-facts">
           <div><dt>For</dt><dd>{simulation.input.targetCustomer}</dd></div>
           <div><dt>Price</dt><dd>{simulation.input.proposedPricing || "Unknown"}</dd></div>
-          <div><dt>Evidence</dt><dd>{coverage.items || 0} source items · {coverage.sources || 0} domains</dd></div>
+          <div><dt>Evidence</dt><dd>{coverage.items || 0} quoted source items · {coverage.sources || 0} domains</dd></div>
           <div><dt>Run cost</dt><dd>{money(simulation.budget?.costUsd)} of {money(simulation.budget?.costCapUsd || 2)} cap</dd></div>
           <div><dt>Firecrawl</dt><dd>{simulation.budget?.firecrawlCredits || 0} of {simulation.budget?.limits?.firecrawlRunCredits || 10} run credits</dd></div>
         </dl>
@@ -678,7 +711,7 @@ function ReportView(props) {
       {simulation.evidenceOverride?.recorded && <p className="rep-caveat">Evidence override recorded: this run continued despite insufficient source coverage. The verdict remains “Not enough signal.”</p>}
 
       <section className="rep-section">
-        <h2>Objections with source quotes</h2><p className="rep-note">Each objection shown below has at least one stored source quote. Unsupported claims are omitted.</p>
+        <h2>Objections with source quotes</h2><p className="rep-note">Each objection below is copied from a checked source quote. The reaction count is synthetic; unsupported summaries are omitted.{coverage.excludedWithoutQuotes ? ` ${coverage.excludedWithoutQuotes} listing${coverage.excludedWithoutQuotes === 1 ? " was" : "s were"} kept as context but excluded because no source passage was fetched.` : ""}</p>
         {objectionRows.length ? <div className="cf-objection-list">{objectionRows.slice(0, 5).map((row, index) => <article className="cf-objection" key={`${row.text}-${index}`}>
           <div className="cf-objection-rank">0{index + 1}</div><div><h3>{row.text}</h3><span className="cf-grounding">{row.count} synthetic reactions · {row.evidence?.length || 0} linked source items</span>
             {(row.evidence || []).slice(0, 2).map((citation) => <blockquote key={citation.evidenceId}>“{citation.quote}”<a href={citation.sourceUrl} target="_blank" rel="noreferrer">Source ↗</a></blockquote>)}

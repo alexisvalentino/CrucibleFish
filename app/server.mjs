@@ -8,7 +8,7 @@ import { normalizeOpenAIConfig, openAIWebSearchAvailable, requestOpenAIWebSearch
 import { calculateModelCost, createBudgetGate } from "./lib/budget/gate.mjs";
 import { DEFAULT_JOB_MODELS } from "./lib/budget/model-prices.mjs";
 import { validateStartupInput } from "./lib/brief.mjs";
-import { discoverIntake, DISCOVERY_SYSTEM_PROMPT, buildDiscoveryPrompt, DISCOVERY_SCHEMA } from "./lib/discover.mjs";
+import { discoverIntake, DISCOVERY_SYSTEM_PROMPT, buildDiscoveryPrompt, DISCOVERY_SCHEMA, htmlToText } from "./lib/discover.mjs";
 import { createRunStore } from "./lib/runstore.mjs";
 import { migrateSessionsDir } from "./lib/migrate/v1-to-v2.mjs";
 import { EXAMPLE_KEYS, EXAMPLE_IDS, EXAMPLES, EXAMPLE_VERSION, buildExampleRun, exampleBrief, exampleFor } from "./lib/fixture-run.mjs";
@@ -34,7 +34,9 @@ import { createTapeFetch, tapeFor, tapes, DEMO_TAPE_NOTE } from "./lib/signals/d
 import { actionPlanFor, backfillFindingTicks, detectFindings, FINDINGS_VERSION, humanizeFinding } from "./lib/analyst/findings.mjs";
 import { planTriage, triageSentence } from "./lib/analyst/triage.mjs";
 import { MAX_FILE_BYTES, parseFounderFile } from "./lib/signals/founderfile.mjs";
-import { createGuardedFetch } from "./lib/signals/safety.mjs";
+import { createGuardedFetch, vetUrl } from "./lib/signals/safety.mjs";
+import { safeQuote, scrubText } from "./lib/signals/scrub.mjs";
+import { isPolicyRestrictedSourceUrl } from "./lib/signals/source-policy.mjs";
 import { createAnalyst, localAnswer } from "./lib/analyst/answer.mjs";
 import { runToView, sessionToView } from "./lib/viewmodel.mjs";
 import { applyCustomerDataToPopulation, customerDataFields, customerDataSegments, customerFeatureLabels, validateCustomerSummary } from "./public/customer-data.mjs";
@@ -48,9 +50,26 @@ import { createValidationStore } from "./lib/simulation/validation-store.mjs";
 import { runOfflineDemo } from "./lib/simulation/demo.mjs";
 
 const PUBLIC = path.join(APP_ROOT, "public");
-const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".webp": "image/webp", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".ico": "image/x-icon", ".json": "application/json", ".ttf": "font/ttf", ".txt": "text/plain; charset=utf-8" };
+const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".webp": "image/webp", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".ico": "image/x-icon", ".json": "application/json", ".csv": "text/csv; charset=utf-8", ".ttf": "font/ttf", ".txt": "text/plain; charset=utf-8" };
 const SECURITY = { "x-content-type-options": "nosniff", "referrer-policy": "no-referrer", "content-security-policy": "default-src 'self'; img-src 'self' data: https:; style-src 'self' 'unsafe-inline'; font-src 'self'; script-src 'self'; connect-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'" };
 const clean = (value, max = 500) => String(value || "").trim().slice(0, max);
+const normalizeQuote = (value) => String(value || "").replace(/\s+/g, " ").trim();
+function publicPageText(value, contentType = "") {
+  let source = String(value || "");
+  if (contentType === "text/plain" || contentType === "text/markdown") return source;
+  source = source
+    .replace(/<(noscript|svg|template)\b[^>]*>[\s\S]*?<\/\1>/gi, " ")
+    .replace(/&#(x[\da-f]+|\d+);/gi, (_entity, code) => {
+      const point = code[0].toLowerCase() === "x" ? Number.parseInt(code.slice(1), 16) : Number.parseInt(code, 10);
+      return Number.isInteger(point) && point > 0 && point <= 0x10ffff && !(point >= 0xd800 && point <= 0xdfff) ? String.fromCodePoint(point) : " ";
+    })
+    .replace(/&(?:rsquo|lsquo);/gi, "’")
+    .replace(/&(?:rdquo|ldquo);/gi, "”")
+    .replace(/&ndash;/gi, "–")
+    .replace(/&mdash;/gi, "—")
+    .replace(/&hellip;/gi, "…");
+  return htmlToText(source);
+}
 
 /** Integer config with a real floor and ceiling. Zero is a value, not a missing one. */
 function boundedInt(value, fallback, min, max) {
@@ -195,6 +214,9 @@ export function createAppServer(options = {}) {
   const webSearchRequest = options.webSearchRequest || requestOpenAIWebSearch;
   const firecrawlSearchRequest = options.firecrawlSearchRequest || requestFirecrawlSearch;
   const firecrawlApiKey = options.firecrawlApiKey ?? env("FIRECRAWL_API_KEY");
+  // Short-lived proof for founder-added quotes. Only the URL and safe excerpt
+  // are held; page text is discarded after the source match is checked.
+  const manualQuoteVerifications = new Map();
   const gatedJson = (requestOptions, { runId = `request-${randomUUID()}`, job = "followup" } = {}) => {
     const config = normalizeOpenAIConfig(requestOptions.settings);
     const model = requestOptions.model || config.models[job] || config.model;
@@ -521,6 +543,50 @@ export function createAppServer(options = {}) {
           note: "Public sources only. Review and remove unsupported or off-market results before simulation.",
         });
       }
+      if (route === "/api/v2/evidence/verify-quote" && req.method === "POST") {
+        const body = await readJson(req);
+        const requestedUrl = clean(body.sourceUrl || body.url, 2_000);
+        let sourceUrl;
+        try { sourceUrl = vetUrl(requestedUrl).toString(); }
+        catch (error) { return send(res, 400, { error: error.message || "Enter a valid public http or https URL." }); }
+        if (isPolicyRestrictedSourceUrl(sourceUrl)) {
+          return send(res, 400, { error: "This source is not enabled for automatic page checks. Choose another public page." });
+        }
+        const enteredQuote = normalizeQuote(body.quote);
+        if (enteredQuote.length < 20) return send(res, 400, { error: "Add an exact quote of at least 20 characters." });
+        if (enteredQuote.length > 400) return send(res, 400, { error: "Keep the quote to 400 characters or fewer." });
+        let page;
+        try { page = await signalFetch(sourceUrl); }
+        catch (error) { return send(res, error.status || 422, { error: clean(error.message, 300) || "That public page could not be checked." }); }
+        const pageStatus = Number(page?.status);
+        if (!page || !Number.isFinite(pageStatus) || pageStatus < 200 || pageStatus >= 300) {
+          return send(res, 422, { error: "That page could not be read. Check the public link or choose another source." });
+        }
+        const contentType = String(page.headers?.["content-type"] || page.headers?.["Content-Type"] || "").split(";")[0].trim().toLowerCase();
+        if (contentType && !["text/html", "application/xhtml+xml", "text/plain", "text/markdown"].includes(contentType)) {
+          return send(res, 422, { error: "Choose a public web page or plain-text source." });
+        }
+        const sourceText = scrubText(publicPageText(page.body || "", contentType), { maxLength: 20_000 }).text;
+        const quote = safeQuote(enteredQuote, { maxLength: 400 });
+        if (quote.length < 20 || quote.includes("[content withheld]")) {
+          return send(res, 400, { error: "Use a source excerpt without personal contact details or instructions to an AI system." });
+        }
+        if (!sourceText.includes(quote)) {
+          return send(res, 422, { error: "That exact quote was not found in the page text we could read. Copy a passage from the linked public page and try again." });
+        }
+        const finalUrl = vetUrl(page.url || sourceUrl).toString();
+        if (isPolicyRestrictedSourceUrl(finalUrl)) return send(res, 400, { error: "This source is not enabled for automatic page checks. Choose another public page." });
+        const verificationId = randomUUID();
+        const now = Date.now();
+        for (const [key, record] of manualQuoteVerifications) if (record.expiresAt <= now) manualQuoteVerifications.delete(key);
+        while (manualQuoteVerifications.size >= 200) manualQuoteVerifications.delete(manualQuoteVerifications.keys().next().value);
+        manualQuoteVerifications.set(verificationId, { sourceUrl: finalUrl, quote, expiresAt: now + 24 * 60 * 60 * 1000 });
+        return send(res, 200, {
+          verificationId, sourceUrl: finalUrl, quote, verified: true,
+          retrievedAt: new Date(now).toISOString(),
+          note: "The quote matched text fetched from this public page. Personal contact details were removed before it was kept.",
+        });
+      }
       if (route === "/api/v2/runs" && req.method === "GET") {
         const rows = await store.listRuns();
         const runsV2 = [];
@@ -562,7 +628,22 @@ export function createAppServer(options = {}) {
           return send(res, 409, { error: "Retry is available only for a failed or cancelled run in this server session." });
         }
         const brief = validateStartupInput(body.brief || retrySource?.request.brief);
-        const evidenceItems = Array.isArray(body.evidence) ? body.evidence.slice(0, 40) : retrySource?.request.evidenceItems || [];
+        const submittedEvidence = Array.isArray(body.evidence) ? body.evidence.slice(0, 40) : retrySource?.request.evidenceItems || [];
+        const evidenceItems = [];
+        for (const raw of submittedEvidence) {
+          const sourceType = String(raw?.sourceType || raw?.source || "");
+          if (/^founder(?:_|-)/i.test(sourceType)) {
+            const verification = manualQuoteVerifications.get(String(raw?.verificationId || ""));
+            let submittedUrl = "";
+            try { submittedUrl = vetUrl(raw?.sourceUrl || raw?.url).toString(); } catch { /* Rejected below with the same recovery message. */ }
+            const submittedQuote = normalizeQuote(raw?.text || raw?.quote || raw?.snippet || raw?.description);
+            if (!verification || verification.expiresAt <= Date.now()
+              || verification.sourceUrl !== submittedUrl || verification.quote !== submittedQuote) {
+              return send(res, 400, { error: "A founder-added quote must still match a recent check of its public source. Add or recheck the source before running." });
+            }
+            evidenceItems.push({ ...raw, sourceUrl: verification.sourceUrl, text: verification.quote, quoteEligible: true, quoteVerified: true });
+          } else evidenceItems.push(raw);
+        }
         const preset = ["quick", "standard", "deep"].includes(body.preset) ? body.preset : retrySource?.request.preset || "quick";
         const plan = resolveSimulationPreset(preset);
         const models = { ...DEFAULT_JOB_MODELS, ...(provider.models || {}) };

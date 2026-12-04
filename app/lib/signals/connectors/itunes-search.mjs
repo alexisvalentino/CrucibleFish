@@ -33,6 +33,8 @@ export function itemFromResult(result, { country }) {
       result.releaseDate ? `released ${String(result.releaseDate).slice(0, 10)}` : "",
       result.currentVersionReleaseDate ? `last updated ${String(result.currentVersionReleaseDate).slice(0, 10)}` : "",
     ].filter(Boolean).join("; ").slice(0, 400),
+    // This is a useful structured listing summary, not customer wording from the page.
+    quoteEligible: false,
     source: "itunes-search",
     proof: { incumbent: result.trackName || "", price: Number.isFinite(price) ? price : null, currency: result.currency || "", country, rating: result.averageUserRating ?? null, ratings: result.userRatingCount ?? null },
     at: result.currentVersionReleaseDate || result.releaseDate || new Date().toISOString(),

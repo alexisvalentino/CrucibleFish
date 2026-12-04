@@ -1,6 +1,6 @@
 // Setup page: a short path first, optional context when the founder has it.
 
-import { CUSTOMER_DATA_MAX_BYTES, customerFeatureLabels, parseCustomerJson, validateCustomerSummary } from "./customer-data.mjs";
+import { CUSTOMER_DATA_MAX_BYTES, customerFeatureLabels, parseCustomerCsv, parseCustomerJson, validateCustomerSummary } from "./customer-data.mjs";
 import {
   CUSTOMER_JSON_DEMO_NOTE,
   PAWSMATCH_CUSTOMER_JSON_DEMO,
@@ -325,7 +325,7 @@ export function initSetup({ onStarted, onStopped, onError }) {
     if (mode !== "customer-data") {
       const status = $("#customerDataStatus");
       status.dataset.state = "";
-      status.textContent = "Choose a file with at least 10 customer rows. Download the example to see the format.";
+      status.textContent = "Choose a CSV or JSON file with at least 10 customer rows. Download a template to see the format.";
     }
     open();
   };
@@ -641,7 +641,7 @@ export function initSetup({ onStarted, onStopped, onError }) {
     }
     if (file.size > CUSTOMER_DATA_MAX_BYTES) {
       status.dataset.state = "error";
-      status.textContent = "That file is over 1 MB. Choose a smaller JSON file.";
+      status.textContent = "That file is over 1 MB. Choose a smaller CSV or JSON file.";
       event.target.value = "";
       renderPlan();
       return;
@@ -651,7 +651,12 @@ export function initSetup({ onStarted, onStopped, onError }) {
     try {
       const content = await file.text();
       if (readToken !== customerFileReadToken) return;
-      const parsed = parseCustomerJson(content, { currentFeatures: customerFeatureLabels(collect().currentPlan) });
+      const currentFeatures = customerFeatureLabels(collect().currentPlan);
+      const parsed = /\.csv$/i.test(file.name)
+        ? parseCustomerCsv(content, { currentFeatures })
+        : /\.json$/i.test(file.name)
+          ? parseCustomerJson(content, { currentFeatures })
+          : (() => { throw new Error("Choose a CSV or JSON file. The CSV template also opens in Excel."); })();
       customerArchetypes = parsed.summary;
       status.dataset.state = "ready";
       status.textContent = `${parsed.summary.recordCount} customer rows summarized. Uses ${parsed.fieldsUsed.join(", ")}. ${parsed.warnings.join(" ")} The original rows stay in this browser.`;
@@ -660,7 +665,7 @@ export function initSetup({ onStarted, onStopped, onError }) {
       if (readToken !== customerFileReadToken) return;
       customerArchetypes = null;
       status.dataset.state = "error";
-      status.textContent = error.message || "That file could not be read. Download the example JSON and try again.";
+      status.textContent = error.message || "That file could not be read. Download a CSV or JSON template and try again.";
       event.target.value = "";
     }
     renderPlan();

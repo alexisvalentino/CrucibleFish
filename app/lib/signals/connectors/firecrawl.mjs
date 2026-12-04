@@ -127,6 +127,9 @@ export function createFirecrawlSearchConnector({ apiKey = "", request = null } =
           url,
           title: clean(row.title, 200) || new URL(url).hostname,
           text,
+          // Search descriptions can be provider metadata; only scraped page text
+          // is eligible to support an exact customer quote.
+          quoteEligible: Boolean(String(row.markdown || "").trim()),
           source: "firecrawl",
           sourceType: sourceTypeForUrl(url),
           at: row.publishedAt || stamp,

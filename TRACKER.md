@@ -13,7 +13,7 @@ new customer-facing UI work begins.
 - [x] Allow a single recorded live provider run as a fixture, with its cost recorded.
 - [x] Put the shared budget gate in place before any swarm or paid-provider path.
 - [x] Compute the verdict from a fixed rules table. The model may write its explanation only.
-- [x] Require a resolvable source quote for every displayed objection; drop unsupported claims.
+- [x] Require each displayed objection to reproduce a complete exact source excerpt; drop paraphrases and unsupported claims.
 - [x] Preserve reusable connectors, fetch guard, scrub and safety modules, run store,
   customer-data import, and report/PDF layout.
 
@@ -179,8 +179,8 @@ new customer-facing UI work begins.
 - [x] Repeating the fixture is stable across the tested seeded replicates or flagged
   when verdicts differ.
 - [x] Measure cost under the US$2 cap on a real provider; record one live run as a fixture.
-- [x] Every displayed objection requires a relevant exact source quote and public URL;
-  unsupported or weakly matched objections are dropped. The offline demo checks this.
+- [x] Every displayed objection is the complete exact excerpt from a public source URL;
+  paraphrases and weakly matched claims are dropped.
 
 **Current milestone status:** mock sensitivity checks pass and the completed live
 fixture `m2-live-20261204-retry-03ca3304` records provider-reported usage: 2,858 tokens
@@ -249,8 +249,8 @@ offline tests. The measured-cost exit check now passes.
 ### Report
 
 - [x] Lead with the rule-based verdict, one-sentence reason, and what could change it.
-- [x] Show up to five supported objections with synthetic persona wording and linked
-  exact source quotes. Do not invent objections to reach a minimum count.
+- [x] Show up to five source excerpts that synthetic personas echoed, each linked to
+  its exact public source quote. Do not paraphrase or invent objections to reach a minimum count.
 - [x] Show price ranges, feature priority, and segment interest.
 - [x] Label evidence coverage and grounding on findings; distinguish synthetic output
   from source evidence and unknown fields.
@@ -340,6 +340,13 @@ offline tests. The measured-cost exit check now passes.
 
 ## Current follow-ups
 
+- [x] **Customer-data templates:** Added an Excel-friendly CSV template and local
+  CSV parser alongside JSON. Both formats keep the existing strict field allowlist,
+  10–10,000 row bounds, browser-side aggregation, consent, and no-raw-row storage.
+- [x] **Evidence quote integrity:** Public quote submissions now fetch the linked
+  page through the existing safety guard and require an exact text match. Edited
+  quotes must be rechecked; generated objections must reproduce the full source
+  excerpt; platform listing summaries are excluded from quote-based analysis.
 - **Historical evidence coverage — blocker for predictive validation:** The exact-URL
   Wayback path is implemented and covered, but the ten-case rerun found no eligible
   captures. Keep the strict cutoffs. Next workday, curate genuinely pre-launch source
@@ -354,6 +361,15 @@ offline tests. The measured-cost exit check now passes.
 
 ## Progress log
 
+- 2026-12-04: Added a downloadable CSV customer-data template, Excel-compatible upload,
+  and semicolon-separated feature-use cells with explicit known-none versus unknown
+  handling. Imported rows remain local; only the existing grouped summary is sent.
+- 2026-12-04: Fixed evidence quote integrity. Manual and edited quotes are checked
+  against the fetched public page, exact excerpts receive short-lived server proof,
+  synthetic objections must copy a full excerpt, and constructed App Store listing
+  summaries cannot be treated as customer quotes. The React bundle built, `npm run
+  check` validated 140 modules, and `git diff --check` passed. The automated test
+  suite was not run for this request.
 - 2026-12-03: User approved the proposed market, provider, UI stack, and budget defaults.
 - 2026-12-03: Created branch `v2`; existing uncommitted user edits were preserved.
 - 2026-12-03: Current saved-run index contains no `UI journey check` entries; no run data was deleted.

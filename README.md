@@ -30,9 +30,19 @@ saved run. A what-if changes one input and creates a sibling version. Real tests
 are logged separately and scored against the frozen prediction.
 
 The verdict is selected by a deterministic rules table: **Go test it**, **Fix
-this first**, **Change the offer**, or **Not enough signal**. Objections without
-a matching source quote are dropped. A founder may explicitly override an
+this first**, **Change the offer**, or **Not enough signal**. The model must
+repeat a complete source excerpt exactly before it can appear as an objection;
+unsupported summaries are dropped. Founder-added quotes are checked against
+the linked public page before use. A founder may explicitly override an
 insufficient evidence gate, but that run remains labeled **Not enough signal**.
+
+The earlier studio at `/studio` also supports a customer-data run. Download its
+CSV template (which opens in Excel) or JSON example, then provide 10–10,000 rows.
+The browser accepts only status, broad age band, broad region, recent activity,
+and optional current-feature use. It sends grouped counts to the app, not the
+source rows. Those counts set the starting mix for computer-made customers;
+later reactions are still simulated and are not a direct analysis of individual
+customer records.
 
 ## Defaults and budgets
 

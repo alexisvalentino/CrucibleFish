@@ -98,6 +98,7 @@ async function archiveOne(item, cutoff, cutoffEnd, fetch) {
     url: snapshotUrl,
     title: clean(item.title, 200) || new URL(original).hostname,
     text,
+    quoteEligible: true,
     source: "internet-archive-wayback",
     sourceType: "historical_archive",
     at: selected.publishedAt,

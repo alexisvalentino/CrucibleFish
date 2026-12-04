@@ -202,6 +202,89 @@ export function parseCustomerJson(text, { currentFeatures = [] } = {}) {
   return summarizeRows(parsed.customers, features);
 }
 
+function parseCsvRows(source) {
+  const rows = [];
+  let row = [];
+  let field = "";
+  let quoted = false;
+  let closedQuote = false;
+  const finishField = () => { row.push(field); field = ""; closedQuote = false; };
+  const finishRow = () => {
+    finishField();
+    if (row.some((value) => value.trim())) rows.push(row);
+    row = [];
+  };
+
+  for (let index = 0; index < source.length; index += 1) {
+    const character = source[index];
+    if (quoted) {
+      if (character === '"' && source[index + 1] === '"') { field += '"'; index += 1; }
+      else if (character === '"') { quoted = false; closedQuote = true; }
+      else field += character;
+      continue;
+    }
+    if (closedQuote && character !== "," && character !== "\r" && character !== "\n" && !/[\t ]/.test(character)) {
+      fail("This CSV has text after a closing quote. Download the template and check the row formatting.");
+    }
+    if (character === '"') {
+      if (field.length || closedQuote) fail("This CSV has a quote in the middle of a field. Use two quotes (\"\") inside a quoted value.");
+      quoted = true;
+    } else if (character === ",") finishField();
+    else if (character === "\r" || character === "\n") {
+      if (character === "\r" && source[index + 1] === "\n") index += 1;
+      finishRow();
+    } else if (!closedQuote) field += character;
+  }
+  if (quoted) fail("This CSV has a field without a closing quote.");
+  if (row.length || field || closedQuote) finishRow();
+  return rows;
+}
+
+/** Parse the spreadsheet-friendly customer template on this device. */
+export function parseCustomerCsv(text, { currentFeatures = [] } = {}) {
+  const source = String(text ?? "").replace(/^\uFEFF/, "");
+  if (!source.trim()) fail("This file is empty. Choose a CSV file with customer rows.");
+  if (new TextEncoder().encode(source).byteLength > CUSTOMER_DATA_MAX_BYTES) fail("Choose a CSV file smaller than 1 MB.");
+  const rows = parseCsvRows(source);
+  if (!rows.length) fail("This CSV has no column headings. Download the template to see the required format.");
+  const headers = rows[0].map((value) => value.trim().toLowerCase());
+  const allowed = new Set(["status", "ageband", "region", "activedayslast30", "featuresused"]);
+  if (headers.some((header) => !header)) fail("Every CSV column needs a heading.");
+  if (new Set(headers).size !== headers.length) fail("This CSV has a duplicate column heading.");
+  const unsupported = headers.find((header) => !allowed.has(header));
+  if (unsupported) fail(`This CSV has an unsupported field “${unsupported}”. Remove names, contact details, IDs, notes, and other fields before using this file.`);
+  if (!headers.includes("status")) fail("The CSV needs a status column. Download the template to see the required format.");
+
+  const customers = rows.slice(1).map((values, index) => {
+    if (values.length > headers.length) fail(`CSV row ${index + 2} has more values than headings.`);
+    const padded = [...values, ...Array(Math.max(0, headers.length - values.length)).fill("")];
+    const row = {};
+    headers.forEach((header, column) => {
+      const value = String(padded[column] ?? "").trim();
+      if (!value) return;
+      if (header === "status" || header === "ageband" || header === "region") {
+        row[header === "ageband" ? "ageBand" : header] = value.toLowerCase();
+      } else if (header === "activedayslast30") {
+        if (!/^\d+$/.test(value)) fail(`activeDaysLast30 on CSV row ${index + 2} must be a whole number from 0 to 30.`);
+        row.activeDaysLast30 = Number(value);
+      } else if (header === "featuresused") {
+        if (/^\(none\)$/i.test(value)) row.featuresUsed = [];
+        else {
+          row.featuresUsed = value.split(";").map((feature) => feature.trim());
+          if (row.featuresUsed.some((feature) => !feature)) fail(`featuresUsed on CSV row ${index + 2} has an empty feature name. Separate exact feature names with semicolons.`);
+        }
+      }
+    });
+    return row;
+  });
+  if (customers.length < CUSTOMER_DATA_MIN_RECORDS) fail(`Add at least ${CUSTOMER_DATA_MIN_RECORDS} customer rows to use this mode.`);
+  if (customers.length > CUSTOMER_DATA_MAX_RECORDS) fail(`This file can include up to ${CUSTOMER_DATA_MAX_RECORDS} customer rows.`);
+  const features = Array.isArray(currentFeatures)
+    ? currentFeatures.map((feature) => String(feature || "").trim()).filter((feature) => feature.length >= 3).slice(0, 5)
+    : [];
+  return summarizeRows(customers, features);
+}
+
 /** Validate the untrusted, already-aggregated request on the server. */
 export function validateCustomerSummary(value, { currentFeatures = null } = {}) {
   record(value, "Customer summary");

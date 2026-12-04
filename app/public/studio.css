@@ -275,6 +275,7 @@
 .studio .run-choice small{font-size:12px;line-height:1.55;color:var(--muted)}
 .studio .customer-data-panel[hidden]{display:none}
 .studio .customer-data-panel .customer-data-template{justify-self:start;text-decoration:none}
+.studio .customer-data-template-actions{display:flex;flex-wrap:wrap;gap:8px}
 .studio .customer-data-status{min-height:1.4em}
 .studio .customer-data-status[data-state="ready"]{color:var(--green)}
 .studio .customer-data-status[data-state="error"]{color:#ffb3b3}
