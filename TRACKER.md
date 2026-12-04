@@ -257,6 +257,12 @@ offline tests. The measured-cost exit check now passes.
 - [x] Generate a real-world test plan with landing-page copy, price test, interview
   script, prototype disclosure, and an explicit unknown pass rule when none was given.
 - [x] Keep one concise limits note and reuse the existing print/PDF report layout.
+- [x] Give saved synthetic customer reactions a visible report section with a clear
+  insufficient-evidence explanation when the evidence gate prevents persona generation.
+- [x] Show a small sample of clearly labeled deterministic mock-persona reactions in
+  the offline demo so the reaction flow can be inspected without paid or network calls.
+- [x] Keep recent completed reports accessible on narrow screens where the workspace
+  rail is hidden, so users can reopen a saved simulation after refresh.
 
 ### Follow-up
 
@@ -431,3 +437,4 @@ offline tests. The measured-cost exit check now passes.
 - 2026-12-04: Committed the Wayback, source-policy, runtime-configuration, regression-test, and backtest follow-up on branch `v2`; `tmp/` remains untracked.
 - 2026-12-04: Fixed the V2 evidence flow so founders can inspect and edit the idea-based search phrase before collection. The query planner now weighs the problem, customer, related features, and workaround; the wider-web query includes the audience, geography, and current workaround; evidence relevance checks include workaround terms. Offline idea comparisons and the UI bundle build passed; no automated tests or live provider calls were run.
 - 2026-12-04: Confirmed Firecrawl is available in the running app configuration, but the V2 flow sends it only when the founder selects the wider-web opt-in. Added per-connector status and result counts to the evidence screen so an empty result identifies which providers ran. No provider search was triggered.
+- 2026-12-04: Ran the local V2 flow end to end with a fictional PawPath QA brief. Wikipedia and Hacker News returned no usable quote sources; App Store listings were correctly excluded from customer-quote evidence; Firecrawl was not selected. After the explicit evidence override, the saved report correctly returned **Not enough signal** at zero cost and with zero provider calls, before persona generation. Added a visible Customer simulation section that renders saved synthetic reactions for evidence-complete runs and explains this evidence-gate outcome for empty runs. Added a narrow-screen saved-report selector after finding that a refresh returned to intake and hid the workspace rail; browser review confirms the PawPath report reopens through it. Added three deterministic mock-persona responses per offline-demo case; browser review confirms the sample responses render. The five-case demo reports zero paid and network calls.

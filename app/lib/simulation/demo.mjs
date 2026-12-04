@@ -116,6 +116,22 @@ export async function runFixture(kind, root) {
 }
 
 function summarize(name, simulation) {
+  const personasById = new Map(simulation.personas.map((persona) => [persona.id, persona]));
+  const customerSample = (simulation.reactions?.[0]?.reactions || []).slice(0, 3).flatMap((reaction) => {
+    const persona = personasById.get(reaction.personaId);
+    if (!persona) return [];
+    const segment = simulation.segments.find((item) => item.id === reaction.segmentId);
+    return [{
+      label: persona.label,
+      segment: segment?.name || "Evidence group",
+      currentWorkaround: persona.currentWorkaround,
+      comprehension: reaction.comprehension,
+      initialWouldTry: reaction.initialWouldTry,
+      wouldTry: reaction.wouldTry,
+      wouldPay: reaction.wouldPay,
+      switchTrigger: reaction.switchTrigger,
+    }];
+  });
   return {
     name,
     verdict: simulation.verdict.label,
@@ -128,6 +144,7 @@ function summarize(name, simulation) {
     behaviorAdjustedPayIntent: simulation.aggregates[0]?.behaviorAdjustedPayIntent ?? null,
     priceFit: simulation.aggregates[0]?.priceFit ?? null,
     sourceDomains: [...new Set(simulation.evidence.map((item) => new URL(item.sourceUrl).hostname))],
+    customerSample,
     objections: (simulation.aggregates[0]?.topObjections || []).map((item) => ({
       text: item.text,
       weightedShare: item.weightedShare,

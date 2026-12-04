@@ -454,6 +454,12 @@ function App() {
     <div className="cf-mobile-nav" aria-label="Main sections">
       {STEPS.map((step, index) => <button type="button" key={step} aria-current={view === ["idea", "evidence", "report", "track"][index] ? "step" : undefined} onClick={() => goTo(["idea", "evidence", "report", "track"][index])}>{step}</button>)}
     </div>
+    {runs.some((row) => row.status === "complete") && <div className="cf-mobile-saved-runs">
+      <label><span>Saved report</span><select aria-label="Open a saved report" value={simulation?.id || ""} onChange={(event) => event.target.value && openSavedRun(event.target.value)}>
+        <option value="">Choose a saved report</option>
+        {runs.filter((row) => row.status === "complete").slice(0, 8).map((row) => <option key={row.id} value={row.id}>{row.startupName || "Untitled idea"} · {row.verdict || "Completed"}</option>)}
+      </select></label>
+    </div>}
     <div className="cf-shell">
       <aside className="cf-rail" aria-label="Workspace">
         <div className="cf-rail-label">Workspace</div>
@@ -735,6 +741,13 @@ function ReportView(props) {
   const isVersion = Boolean(simulation.parentRunId);
   const range = aggregate.priceRange;
   const objectionRows = aggregate.topObjections || [];
+  const reactionReplicate = simulation.reactions?.find((replicate) => replicate.reactions?.length) || null;
+  const personaById = new Map((simulation.personas || []).map((persona) => [persona.id, persona]));
+  const customerRows = (reactionReplicate?.reactions || []).slice(0, 6).map((reaction) => ({
+    reaction,
+    persona: personaById.get(reaction.personaId),
+    segment: simulation.segments?.find((item) => item.id === reaction.segmentId),
+  })).filter((row) => row.persona);
   const updateReal = (key, value) => setRealForm((current) => ({ ...current, [key]: value }));
   const priceRangeLabel = (row) => row?.priceRange ? `${row.priceRange.currency || ""} ${row.priceRange.lower}–${row.priceRange.upper} ${row.priceRange.cadence || ""}` : "No stable range";
   const availableFeatures = String(simulation.input.currentPlan || "").split(/\r?\n|;|•/).map((row) => row.trim()).filter(Boolean);
@@ -760,6 +773,22 @@ function ReportView(props) {
         <p className="cf-what-changes"><strong>What could change this:</strong> {simulation.verdict?.wording?.whatWouldChange || simulation.verdict?.reason || "More source evidence or a real customer test."}</p>
       </section>
       {simulation.evidenceOverride?.recorded && <p className="rep-caveat">Evidence override recorded: this run continued despite insufficient source coverage. The verdict remains “Not enough signal.”</p>}
+
+      <section className="rep-section cf-customer-simulation" aria-labelledby="customer-simulation-title">
+        <div className="cf-block-heading"><div><span className="cf-small-label">SYNTHETIC CUSTOMER REACTIONS{reactionReplicate ? ` · SEED ${reactionReplicate.seed}` : ""}</span><h2 id="customer-simulation-title">Customer simulation</h2></div>{customerRows.length > 0 && <span>Showing {customerRows.length} of {reactionReplicate.reactions.length} saved reactions</span>}</div>
+        <p className="rep-note">These are AI-generated hypotheses from the evidence-backed personas, not interviews, survey answers, or a representative sample. The rule-based verdict uses the saved replicate aggregates; these individual responses help you inspect what went into them.</p>
+        {customerRows.length ? <div className="cf-customer-grid">{customerRows.map(({ reaction, persona, segment }) => <article className="cf-customer-card" key={`${reaction.seed}-${reaction.personaId}`}>
+          <div className="cf-customer-head"><div><strong>{persona.label || persona.id}</strong><span>{segment?.name || reaction.segmentId}</span></div><span className={`cf-reaction-pill cf-reaction-${reaction.wouldTry || "maybe"}`}>Would try: {reaction.wouldTry || "not stated"}</span></div>
+          <dl className="cf-customer-facts">
+            <div><dt>Current workaround</dt><dd>{persona.currentWorkaround || "Not stated"}</dd></div>
+            <div><dt>What they understood</dt><dd>{reaction.comprehension || "Not recorded"}</dd></div>
+            <div><dt>Switch trigger</dt><dd>{reaction.switchTrigger || "Not stated"}</dd></div>
+            <div><dt>Would pay at the offer</dt><dd>{reaction.wouldPay ? "Yes" : "No"} · stated likelihood {formatPct(reaction.payPurchaseProbability)}</dd></div>
+          </dl>
+          {reaction.objectionEvidence?.length > 0 && <blockquote className="cf-customer-quote">“{reaction.objectionEvidence[0].quote}”<a href={reaction.objectionEvidence[0].sourceUrl} target="_blank" rel="noreferrer">Source ↗</a></blockquote>}
+          <small>Persona details are synthetic and linked to {persona.evidenceIds?.length || 0} source item{persona.evidenceIds?.length === 1 ? "" : "s"}.</small>
+        </article>)}</div> : <div className="cf-empty-report"><strong>No synthetic customer reactions were generated.</strong><p>This run had {coverage.items || 0} quoted source items across {coverage.sources || 0} domains, below the evidence gate. It saved the rule-based “Not enough signal” report, but stopped before generating personas or reactions. Add relevant evidence with exact, fetchable customer language and run again; the override saves a report but does not bypass the simulation evidence gate.</p></div>}
+      </section>
 
       <section className="rep-section">
         <h2>Objections with source quotes</h2><p className="rep-note">Each objection below is copied from a checked source quote. The reaction count is synthetic; unsupported summaries are omitted.{coverage.excludedWithoutQuotes ? ` ${coverage.excludedWithoutQuotes} listing${coverage.excludedWithoutQuotes === 1 ? " was" : "s were"} kept as context but excluded because no source passage was fetched.` : ""}</p>
@@ -908,7 +937,20 @@ function DemoView({ demo, loading, startNew }) {
     <div className="cf-page-title-row"><div><h1 id="demo-title">See how different offers move the result.</h1><p>This offline demo uses synthetic evidence and a deterministic mock model. It makes no network or paid calls.</p></div><button type="button" className="cf-button cf-button-quiet" onClick={startNew}>Try your own idea</button></div>
     {loading ? <div className="cf-loading-card" role="status">Running offline mock cases…</div> : demo?.cases?.length ? <>
       <div className="cf-demo-badge">{demo.mode} · paid calls {demo.paidCalls} · network calls {demo.networkCalls}</div>
-      <div className="cf-demo-grid">{demo.cases.map((row) => <article className="cf-demo-card" key={row.name}><span className="cf-small-label">{row.coverage} coverage · {row.evidenceItems} items</span><h2>{row.name}</h2><strong>{row.verdict}</strong><p>{row.reason}</p><dl><div><dt>Try intent</dt><dd>{formatPct(row.behaviorAdjustedTryIntent)}</dd></div><div><dt>Price fit</dt><dd>{formatPct(row.priceFit)}</dd></div></dl></article>)}</div>
+      <div className="cf-demo-grid">{demo.cases.map((row) => <article className="cf-demo-card" key={row.name}>
+        <span className="cf-small-label">{row.coverage} coverage · {row.evidenceItems} items</span><h2>{row.name}</h2><strong>{row.verdict}</strong><p>{row.reason}</p>
+        <dl><div><dt>Try intent</dt><dd>{formatPct(row.behaviorAdjustedTryIntent)}</dd></div><div><dt>Price fit</dt><dd>{formatPct(row.priceFit)}</dd></div></dl>
+        {row.customerSample?.length > 0 && <details className="cf-demo-reactions"><summary>Inspect {row.customerSample.length} mock customer reactions</summary>
+          <p className="cf-demo-reactions-note">These are deterministic mock responses from synthetic personas, not customer research.</p>
+          <div className="cf-demo-reaction-list">{row.customerSample.map((customer, index) => <article key={`${row.name}-${customer.label}-${index}`}>
+            <div><strong>{customer.label}</strong><span>{customer.segment}</span></div>
+            <p><b>Current workaround:</b> {customer.currentWorkaround || "Not stated"}</p>
+            <p><b>Understood:</b> {customer.comprehension || "Not recorded"}</p>
+            <p><b>Try:</b> {customer.initialWouldTry} → {customer.wouldTry} · <b>Pay:</b> {customer.wouldPay ? "yes" : "no"}</p>
+            <p><b>Switch trigger:</b> {customer.switchTrigger || "Not stated"}</p>
+          </article>)}</div>
+        </details>}
+      </article>)}</div>
       <p className="cf-demo-disclaimer">{demo.disclaimer}</p>
     </> : <div className="cf-empty-box">The offline demo could not load. {demo?.error || ""}</div>}
   </section>;
