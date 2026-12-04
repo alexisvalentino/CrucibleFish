@@ -305,11 +305,11 @@ a{color:inherit}
 .cf-feature-rank li{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid #e6ece9;font-size:9px}
 .cf-feature-rank strong{color:#557763;font-size:8px;text-transform:uppercase;letter-spacing:.04em}
 .cf-test-plan{border:1px solid #e3e9e5;background:#fbfcfa;padding:15px}
-.cf-test-kicker{color:#8b9691;font-size:8px;margin:0 0 10px}
+.cf-test-kicker{color:#65716d;font-size:11px;line-height:1.6;margin:0 0 12px}
 .cf-test-copy{padding:12px;background:#fff;border:1px solid #e7ebe7}
 .cf-test-copy>span,.cf-test-grid span{font-size:8px;color:#a06844;font-weight:600;letter-spacing:.1em}
-.cf-test-copy h3{font-size:14px;line-height:1.4;margin:6px 0}
-.cf-test-copy p,.cf-test-grid p{margin:4px 0 0;color:#64716d;font-size:9px;line-height:1.65}
+.cf-test-copy h3{font-size:15px;line-height:1.4;margin:6px 0}
+.cf-test-copy p,.cf-test-grid p{margin:4px 0 0;color:#586660;font-size:11px;line-height:1.6}
 .cf-test-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0}
 .cf-test-grid>div{padding:10px;background:#f4f6f3}
 .cf-test-plan>h3{font-size:10px;margin:13px 0 5px}

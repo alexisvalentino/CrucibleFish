@@ -786,6 +786,16 @@ function ReportView(props) {
       </section>
       {simulation.evidenceOverride?.recorded && <p className="rep-caveat">Evidence override recorded: this run continued despite insufficient source coverage. The verdict remains “Not enough signal.”</p>}
 
+      <section className="rep-section cf-test-plan" aria-labelledby="next-test-title">
+        <div className="cf-block-heading"><div><span className="cf-small-label">YOUR NEXT REAL-WORLD STEP</span><h2 id="next-test-title">Test this with real people</h2></div><span>Draft from your intake</span></div>
+        <p className="cf-test-kicker">Use this draft to resolve: <strong>{simulation.input.decisionQuestion || "Set one decision to resolve before testing."}</strong> It comes from your intake, not from simulated customer reactions. Review it before you use it.</p>
+        <div className="cf-test-copy"><span>OFFER TO SHOW</span><h3>{simulation.testPlan?.landingPageHeadline || simulation.input.oneLinePitch}</h3><p>{simulation.testPlan?.landingPageCopy || simulation.input.oneLinePitch}</p></div>
+        <div className="cf-test-grid"><div><span>PRICE TEST</span><p>{simulation.testPlan?.priceTest || simulation.input.proposedPricing || "Price not set."}</p></div><div><span>WHAT TO RECORD</span><p>Use one time window. Keep exposure, task completion, sign-ups, payments, and interview notes as separate counts.</p></div><div><span>PASS RULE</span><p>{simulation.testPlan?.passRule || simulation.input.realWorldTestRule || "Unknown. Set a measurable threshold before collecting results."}</p></div></div>
+        <h3>Interview prompts</h3>
+        {simulation.testPlan?.interviewScript?.length ? <ol>{simulation.testPlan.interviewScript.map((line, index) => <li key={index}>{line}</li>)}</ol> : <p className="rep-note">No interview prompts were saved. Add a customer task and audience in the intake to draft them.</p>}
+        <p className="rep-caveat">{simulation.testPlan?.prototypeDisclosure || "Label prototypes clearly and do not imply a product exists when it does not."}</p>
+      </section>
+
       <section className="rep-section cf-customer-simulation" aria-labelledby="customer-simulation-title">
         <div className="cf-block-heading"><div><span className="cf-small-label">SYNTHETIC CUSTOMER REACTIONS{reactionReplicate ? ` · SEED ${reactionReplicate.seed}` : ""}</span><h2 id="customer-simulation-title">Customer simulation</h2></div>{customerRows.length > 0 && <span>Showing {customerRows.length} of {reactionReplicate.reactions.length} saved reactions</span>}</div>
         <p className="rep-note">These are AI-generated hypotheses from the evidence-backed personas, not interviews, survey answers, or a representative sample. The rule-based verdict uses the saved replicate aggregates; these individual responses help you inspect what went into them.</p>
@@ -828,14 +838,6 @@ function ReportView(props) {
       <section className="rep-section cf-report-two-col">
         <div><h2>Indicative price range</h2>{range ? <div className="cf-price-range"><strong>{range.currency} {range.lower}–{range.upper}</strong><span>{range.cadence || "period not set"}</span><p>{range.method}</p></div> : <p className="rep-note">No stable stated price range was available. That is not a zero-price recommendation.</p>}</div>
         <div><h2>Feature priority</h2>{aggregate.features?.length ? <ol className="cf-feature-rank">{aggregate.features.slice(0, 5).map((row) => <li key={row.feature}><span>{row.feature}</span><strong>{row.recommendation || "review"}</strong></li>)}</ol> : <p className="rep-note">No feature ranking was produced. Add at least two concrete current features to compare.</p>}</div>
-      </section>
-
-      <section className="rep-section cf-test-plan">
-        <h2>Next test with real people</h2><p className="cf-test-kicker">Draft from the founder's intake · not a prediction</p>
-        <div className="cf-test-copy"><span>LANDING PAGE</span><h3>{simulation.testPlan?.landingPageHeadline || simulation.input.oneLinePitch}</h3><p>{simulation.testPlan?.landingPageCopy || simulation.input.oneLinePitch}</p></div>
-        <div className="cf-test-grid"><div><span>PRICE TEST</span><p>{simulation.testPlan?.priceTest || simulation.input.proposedPricing || "Price not set."}</p></div><div><span>PASS RULE</span><p>{simulation.testPlan?.passRule || simulation.input.realWorldTestRule || "Unknown. Set a measurable threshold before collecting results."}</p></div></div>
-        <h3>Interview prompts</h3><ol>{(simulation.testPlan?.interviewScript || []).map((line, index) => <li key={index}>{line}</li>)}</ol>
-        <p className="rep-caveat">{simulation.testPlan?.prototypeDisclosure || "Label prototypes clearly and do not imply a product exists when it does not."}</p>
       </section>
 
       {isVersion && original && <section className="rep-section cf-version-compare">

@@ -1,9 +1,10 @@
 # CrucibleFish
 
-CrucibleFish is a local research workbench for founders deciding what to test
-next. The v2 flow collects public evidence, lets the founder review it, runs one
-budgeted simulation, and saves a fixed report with version history and later
-real-world outcomes.
+CrucibleFish is a local founder experimentation workbench. It helps a founder
+turn a product decision and available evidence into a concrete test with real
+people, then record what happened. Source-backed public research and synthetic
+customer reactions support that work; they are hypotheses, not customer proof
+or a reliable forecast.
 
 This is a research aid, not a sales forecast. Synthetic personas are not
 interviews, public posts are not a representative sample, and unsupported
@@ -25,9 +26,10 @@ are stored under `data/`.
 
 The app guides the founder through the idea, customer, alternative, price,
 features, and decision; collects and reviews evidence; shows a pre-run estimate
-and cap; then produces a versioned report. Follow-up answers retrieve only the
-saved run. A what-if changes one input and creates a sibling version. Real tests
-are logged separately and scored against the frozen prediction.
+and cap; then produces a versioned report with a real-world test plan before
+the synthetic customer reactions. Follow-up answers retrieve only the saved
+run. A what-if changes one input and creates a sibling version. Real tests are
+logged separately and scored against the frozen prediction.
 
 The verdict is selected by a deterministic rules table: **Go test it**, **Fix
 this first**, **Change the offer**, or **Not enough signal**. The model must

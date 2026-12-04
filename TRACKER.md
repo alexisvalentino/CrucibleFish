@@ -1,8 +1,62 @@
 # CrucibleFish v2 tracker
 
-This is the single work list for the v2 build. Complete milestones in order and
-record the exit check before moving on. Milestones 2 and 3 must pass before any
-new customer-facing UI work begins.
+The completed v2 build history and exit checks remain below. New product work
+follows the founder experiment workbench milestones first, one milestone at a
+time.
+
+## Current product direction — 2026-12-04
+
+CrucibleFish helps a founder turn a product decision and the evidence they have
+into a concrete test with real people, then record what happened. Source-backed
+public research and the synthetic simulation support that workflow; neither is
+presented as customer proof or a reliable forecast. Keep the exact-quote rules,
+visible assumptions, fixed verdict table, run history, and outcome record.
+
+### Milestone A — Put the real-world test first
+
+- [x] Show the founder's decision, proposed test, measure, and pass rule directly
+  after the rules-based result.
+- [x] Put synthetic reactions and price/feature scenarios after the test plan and
+  label them as hypotheses.
+- [x] Keep the existing real-result record linked to the frozen prediction.
+- **Exit check:** passed; a founder can see what to test next before reading simulated
+  reactions; an unset pass rule stays visibly unset.
+
+### Milestone B — Organize founder evidence
+
+- [ ] Support anonymized founder-supplied interview notes and customer evidence
+  alongside public sources, without requiring a public URL for a private interview.
+- [ ] Preserve source/date/context and exact quote; mark whether each item
+  supports, contradicts, or does not answer the decision.
+- [ ] Keep personal identifiers and private message dumps out of the default
+  import; review the existing CSV/JSON customer template before expanding it.
+- **Exit check:** every surfaced claim points to its source or is labeled as an
+  assumption, and the UI shows evidence that disagrees as clearly as evidence
+  that supports.
+
+### Milestone C — Close the experiment loop
+
+- [ ] Tie the proposed test to a measurable outcome, denominator, date window,
+  and prewritten pass rule.
+- [ ] Make it easy to record the source and aggregate result when the test ends.
+- [ ] Preserve the original prediction and show the actual outcome beside it.
+- **Exit check:** a founder can move from decision to test plan to recorded
+  outcome without treating a simulation as a real result.
+
+### Milestone D — Test the product with founders
+
+- [ ] Put the evidence-to-test workflow in front of a small set of founders and
+  observe whether they can use it to choose and run a real test.
+- [ ] Record what they understood, what they ignored, whether they completed a
+  test, and whether they returned with an outcome.
+- [ ] Decide from those observations whether the synthetic simulation deserves
+  further investment or should remain a small supporting feature.
+- **Exit check:** document the observed result and make an explicit continue,
+  narrow, or stop decision before expanding the simulator.
+
+**Active milestone:** B — organize founder-supplied evidence. Milestone A passed:
+the app bundle built successfully and the saved report visibly places the real
+test brief before synthetic reactions.
 
 ## Builder rules
 
@@ -17,14 +71,13 @@ new customer-facing UI work begins.
 - [x] Preserve reusable connectors, fetch guard, scrub and safety modules, run store,
   customer-data import, and report/PDF layout.
 
-## Current status — 2026-12-04
+## Previous implementation status — 2026-12-04
 
 - [x] Intake now keeps the current question in a continuous conversation, with prior answers and the live summary still editable.
 - [x] Firecrawl opt-in is visible beside the search action. The UI reports 10 credits/run, 50/day, and 1,000/month; the old 10/day and 30/month defaults migrate to the new ceilings. Lower custom caps remain supported.
 - [x] Live provider path confirmed. Two Firecrawl searches returned five pages each. The first extraction kept 3 items across 3 sources and 4 exact quotes, but only 2 pain findings; the evidence gate stopped before persona and reaction generation. The second search mostly returned unrelated or company-authored pages, not direct target-customer accounts.
 - [x] Offline demo still shows five distinct mocked cases with 0 paid calls and 0 network calls.
-- [ ] Evidence-quality blocker: collect at least 3 relevant, source-backed customer pain findings across at least 2 domains before live personas can run. Do not use the override to imply a simulation happened.
-- Current ledger: Firecrawl 21/50 credits today and 21/1,000 this month; OpenAI US$0.1414976/US$6 today and US$0.1414976/US$60 this month. The app is left on the second live source list for review.
+- [x] Live web research connected, but did not consistently return enough relevant customer evidence to pass the persona gate. Keep this as an unresolved limitation of public-source simulation, not the sole measure of product value.
 
 ## 0. Decisions and setup
 
@@ -449,3 +502,4 @@ offline tests. The measured-cost exit check now passes.
 - 2026-12-04: Ran the local V2 flow end to end with a fictional PawPath QA brief. Wikipedia and Hacker News returned no usable quote sources; App Store listings were correctly excluded from customer-quote evidence; Firecrawl was not selected. After the explicit evidence override, the saved report correctly returned **Not enough signal** at zero cost and with zero provider calls, before persona generation. Added a visible Customer simulation section that renders saved synthetic reactions for evidence-complete runs and explains this evidence-gate outcome for empty runs. Added a narrow-screen saved-report selector after finding that a refresh returned to intake and hid the workspace rail; browser review confirms the PawPath report reopens through it. Added three deterministic mock-persona responses per offline-demo case; browser review confirms the sample responses render. The five-case demo reports zero paid and network calls.
 - 2026-12-04: Reworked intake into a continuous chat-style question loop, moved the Firecrawl opt-in next to the search button, and made empty/catalog-only searches report that they produced no quote-eligible pages. Updated Firecrawl hard ceilings to 10/run, 50/day, and 1,000/month in the API, simulator, backtest runner, example config, and product docs. The running config confirms those limits; the prior 10/day and 30/month defaults are upgraded without editing `.env`.
 - 2026-12-04: Live PawPath QA used two Firecrawl searches (5 pages each; 21 total credits including the prior 7-credit smoke search). The first extraction produced 4 exact quoted findings from 3 sources, but only 2 qualifying pain findings, so the evidence gate stopped before personas and synthetic reactions. The second search returned mostly unrelated or company-authored material. No override was used. Current ledger remains under cap at 21/50 daily and 21/1,000 monthly Firecrawl credits, and US$0.1414976/US$6 daily OpenAI spend. The user-facing browser is left on the returned-source list; this is an evidence-quality blocker, not a Firecrawl connectivity failure.
+- 2026-12-04: Product direction reset to a founder experiment workbench. Milestone A moved the founder's decision, real-world test draft, measures, pass rule, and interview prompts directly after the rules-based result; synthetic reactions follow as hypotheses. Updated the README and active tracker. `npm run build:validation` and `git diff --check` pass; the saved PawPath report was reviewed in the local browser. No automated tests or live provider calls were run. Narrow-screen visual review remains for a browser with viewport controls.
