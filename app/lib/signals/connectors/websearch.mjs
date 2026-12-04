@@ -80,7 +80,7 @@ export function createSearchAdapter({ provider = "null", apiKey = "", request = 
         })).filter((item) => item.url && item.text && !isPolicyRestrictedSourceUrl(item.url));
         return { ok: true, items, note: items.length ? "" : "The provider returned nothing for that query." };
       } catch (error) {
-        if (error?.code === "BUDGET_EXCEEDED") throw error;
+        if (String(error?.code || "").startsWith("BUDGET_")) throw error;
         return { ok: false, items: [], note: String(error.message || error) };
       }
     },

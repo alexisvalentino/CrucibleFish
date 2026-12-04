@@ -52,6 +52,16 @@ test("setup copy says what the run can and cannot tell a founder", () => {
   assert.deepEqual(decisionFocusRequirements("pivot"), { current: "Required for this choice", future: "Required for this choice", task: "Required for this choice" });
 });
 
+test("v2 shows the wider-web cost and caps before an explicit Firecrawl opt-in", () => {
+  const validation = fs.readFileSync(new URL("../public/validation.jsx", import.meta.url), "utf8");
+  assert.match(validation, /checked=\{includeWiderSearch\}/);
+  assert.match(validation, /Up to \{config\.firecrawlSearchCredits\} credits for a new search/);
+  assert.match(validation, /firecrawlRunCredits\}\/run/);
+  assert.match(validation, /firecrawlDayCredits\}\/day/);
+  assert.match(validation, /firecrawlMonthCredits\}\/month/);
+  assert.match(validation, /budgetRunId: scope/);
+});
+
 // ── the smallest DOM the renderers need ────────────────────────────────────
 
 function makeNode(tag) {

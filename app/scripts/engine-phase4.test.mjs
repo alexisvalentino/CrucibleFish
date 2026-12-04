@@ -203,7 +203,7 @@ test("composed posts are written in a second call and cannot move anyone", async
   assert.equal(engine.events.filter((event) => event.type === "agent.state_changed").length, 0, "composing moves nobody");
 });
 
-test("a composer with no budget left leaves the template in place and says it degraded", async () => {
+test("a composer that would exceed the call ceiling stops the run without fallback output", async () => {
   const { population, graph, brief } = world({ count: 6 });
   for (const agent of population.agents) agent.state.stage = "active";
   const engine = createEngine({ population, graph, brief, seed: 8 });
@@ -213,12 +213,11 @@ test("a composer with no budget left leaves the template in place and says it de
     return { decisions: body.customers.map((customer) => ({ id: customer.id, action: "ignore", propensity: 0.1, reason: "quiet", postKind: "praise", postText: "template line" })) };
   };
   const policy = createModelPolicy({ requestJson, model: "test-model", batchSize: 20, ceiling: 1, composePosts: true });
-  await runTicks(engine, { fromTick: 0, toTick: 0, policy });
+  await assert.rejects(() => runTicks(engine, { fromTick: 0, toTick: 0, policy }), (error) => error.code === "CALL_BUDGET");
 
   assert.equal(policy.calls, 1, "the one available call went on decisions");
-  assert.equal(policy.degraded, true);
-  const posts = engine.events.filter((event) => event.type === "post.created");
-  assert.ok(posts.every((post) => post.payload.text === "template line"));
+  assert.equal(policy.degraded, false);
+  assert.equal(engine.events.filter((event) => event.type === "post.created").length, 0, "an incomplete capped tick is not committed");
 });
 
 // ── the summary still agrees with the log ───────────────────────────────────—

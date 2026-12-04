@@ -22,15 +22,20 @@ version; real results are stored separately and may create a recalibrated versio
 | UI stack | React, already in the repository |
 | Per-run OpenAI cap | US$2 |
 | Aggregate OpenAI guardrails | US$6/day and US$60/month, configurable |
-| Firecrawl | 10 credits/run and 30 credits/month, configurable |
+| Firecrawl | 10 credits/run, 10 credits/UTC day, and 30 credits/month, configurable |
 
-The OpenAI prices above are standard synchronous token rates checked on 2026-12-03:
+The OpenAI prices above are standard synchronous token rates checked on 2026-12-04:
 GPT-6 Luna is US$0.10 input / US$0.50 output per million tokens; GPT-6.2 Sol is
 US$2 input / US$10 output. OpenAI web search adds US$10 per 1,000 calls plus model
 tokens. Firecrawl search costs 2 credits per 10 results, then 1 credit per page when
 full Markdown is scraped. Firecrawl lists 1,000 free credits per month; the app's
 30-credit limit is a product guardrail, not a provider-plan limit. Recheck provider
 prices before release because they can change.
+
+The v2 intake offers Firecrawl only as an explicit checkbox before source collection.
+It shows the maximum 5-result query estimate (7 credits), the run/day/month caps, and
+uses the same budget-run ID through evidence search and simulation. Search results are
+cached by query and location; a cache hit does not spend credits.
 
 - [OpenAI API pricing](https://developers.openai.com/api/docs/pricing)
 - [GPT-6 Luna model](https://developers.openai.com/api/docs/models/gpt-6-luna)
@@ -93,8 +98,8 @@ at least one real source quote.
 
 The public connectors are limited by both their source-specific rate gate and guarded
 fetch. Apple Search is capped at 20 requests/minute; Hacker News and Wikimedia are
-app-capped at 30/minute; Firecrawl is capped at 10/minute and also uses the spend and
-credit gate; optional OpenAI web search is app-capped at 10/minute and uses the OpenAI
+app-capped at 30/minute; Firecrawl is capped at 10/minute and also uses the per-run,
+per-day, and monthly credit gate; optional OpenAI web search is app-capped at 10/minute and uses the OpenAI
 budget gate. The OpenAI provider's actual RPM/TPM limits vary by project and model, so
 the app's cap does not replace provider limits. A provider rejection is shown as a
 failed or degraded source.
@@ -115,7 +120,7 @@ Rate limits and access rules should be rechecked before release:
 - [Wikimedia API rate limits](https://www.mediawiki.org/wiki/Wikimedia_APIs/Rate_limits)
   require a meaningful contact-bearing User-Agent and observing server backoff.
 - [Firecrawl rate limits](https://docs.firecrawl.dev/rate-limits) vary by plan;
-  the app also applies its own 10/minute and credit caps.
+  the app also applies its own 10/minute, 10/day, 10/run, and 30/month credit caps.
 - [OpenAI API rate limits](https://developers.openai.com/api/docs/guides/rate-limits)
   are assigned by organization/project/model.
 - Automated crawling is disabled for [Google services](https://policies.google.com/terms),

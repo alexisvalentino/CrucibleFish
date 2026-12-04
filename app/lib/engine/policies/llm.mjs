@@ -123,9 +123,7 @@ export function createModelPolicy({ requestJson, settings = {}, model, batchSize
       const runBatch = async (batch) => {
         if (usingRules) { await applyRules(batch); return; }
         if (ceiling !== null && policy.calls >= ceiling) {
-          activateRuleFallback("AI request limit reached; simple rules finished the run");
-          await applyRules(batch);
-          return;
+          throw callBudgetError(ceiling);
         }
         const payload = batch.map((agent) => line(agent, tick, engine));
         const brief = engine?.brief || {};
@@ -157,10 +155,8 @@ export function createModelPolicy({ requestJson, settings = {}, model, batchSize
           });
         } catch (error) {
           if (isCancellation(error, signal)) throw error;
-          if (error?.code === "BUDGET_EXCEEDED") throw error;
-          activateRuleFallback(error.code === "CALL_BUDGET"
-            ? "AI request limit reached; simple rules finished the run"
-            : "AI service unavailable; simple rules finished the run");
+          if (isBudgetStop(error)) throw error;
+          activateRuleFallback("AI service unavailable; simple rules finished the run");
           await applyRules(batch);
           return;
         }
@@ -240,11 +236,11 @@ export function createModelPolicy({ requestJson, settings = {}, model, batchSize
   async function composeFor(decisions, agents, tick, engine) {
     const speakers = agents.filter((agent) => decisions.get(agent.id)?.post);
     if (!speakers.length) return;
-    if (ceiling !== null && policy.calls >= ceiling) { markDegraded("AI request limit reached; simple messages kept"); return; }
     const queue = [];
     for (let index = 0; index < speakers.length; index += batchSize) queue.push(speakers.slice(index, index + batchSize));
     const room = ceiling === null ? Number.POSITIVE_INFINITY : Math.max(0, ceiling - policy.calls);
-    for (const batch of queue.slice(0, Number.isFinite(room) ? room : queue.length)) {
+    if (queue.length > room) throw callBudgetError(ceiling);
+    for (const batch of queue) {
       policy.calls += 1;
       policy.batches += 1;
       const brief = engine?.brief || {};
@@ -269,10 +265,8 @@ export function createModelPolicy({ requestJson, settings = {}, model, batchSize
         });
       } catch (error) {
         if (isCancellation(error, signal)) throw error;
-        if (error?.code === "BUDGET_EXCEEDED") throw error;
-        markDegraded(error.code === "CALL_BUDGET"
-          ? "AI request limit reached; simple messages kept"
-          : "AI message writing unavailable; simple messages kept");
+        if (isBudgetStop(error)) throw error;
+        markDegraded("AI message writing unavailable; simple messages kept");
         return;
       }
       const byId = new Map(batch.map((agent) => [agent.id, agent]));
@@ -291,4 +285,16 @@ export function createModelPolicy({ requestJson, settings = {}, model, batchSize
 
 function isCancellation(error, signal) {
   return Boolean(signal?.aborted || error?.name === "AbortError" || error?.code === "ABORT_ERR" || error?.code === "ERR_CANCELED");
+}
+
+function isBudgetStop(error) {
+  const code = String(error?.code || "");
+  return code === "CALL_BUDGET" || code.startsWith("BUDGET_");
+}
+
+function callBudgetError(ceiling) {
+  const error = new Error(`The AI request ceiling of ${ceiling} calls was reached. This run stopped without fallback output.`);
+  error.code = "CALL_BUDGET";
+  error.status = 429;
+  return error;
 }

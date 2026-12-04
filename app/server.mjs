@@ -40,6 +40,7 @@ import { runToView, sessionToView } from "./lib/viewmodel.mjs";
 import { applyCustomerDataToPopulation, customerDataFields, customerDataSegments, customerFeatureLabels, validateCustomerSummary } from "./public/customer-data.mjs";
 import { runSimulation, estimateSimulationCost } from "./lib/simulation/run.mjs";
 import { resolveSimulationPreset } from "./lib/simulation/presets.mjs";
+import { estimatedFirecrawlCredits } from "./lib/simulation/sources.mjs";
 import { reactPersonas, aggregateReplicate } from "./lib/simulation/reactions.mjs";
 import { decideVerdict } from "./lib/simulation/verdict.mjs";
 import { applyWhatIf, compareWhatIf, validateRealResult, scoreRealResult, updatedWithRealData, answerFromSavedSimulation } from "./lib/simulation/lifecycle.mjs";
@@ -127,6 +128,7 @@ function configuredBudgetLimits() {
     monthUsd: number("OPENAI_MONTHLY_CAP_USD", 60),
     runTokens: number("OPENAI_RUN_TOKEN_CAP", 5_000_000),
     firecrawlRunCredits: number("FIRECRAWL_RUN_CREDIT_CAP", 10),
+    firecrawlDayCredits: number("FIRECRAWL_DAILY_CREDIT_CAP", 10),
     firecrawlMonthCredits: number("FIRECRAWL_MONTHLY_CREDIT_CAP", 30),
     requestsPerMinute: number("OPENAI_REQUESTS_PER_MINUTE", 30),
     firecrawlRequestsPerMinute: number("FIRECRAWL_REQUESTS_PER_MINUTE", 10),
@@ -469,7 +471,12 @@ export function createAppServer(options = {}) {
           preset,
           ...estimateSimulationCost({ budgetGate, models, preset, expectedEvidence: resolveSimulationPreset(preset).evidenceCap, segments: 6 }),
         }));
-        return send(res, 200, { providerReady: Boolean(provider.apiKey) || Boolean(options.requestJson), models, budgetLimits: budgetGate.limits, presets });
+        return send(res, 200, {
+          providerReady: Boolean(provider.apiKey) || Boolean(options.requestJson),
+          hasFirecrawlKey: Boolean(firecrawlApiKey),
+          firecrawlSearchCredits: estimatedFirecrawlCredits([{ limit: 5 }]),
+          models, budgetLimits: budgetGate.limits, presets,
+        });
       }
       if (route === "/api/v2/demo" && req.method === "GET") {
         return send(res, 200, await runOfflineDemo());
@@ -491,10 +498,26 @@ export function createAppServer(options = {}) {
         const body = await readJson(req);
         const brief = validateStartupInput(body.brief);
         const plan = buildQueryPlan(brief);
-        const outcome = await collectForBrief({ brief, plan, fetch: signalFetch, store: null, connectors: connectorsForBrief(brief), connectorRateGate });
+        const includeWiderSearch = body.includeWiderSearch === true;
+        if (includeWiderSearch && !firecrawlApiKey) return send(res, 503, { error: "Wider-web search is unavailable because Firecrawl is not configured on this server." });
+        const suppliedScope = clean(body.budgetRunId, 80);
+        const budgetRunId = validId(suppliedScope) ? suppliedScope : `research-${randomUUID()}`;
+        const firecrawlConnector = includeWiderSearch ? createFirecrawlSearchConnector({
+          apiKey: firecrawlApiKey,
+          request: async ({ apiKey, query, limit, location, country }) => {
+            const cacheKey = `firecrawl-search:v1:${country}:${location}:${query}`;
+            const cached = await evidence.cached(cacheKey, () => gatedFirecrawlSearch({ apiKey, query, limit, location, country, runId: budgetRunId }));
+            return cached.value;
+          },
+        }) : null;
+        const outcome = await collectForBrief({
+          brief, plan, fetch: signalFetch, store: null,
+          connectors: connectorsForBrief(brief, { firecrawl: firecrawlConnector }), connectorRateGate,
+        });
         return send(res, 200, {
           plan: outcome.plan, sources: outcome.sources, series: outcome.series,
           items: outcome.items.map((item) => ({ ...item, reliability: item.reliability || item.tier || "community" })),
+          budgetRunId,
           note: "Public sources only. Review and remove unsupported or off-market results before simulation.",
         });
       }
@@ -545,7 +568,8 @@ export function createAppServer(options = {}) {
         const models = { ...DEFAULT_JOB_MODELS, ...(provider.models || {}) };
         const estimate = estimateSimulationCost({ budgetGate, models, preset, expectedEvidence: plan.evidenceCap, segments: 6 });
         if (estimate.estimatedCostUsd === null) return send(res, 400, { error: `No price row exists for ${estimate.unpricedModel}.` });
-        const budgetRunId = retrySource?.budgetRunId || `budget-${Date.now()}-${randomUUID().slice(0, 8)}`;
+        const suppliedBudgetRunId = clean(body.budgetRunId, 80);
+        const budgetRunId = retrySource?.budgetRunId || (validId(suppliedBudgetRunId) ? suppliedBudgetRunId : `budget-${Date.now()}-${randomUUID().slice(0, 8)}`);
         const priorBudget = retrySource ? await budgetGate.summary(budgetRunId) : null;
         if ((priorBudget?.costUsd || 0) + estimate.estimatedCostUsd > budgetGate.limits.runUsd) return send(res, 429, { error: `The retry plus prior usage is estimated at US$${Number((priorBudget?.costUsd || 0) + estimate.estimatedCostUsd).toFixed(4)}, above the US$${budgetGate.limits.runUsd} run cap.` });
         const id = `sim-${Date.now()}-${randomUUID().slice(0, 8)}`;

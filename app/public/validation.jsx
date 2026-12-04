@@ -85,6 +85,8 @@ function App() {
   const [passAnswer, setPassAnswer] = useState("");
   const [chat, setChat] = useState([{ role: "assistant", text: "Let’s get the idea clear before looking for evidence." }]);
   const [unknowns, setUnknowns] = useState([]);
+  const [includeWiderSearch, setIncludeWiderSearch] = useState(false);
+  const [budgetRunId, setBudgetRunId] = useState("");
   const [intakeDone, setIntakeDone] = useState(false);
   const [editingKey, setEditingKey] = useState("");
   const [items, setItems] = useState([]);
@@ -197,7 +199,10 @@ function App() {
   const collectEvidence = async () => {
     setError(""); setBusy(true); setView("evidence"); setReview(null);
     try {
-      const response = await jsonRequest("/api/v2/evidence", "POST", { brief });
+      const scope = budgetRunId || `research-${globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`}`;
+      setBudgetRunId(scope);
+      const response = await jsonRequest("/api/v2/evidence", "POST", { brief, includeWiderSearch, budgetRunId: scope });
+      if (response.budgetRunId) setBudgetRunId(response.budgetRunId);
       const rows = (response.items || []).map((item, index) => ({ ...item, id: item.id || `source-${index + 1}`, included: true, originalText: item.text || item.quote || "" }));
       setItems(rows); setSeries(response.series || []); setReview(null);
       if (!rows.length) setError("The public connectors found no usable pages. Add a public source link and an exact quote, or review the empty result before choosing whether to override.");
@@ -257,7 +262,7 @@ function App() {
     setBusy(true); setError(""); setReview(null); setProgress({ status: "starting", phases: {} }); setView("progress");
     try {
       const previousRun = retryOf || (["error", "cancelled"].includes(progress?.status) ? runId : "");
-      const payload = { brief, evidence: selectedItems.map(({ included, originalText, ...item }) => item), series, preset: "quick", ...(previousRun ? { retryOf: previousRun } : {}) };
+      const payload = { brief, evidence: selectedItems.map(({ included, originalText, ...item }) => item), series, preset: "quick", ...(budgetRunId ? { budgetRunId } : {}), ...(previousRun ? { retryOf: previousRun } : {}) };
       const response = await jsonRequest("/api/v2/runs", "POST", payload);
       setRunId(response.id); await pollRun(response.id);
     } catch (cause) { setError(cause.message); setBusy(false); setView("evidence"); }
@@ -368,7 +373,7 @@ function App() {
   const startNew = () => {
     setBrief(EMPTY_BRIEF); setQuestionIndex(0); setAnswer(""); setTaskAnswer(""); setFeatureAnswer(""); setPassAnswer("");
     setChat([{ role: "assistant", text: "Let’s get the idea clear before looking for evidence." }]);
-    setUnknowns([]); setIntakeDone(false); setItems([]); setReview(null); setSimulation(null); setOriginal(null); setRunId(""); setError(""); setView("idea");
+    setUnknowns([]); setIncludeWiderSearch(false); setBudgetRunId(""); setIntakeDone(false); setItems([]); setReview(null); setSimulation(null); setOriginal(null); setRunId(""); setError(""); setView("idea");
   };
 
   const goTo = (name) => {
@@ -422,7 +427,8 @@ function App() {
           taskAnswer={taskAnswer} setTaskAnswer={setTaskAnswer} featureAnswer={featureAnswer} setFeatureAnswer={setFeatureAnswer}
           passAnswer={passAnswer} setPassAnswer={setPassAnswer} submit={submitIntakeAnswer} markUnknown={markUnknown}
           intakeDone={intakeDone} questionCount={intakeQuestions.length} unknowns={unknowns} setBriefField={setBriefField} editingKey={editingKey} setEditingKey={setEditingKey}
-          onEdit={editField} startEvidence={collectEvidence} busy={busy}
+          onEdit={editField} startEvidence={collectEvidence} busy={busy} config={config}
+          includeWiderSearch={includeWiderSearch} setIncludeWiderSearch={setIncludeWiderSearch}
         />}
         {view === "evidence" && <EvidenceView
           brief={brief} items={items} updateEvidence={updateEvidence} addManualEvidence={addManualEvidence}
@@ -451,7 +457,8 @@ function App() {
 
 function IntakeView(props) {
   const { brief, question, questionIndex, questionCount, chat, answer, setAnswer, taskAnswer, setTaskAnswer, featureAnswer, setFeatureAnswer,
-    passAnswer, setPassAnswer, submit, markUnknown, intakeDone, unknowns, editingKey, setEditingKey, onEdit, startEvidence, busy } = props;
+    passAnswer, setPassAnswer, submit, markUnknown, intakeDone, unknowns, editingKey, setEditingKey, onEdit, startEvidence, busy,
+    config, includeWiderSearch, setIncludeWiderSearch } = props;
   const maxChars = question?.features ? 2000 : question?.decision ? 500 : question?.key === "oneLinePitch" ? 800 : 300;
   return <section className="cf-page cf-intake" aria-labelledby="intake-title">
     <div className="cf-eyebrow"><span>01</span> IDEA INTAKE <span className="cf-eyebrow-line" /></div>
@@ -476,6 +483,7 @@ function IntakeView(props) {
           </> : <label className="cf-field"><span>{question.label}</span>{question.key === "oneLinePitch" ? <textarea value={answer} onChange={(event) => setAnswer(event.target.value)} rows={3} maxLength={maxChars} placeholder={question.hint} /> : <input autoComplete="off" value={answer} onChange={(event) => setAnswer(event.target.value)} maxLength={maxChars} placeholder={question.hint} />}</label>}
           <div className="cf-answer-actions">{question.optional && <button type="button" className="cf-text-button" onClick={markUnknown}>I don’t know yet</button>}<button type="submit" className="cf-button cf-button-primary">{questionIndex === questionCount - 1 ? "Finish intake" : "Continue"}<span aria-hidden="true">→</span></button></div>
         </form>}
+        {intakeDone && config?.hasFirecrawlKey && <label className="cf-credit-opt-in"><input type="checkbox" checked={includeWiderSearch} onChange={(event) => setIncludeWiderSearch(event.target.checked)} /><span><strong>Include wider-web search with Firecrawl</strong><small>Optional. Up to {config.firecrawlSearchCredits} credits for a new search; caps are {config.budgetLimits.firecrawlRunCredits}/run, {config.budgetLimits.firecrawlDayCredits}/day, and {config.budgetLimits.firecrawlMonthCredits}/month. Cached results use no new credits.</small></span></label>}
         {intakeDone && <div className="cf-finish-intake"><div><span className="cf-checkmark">✓</span><strong>Intake is ready to review</strong><p>Unknown fields stay unknown. Nothing in this summary is treated as customer evidence.</p></div><button type="button" className="cf-button cf-button-primary" onClick={startEvidence} disabled={busy}>{busy ? "Collecting public sources…" : "Find public evidence"}<span aria-hidden="true">→</span></button></div>}
       </section>
       <aside className="cf-summary-card" aria-label="Editable idea summary">
@@ -658,6 +666,7 @@ function ReportView(props) {
           <div><dt>Price</dt><dd>{simulation.input.proposedPricing || "Unknown"}</dd></div>
           <div><dt>Evidence</dt><dd>{coverage.items || 0} source items · {coverage.sources || 0} domains</dd></div>
           <div><dt>Run cost</dt><dd>{money(simulation.budget?.costUsd)} of {money(simulation.budget?.costCapUsd || 2)} cap</dd></div>
+          <div><dt>Firecrawl</dt><dd>{simulation.budget?.firecrawlCredits || 0} of {simulation.budget?.limits?.firecrawlRunCredits || 10} run credits</dd></div>
         </dl>
       </header>
 

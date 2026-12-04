@@ -1,5 +1,5 @@
 // Standard synchronous text-token rates in USD per million tokens.
-// Edit this table when the provider or job model changes. Checked 2026-12-03.
+// Edit this table when the provider or job model changes. Checked 2026-12-04.
 // Sources: https://developers.openai.com/api/docs/pricing
 export const MODEL_PRICE_TABLE = Object.freeze({
   "gpt-6-luna": Object.freeze({ inputUsdPerMillion: 0.10, cachedInputUsdPerMillion: 0.01, outputUsdPerMillion: 0.50 }),

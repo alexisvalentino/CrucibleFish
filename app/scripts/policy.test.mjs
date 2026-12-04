@@ -173,17 +173,16 @@ test("a post is only kept for an agent who could actually post", async () => {
   assert.equal(decisions[1].post, null, "an aware customer may not");
 });
 
-test("the call ceiling is honoured and reported once per tick", async () => {
+test("the call ceiling stops the run instead of finishing it with rules", async () => {
   const engine = world({ count: 20 });
   const { requestJson, calls } = stubProvider({ action: "ignore" });
   const policy = createModelPolicy({ requestJson, model: "test-model", batchSize: 5, ceiling: 4 });
-  await runTicks(engine, { fromTick: 0, toTick: 2, policy });
+  await assert.rejects(() => runTicks(engine, { fromTick: 0, toTick: 2, policy }), (error) => error.code === "CALL_BUDGET");
 
   assert.ok(calls.length <= 4, `ceiling must not be exceeded, saw ${calls.length}`);
   const degraded = engine.events.filter((event) => event.type === "policy.degraded");
-  assert.ok(degraded.length >= 1, "the log says the budget ran out");
-  assert.equal(degraded[0].payload.reason, "AI request limit reached; simple rules finished the run");
-  assert.equal(degraded[0].payload.ceiling, 4);
+  assert.equal(degraded.length, 0, "a capped AI run must not produce rule-based output");
+  assert.equal(policy.degradedReason, null);
 });
 
 test("budget exhaustion stops the model policy instead of returning rule-based decisions", async () => {
@@ -199,7 +198,22 @@ test("budget exhaustion stops the model policy instead of returning rule-based d
   assert.equal(policy.degradedReason, null, "budget exhaustion does not activate simple-rule fallback");
 });
 
-test("provider retries count against the hard AI request ceiling", async () => {
+for (const code of ["BUDGET_LOCKED", "BUDGET_LEDGER_UNREADABLE"]) {
+  test(`${code} stops the model policy instead of returning rule-based decisions`, async () => {
+    const engine = world({ count: 5 });
+    const policy = createModelPolicy({
+      model: "test-model",
+      requestJson: async () => { const error = new Error("The shared provider budget is unavailable."); error.code = code; throw error; },
+    });
+    await assert.rejects(
+      () => policy.decide({ tick: 0, engine, agents: engine.agents, feed: new Map(), rng: engine.policyRng }),
+      (error) => error.code === code,
+    );
+    assert.equal(policy.degradedReason, null, "an unavailable budget gate must not activate simple-rule fallback");
+  });
+}
+
+test("provider retries count against the hard AI request ceiling and stop the run", async () => {
   const engine = world({ count: 5 });
   const policy = createModelPolicy({
     model: "test-model",
@@ -209,10 +223,12 @@ test("provider retries count against the hard AI request ceiling", async () => {
       throw new Error("the retry should not reach the provider");
     },
   });
-  const decisions = await policy.decide({ tick: 1, engine, agents: engine.agents, feed: new Map(), rng: engine.policyRng });
+  await assert.rejects(
+    () => policy.decide({ tick: 1, engine, agents: engine.agents, feed: new Map(), rng: engine.policyRng }),
+    (error) => error.code === "CALL_BUDGET",
+  );
   assert.equal(policy.calls, 1, "a retry cannot spend beyond the configured ceiling");
-  assert.equal(policy.degradedReason, "AI request limit reached; simple rules finished the run");
-  assert.ok(decisions.every((decision) => typeof decision.reason === "string" && decision.reason.length), "rule-based decisions fill the missing AI answer");
+  assert.equal(policy.degradedReason, null, "a capped retry cannot activate simple-rule fallback");
 });
 
 test("the hybrid policy spends its budget on the most connected agents", async () => {

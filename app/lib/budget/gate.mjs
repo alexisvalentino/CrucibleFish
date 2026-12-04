@@ -9,6 +9,7 @@ export const DEFAULT_BUDGET_LIMITS = Object.freeze({
   monthUsd: 60,
   runTokens: 5_000_000,
   firecrawlRunCredits: 10,
+  firecrawlDayCredits: 10,
   firecrawlMonthCredits: 30,
   requestsPerMinute: 30,
   firecrawlRequestsPerMinute: 10,
@@ -194,6 +195,8 @@ export function createBudgetGate({
       ledger.months[row.month].openaiUsd = round(ledger.months[row.month].openaiUsd + (Number(row.reservedUsd) || 0));
     } else if (row.provider === "firecrawl") {
       run.firecrawlCredits += Number(row.reservedCredits) || 0;
+      ledger.days[row.day] ||= { openaiUsd: 0, firecrawlCredits: 0 };
+      ledger.days[row.day].firecrawlCredits = round((Number(ledger.days[row.day].firecrawlCredits) || 0) + (Number(row.reservedCredits) || 0));
       ledger.months[row.month] ||= { openaiUsd: 0, firecrawlCredits: 0 };
       ledger.months[row.month].firecrawlCredits += Number(row.reservedCredits) || 0;
     }
@@ -223,6 +226,8 @@ export function createBudgetGate({
     const dayReservedUsd = otherReserved("reservedUsd", (entry) => entry.provider === "openai" && entry.day === day);
     const monthUsd = Number(ledger.months[month]?.openaiUsd) || 0;
     const monthReservedUsd = otherReserved("reservedUsd", (entry) => entry.provider === "openai" && entry.month === month);
+    const dayCredits = Number(ledger.days[day]?.firecrawlCredits) || 0;
+    const dayReservedCredits = otherReserved("reservedCredits", (entry) => entry.provider === "firecrawl" && entry.day === day);
     const monthCredits = Number(ledger.months[month]?.firecrawlCredits) || 0;
     const monthReservedCredits = otherReserved("reservedCredits", (entry) => entry.provider === "firecrawl" && entry.month === month);
     const runReservedCredits = otherReserved("reservedCredits", (entry) => entry.runId === row.runId && entry.provider === "firecrawl");
@@ -236,6 +241,7 @@ export function createBudgetGate({
       if (run.totalTokens + runReservedTokens + row.reservedTokens > safeNumber(limits.runTokens, DEFAULT_BUDGET_LIMITS.runTokens)) return `This request would exceed the ${limits.runTokens.toLocaleString()} token per-run OpenAI cap. No provider call was made.`;
     } else if (row.provider === "firecrawl") {
       if (run.firecrawlCredits + runReservedCredits + row.reservedCredits > safeNumber(limits.firecrawlRunCredits, DEFAULT_BUDGET_LIMITS.firecrawlRunCredits)) return `This request would exceed the ${limits.firecrawlRunCredits}-credit per-run Firecrawl cap. No provider call was made.`;
+      if (dayCredits + dayReservedCredits + row.reservedCredits > safeNumber(limits.firecrawlDayCredits, DEFAULT_BUDGET_LIMITS.firecrawlDayCredits)) return `This request would exceed the daily Firecrawl cap of ${limits.firecrawlDayCredits} credits. No provider call was made.`;
       if (monthCredits + monthReservedCredits + row.reservedCredits > safeNumber(limits.firecrawlMonthCredits, DEFAULT_BUDGET_LIMITS.firecrawlMonthCredits)) return `This request would exceed the monthly Firecrawl cap of ${limits.firecrawlMonthCredits} credits. No provider call was made.`;
     }
     return "";
@@ -255,8 +261,10 @@ export function createBudgetGate({
       if (monthly > safeNumber(limits.monthUsd, DEFAULT_BUDGET_LIMITS.monthUsd) + 1e-12) return `The US$${limits.monthUsd} monthly OpenAI cap was exceeded by reported usage.`;
       if (run.totalTokens > safeNumber(limits.runTokens, DEFAULT_BUDGET_LIMITS.runTokens)) return `The ${limits.runTokens.toLocaleString()} token per-run OpenAI cap was exceeded by reported usage.`;
     } else if (provider === "firecrawl") {
+      const daily = Number(ledger.days[day]?.firecrawlCredits) || 0;
       const monthly = Number(ledger.months[month]?.firecrawlCredits) || 0;
       if (run.firecrawlCredits > safeNumber(limits.firecrawlRunCredits, DEFAULT_BUDGET_LIMITS.firecrawlRunCredits)) return `The ${limits.firecrawlRunCredits}-credit per-run Firecrawl cap was exceeded.`;
+      if (daily > safeNumber(limits.firecrawlDayCredits, DEFAULT_BUDGET_LIMITS.firecrawlDayCredits)) return `The daily Firecrawl cap of ${limits.firecrawlDayCredits} credits was exceeded.`;
       if (monthly > safeNumber(limits.firecrawlMonthCredits, DEFAULT_BUDGET_LIMITS.firecrawlMonthCredits)) return `The monthly Firecrawl cap of ${limits.firecrawlMonthCredits} credits was exceeded.`;
     }
     return "";
@@ -390,7 +398,9 @@ export function createBudgetGate({
         ledger.months[parts.month].openaiUsd = round(ledger.months[parts.month].openaiUsd + actualCost);
       }
       if (provider === "firecrawl" && sent) {
+        ledger.days[parts.day] ||= { openaiUsd: 0, firecrawlCredits: 0 };
         ledger.months[parts.month] ||= { openaiUsd: 0, firecrawlCredits: 0 };
+        ledger.days[parts.day].firecrawlCredits = round((Number(ledger.days[parts.day].firecrawlCredits) || 0) + actualCredits);
         ledger.months[parts.month].firecrawlCredits += actualCredits;
       }
       settlementViolation = settledLimitViolation(id, provider, parts);
@@ -415,6 +425,7 @@ export function createBudgetGate({
           runUsd: limits.runUsd, dayUsd: limits.dayUsd, monthUsd: limits.monthUsd,
           runTokens: limits.runTokens,
           firecrawlRunCredits: limits.firecrawlRunCredits,
+          firecrawlDayCredits: limits.firecrawlDayCredits,
           firecrawlMonthCredits: limits.firecrawlMonthCredits,
         },
       };

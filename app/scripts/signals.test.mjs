@@ -12,6 +12,7 @@ import { buildQueryPlan, countryFrom, editQueryPlan, termsFrom } from "../lib/si
 import { collectForBrief, collectSignals, connectorQuery, connectorsForBrief } from "../lib/signals/collect.mjs";
 import { runConnector } from "../lib/signals/connectors/contract.mjs";
 import { createConnectorRateGate } from "../lib/signals/connectors/rate-gate.mjs";
+import { createSearchAdapter } from "../lib/signals/connectors/websearch.mjs";
 import * as wikimedia from "../lib/signals/connectors/wikimedia.mjs";
 import * as itunes from "../lib/signals/connectors/itunes-search.mjs";
 import * as hackernews from "../lib/signals/connectors/hackernews.mjs";
@@ -182,6 +183,26 @@ test("connector rate gate enforces declared per-minute limits and serializes req
   ]);
   assert.deepEqual(starts, [0, 60_000]);
   assert.deepEqual(waits, [60_000]);
+});
+
+test("connector boundaries propagate budget-ledger failures instead of degrading them to missing sources", async () => {
+  for (const code of ["BUDGET_LOCKED", "BUDGET_LEDGER_UNREADABLE"]) {
+    const connector = {
+      meta: { id: "paid-fixture", tier: "B" },
+      async collect() { const error = new Error("Shared budget ledger is unavailable."); error.code = code; throw error; },
+    };
+    await assert.rejects(() => runConnector(connector, {}, { fetch: async () => ({ status: 200, body: "" }) }), (error) => error.code === code);
+  }
+});
+
+test("OpenAI web search propagates budget-ledger failures instead of reporting no results", async () => {
+  for (const code of ["BUDGET_LOCKED", "BUDGET_LEDGER_UNREADABLE"]) {
+    const adapter = createSearchAdapter({
+      provider: "openai-web-search", apiKey: "your_api_key_here",
+      request: async () => { const error = new Error("Shared budget ledger is unavailable."); error.code = code; throw error; },
+    });
+    await assert.rejects(() => adapter.search("pet health app"), (error) => error.code === code);
+  }
 });
 
 // ── P2-04/P2-05 · connectors against recorded fixtures ─────────────────────

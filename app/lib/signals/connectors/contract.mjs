@@ -23,7 +23,7 @@ export function failedStatus(error, { note = "" } = {}) {
   return { ok: false, fetched: 0, skipped: 0, note: note || String(error?.message || error || "unavailable") };
 }
 
-/** Runs one connector safely, turning a throw into a degraded status row. */
+/** Runs a connector safely; ordinary source failures degrade, budget failures stop. */
 export async function runConnector(mod, query, context) {
   validateConnector(mod);
   try {
@@ -42,7 +42,7 @@ export async function runConnector(mod, query, context) {
       status: result?.status || okStatus(0),
     };
   } catch (error) {
-    if (error?.code === "BUDGET_EXCEEDED") throw error;
+    if (String(error?.code || "").startsWith("BUDGET_")) throw error;
     return { id: mod.meta.id, tier: mod.meta.tier, items: [], series: [], status: failedStatus(error) };
   }
 }

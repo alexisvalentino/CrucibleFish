@@ -978,6 +978,36 @@ test("a provider failure preserves attempted requests and finishes with simple r
   assert.equal(manifest.status, "complete");
 });
 
+test("an unavailable budget gate stops a legacy AI run without a rule-based verdict", async (t) => {
+  const providerCalls = [];
+  const { base, runsDir } = await fixture(t, {
+    requestJson: async () => { providerCalls.push(1); return { decisions: [] }; },
+    budgetGate: {
+      limits: { runUsd: 2, firecrawlRunCredits: 10 },
+      estimate: () => 0,
+      execute: async () => { const error = new Error("The shared budget ledger is locked."); error.code = "BUDGET_LOCKED"; throw error; },
+      summary: async () => ({ calls: 0, promptTokens: 0, completionTokens: 0, totalTokens: 0, costUsd: 0, estimatedCostUsd: 0, firecrawlCredits: 0, costSource: "none", byModel: {} }),
+    },
+  });
+  const started = await fetch(base + "/api/runs", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      brief: { startupName: "Budget Gate Co", oneLinePitch: "A sufficiently long pitch for the validator.", targetCustomer: "Small shops" },
+      settings: { apiKey: "your_api_key_here" },
+      config: { ticks: 2, agents: 10, policy: "llm", decisionBatch: 10, ceiling: 8 },
+    }),
+  });
+  const { id } = await started.json();
+  const view = await waitForRun(base, id);
+  assert.equal(view.status, "error", "the run must stop instead of presenting fallback output as a completed AI result");
+  assert.match(view.error, /budget ledger is locked/i);
+  assert.equal(view.degradedTicks, 0);
+  const manifest = JSON.parse(fs.readFileSync(path.join(runsDir, id, "manifest.json"), "utf8"));
+  assert.equal(manifest.status, "error");
+  assert.equal(providerCalls.length, 0, "the budget gate rejected the request before contacting the provider");
+  assert.equal(manifest.usage.costUsd, 0);
+});
+
 test("a zero ceiling means no provider call at all, and the run says it was degraded", async (t) => {
   const providerCalls = [];
   const { base, runsDir } = await fixture(t, {
@@ -995,12 +1025,14 @@ test("a zero ceiling means no provider call at all, and the run says it was degr
   });
   const { id } = await started.json();
   const view = await waitForRun(base, id);
-  assert.equal(view.status, "complete");
+  assert.equal(view.status, "error", "a zero AI call ceiling must not finish with simple-rule output");
+  assert.match(view.error, /ceiling/i);
   assert.equal(providerCalls.length, 0, "a zero ceiling must not spend");
-  assert.ok(view.degradedTicks >= 1, "the run says it was degraded rather than pretending it thought");
+  assert.equal(view.degradedTicks, 0, "a capped run must not be presented as degraded-but-complete");
   const manifest = JSON.parse(fs.readFileSync(path.join(runsDir, id, "manifest.json"), "utf8"));
   assert.equal(manifest.config.callCeiling, 0, "zero must survive the config round trip, not become a default");
   assert.equal(manifest.usage.calls, 0);
+  assert.equal(manifest.status, "error");
 });
 
 

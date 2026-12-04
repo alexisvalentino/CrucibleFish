@@ -25,14 +25,14 @@ new customer-facing UI work begins.
   swarm reactions, and follow-up; GPT-6.2 Sol for clustering and report wording.
 - [x] Set a US$2 hard cap per run. Proposed configurable aggregate guards: US$6/day
   and US$60/month.
-- [x] Firecrawl cap: 30 credits/month and 10 credits/run. Treat the cap as an app
+- [x] Firecrawl cap: 30 credits/month, 10/day, and 10/run. Treat the cap as an app
   guard even though Firecrawl currently lists a larger free allowance.
 - [x] UI stack: React, already present in the project. Do not build it before milestones 2–3 pass.
 - [x] Create the `v2` branch and keep `main` as the current baseline.
 - [x] Write and keep a one-page product spec: flow, four verdicts, versioning, and scope.
 - [x] Review provider and scraper budgets after the measured run: the US$2 run cap
   remains ample; the run used no Firecrawl credits. Firecrawl stays at 10 credits/run
-  and 30/month.
+  and 30/month, with a 10-credit daily limit.
 - [x] Keep provider keys in runtime configuration only; no key values are in the repo
   or saved run fixture. Secret values are not inspected or copied into project files.
 
@@ -57,7 +57,7 @@ new customer-facing UI work begins.
 ### 2.0 Budget and provider gate — build first
 
 - [x] Route the v2 simulator's OpenAI and Firecrawl requests through one shared budget gate.
-- [x] Enforce per-run dollars, tokens, Firecrawl credits, daily/monthly spend, rate
+- [x] Enforce per-run dollars, tokens, Firecrawl credits, daily/monthly spend and daily Firecrawl credits, rate
   limits, and concurrency. Stop with a clear error; never fall back to a verdict.
 - [x] Count retries against the same budget and rate limit.
 - [x] Add an editable model price table and calculate cost from provider token usage.
@@ -224,6 +224,8 @@ offline tests. The measured-cost exit check now passes.
   recorded override is used. An override still produces **Not enough signal**.
 - [x] Show editable evidence-derived segments and their linked quotes.
 - [x] Show estimate, cap, and cost before enabling “Run simulation.”
+- [x] Offer wider-web Firecrawl search only by explicit opt-in; show its credit estimate
+  and run/day/month caps before searching, and share one budget scope with simulation.
 
 ### Progress
 
@@ -318,7 +320,7 @@ offline tests. The measured-cost exit check now passes.
 
 ### Milestone 8 exit check
 
-- [x] `npm test` passes: 407 passed, 1 skipped, 0 failed. `npm run check` validates
+- [x] `npm test` passes: 415 passed, 1 skipped, 0 failed (416 total). `npm run check` validates
   138 JavaScript modules; the offline demo reports zero paid/network calls; browser
   smoke checks pass at mobile width with no overflow or new console errors; and
   `git diff --check` passes. The commit is recorded in the progress log.
@@ -383,3 +385,8 @@ offline tests. The measured-cost exit check now passes.
 - 2026-12-04: Surfaced dated Wikimedia topic-attention series in evidence review and added retrieval of an individual persona's saved synthetic response without another model call. Both are bounded by stored sources/reactions and keep the synthetic-data label visible.
 - 2026-12-04: Browser QA caught and fixed a stale `QUESTIONS` reference that stopped the intake render. Final verification: `npm test` 407 passed / 1 skipped / 0 failed; `npm run check` 138 modules; five-case offline demo 0 paid calls / 0 network calls; mobile intake, demo, and report have no horizontal overflow or new console errors; keyboard traversal reaches the skip link and controls. `npm run build:validation` and `git diff --check` pass.
 - 2026-12-04: Committed the completed v2 implementation and QA as `7fe7031` on branch `v2`; scratch data under `tmp/` remains uncommitted.
+- 2026-12-04: Completion audit found the retained legacy AI policy could finish with rule output when its request ceiling was reached, and budget-ledger lock/read failures could be downgraded to provider/source failures. Those stop conditions now fail the run without a fallback verdict; Firecrawl cap/ledger errors also propagate through connector boundaries. New regression tests reproduced both paths before the fixes.
+- 2026-12-04: Added the missing Firecrawl daily credit cap (10 by default), alongside 10/run and 30/month. The v2 UI now offers wider-web search only by explicit opt-in, shows the 7-credit estimate and caps first, reuses a shared budget scope, and reports Firecrawl usage. API tests use a mocked Firecrawl response and verify cached searches do not spend again. No live paid call was made.
+- 2026-12-04: Rechecked the current OpenAI model catalog and pricing: GPT-6 Luna remains US$0.10/US$0.50 and GPT-6.2 Sol US$2/US$10 per million input/output tokens; `model-prices.mjs` records the check date.
+- 2026-12-04: Completion audit closed two fail-open budget paths: legacy model policy and Firecrawl/source connectors now stop on call-cap or unreadable/locked budget-ledger errors. Added a UTC daily Firecrawl credit cap of 10 alongside 10/run and 30/month; v2 offers Firecrawl only by explicit opt-in, shows the estimate and limits before collection, shares a run budget scope, and reports actual credit use. Mocked API coverage verifies no call before opt-in and no extra charge on cache hits.
+- 2026-12-04: Final verification after the audit changes: `npm test` 415 passed / 1 skipped / 0 failed (416 total); `npm run check` validates 138 modules; `npm run build:validation` succeeds; the five-case offline demo reports 0 paid / 0 network calls; and `git diff --check` passes. Fresh browser smoke after restarting the server shows the intake and all five distinct demo outcomes. `/api/v2/config` reports the approved USD caps and provider readiness; Firecrawl is not configured in this process, so its opt-in control is correctly unavailable. No further live provider call was made.

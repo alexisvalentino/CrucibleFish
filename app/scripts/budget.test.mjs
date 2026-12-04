@@ -98,6 +98,29 @@ test("Firecrawl credits enforce both run and monthly limits", async (t) => {
   assert.equal((await gate.summary("run-a")).firecrawlCredits, 4);
 });
 
+test("daily Firecrawl credits apply across runs and reset on the next UTC day", async (t) => {
+  const ledgerPath = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "cf-budget-")), "ledger.json");
+  t.after(() => fs.rmSync(path.dirname(ledgerPath), { recursive: true, force: true }));
+  let current = "2026-12-03T23:59:00.000Z";
+  const gate = createBudgetGate({
+    ledgerPath, prices, now: () => new Date(current),
+    limits: { firecrawlRunCredits: 10, firecrawlDayCredits: 5, firecrawlMonthCredits: 30 },
+  });
+  const request = async ({ onRequestStart }) => { await onRequestStart(); return { ok: true }; };
+  await gate.execute({ provider: "firecrawl", runId: "fire-day-1", firecrawlCredits: 4, request });
+  let sent = false;
+  await assert.rejects(() => gate.execute({
+    provider: "firecrawl", runId: "fire-day-2", firecrawlCredits: 2,
+    request: async (hooks) => { sent = true; return request(hooks); },
+  }), (error) => error.code === "BUDGET_EXCEEDED" && /daily Firecrawl/i.test(error.message));
+  assert.equal(sent, false, "the daily credit limit is checked before a provider request");
+  current = "2026-12-04T00:00:00.000Z";
+  await gate.execute({ provider: "firecrawl", runId: "fire-day-3", firecrawlCredits: 2, request });
+  const summary = await gate.summary("fire-day-3");
+  assert.equal(summary.firecrawlCredits, 2);
+  assert.equal(summary.limits.firecrawlDayCredits, 5);
+});
+
 test("daily OpenAI spend applies across separate run ids", async (t) => {
   const ledgerPath = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "cf-budget-")), "ledger.json");
   t.after(() => fs.rmSync(path.dirname(ledgerPath), { recursive: true, force: true }));

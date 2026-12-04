@@ -109,3 +109,50 @@ test("v2 API runs offline through review, report, follow-up, what-if, real resul
   assert.equal(overridden.body.simulation.evidenceOverride.recorded, true);
   await new Promise((resolve) => server.close(resolve));
 });
+
+test("v2 evidence uses paid Firecrawl only after opt-in and keeps its credits on the simulation budget", async (t) => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "cf-v2-firecrawl-"));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  let firecrawlCalls = 0;
+  const server = createAppServer({
+    runsDir: path.join(root, "runs"), sessionsDir: path.join(root, "sessions"),
+    evidenceDir: path.join(root, "evidence"), validationDir: path.join(root, "validation"),
+    firecrawlApiKey: "your_firecrawl_key_here",
+    signalFetch: async () => { throw new Error("The API test must not access the network."); },
+    firecrawlSearchRequest: async ({ onRequestStart, limit }) => {
+      firecrawlCalls += 1;
+      await onRequestStart();
+      return { results: [{
+        title: "Budget meal planning discussion",
+        url: "https://allowed.example/meal-plans",
+        markdown: "Families say weekly meal planning is hard when food prices change.",
+        publishedAt: "2025-01-02",
+      }], credits: 1, requestedLimit: limit };
+    },
+  });
+  const base = await listen(server);
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+
+  const config = await json(`${base}/api/v2/config`);
+  assert.equal(config.body.hasFirecrawlKey, true);
+  assert.equal(config.body.firecrawlSearchCredits, 7);
+  assert.equal(config.body.budgetLimits.firecrawlDayCredits, 10);
+  assert.equal(config.body.budgetLimits.firecrawlMonthCredits, 30);
+
+  const brief = inputFor("strong");
+  const free = await json(`${base}/api/v2/evidence`, "POST", { brief, budgetRunId: "research-v2-test" });
+  assert.equal(free.status, 200);
+  assert.equal(firecrawlCalls, 0, "paid search is off unless the user opts in");
+
+  const paid = await json(`${base}/api/v2/evidence`, "POST", { brief, includeWiderSearch: true, budgetRunId: "research-v2-test" });
+  assert.equal(paid.status, 200);
+  assert.equal(paid.body.budgetRunId, "research-v2-test");
+  assert.ok(paid.body.items.some((item) => item.source === "firecrawl"));
+  assert.equal(firecrawlCalls, 1);
+  const repeated = await json(`${base}/api/v2/evidence`, "POST", { brief, includeWiderSearch: true, budgetRunId: "research-v2-test" });
+  assert.equal(repeated.status, 200);
+  assert.equal(firecrawlCalls, 1, "cached search results do not spend again for a retry or what-if");
+  const ledger = JSON.parse(await fs.readFile(path.join(root, "runs", "budget-ledger.json"), "utf8"));
+  assert.equal(ledger.runs["research-v2-test"].firecrawlCredits, 1);
+  await new Promise((resolve) => server.close(resolve));
+});
