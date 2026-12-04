@@ -2,6 +2,7 @@
 // collection continues to work when this provider is not configured.
 
 import { isPolicyRestrictedSourceUrl, RESTRICTED_AUTOMATED_SOURCE_DOMAINS } from "../source-policy.mjs";
+import { scrubText } from "../scrub.mjs";
 
 export const RESTRICTED_WEB_DOMAINS = RESTRICTED_AUTOMATED_SOURCE_DOMAINS;
 
@@ -119,7 +120,7 @@ export function createFirecrawlSearchConnector({ apiKey = "", request = null } =
       const rows = Array.isArray(response?.results) ? response.results : [];
       const items = rows.map((row) => {
         const url = publicUrl(row.url);
-        const text = clean(row.markdown || row.description, 1_000);
+        const text = scrubText(clean(row.markdown || row.description, 1_000), { maxLength: 1_000 }).text;
         if (!url || !text) return null;
         return {
           tier: "press",

@@ -4,6 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { validateStartupInput } from "../lib/brief.mjs";
+import { env as appEnv } from "../lib/env.mjs";
 import { runBacktestBatch } from "../lib/simulation/backtest-runner.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -57,19 +58,27 @@ async function verifyM2Gate(runId) {
 }
 
 function cappedEnv(name, cap) {
-  const value = Number(process.env[name]);
+  const value = Number(process.env[name] || appEnv(name));
   return Number.isFinite(value) && value >= 0 ? String(Math.min(value, cap)) : String(cap);
 }
 
-function simulationEnvironment() {
-  if (!String(process.env.OPENAI_API_KEY || "").trim()) throw new Error("Set OPENAI_API_KEY in the process environment. The runner does not load .env files.");
+function configuredValue(name) {
+  return String(process.env[name] || appEnv(name) || "").trim();
+}
+
+export function simulationEnvironment() {
+  const apiKey = configuredValue("OPENAI_API_KEY");
+  if (!apiKey) throw new Error("Set OPENAI_API_KEY in runtime configuration before starting the backtest.");
   return {
     ...process.env,
+    OPENAI_API_KEY: apiKey,
+    FIRECRAWL_API_KEY: configuredValue("FIRECRAWL_API_KEY"),
     RUN_COST_CAP_USD: cappedEnv("RUN_COST_CAP_USD", 2),
     OPENAI_DAILY_CAP_USD: cappedEnv("OPENAI_DAILY_CAP_USD", 6),
     OPENAI_MONTHLY_CAP_USD: cappedEnv("OPENAI_MONTHLY_CAP_USD", 60),
     OPENAI_RUN_TOKEN_CAP: cappedEnv("OPENAI_RUN_TOKEN_CAP", 5_000_000),
     FIRECRAWL_RUN_CREDIT_CAP: cappedEnv("FIRECRAWL_RUN_CREDIT_CAP", 10),
+    FIRECRAWL_DAILY_CREDIT_CAP: cappedEnv("FIRECRAWL_DAILY_CREDIT_CAP", 10),
     FIRECRAWL_MONTHLY_CREDIT_CAP: cappedEnv("FIRECRAWL_MONTHLY_CREDIT_CAP", 30),
     OPENAI_REQUESTS_PER_MINUTE: cappedEnv("OPENAI_REQUESTS_PER_MINUTE", 30),
     FIRECRAWL_REQUESTS_PER_MINUTE: cappedEnv("FIRECRAWL_REQUESTS_PER_MINUTE", 10),

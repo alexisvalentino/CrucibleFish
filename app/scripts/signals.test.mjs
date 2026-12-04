@@ -136,13 +136,15 @@ test("Firecrawl search fetches a small cited set and keeps only safe, readable p
 
   const connector = createFirecrawlSearchConnector({
     apiKey: "your_firecrawl_key_here",
-    request: async () => ({ results: [{ title: "Pet records", url: "https://pets.example/records", markdown: "Readable page content", publishedAt: "2026-12-01" }] }),
+    request: async () => ({ results: [{ title: "Pet records", url: "https://pets.example/records", markdown: "Readable page content. Contact jane@example.com or @janedoe.", publishedAt: "2026-12-01" }] }),
   });
   const fetched = await connector.collect({ search: "pet health records", limit: 5 }, { now: () => Date.parse("2026-12-03T00:00:00Z") });
   assert.equal(connector.meta.id, "firecrawl");
   assert.equal(fetched.status.fetched, 1);
   assert.equal(fetched.items[0].source, "firecrawl");
-  assert.equal(fetched.items[0].text, "Readable page content");
+  assert.match(fetched.items[0].text, /Readable page content/);
+  assert.match(fetched.items[0].text, /\[email removed\]/);
+  assert.doesNotMatch(fetched.items[0].text, /jane@example\.com|@janedoe/);
   assert.equal(fetched.items[0].collectedAt, "2026-12-03T00:00:00.000Z");
 });
 
@@ -154,6 +156,9 @@ test("Firecrawl blocks policy-restricted public domains even if a provider retur
       { url: "https://www.reddit.com/r/apps/comments/example", markdown: "Forum content" },
       { url: "https://g2.com/products/example/reviews", markdown: "Review content" },
       { url: "https://capterra.com/p/example/reviews", markdown: "Review content" },
+      { url: "https://www.google.com/search?q=pet+records", markdown: "Search results" },
+      { url: "https://docs.google.com/document/d/example", markdown: "Document content" },
+      { url: "https://www.youtube.com/watch?v=example", markdown: "Video content" },
       { url: "https://pets.example/records", markdown: "Allowed public page" },
     ] }),
   });

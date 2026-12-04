@@ -93,6 +93,10 @@ new customer-facing UI work begins.
 - [x] Run all fetched text through existing scrub and safety checks.
 - [x] Cap results per source and per run, and record what was cut.
 - [x] Enforce source date cutoffs for backtests.
+- [x] Add a bounded Wayback capture fallback for known URLs during historical
+  runs. Keep the strict cutoff; label archive capture time separately from original
+  publication date; cap lookups at three URLs per run and six requests/minute; use
+  guarded fetch, domain restrictions, and the existing PII scrub.
 
 ### 2b. Evidence extraction and coverage
 
@@ -190,12 +194,13 @@ offline tests. The measured-cost exit check now passes.
 
 - [x] Select ten Southeast Asian consumer app launches with five positive and five adverse outcomes; see `docs/backtest/cases.json`.
 - [x] Record launch window, launch offer, known or unknown price, outcome measure, source, and source date in `docs/backtest/`.
-- [x] Use only evidence published before each launch; enforce the cutoff in v2 evidence normalization and retain connector publication dates. Undated and later material is dropped.
+- [x] Use only evidence published before each launch or captured by Wayback before the cutoff. Preserve publication dates, label capture dates as captures, and drop later or unsupported material.
 - [x] Save predictions before comparing them with known outcomes; the frozen file is `docs/backtest/results/bt-20261204-v2-predictions.json`.
+- [x] Freeze and score the archive-enabled rerun separately in `docs/backtest/results/bt-20261204-wayback-predictions.json` and `docs/backtest/results/bt-20261204-wayback-score.json`.
 - [x] Score verdict direction and the limited price-compatibility proxy. Only HOOQ Philippines and Viu Malaysia have comparable documented monthly launch prices, and this proxy is not observed willingness to pay; neither produced a usable range, so price coverage is 0/2.
 - [x] Compare with a simple baseline and record every case, including misses, in this tracker; see `docs/backtest/results/bt-20261204-v2-score.json`.
 
-**Current milestone status:** Batch `bt-20261204-v2` froze ten predictions before scoring. All ten runs had insufficient coverage and predicted **Not enough signal**. Direction accuracy is 5/10 (50%), tied with the always-negative baseline (5/10); it does not beat the baseline. Misses: `grab_mytaksi`, `carousell`, `redmart`, `shopee`, `viu_my`. Hits: `honestbee`, `qlapa`, `razer_pay`, `zipster`, `hooq_ph`. Price compatibility had two eligible cases, zero scored, and 0% coverage. The batch cost US$0.1250505; total OpenAI usage recorded for 2026-12-04 is US$0.1409743, within the US$6 daily cap. Firecrawl usage was zero. Failure mode: OpenAI search returned current or undated pages, and the strict historical cutoff removed them (9 cases retained zero evidence; Razer Pay retained one, still insufficient). Next change: add dated historical/archive sources and rerun the backtest without weakening cutoffs. This failure mode and next change are documented; the result ties rather than underperforms the baseline, so the UI guard does not block the next milestone.
+**Latest milestone status:** Archive-enabled batch `bt-20261204-wayback` froze ten predictions before scoring. All ten runs had insufficient coverage and predicted **Not enough signal**. Direction accuracy is 5/10 (50%), tied with the always-negative baseline; misses were `grab_mytaksi`, `carousell`, `redmart`, `shopee`, and `viu_my`. Price compatibility had two eligible cases and scored 0/2. The archive connector checked known search-result URLs, but found no eligible pre-cutoff captures; every run retained zero evidence. The rerun recorded US$0 additional provider cost and zero Firecrawl credits. Daily/monthly OpenAI ledger usage remains US$0.1409743 against the US$6/day and US$60/month caps. The earlier batch `bt-20261204-v2` and its result remain preserved. This challenge set still does not validate predictive accuracy.
 
 ### Milestone 3 exit check
 
@@ -335,13 +340,17 @@ offline tests. The measured-cost exit check now passes.
 
 ## Current follow-ups
 
-- **Historical evidence coverage — blocker:** Ten completed Quick runs tied the baseline because
-  dated pre-launch customer evidence was not found. Add an archival/historical source
-  path and rerun this backtest before treating the score as predictive validation.
+- **Historical evidence coverage — blocker for predictive validation:** The exact-URL
+  Wayback path is implemented and covered, but the ten-case rerun found no eligible
+  captures. Keep the strict cutoffs. Next workday, curate genuinely pre-launch source
+  URLs without using the outcome key, then rerun before treating the score as
+  predictive validation.
 - **Screenshot ingestion:** Optional intake enhancement deferred; landing-page URLs are
   saved as context, but the linked page and screenshots are not analyzed automatically.
-- **Source policy refresh:** Recheck vendor/source terms and assigned provider limits
-  before release; current allow/deny rules and dates are documented in `ARCHITECTURE.md`.
+- [x] **Source policy refresh:** Rechecked official Internet Archive, Firecrawl,
+  Wikimedia, Google, YouTube, OpenAI, and Apple documentation on 2026-12-04. Google
+  services and YouTube are now excluded from automated sourcing; current links and
+  local caps are documented in `ARCHITECTURE.md`. Recheck before release.
 
 ## Progress log
 
@@ -391,3 +400,8 @@ offline tests. The measured-cost exit check now passes.
 - 2026-12-04: Completion audit closed two fail-open budget paths: legacy model policy and Firecrawl/source connectors now stop on call-cap or unreadable/locked budget-ledger errors. Added a UTC daily Firecrawl credit cap of 10 alongside 10/run and 30/month; v2 offers Firecrawl only by explicit opt-in, shows the estimate and limits before collection, shares a run budget scope, and reports actual credit use. Mocked API coverage verifies no call before opt-in and no extra charge on cache hits.
 - 2026-12-04: Final verification after the audit changes: `npm test` 415 passed / 1 skipped / 0 failed (416 total); `npm run check` validates 138 modules; `npm run build:validation` succeeds; the five-case offline demo reports 0 paid / 0 network calls; and `git diff --check` passes. Fresh browser smoke after restarting the server shows the intake and all five distinct demo outcomes. `/api/v2/config` reports the approved USD caps and provider readiness; Firecrawl is not configured in this process, so its opt-in control is correctly unavailable. No further live provider call was made.
 - 2026-12-04: Committed the final budget, Firecrawl, UI, regression-test, and documentation audit as `3132bfc` on branch `v2`; `tmp/` remains uncommitted scratch data.
+- 2026-12-04: Confirmed both runtime providers are available through the app's configuration helper; `/api/v2/config` exposed only readiness booleans and the agreed caps (US$2/run, US$6/day, US$60/month; Firecrawl 10/run, 10/day, 30/month). A bounded Firecrawl smoke search returned five pages and settled seven credits; ledger totals are 7/10 daily and 7/30 monthly. No additional Firecrawl calls were made in the backtest.
+- 2026-12-04: Reviewed official source policies and limits. Excluded Google services and YouTube, corrected the Firecrawl Google-result filter, and refreshed `ARCHITECTURE.md`. Wayback's CDX API is documented as beta and exact-URL lookup; its local rate cap is six requests/minute, with at most three URLs per run.
+- 2026-12-04: Added offline Wayback cutoff, source-identity, PII-scrubbing, restricted-domain, rate-gate, simulator-integration, and configured-cap tests. `npm test` passes 419 tests with one skipped; `npm run check` validates 140 modules; `npm run sim:demo` reports zero network and paid calls; `npm run build:validation` and `git diff --check` pass.
+- 2026-12-04: Ran and froze archive-enabled batch `bt-20261204-wayback`. Wayback found zero eligible captures; all ten cases remained at zero evidence and **Not enough signal**, direction score 5/10 (50%, tied with baseline), and price proxy 0/2. The rerun added no provider cost and used zero Firecrawl credits. Frozen predictions and score are in `docs/backtest/results/`.
+- 2026-12-04: Committed the Wayback, source-policy, runtime-configuration, regression-test, and backtest follow-up on branch `v2`; `tmp/` remains untracked.

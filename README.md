@@ -69,26 +69,30 @@ predictions frozen before outcome comparison. The simulator returned **Not
 enough signal** for all ten cases. Direction accuracy was 5/10 (50%), tied with
 the always-negative baseline. The price proxy scored 0/2 eligible cases, so its
 coverage is 0%. The strict publication-date cutoff left nine cases with no
-evidence and Razer Pay with one item. This does not validate predictive
-accuracy; the next step is adding dated historical sources without weakening
-the cutoff. See [`TRACKER.md`](TRACKER.md) and
+evidence and Razer Pay with one item. An archive-enabled rerun also returned
+**Not enough signal** for all ten cases: no pre-cutoff Wayback captures were
+found for the searched URLs, and the result still ties the baseline. Archive
+dates are capture times, not original publication dates. This does not validate
+predictive accuracy. See [`TRACKER.md`](TRACKER.md) and
 [`docs/backtest/README.md`](docs/backtest/README.md) for the case-level results.
 
 One authorized live M2 run completed at US$0.0005134 (one provider call, 2,858
 tokens). It had two evidence items and correctly returned **Not enough signal**
-for insufficient coverage. The ten-run backtest cost US$0.1250505. These are
-development measurements, not a price promise or evidence of market validity.
+for insufficient coverage. The original ten-run backtest cost US$0.1250505; the
+archive-enabled rerun added US$0 in provider cost. These are development
+measurements, not a price promise or evidence of market validity.
 
 ## Known limits
 
-- The historical backtest ties a trivial baseline and lacks dated evidence for
-  most cases. Do not treat it as predictive validation.
+- The archive-enabled historical backtest still ties a trivial baseline and has
+  no eligible evidence. Do not treat it as predictive validation.
 - Price ranges and persona reactions are synthetic and uncalibrated against
   actual purchases. The app keeps the stated-to-actual factor unknown until five
   usable real tests exist for that idea.
 - A landing-page URL is saved as context; the page is not analyzed automatically.
-- Google Play, Reddit, G2, Capterra, GetApp, and Software Advice are excluded
-  from automated scraping/search until source-specific permission is verified.
+- Google services (including Google Play), YouTube, Reddit, G2, Capterra, GetApp,
+  and Software Advice are excluded from automated scraping/search until
+  source-specific permission is verified.
 
 The active milestones, verified checks, and remaining blocker are in
 [`TRACKER.md`](TRACKER.md). The technical flow and source rules are in

@@ -11,11 +11,13 @@ brief named by each case. Do not add outcome facts or post-launch traction to a
 brief. Launch and outcome sources document labels; they are not evidence inputs.
 
 Each `cutoff` is on or before the earliest documented launch date. The run
-collector must retain a source publication date at or before that cutoff; it
-drops sources with a missing or later date. The cutoff can be earlier than the
-launch when sources provide only a month or year. RedMart's public launch date
-is recorded only to year precision, so its cutoff is conservatively set to the
-end of the preceding year.
+collector accepts a source publication date at or before that cutoff, or a
+Wayback capture of a known URL made by that cutoff. Archive capture dates are
+not original publication dates. Missing sources, later publications, and later
+captures are dropped. The cutoff can be earlier than the launch when sources
+provide only a month or year. RedMart's public launch date is recorded only to
+year precision, so its cutoff is conservatively set to the end of the preceding
+year.
 
 Run the challenge set only after the live-cost gate is cleared. Pass the saved
 run ID of the exact `live-cost-idea.json` fixture; the runner checks for a
@@ -82,12 +84,17 @@ other cases unscored; do not treat missing price data as a hit.
 ## Current status
 
 - The ten-case selection and outcome sources are documented.
-- The backtest has not run and no predictions have been frozen.
-- The v2 collectors previously discarded search-result publication dates at
-  connector boundaries. The date-provenance regression is now fixed and covered
-  offline, but the collector's historical-source coverage still needs a live
-  backtest review.
-- The measured M2 provider-cost fixture is still blocked until an OpenAI key is
-  available in the process environment. No key is stored here and no `.env`
-  file was accessed.
-- UI work stays gated until the M2 and M3 exit checks pass.
+- The original batch and the archive-enabled rerun are frozen and scored. The
+  latest predictions and score are `results/bt-20261204-wayback-predictions.json`
+  and `results/bt-20261204-wayback-score.json`.
+- Search-result dates are preserved, while missing or post-cutoff results are
+  checked against exact-URL Wayback captures. The rerun found zero eligible
+  captures across the ten cases, so every case remained at zero evidence and
+  insufficient coverage. The archive date is a capture timestamp, not the
+  original publication date. This bounded lookup path is not a full-text archive
+  search.
+- Runtime provider configuration is read by the existing app configuration
+  helper. Automated tests disable file-based configuration and make no network
+  or paid calls.
+- A historical score is evidence about this selected case set only; it does not
+  establish forecast accuracy or actual willingness to pay.

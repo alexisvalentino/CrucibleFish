@@ -96,34 +96,46 @@ at least one real source quote.
 
 ### Public source policy and rate limits (reviewed 2026-12-04)
 
-The public connectors are limited by both their source-specific rate gate and guarded
-fetch. Apple Search is capped at 20 requests/minute; Hacker News and Wikimedia are
-app-capped at 30/minute; Firecrawl is capped at 10/minute and also uses the per-run,
-per-day, and monthly credit gate; optional OpenAI web search is app-capped at 10/minute and uses the OpenAI
-budget gate. The OpenAI provider's actual RPM/TPM limits vary by project and model, so
-the app's cap does not replace provider limits. A provider rejection is shown as a
-failed or degraded source.
+Public-source requests use the source-specific rate gate and the guarded fetch where
+they leave the app. Apple Search is capped at 20 requests/minute; Hacker News and
+Wikimedia are app-capped at 30/minute; Firecrawl is capped at 10/minute and also uses
+the per-run, per-day, and monthly credit gate; optional OpenAI web search is app-capped
+at 10/minute and uses the OpenAI budget gate. Wayback capture lookup is capped at six
+requests/minute and three known URLs per historical run. The OpenAI provider's actual
+RPM/TPM limits vary by project and model, so the app's cap does not replace provider
+limits. A provider rejection is shown as a failed or degraded source.
 
-Automated discovery excludes Google Play, Reddit, G2, Capterra, GetApp, and Software
-Advice domains. Search requests send an exclusion list and the app filters returned
-URLs before retaining or fetching them. This is a conservative policy while the
-sources' automated access requirements have not been verified for this product. A
-founder may still add a public URL and quote manually; it is labeled founder-supplied
-and unverified.
+Automated discovery excludes Google services (including Google Play), YouTube, Reddit,
+G2, Capterra, GetApp, and Software Advice. Search requests send an exclusion list and
+the app filters returned URLs before retaining or fetching them. Google's current
+terms require automated access to follow each page's machine-readable instructions;
+YouTube's terms restrict automated access except for compliant public search engines
+or written permission. This product does not evaluate those page-specific permissions,
+so it excludes those domains. A founder may still add a public URL and quote manually;
+it is labeled founder-supplied and unverified.
 
 Rate limits and access rules should be rechecked before release:
 
 - [Apple iTunes Search API](https://performance-partners.apple.com/search-api)
   documents an approximate 20 calls/minute limit.
-- [Hacker News Algolia API](https://hn.algolia.com/api) documents its search API
-  request allowance; the app's 30/minute cap is substantially lower.
+- [Hacker News Algolia API](https://hn.algolia.com/api) does not state a fixed public
+  per-minute allowance on its API page; the app applies a conservative 30/minute cap
+  and degrades on source errors.
 - [Wikimedia API rate limits](https://www.mediawiki.org/wiki/Wikimedia_APIs/Rate_limits)
-  require a meaningful contact-bearing User-Agent and observing server backoff.
+  currently allow 200 requests/minute for an unauthenticated bot with a compliant
+  User-Agent; the app's 30/minute cap is lower, and it observes server backoff.
 - [Firecrawl rate limits](https://docs.firecrawl.dev/rate-limits) vary by plan;
   the app also applies its own 10/minute, 10/day, 10/run, and 30/month credit caps.
 - [OpenAI API rate limits](https://developers.openai.com/api/docs/guides/rate-limits)
   are assigned by organization/project/model.
+- The [Internet Archive CDX API](https://github.com/internetarchive/wayback/blob/master/wayback-cdx-server/README.md)
+  supports exact-URL capture lookup and inclusive timestamp filters. Its README labels
+  the API beta and does not publish a service rate allowance; the app uses a local
+  six-request/minute limit. This is a bounded historical lookup, not archive search.
+  The CDX README documents API behavior, not a terms or licensing grant; review the
+  Internet Archive terms before broad production use.
 - Automated crawling is disabled for [Google services](https://policies.google.com/terms),
+  [YouTube](https://www.youtube.com/static?template=terms),
   [Reddit](https://redditinc.com/policies/user-agreement), and
   [G2/Capterra](https://legal.g2.com/terms-of-use) until access is verified.
 
@@ -131,11 +143,17 @@ The guarded fetch User-Agent identifies the actual repository URL as its contact
 reference. Search snippets are discovery hints only: the app fetches and scrubs a
 permitted page before using its text as evidence.
 
-Historical runs require source publication dates. Firecrawl and OpenAI search results
-preserve a provider-supplied date when available, and Hacker News uses its post creation
-date. Results without a publication date are excluded when a cutoff is active; current
-App Store catalog fields are not treated as historical snapshots. A connector's
-retrieval time must never stand in for the publication date.
+Historical runs preserve source publication dates where providers supply them, and
+Hacker News uses its post creation date. When a known source lacks a usable pre-cutoff
+date, the backtest may look up an exact URL in Wayback and fetch the latest successful
+HTML capture at or before the cutoff. The evidence is dated by the archive capture;
+that proves the page was captured by then, not when it was first published. The item
+links directly to that archived capture and is labeled `historical_archive`. Lookup is
+limited to three URLs per run, excludes restricted domains, and applies the same
+guarded fetch, strict cutoff, and PII scrub. Wayback is not a full-text search path and
+cannot discover unrelated pages. App Store catalog fields are not historical
+snapshots, and retrieval time must never stand in for either a publication or capture
+date.
 
 OpenAI search summaries are discovery hints, not source quotes. The optional search
 connector fetches each linked page through the existing guarded fetch and passes the
@@ -182,10 +200,12 @@ through the same budget gate.
 
 One authorized live M2 fixture completed on 2026-12-04 at US$0.0005134: one provider
 call, 2,858 tokens, and two evidence items. Coverage was insufficient, so the fixed
-rules table returned **Not enough signal**. The ten-case backtest also completed and
-is recorded in `docs/backtest/results/`; see `TRACKER.md` for its baseline comparison
-and historical-source coverage limitation. The offline strong, weak, overpriced, and
-core-feature-removal cases remain sensitivity checks, not market findings.
+rules table returned **Not enough signal**. The archive-enabled ten-case rerun is
+recorded in `docs/backtest/results/`; it found no eligible captures, kept all ten
+cases at insufficient coverage, tied the 50% always-negative baseline, and scored
+zero of two price cases. It added no provider cost or Firecrawl credits. The offline
+strong, weak, overpriced, and core-feature-removal cases remain sensitivity checks,
+not market findings.
 
 ## Implementation gates
 
