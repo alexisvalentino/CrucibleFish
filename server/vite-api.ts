@@ -1,0 +1,44 @@
+import type { IncomingMessage, ServerResponse } from 'node:http'
+import type { Plugin } from 'vite'
+
+/**
+ * Dev-only: serve /api/* from the same Web-standard handlers Vercel deploys,
+ * so `npm run dev` exercises the real server code. Keys come from .env.local.
+ */
+export function devApi(env: Record<string, string>): Plugin {
+  return {
+    name: 'cruciblefish-dev-api',
+    apply: 'serve',
+    configureServer(server) {
+      server.middlewares.use(async (req: IncomingMessage, res: ServerResponse, next: () => void) => {
+        const url = req.url ?? ''
+        if (!url.startsWith('/api/')) return next()
+        const name = url.slice(5).split('?')[0]
+        if (!/^[a-z-]+$/.test(name)) return next()
+        const { defaultDeps, handle } = (await server.ssrLoadModule('/server/http.ts')) as typeof import('./http')
+        const h = (await server.ssrLoadModule('/server/handlers.ts')) as typeof import('./handlers')
+        const routes: Record<string, (r: Request, d: ReturnType<typeof defaultDeps>) => Promise<Response>> = {
+          status: h.status,
+          'ai-assist': h.aiAssist,
+          research: h.research,
+          audit: h.audit,
+          guide: h.guide,
+        }
+        const fn = routes[name]
+        if (!fn) return next()
+        const chunks: Buffer[] = []
+        for await (const c of req) chunks.push(c as Buffer)
+        const request = new Request(`http://localhost${url}`, {
+          method: req.method,
+          headers: req.headers as Record<string, string>,
+          body: req.method === 'GET' || req.method === 'HEAD' ? undefined : Buffer.concat(chunks),
+        })
+        const deps = { ...defaultDeps(), env: { ...process.env, ...env } }
+        const out = await handle((r) => fn(r, deps))(request)
+        res.statusCode = out.status
+        out.headers.forEach((v, k) => res.setHeader(k, v))
+        res.end(Buffer.from(await out.arrayBuffer()))
+      })
+    },
+  }
+}

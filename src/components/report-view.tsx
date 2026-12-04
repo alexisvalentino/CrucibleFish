@@ -1,0 +1,232 @@
+import { ArrowLeft, Check, Loader2, Printer, ShieldCheck, X } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { DriverImpact } from '@/components/driver-impact'
+import { AdoptionChart } from '@/components/charts/adoption-chart'
+import { DEPTH_LABEL } from '@/engine/drivers'
+import { nextSteps } from '@/engine/next-steps'
+import { plan } from '@/engine/advice'
+import { PlanBody } from '@/components/plan-card'
+import type { Brief, Citation, DecisionsAudit, EnsembleResult, OutcomeRecord } from '@/engine/types'
+
+const AUDIT_LABEL: Record<DecisionsAudit['checks'][number]['id'], string> = {
+  recommendation_fit: 'Recommendation fit.',
+  input_coverage: 'Input coverage.',
+  next_step_clarity: 'Next-step clarity.',
+  overclaim_guard: 'Overclaim guard.',
+}
+import { pct, signedPct } from '@/lib/utils'
+
+const MODE_LABEL = { rule: 'Free rules', ai: 'AI-assisted', customer_data: 'Customer-data grounded' } as const
+
+export function ReportView({
+  brief,
+  result,
+  outcome,
+  onBack,
+  onLogOutcome,
+  citations = [],
+  audit,
+  auditAvailable,
+  auditBusy,
+  auditError,
+  onAudit,
+}: {
+  brief: Brief
+  result: EnsembleResult
+  outcome?: OutcomeRecord
+  onBack: () => void
+  onLogOutcome: () => void
+  citations?: Citation[]
+  audit?: DecisionsAudit
+  auditAvailable?: boolean
+  auditBusy?: boolean
+  auditError?: string
+  onAudit?: () => void
+}) {
+  const steps = nextSteps(brief, result)
+  const p = plan(brief, result)
+  const c = result.config
+  return (
+    <div className="h-full overflow-y-auto bg-tv-panel print:bg-white">
+      <div className="no-print sticky top-0 z-10 flex h-12 items-center gap-2 border-b border-tv-border bg-white px-4">
+        <Button variant="ghost" size="sm" onClick={onBack} className="text-tv-ink-2">
+          <ArrowLeft /> Workbench
+        </Button>
+        <span className="text-[13px] font-semibold text-tv-ink">Decision report · {brief.ideaName || 'Untitled idea'}</span>
+        <div className="ml-auto flex gap-2">
+          <Button variant="outline" size="sm" className="border-tv-border shadow-none" onClick={() => window.print()}>
+            <Printer /> Export PDF
+          </Button>
+          <Button size="sm" className="bg-tv-blue hover:bg-tv-blue-hover" onClick={onLogOutcome}>
+            Log real outcome
+          </Button>
+        </div>
+      </div>
+
+      <article className="mx-auto grid max-w-5xl gap-4 p-6 print:max-w-none print:p-0">
+        <header className="rounded-md border border-tv-blue bg-white p-5">
+          <p className="text-[12px] text-tv-ink-3">
+            {brief.ideaName} · {brief.targetUsers} · {brief.region?.trim() || 'Global'}
+          </p>
+          <h1 className="mt-1 text-[22px] font-semibold tracking-[-0.02em] text-tv-ink text-balance">
+            <span className="text-tv-blue">{result.verdict.action}</span>: {p.headline}
+          </h1>
+          <p className="mt-2 max-w-[70ch] text-[13px] leading-relaxed text-tv-ink-2">{p.meaning}</p>
+          <dl className="num mt-4 flex flex-wrap gap-x-6 gap-y-1 text-[12px] text-tv-ink-2">
+            <Metric k="P50 active D30" v={pct(result.final.p50)} />
+            <Metric k="P10–P90" v={`${pct(result.final.p10)} – ${pct(result.final.p90)}`} />
+            <Metric k="Mode" v={MODE_LABEL[c.mode]} />
+            <Metric k="Depth" v={`${c.depth} (${DEPTH_LABEL[c.depth]})`} />
+            <Metric k="Seeds × profiles" v={`${c.seeds} × ${c.profiles}`} />
+            {result.branch && <Metric k={`Branch D${result.branch.fromDay}`} v={signedPct(result.branch.delta)} />}
+          </dl>
+        </header>
+
+        <section className="rounded-md border border-tv-border bg-white p-4">
+          <PlanBody plan={p} />
+        </section>
+
+        <section className="rounded-md border border-tv-border bg-white">
+          <h2 className="border-b border-tv-border px-4 py-2.5 text-[13px] font-semibold text-tv-ink">More tests to try</h2>
+          <table className="w-full text-left text-[12px]">
+            <thead className="text-[11px] text-tv-ink-3">
+              <tr className="border-b border-tv-border">
+                <th className="px-4 py-2 font-medium">Test</th>
+                <th className="px-4 py-2 font-medium">Signal to watch</th>
+                <th className="px-4 py-2 font-medium">Go threshold</th>
+              </tr>
+            </thead>
+            <tbody>
+              {/* The first suggested test is covered by the plan above, with its own go / stop rules. */}
+              {steps.slice(1).map((s) => (
+                <tr key={s.test} className="border-b border-tv-border last:border-0 align-top">
+                  <td className="max-w-[44ch] px-4 py-2.5 text-tv-ink">{s.test}</td>
+                  <td className="px-4 py-2.5 text-tv-ink-2">{s.signal}</td>
+                  <td className="num px-4 py-2.5 text-tv-ink">{s.threshold}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+
+        <div className="grid gap-4 md:grid-cols-[1.3fr_1fr] print:grid-cols-[1.3fr_1fr]">
+          <section className="rounded-md border border-tv-border bg-white">
+            <h2 className="border-b border-tv-border px-4 py-2.5 text-[13px] font-semibold text-tv-ink">30-day simulated adoption</h2>
+            <div className="h-64 p-2">
+              <AdoptionChart result={result} window={30} showBands showBranch />
+            </div>
+          </section>
+          <section className="flex flex-col rounded-md border border-tv-border bg-white">
+            <h2 className="border-b border-tv-border px-4 py-2.5 text-[13px] font-semibold text-tv-ink">Causal driver notes ({result.drivers.length})</h2>
+            <div className="h-64">
+              <DriverImpact drivers={result.drivers} onSensitivity={() => {}} onReset={() => {}} disabled />
+            </div>
+          </section>
+        </div>
+
+        <div className="grid gap-4 md:grid-cols-2 print:grid-cols-2">
+          <section className="rounded-md border border-tv-border bg-white p-4">
+            <h2 className="text-[13px] font-semibold text-tv-ink">Evidence & limitations</h2>
+            <ul className="mt-2 list-disc space-y-1.5 pl-4 text-[12px] leading-relaxed text-tv-ink-2">
+              <li>These are seeded scenarios from model rules, not observed purchases. They do not show real willingness to pay or market size.</li>
+              <li>Driver contributions come from neutralising one driver at a time. Interactions between drivers are not separated.</li>
+              <li>{c.hasPriors ? 'Starting states come from your grouped customer counts (groups under 5 rolled up). Individual customers were not replayed.' : 'No customer data was used. Starting states are generic assumptions.'}</li>
+              <li>
+                {c.mode === 'ai'
+                  ? 'AI-assisted: a model proposed bounded (±1 log-odds) segment adjustments. The simulation itself stayed deterministic.'
+                  : 'Free rules: no model calls were made.'}
+              </li>
+              <li>
+                {citations.length
+                  ? `${citations.length} public citation${citations.length === 1 ? '' : 's'} were collected as background. They describe the market, not demand for this idea, and do not change the numbers.`
+                  : 'No public citations were collected for this run.'}
+              </li>
+            </ul>
+            {citations.length > 0 && (
+              <ol className="mt-3 grid gap-1 border-t border-tv-border pt-2 text-[11px]">
+                {citations.map((ct, i) => (
+                  <li key={ct.url} className="grid grid-cols-[1.5rem_1fr] gap-1">
+                    <span className="num text-tv-ink-3">[{i + 1}]</span>
+                    <span>
+                      <a href={ct.url} target="_blank" rel="noopener noreferrer nofollow" className="text-tv-blue hover:underline">
+                        {ct.title}
+                      </a>
+                      <span className="text-tv-ink-3"> · retrieved {new Date(ct.retrievedAt).toLocaleDateString()}</span>
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </section>
+          <section className="rounded-md border border-tv-border bg-white p-4">
+            <h2 className="text-[13px] font-semibold text-tv-ink">Real outcome & calibration</h2>
+            {outcome ? (
+              <dl className="num mt-2 grid grid-cols-3 gap-3 text-[12px]">
+                <Metric k="Observed" v={pct(outcome.converted / outcome.exposed)} />
+                <Metric k="Predicted" v={pct(outcome.predicted)} />
+                <Metric k="In band" v={outcome.covered ? 'Yes' : 'No'} />
+                <Metric k="Brier" v={outcome.brier.toFixed(3)} />
+                <Metric k="Log loss" v={outcome.logLoss.toFixed(3)} />
+                <Metric k="Window" v={`${outcome.windowDays}d`} />
+              </dl>
+            ) : (
+              <p className="mt-2 text-[12px] text-tv-ink-2">No outcome logged. Run the first test above, then log what happened to score this prediction.</p>
+            )}
+          </section>
+        </div>
+
+        <section className="rounded-md border border-tv-border bg-white p-4">
+          <div className="flex items-center gap-2">
+            <h2 className="text-[13px] font-semibold text-tv-ink">Decisions audit</h2>
+            <span className="text-[11px] text-tv-ink-3">Second-model check of this report. It does not change the recommendation.</span>
+            <Button
+              variant="outline"
+              size="sm"
+              className="no-print ml-auto h-7 border-tv-border text-[12px] shadow-none"
+              disabled={!auditAvailable || auditBusy}
+              title={auditAvailable ? 'Runs 1 model call server-side' : 'Set OPENAI_API_KEY on the server to enable'}
+              onClick={onAudit}
+            >
+              {auditBusy ? <Loader2 className="animate-spin" /> : <ShieldCheck />} {audit ? 'Re-run audit' : 'Run audit'}
+            </Button>
+          </div>
+          {audit ? (
+            <ul className="mt-3 grid gap-2 md:grid-cols-2 print:grid-cols-2">
+              {audit.checks.map((ch) => (
+                <li key={ch.id} className="flex gap-2 text-[12px]">
+                  <span
+                    className={`mt-0.5 grid size-4 shrink-0 place-items-center rounded-full text-white ${ch.pass ? 'bg-tv-up' : 'bg-tv-down'}`}
+                    role="img"
+                    aria-label={ch.pass ? 'Pass' : 'Flag'}
+                  >
+                    {ch.pass ? <Check className="size-3" /> : <X className="size-3" />}
+                  </span>
+                  <span>
+                    <span className="font-semibold text-tv-ink">{AUDIT_LABEL[ch.id]}</span>{' '}
+                    <span className="text-tv-ink-2">{ch.note}</span>
+                  </span>
+                </li>
+              ))}
+              <li className="num text-[11px] text-tv-ink-3 md:col-span-2">
+                {audit.model} · {new Date(audit.checkedAt).toLocaleString()}
+              </li>
+            </ul>
+          ) : (
+            <p className="mt-2 text-[12px] text-tv-ink-2">
+              {auditAvailable ? 'Not run yet.' : 'Unavailable: no AI key is configured on the server.'} {auditError && <span className="text-tv-down">{auditError}</span>}
+            </p>
+          )}
+        </section>
+      </article>
+    </div>
+  )
+}
+
+function Metric({ k, v }: { k: string; v: string }) {
+  return (
+    <div>
+      <dt className="font-sans text-[11px] text-tv-ink-3">{k}</dt>
+      <dd className="font-semibold text-tv-ink">{v}</dd>
+    </div>
+  )
+}

@@ -1,32 +1,41 @@
 {
   "name": "cruciblefish",
-  "version": "1.0.0",
-  "private": true,
-  "license": "MIT",
-  "description": "A local market simulator: a grounded population, a day-by-day engine, and an instrument to inspect it.",
-  "type": "module",
+  "version": "0.1.0",
   "scripts": {
-    "dev": "node app/scripts/dev.mjs",
-    "start": "node app/server.mjs",
-    "sim": "node app/scripts/sim.mjs",
-    "sim:demo": "node app/scripts/sim-demo.mjs",
-    "backtest:run": "node app/scripts/backtest-run.mjs",
-    "backtest:score": "node app/scripts/backtest-score.mjs",
-    "build:charts": "node app/scripts/build-charts.mjs",
-    "build:validation": "node app/scripts/build-validation.mjs",
-    "test": "node --test app/scripts/openai.test.mjs app/scripts/budget.test.mjs app/scripts/simulation.test.mjs app/scripts/sim-demo.test.mjs app/scripts/brief.test.mjs app/scripts/intake.test.mjs app/scripts/discover.test.mjs app/scripts/http.test.mjs app/scripts/customer-data.test.mjs app/scripts/runstore.test.mjs app/scripts/eval.test.mjs app/scripts/studio.test.mjs app/scripts/engine.test.mjs app/scripts/engine-phase4.test.mjs app/scripts/engine-signals.test.mjs app/scripts/world.test.mjs app/scripts/policy.test.mjs app/scripts/trends.test.mjs app/scripts/safety.test.mjs app/scripts/signals.test.mjs app/scripts/wayback.test.mjs app/scripts/analyst.test.mjs app/scripts/branch.test.mjs app/scripts/surface.test.mjs app/scripts/signals-screen.test.mjs app/scripts/screens.test.mjs app/scripts/backtest.test.mjs app/scripts/backtest-runner.test.mjs app/scripts/backtest-cli.test.mjs app/scripts/sim-cli.test.mjs app/scripts/lifecycle.test.mjs app/scripts/validation-store.test.mjs app/scripts/v2-api.test.mjs app/scripts/live-cost-fixture.test.mjs",
-    "check": "node app/scripts/check.mjs",
-    "eval": "node app/scripts/eval/run.mjs",
-    "eval:baseline": "node app/scripts/eval/baseline.mjs"
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "check": "tsc -b --noEmit",
+    "e2e": "node e2e/flows.mjs"
   },
-  "engines": {
-    "node": ">=20"
-  },
+  "type": "module",
+  "private": true,
   "dependencies": {
+    "@fontsource-variable/inter": "^5.3.0",
+    "@fontsource-variable/jetbrains-mono": "^5.3.0",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "cn": "^0.5.2",
+    "lucide-react": "^1.87.0",
+    "radix-ui": "^1.8.1",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "recharts": "^3.11.3",
+    "tailwind-merge": "^3.7.3",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
-    "esbuild": "^0.28.2"
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "playwright-core": "^1.65.2",
+    "tailwindcss": "^4.3.5",
+    "tw-animate-css": "^1.4.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
   }
 }

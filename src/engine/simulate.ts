@@ -1,0 +1,497 @@
+import { DRIVERS, driversForDepth } from './drivers'
+import { logit, mulberry32, quantile, sigmoid } from './rng'
+import { DEFAULT_MARKET, marketOffsets } from './market'
+import {
+  SEGMENTS,
+  STATES,
+  TRANSITIONS,
+  type ActivityBand,
+  type CohortPriors,
+  type CohortRow,
+  type ContagionEvent,
+  type DayPoint,
+  type EnsembleResult,
+  type ProfileRecord,
+  type ProfileTraits,
+  type RunConfig,
+  type Segment,
+  type SingleRun,
+  type State,
+  type Transition,
+  type Verdict,
+} from './types'
+
+/* ------------------------------------------------------------------------- */
+/* Model constants                                                            */
+/* ------------------------------------------------------------------------- */
+
+/** Target average daily probabilities at default sensitivity, before peer signals. */
+const TARGET: Record<Transition, number> = {
+  aware: 0.06,
+  try: 0.055,
+  adopt: 0.11,
+  dropTrial: 0.05,
+  pay: 0.05,
+  lapse: 0.02,
+  churn: 0.015,
+  leave: 0.06,
+  winback: 0.02,
+}
+
+/** Which transitions are possible from each state, in draw order. */
+const OUT: Partial<Record<State, Array<[Transition, State]>>> = {
+  unaware: [['aware', 'heard']],
+  heard: [['try', 'trying']],
+  trying: [
+    ['adopt', 'using'],
+    ['dropTrial', 'stopped'],
+  ],
+  using: [
+    ['pay', 'paying'],
+    ['lapse', 'stopped'],
+  ],
+  paying: [['churn', 'stopped']],
+  stopped: [
+    ['leave', 'left'],
+    ['winback', 'trying'],
+  ],
+}
+
+const SEGMENT_MIX: Record<Segment, { share: number; t: Omit<ProfileTraits, 'id' | 'segment'> }> = {
+  'Core Urban': { share: 0.3, t: { need: 0.6, priceSensitivity: 0.5, trustNeed: 0.4, connectedness: 0.6, engagement: 0.55 } },
+  'Power User': { share: 0.2, t: { need: 0.75, priceSensitivity: 0.3, trustNeed: 0.3, connectedness: 0.5, engagement: 0.75 } },
+  Budget: { share: 0.25, t: { need: 0.5, priceSensitivity: 0.8, trustNeed: 0.5, connectedness: 0.45, engagement: 0.45 } },
+  'Late Majority': { share: 0.25, t: { need: 0.4, priceSensitivity: 0.55, trustNeed: 0.75, connectedness: 0.35, engagement: 0.35 } },
+}
+
+const NEIGHBOURS = 6
+const ACTIVE_IDX = [STATES.indexOf('using'), STATES.indexOf('paying')]
+const STOP_IDX = [STATES.indexOf('stopped'), STATES.indexOf('left')]
+
+const clamp = (v: number, lo = 0.05, hi = 0.95) => Math.min(hi, Math.max(lo, v))
+
+/* ------------------------------------------------------------------------- */
+/* Profiles                                                                   */
+/* ------------------------------------------------------------------------- */
+
+const ACTIVITY_ENGAGEMENT: Record<ActivityBand, number> = { '0': 0.15, '1-7': 0.35, '8-15': 0.6, '16-30': 0.85 }
+
+export function generateProfiles(n: number, rand: () => number, priors?: CohortPriors) {
+  const profiles: ProfileTraits[] = []
+  const initial: State[] = []
+  const cells = priors?.joint3 ?? []
+  const cellTotal = cells.reduce((a, c) => a + c.count, 0)
+  const residual = priors ? Math.max(0, priors.rowCount - cellTotal) : 0
+
+  for (let i = 0; i < n; i++) {
+    let r = rand()
+    let segment: Segment = SEGMENTS[SEGMENTS.length - 1]
+    for (const s of SEGMENTS) {
+      if (r < SEGMENT_MIX[s].share) {
+        segment = s
+        break
+      }
+      r -= SEGMENT_MIX[s].share
+    }
+    const base = SEGMENT_MIX[segment].t
+    const jitter = () => (rand() - 0.5) * 0.3
+    const p: ProfileTraits = {
+      id: `P-${String(i + 1).padStart(3, '0')}`,
+      segment,
+      need: clamp(base.need + jitter()),
+      priceSensitivity: clamp(base.priceSensitivity + jitter()),
+      trustNeed: clamp(base.trustNeed + jitter()),
+      connectedness: clamp(base.connectedness + jitter()),
+      engagement: clamp(base.engagement + jitter()),
+    }
+
+    // Initial state. Without priors, a small seed audience has already heard of the idea.
+    let state: State = rand() < 0.08 ? 'heard' : 'unaware'
+    const pick = rand()
+    if (priors) {
+      // Sample a joint cell (preserves status × activity × feature combinations).
+      // Rows in suppressed (<5) cells fall back to the marginal status shares.
+      let x = pick * (cellTotal + residual)
+      let matched = false
+      for (const c of cells) {
+        if (x < c.count) {
+          state = c.status
+          p.engagement = clamp(ACTIVITY_ENGAGEMENT[c.activity] + jitter() * 0.5)
+          if (c.features === '3+') p.need = clamp(p.need + 0.15)
+          if (c.features === '0') p.need = clamp(p.need - 0.1)
+          matched = true
+          break
+        }
+        x -= c.count
+      }
+      if (!matched) {
+        let y = rand()
+        for (const s of STATES) {
+          if (y < priors.stateShares[s]) {
+            state = s
+            break
+          }
+          y -= priors.stateShares[s]
+        }
+      }
+    } else {
+      rand() // keep draw count identical across modes
+    }
+    profiles.push(p)
+    initial.push(state)
+  }
+  return { profiles, initial }
+}
+
+function buildNetwork(n: number, rand: () => number): Int32Array {
+  const net = new Int32Array(n * NEIGHBOURS)
+  for (let i = 0; i < n; i++) {
+    net[i * NEIGHBOURS + 0] = (i + 1) % n
+    net[i * NEIGHBOURS + 1] = (i - 1 + n) % n
+    net[i * NEIGHBOURS + 2] = (i + 2) % n
+    net[i * NEIGHBOURS + 3] = (i - 2 + n) % n
+    net[i * NEIGHBOURS + 4] = Math.floor(rand() * n)
+    net[i * NEIGHBOURS + 5] = Math.floor(rand() * n)
+  }
+  return net
+}
+
+/* ------------------------------------------------------------------------- */
+/* Transition logits                                                          */
+/* ------------------------------------------------------------------------- */
+
+function driverOffset(p: ProfileTraits, t: Transition, sensitivity: Record<string, number>) {
+  let x = 0
+  for (const d of DRIVERS) {
+    const e = d.effects[t]
+    if (e) x += (sensitivity[d.id] ?? 1) * e * d.weight(p)
+  }
+  return x
+}
+
+/** Population-average driver offset at default sensitivity; anchors TARGET probabilities. */
+const DEFAULT_OFFSET: Record<Transition, number> = (() => {
+  const rand = mulberry32(1)
+  const { profiles } = generateProfiles(2000, rand)
+  const ones = Object.fromEntries(DRIVERS.map((d) => [d.id, 1]))
+  const out = {} as Record<Transition, number>
+  for (const t of TRANSITIONS) {
+    out[t] = profiles.reduce((a, p) => a + driverOffset(p, t, ones), 0) / profiles.length
+  }
+  return out
+})()
+
+const BASE_LOGIT = Object.fromEntries(
+  TRANSITIONS.map((t) => [t, logit(TARGET[t]) - DEFAULT_OFFSET[t]]),
+) as Record<Transition, number>
+
+function wom(p: ProfileTraits, sensitivity: Record<string, number>) {
+  let pos = 1
+  let fric = 0.8
+  for (const d of DRIVERS) {
+    const s = sensitivity[d.id] ?? 1
+    if (d.effects.womPositive) pos += s * d.effects.womPositive * d.weight(p)
+    if (d.effects.womFriction) fric += s * d.effects.womFriction * d.weight(p)
+  }
+  return { pos, fric }
+}
+
+/* ------------------------------------------------------------------------- */
+/* Single seeded run                                                          */
+/* ------------------------------------------------------------------------- */
+
+export function simulateOnce(config: RunConfig, seed: number, keepDetail = false): SingleRun {
+  const rand = mulberry32(seed)
+  const n = config.profiles
+  const { profiles, initial } = generateProfiles(n, rand, config.priors)
+  const net = buildNetwork(n, rand)
+
+  const sens = config.sensitivity
+  const mkt = marketOffsets(config.market ?? DEFAULT_MARKET)
+  const T = TRANSITIONS.length
+  const staticLogit = new Float64Array(n * T)
+  const womPos = new Float64Array(n)
+  const womFric = new Float64Array(n)
+  profiles.forEach((p, i) => {
+    const adj = config.segmentAdjust?.[p.segment]
+    TRANSITIONS.forEach((t, j) => {
+      const a = adj?.[t] ?? 0
+      staticLogit[i * T + j] = BASE_LOGIT[t] + driverOffset(p, t, sens) + (mkt[t] ?? 0) + Math.max(-1, Math.min(1, a))
+    })
+    const w = wom(p, sens)
+    womPos[i] = w.pos
+    womFric[i] = w.fric
+  })
+  const tIdx = Object.fromEntries(TRANSITIONS.map((t, j) => [t, j])) as Record<Transition, number>
+
+  let state = Int8Array.from(initial.map((s) => STATES.indexOf(s)))
+  const counts: number[][] = [tally(state)]
+  const conversions: number[] = [0]
+  const churn: number[] = [0]
+  const womMoves: number[] = [0]
+  const logs: ProfileRecord['log'][] = keepDetail ? profiles.map(() => []) : []
+  const events: ContagionEvent[] = []
+
+  for (let day = 1; day <= config.days; day++) {
+    const next = Int8Array.from(state)
+    let conv = 0
+    let ch = 0
+    let wm = 0
+    const shock = config.shock && day >= config.shock.fromDay ? config.shock.adjust : undefined
+
+    for (let i = 0; i < n; i++) {
+      const u = rand() // exactly one draw per profile per day: common random numbers across branches
+      const from = STATES[state[i]]
+      const options = OUT[from]
+      if (!options) continue
+
+      let posN = 0
+      let fricN = 0
+      for (let k = 0; k < NEIGHBOURS; k++) {
+        const s = state[net[i * NEIGHBOURS + k]]
+        if (s === ACTIVE_IDX[0] || s === ACTIVE_IDX[1]) posN++
+        else if (s === STOP_IDX[0] || s === STOP_IDX[1]) fricN++
+      }
+      const posF = posN / NEIGHBOURS
+      const fricF = fricN / NEIGHBOURS
+
+      let acc = 0
+      for (const [t, to] of options) {
+        let x = staticLogit[i * T + tIdx[t]]
+        if (t === 'aware') x += 2.5 * womPos[i] * posF
+        if (t === 'try') x += 1.5 * womPos[i] * posF - 1.5 * womFric[i] * fricF
+        if (t === 'lapse' || t === 'churn') x += 1.0 * womFric[i] * fricF
+        if (shock?.[t]) x += shock[t]!
+        acc += sigmoid(x) * 0.95
+        if (u < acc) {
+          const toIdx = STATES.indexOf(to)
+          next[i] = toIdx
+          if (to === 'using' || to === 'paying') conv++
+          if (to === 'stopped') ch++
+          const positive = (t === 'aware' || t === 'try' || t === 'adopt') && posN >= 2
+          const friction = to === 'stopped' && fricN >= 2
+          if (positive) wm++
+          if (keepDetail) {
+            logs[i].push({ day, from, to, peers: { positive: posN, friction: fricN } })
+            if (positive || friction) {
+              events.push({
+                day,
+                profileId: profiles[i].id,
+                kind: positive ? 'positive' : 'friction',
+                to,
+                signals: positive ? posN : fricN,
+              })
+            }
+          }
+          break
+        }
+      }
+    }
+    state = next
+    counts.push(tally(state))
+    conversions.push(conv)
+    churn.push(ch)
+    womMoves.push(wm)
+  }
+
+  const run: SingleRun = { seed, counts, conversions, churn, womMoves }
+  if (keepDetail) {
+    run.profiles = profiles.map((p, i) => ({ ...p, initial: initial[i], final: STATES[state[i]], log: logs[i] }))
+    run.events = events
+  }
+  return run
+}
+
+function tally(state: Int8Array): number[] {
+  const c = new Array(STATES.length).fill(0)
+  for (const s of state) c[s]++
+  return c
+}
+
+export const activeShare = (counts: number[], n: number) =>
+  (counts[ACTIVE_IDX[0]] + counts[ACTIVE_IDX[1]]) / n
+
+/** Active profiles as a share of everyone who has been reached (not unaware). */
+export function reachedConversion(counts: number[]) {
+  const reached = counts.reduce((a, c, i) => (i === UNAWARE_IDX ? a : a + c), 0)
+  return reached ? (counts[ACTIVE_IDX[0]] + counts[ACTIVE_IDX[1]]) / reached : 0
+}
+const UNAWARE_IDX = STATES.indexOf('unaware')
+
+/* ------------------------------------------------------------------------- */
+/* Ensemble                                                                   */
+/* ------------------------------------------------------------------------- */
+
+export const seedFor = (base: number, i: number) => (base + i * 7919) >>> 0
+
+function runSeeds(config: RunConfig, withDetail: boolean): SingleRun[] {
+  return Array.from({ length: config.seeds }, (_, i) =>
+    simulateOnce(config, seedFor(config.baseSeed, i), withDetail),
+  )
+}
+
+/** Mean final active share across seeds; smoother than the median for attribution. */
+function finalMean(runs: SingleRun[], n: number) {
+  return runs.reduce((a, r) => a + activeShare(r.counts[r.counts.length - 1], n), 0) / runs.length
+}
+
+export function validateConfig(c: RunConfig) {
+  if (!Number.isInteger(c.profiles) || c.profiles < 10 || c.profiles > 400) throw new Error('profiles must be 10–400')
+  if (!Number.isInteger(c.seeds) || c.seeds < 2 || c.seeds > 12) throw new Error('seeds must be 2–12')
+  if (!Number.isInteger(c.days) || c.days < 7 || c.days > 30) throw new Error('days must be 7–30')
+  if (![5, 10, 15].includes(c.depth)) throw new Error('depth must be 5, 10 or 15')
+}
+
+export function runEnsemble(config: RunConfig, onProgress?: (done: number, total: number) => void): EnsembleResult {
+  validateConfig(config)
+  const n = config.profiles
+  const drivers = driversForDepth(config.depth)
+  const total = 1 + (config.shock ? 1 : 0) + drivers.length
+  let done = 0
+  const tick = () => onProgress?.(++done, total)
+
+  const baseRuns = runSeeds({ ...config, shock: undefined }, true)
+  tick()
+  const branchRuns = config.shock ? runSeeds(config, false) : undefined
+  if (branchRuns) tick()
+
+  const series: DayPoint[] = []
+  let maPrev: number[] = []
+  for (let d = 0; d <= config.days; d++) {
+    const shares = baseRuns.map((r) => activeShare(r.counts[d], n))
+    const reachedArr = baseRuns.map((r) => reachedConversion(r.counts[d]))
+    const mean = (arr: number[]) => arr.reduce((a, b) => a + b, 0) / arr.length
+    const conv = mean(baseRuns.map((r) => r.conversions[d]))
+    const ch = mean(baseRuns.map((r) => r.churn[d]))
+    maPrev = [...maPrev, conv - ch].slice(-5)
+    const stateShares = Object.fromEntries(
+      STATES.map((s, si) => [s, mean(baseRuns.map((r) => r.counts[d][si] / n))]),
+    ) as Record<State, number>
+    series.push({
+      day: d,
+      p10: quantile(shares, 0.1),
+      p50: quantile(shares, 0.5),
+      p90: quantile(shares, 0.9),
+      branchP50: branchRuns ? quantile(branchRuns.map((r) => activeShare(r.counts[d], n)), 0.5) : undefined,
+      conversions: conv,
+      churn: ch,
+      netFlowMA: mean(maPrev),
+      shares: stateShares,
+      reached: { p10: quantile(reachedArr, 0.1), p50: quantile(reachedArr, 0.5), p90: quantile(reachedArr, 0.9) },
+    })
+  }
+
+  const last = series[series.length - 1]
+  const day7 = series[Math.min(7, config.days)].p50
+  const back = series[Math.max(0, config.days - 7)].p50
+  const slope = (last.p50 - back) / 7
+
+  const baselineFinal = finalMean(baseRuns, n)
+  const driverImpacts = drivers.map((d) => {
+    const neutral = runSeeds({ ...config, shock: undefined, sensitivity: { ...config.sensitivity, [d.id]: 0 } }, false)
+    tick()
+    return {
+      id: d.id,
+      label: d.label,
+      impact: baselineFinal - finalMean(neutral, n),
+      sensitivity: config.sensitivity[d.id] ?? 1,
+    }
+  })
+
+  const detail = baseRuns[0]
+  const profiles = detail.profiles ?? []
+  const events = detail.events ?? []
+
+  const markers: EnsembleResult['markers'] = []
+  if (config.shock) markers.push({ day: config.shock.fromDay, kind: 'S', label: config.shock.label })
+  const womByDay = series.map((_, d) => baseRuns.reduce((a, r) => a + r.womMoves[d], 0))
+  const peakDay = womByDay.indexOf(Math.max(...womByDay))
+  if (peakDay > 0) markers.push({ day: peakDay, kind: 'W', label: 'Word-of-mouth peak' })
+
+  const branch = config.shock && branchRuns
+    ? {
+        label: config.shock.label,
+        fromDay: config.shock.fromDay,
+        finalP50: last.branchP50!,
+        delta: last.branchP50! - last.p50,
+      }
+    : undefined
+
+  const final = { p10: last.p10, p50: last.p50, p90: last.p90, day7, slope }
+  const { priors, ...rest } = config
+  return {
+    config: { ...rest, hasPriors: Boolean(priors) },
+    series,
+    final,
+    branch,
+    drivers: driverImpacts,
+    cohorts: cohortRows(baseRuns),
+    profiles,
+    events,
+    markers,
+    verdict: decideVerdict(final, driverImpacts),
+  }
+}
+
+function cohortRows(runs: SingleRun[]): CohortRow[] {
+  const acc = new Map<Segment, { n: number; active: number; initial: number }>()
+  for (const s of SEGMENTS) acc.set(s, { n: 0, active: 0, initial: 0 })
+  for (const r of runs) {
+    for (const p of r.profiles ?? []) {
+      const a = acc.get(p.segment)!
+      a.n++
+      if (p.final === 'using' || p.final === 'paying') a.active++
+      if (p.initial === 'using' || p.initial === 'paying') a.initial++
+    }
+  }
+  return SEGMENTS.map((segment) => {
+    const a = acc.get(segment)!
+    const activeShare = a.n ? a.active / a.n : 0
+    return {
+      segment,
+      profiles: Math.round(a.n / runs.length),
+      activeShare,
+      delta: activeShare - (a.n ? a.initial / a.n : 0),
+    }
+  })
+}
+
+/* ------------------------------------------------------------------------- */
+/* Verdict                                                                    */
+/* ------------------------------------------------------------------------- */
+
+export const VERDICT_RULES = {
+  prototypeP50: 0.25,
+  wideBand: 0.16,
+  trimP50: 0.1,
+  climbingSlope: 0.004,
+}
+
+export function decideVerdict(
+  final: EnsembleResult['final'],
+  drivers: EnsembleResult['drivers'],
+): EnsembleResult['verdict'] {
+  const width = final.p90 - final.p10
+  const worst = [...drivers].sort((a, b) => a.impact - b.impact)[0]
+  const R = VERDICT_RULES
+  let action: Verdict
+  let reason: string
+  if (final.p50 >= R.prototypeP50 && width <= R.wideBand) {
+    action = 'PROTOTYPE'
+    reason = `Median simulated active share reaches ${(final.p50 * 100).toFixed(1)}% with a tight P10–P90 band. Build a thin prototype and test it with real users.`
+  } else if (width > R.wideBand) {
+    action = 'TEST FIRST'
+    reason = `Seeded runs disagree (P10–P90 spans ${(width * 100).toFixed(1)} pts). Run a small real-world test before committing.`
+  } else if (final.p50 < R.trimP50) {
+    // Low share after 30 days is a trim signal even if it is still inching up from near zero.
+    action = 'TRIM'
+    reason = `Simulated active share only reaches ${(final.p50 * 100).toFixed(1)}% by the end of the window${worst ? `; ${worst.label} is the largest drag` : ''}. Trim scope to the strongest value driver, or revisit price and how often the problem comes up.`
+  } else if (final.slope > R.climbingSlope) {
+    action = 'WAIT BEFORE PIVOT'
+    reason = `Simulated adoption is still climbing at the end of the window (+${(final.slope * 700).toFixed(1)} pts/week). Let a real test run its full window before pivoting.`
+  } else {
+    action = 'HOLD'
+    reason = 'Simulated adoption has plateaued at a moderate level. Hold the current offer and address the largest friction driver.'
+  }
+  return { action, reason }
+}

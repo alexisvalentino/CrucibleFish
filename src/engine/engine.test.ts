@@ -1,0 +1,152 @@
+import { describe, expect, it } from 'vitest'
+import { brierScore, covered, ledgerStats, logLoss } from './calibration'
+import { defaultSensitivity } from './drivers'
+import { GroundingError, reduceCustomerJson } from './privacy'
+import { decideVerdict, runEnsemble, simulateOnce } from './simulate'
+import type { RunConfig } from './types'
+
+const cfg = (over: Partial<RunConfig> = {}): RunConfig => ({
+  mode: 'rule',
+  depth: 10,
+  seeds: 5,
+  profiles: 100,
+  days: 30,
+  baseSeed: 42,
+  sensitivity: defaultSensitivity(),
+  ...over,
+})
+
+describe('simulation engine', () => {
+  it('is deterministic for a given seed', () => {
+    const a = runEnsemble(cfg())
+    const b = runEnsemble(cfg())
+    expect(a.series).toEqual(b.series)
+    expect(a.drivers).toEqual(b.drivers)
+  })
+
+  it('conserves the profile count every day', () => {
+    const r = simulateOnce(cfg(), 7)
+    for (const day of r.counts) expect(day.reduce((x, y) => x + y, 0)).toBe(100)
+  })
+
+  it('orders P10 <= P50 <= P90 and produces plausible day-30 adoption', () => {
+    const r = runEnsemble(cfg())
+    for (const p of r.series) {
+      expect(p.p10).toBeLessThanOrEqual(p.p50)
+      expect(p.p50).toBeLessThanOrEqual(p.p90)
+    }
+    expect(r.final.p50).toBeGreaterThan(0.05)
+    expect(r.final.p50).toBeLessThan(0.6)
+  })
+
+  it('exposes exactly `depth` drivers', () => {
+    expect(runEnsemble(cfg({ depth: 5 })).drivers).toHaveLength(5)
+    expect(runEnsemble(cfg({ depth: 15, seeds: 2 })).drivers).toHaveLength(15)
+  })
+
+  it('attributes negative impact to friction and positive to value drivers', () => {
+    const r = runEnsemble(cfg({ seeds: 8 }))
+    const get = (id: string) => r.drivers.find((d) => d.id === id)!.impact
+    expect(get('workaround_gap')).toBeGreaterThan(0)
+    expect(get('onboarding_friction')).toBeLessThan(0)
+  })
+
+  it('raising a friction sensitivity lowers P50', () => {
+    const base = runEnsemble(cfg()).final.p50
+    const s = { ...defaultSensitivity(), onboarding_friction: 2 }
+    expect(runEnsemble(cfg({ sensitivity: s })).final.p50).toBeLessThan(base)
+  })
+
+  it('a negative shock branch diverges only after the fork day', () => {
+    const r = runEnsemble(
+      cfg({ shock: { id: 'cac', label: 'CAC +50%', fromDay: 12, adjust: { aware: -1.5, try: -1 } } }),
+    )
+    for (const p of r.series.filter((p) => p.day < 12)) expect(p.branchP50).toBe(p.p50)
+    expect(r.branch!.delta).toBeLessThan(0)
+    expect(r.markers.some((m) => m.kind === 'S' && m.day === 12)).toBe(true)
+  })
+
+  it('rejects configs outside server caps', () => {
+    expect(() => runEnsemble(cfg({ profiles: 401 }))).toThrow()
+    expect(() => runEnsemble(cfg({ seeds: 13 }))).toThrow()
+    expect(() => runEnsemble(cfg({ seeds: 1 }))).toThrow()
+  })
+
+  it('starts from customer priors when grounded', () => {
+    const rows = Array.from({ length: 200 }, (_, i) => ({ status: i < 100 ? 'paying' : 'using', activeDaysLast30: 20 }))
+    const { priors } = reduceCustomerJson(JSON.stringify(rows))
+    const r = runEnsemble(cfg({ mode: 'customer_data', priors }))
+    expect(r.series[0].p50).toBeGreaterThan(0.9)
+    expect(r.config.hasPriors).toBe(true)
+  })
+})
+
+describe('verdict', () => {
+  const f = (p10: number, p50: number, p90: number, slope = 0) => ({ p10, p50, p90, day7: 0, slope })
+  it('maps ensemble shapes to actions', () => {
+    expect(decideVerdict(f(0.26, 0.3, 0.34), []).action).toBe('PROTOTYPE')
+    expect(decideVerdict(f(0.05, 0.2, 0.4), []).action).toBe('TEST FIRST')
+    expect(decideVerdict(f(0.04, 0.06, 0.09), []).action).toBe('TRIM')
+    // Low share stays TRIM even while it is still inching up from near zero.
+    expect(decideVerdict(f(0.02, 0.04, 0.06, 0.01), []).action).toBe('TRIM')
+    expect(decideVerdict(f(0.12, 0.18, 0.24, 0.01), []).action).toBe('WAIT BEFORE PIVOT')
+    expect(decideVerdict(f(0.12, 0.18, 0.24, 0), []).action).toBe('HOLD')
+  })
+})
+
+describe('privacy reducer', () => {
+  const rows = (n: number, extra: Record<string, unknown> = {}) =>
+    Array.from({ length: n }, (_, i) => ({
+      status: ['trying', 'using', 'paying'][i % 3],
+      activeDaysLast30: (i * 3) % 31,
+      featuresUsed: i % 2 ? ['alerts'] : [],
+      ...extra,
+    }))
+
+  it('strips PII and unapproved fields and never returns raw rows', () => {
+    const r = reduceCustomerJson(JSON.stringify(rows(60, { email: 'a@b.co', name: 'Ann', plan: 'pro' })))
+    expect(r.piiFields).toEqual(['email', 'name'])
+    expect(r.droppedFields).toEqual(['plan'])
+    const out = JSON.stringify(r)
+    expect(out).not.toContain('a@b.co')
+    expect(out).not.toContain('Ann')
+  })
+
+  it('rolls cells with fewer than 5 records into Other / suppression', () => {
+    const r = reduceCustomerJson(JSON.stringify([...rows(30), ...Array(3).fill({ status: 'left' })]))
+    for (const c of r.priors.joint3) expect(c.count).toBeGreaterThanOrEqual(5)
+    for (const c of r.joint2) expect(c.count).toBeGreaterThanOrEqual(5)
+    expect(r.statusCounts.left).toBe(0)
+    expect(Object.values(r.priors.stateShares).reduce((a, b) => a + b, 0)).toBeCloseTo(1)
+  })
+
+  it('enforces row limits and status validation', () => {
+    expect(() => reduceCustomerJson(JSON.stringify(rows(5)))).toThrow(GroundingError)
+    expect(() => reduceCustomerJson('{"status":"using"}')).toThrow(GroundingError)
+    const r = reduceCustomerJson(JSON.stringify([...rows(20), { status: 'maybe' }]))
+    expect(r.rejectedRows).toBe(1)
+  })
+})
+
+describe('calibration', () => {
+  it('computes Brier and log loss for a rate', () => {
+    expect(brierScore(0.2, 2, 10)).toBeCloseTo(0.16)
+    expect(brierScore(1, 10, 10)).toBe(0)
+    expect(logLoss(0.5, 5, 10)).toBeCloseTo(Math.log(2))
+    expect(Number.isFinite(logLoss(0, 1, 1))).toBe(true)
+  })
+
+  it('aggregates ledger stats including abstention', () => {
+    const s = ledgerStats(
+      [
+        { predicted: 0.2, observed: 0.3, brier: 0.1, logLoss: 0.5, covered: true },
+        { predicted: 0.2, observed: 0.1, brier: 0.2, logLoss: 0.7, covered: false },
+      ],
+      4,
+    )
+    expect(s.coverage).toBe(0.5)
+    expect(s.drift).toBeCloseTo(0)
+    expect(s.abstentionRate).toBe(0.5)
+    expect(covered(0.2, 0.1, 0.3)).toBe(true)
+  })
+})

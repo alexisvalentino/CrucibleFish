@@ -1,111 +1,691 @@
 # CrucibleFish
 
-CrucibleFish is a local founder experimentation workbench. It helps a founder
-turn a product decision and available evidence into a concrete test with real
-people, then record what happened. Source-backed public research and synthetic
-customer reactions support that work; they are hypotheses, not customer proof
-or a reliable forecast.
+CrucibleFish is a research workbench for founders. You describe a startup idea, and it simulates how a group of fictional customers might move from never hearing about it to paying for it (or leaving) over 30 days. It then recommends one next action and a concrete real-world test to run.
 
-This is a research aid, not a sales forecast. Synthetic personas are not
-interviews, public posts are not a representative sample, and unsupported
-claims are not shown as findings.
+It is a hypothesis and experiment tool, not a forecast. Simulated customers follow model rules under stated assumptions. A result does not show real purchase intent, willingness to pay or market size. The app is built to make you save a prediction *before* you test it, then log what really happened so you can see how well the model calls things over time.
 
-## Use the app
+![HomeSwarm example run](docs/workbench.png)
 
-Requirements: Node.js 20 or newer.
+*Example run: **HomeSwarm**, home-service robots dispatched by self-driving vans in San Francisco, on a $300/month subscription. See [Example run](#example-run-homeswarm).*
+
+---
+
+## Contents
+
+1. [What it does](#what-it-does)
+2. [Quick start](#quick-start)
+3. [How to use it](#how-to-use-it)
+4. [How it works](#how-it-works)
+5. [Privacy and safety](#privacy-and-safety)
+6. [Solution requirements and status](#solution-requirements-and-status)
+7. [Project structure](#project-structure)
+8. [Configuration](#configuration)
+9. [Testing](#testing)
+10. [Deploying to Vercel](#deploying-to-vercel)
+11. [Known limitations](#known-limitations)
+
+---
+
+## What it does
+
+| Area | What you get |
+| --- | --- |
+| **Idea brief** | Idea name, target first users, core offer, current workaround, plus an optional launch region (empty means Global) and proposed change. |
+| **Three run modes** | **Free Rules** (local, zero AI calls), **AI-Assisted** (a model reviews segment assumptions, at most 100 calls) and **Customer Data** (your own JSON, reduced to group counts in the browser). |
+| **Ensemble simulation** | 10 to 400 profiles × 30 days × 2 to 12 seeds. The result is a P10 / P50 / P90 range, not a single line. |
+| **Recommendation** | One of `PROTOTYPE`, `TEST FIRST`, `TRIM`, `WAIT BEFORE PIVOT` or `HOLD`, with the reason. |
+| **Causal drivers** | 5, 10 or 15 drivers (Overview, Insight, Precision). Each driver's contribution is shown as bars or as a graph, and has a sensitivity slider that re-runs the simulation locally. |
+| **Day-N branching** | Fork the run from any day with a market shock or a change, and compare the branch against the baseline. |
+| **Market inputs** | Who pays, price per month, what users pay today (optional), how often the problem comes up, and trust risk. These are the only brief inputs that change the simulation. |
+| **Price check** | Re-runs the setup at 7 monthly prices and shows paying customers and simulated revenue for each, with one click to use a price. Local, no AI calls. |
+| **Market Ontology** | Competitors, switching costs, trigger events and trust concerns found in the brief and citations. Shown for context only. |
+| **Public citations** | Up to 20 dated web sources collected through Firecrawl. |
+| **Decisions audit** | A second model checks the report on four points without changing the recommendation. |
+| **Calibration ledger** | Log a real outcome against a saved prediction to get Brier score, log loss, band coverage, drift and abstention rate. |
+| **Plain-language plan** | For every run: what the result means, why it could work, what holds it back and what to do about each blocker, and one 14-day test with 40 people with go, fix-and-retest and stop counts. Shown in the Run Guide tab and at the top of the report. |
+| **Report** | A printable founder report with the plan first, then more tests, the chart, drivers, evidence, limitations, citations and audit. Export to PDF from the browser. |
+
+---
+
+## Quick start
+
+**Requirements:** Node.js 20.19 or later (Vite 8 requires it) and npm.
 
 ```bash
 npm install
 npm run dev
 ```
 
-Open `http://localhost:4740/`. The current v2 flow is served at `/`; the earlier
-simulation studio remains at `/studio`. The dev command rebuilds the React app
-bundle before starting the local server. Runs, evidence, and real-result records
-are stored under `data/`.
+Open http://localhost:4740.
 
-The app guides the founder through the idea, customer, alternative, price,
-features, and decision; collects and reviews evidence; shows a pre-run estimate
-and cap; then produces a versioned report with a real-world test plan before
-the synthetic customer reactions. Follow-up answers retrieve only the saved
-run. A what-if changes one input and creates a sibling version. Real tests are
-logged separately and scored against the frozen prediction.
-
-The verdict is selected by a deterministic rules table: **Go test it**, **Fix
-this first**, **Change the offer**, or **Not enough signal**. The model must
-repeat a complete source excerpt exactly before it can appear as an objection;
-unsupported summaries are dropped. Founder-added quotes are checked against
-the linked public page before use. A founder may explicitly override an
-insufficient evidence gate, but that run remains labeled **Not enough signal**.
-
-The earlier studio at `/studio` also supports a customer-data run. Download its
-CSV template (which opens in Excel) or JSON example, then provide 10–10,000 rows.
-The browser accepts only status, broad age band, broad region, recent activity,
-and optional current-feature use. It sends grouped counts to the app, not the
-source rows. Those counts set the starting mix for computer-made customers;
-later reactions are still simulated and are not a direct analysis of individual
-customer records.
-
-## Defaults and budgets
-
-- Initial target: Southeast Asian consumer apps, starting with the Philippines.
-- Provider: OpenAI; model IDs and prices are configured in the app.
-- OpenAI hard cap: US$2 per run, US$6 per day, and US$60 per month by default.
-- Firecrawl cap: 10 credits per run, 50 per UTC day, and 1,000 per month by default.
-- Wider-web Firecrawl search is opt-in before evidence collection; its estimated
-  credits and all three caps appear before the request. Cached searches spend no new credits.
-- Automated provider tests use mocks and recorded fixtures. `npm test` makes no
-  network or paid calls.
-
-API keys are read from process configuration and are never saved in run files.
-The CLI does not load `.env` files. See [`ARCHITECTURE.md`](ARCHITECTURE.md) for
-the budget gate, model pricing references, and source policies.
-
-## Offline examples and checks
+Free Rules and Customer Data modes work with no keys and no network. To turn on AI-Assisted mode, public citations and the decisions audit, add keys:
 
 ```bash
-npm run sim:demo
-npm test
-npm run check
+cp .env.example .env.local   # or .env
 ```
 
-The demo exercises strong, weak, overpriced, and core-feature-removed offers
-using synthetic `.example` sources. It makes zero network or paid calls. These
-fixtures check that the engine responds to changed inputs; they are not market
-findings.
+```ini
+OPENAI_API_KEY=sk-...
+FIRECRAWL_API_KEY=fc-...
+# Optional, recommended for any public deployment:
+CRUCIBLE_API_TOKEN=
+```
 
-## Backtest status
+Restart `npm run dev` after editing the file. The status endpoint (`/api/status`) reports which features are enabled, and the matching buttons stay disabled until their key is present.
 
-Ten Southeast Asian app launches were scored in `bt-20261204-v2`, with
-predictions frozen before outcome comparison. The simulator returned **Not
-enough signal** for all ten cases. Direction accuracy was 5/10 (50%), tied with
-the always-negative baseline. The price proxy scored 0/2 eligible cases, so its
-coverage is 0%. The strict publication-date cutoff left nine cases with no
-evidence and Razer Pay with one item. An archive-enabled rerun also returned
-**Not enough signal** for all ten cases: no pre-cutoff Wayback captures were
-found for the searched URLs, and the result still ties the baseline. Archive
-dates are capture times, not original publication dates. This does not validate
-predictive accuracy. See [`TRACKER.md`](TRACKER.md) and
-[`docs/backtest/README.md`](docs/backtest/README.md) for the case-level results.
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Starts Vite on port 4740 and serves the `/api/*` endpoints from the same code Vercel deploys. |
+| `npm test` | Runs the engine and server tests. Providers are mocked, so no network or paid calls are made. |
+| `npm run check` | TypeScript type check. |
+| `npm run e2e` | Clicks through every flow in a real browser against the running dev server. Set `E2E_LIVE=0` to skip the three steps that call OpenAI and Firecrawl. |
+| `npm run build` | Type check and production build into `dist/`. |
+| `npm run preview` | Serves the production build. The API is not available in preview; use `npm run dev` or Vercel. |
 
-One authorized live M2 run completed at US$0.0005134 (one provider call, 2,858
-tokens). It had two evidence items and correctly returned **Not enough signal**
-for insufficient coverage. The original ten-run backtest cost US$0.1250505; the
-archive-enabled rerun added US$0 in provider cost. These are development
-measurements, not a price promise or evidence of market validity.
+---
 
-## Known limits
+## How to use it
 
-- The archive-enabled historical backtest still ties a trivial baseline and has
-  no eligible evidence. Do not treat it as predictive validation.
-- Price ranges and persona reactions are synthetic and uncalibrated against
-  actual purchases. The app keeps the stated-to-actual factor unknown until five
-  usable real tests exist for that idea.
-- A landing-page URL is saved as context; the page is not analyzed automatically.
-- Google services (including Google Play), YouTube, Reddit, G2, Capterra, GetApp,
-  and Software Advice are excluded from automated scraping/search until
-  source-specific permission is verified.
+```mermaid
+flowchart LR
+    A[Write the idea brief] --> B{Choose run mode}
+    B -->|Free Rules| C[Run Simulation]
+    B -->|Customer Data| D[Upload customer JSON] --> C
+    B -->|AI-Assisted| E[Fetch AI review & run]
+    C --> F[Read the action and P10-P90 range]
+    E --> F
+    F --> G[Explore drivers, branches, cohorts]
+    G --> H[Publish: save the prediction]
+    H --> I[Run the suggested real-world test]
+    I --> J[Log real outcome]
+    J --> K[Calibration ledger updates]
+    H --> L[Export PDF report]
+```
 
-The active milestones, verified checks, and remaining blocker are in
-[`TRACKER.md`](TRACKER.md). The technical flow and source rules are in
-[`ARCHITECTURE.md`](ARCHITECTURE.md).
+### 1. Write the brief
+
+Fill in the **Idea & Data** tab on the right:
+
+- **Idea name**
+- **Target first users**: who you will reach first.
+- **Core offer**: what it does.
+- **Current workaround**: how those users solve the problem today. This is required because the suggested real-world tests are built around beating it.
+- **Launch region** (optional): where the idea starts, for example "Singapore". Leave it empty and the idea is treated as global. The region is added to the citation search and the AI review, and appears in the report. It does not change the rule-based numbers.
+- **Proposed change** (optional): a feature change you are considering. It adds a "Change" source to the driver graph.
+
+The sample brief is **FixFinder**, a marketplace that connects homeowners in Singapore with background-checked service providers.
+
+Then answer the **Market inputs**. They are the only part of the brief that changes the result:
+
+- **Who pays**: consumer, small business, enterprise or developer.
+- **Your price / month** in USD. Use 0 for a free product. For a subscription this is the plan price. For pay-per-use, enter what a typical customer would spend in a month.
+- **They pay today / month** (optional): what target users spend now on the current workaround. Your price is judged against this figure. Leave it empty to use a typical price for the buyer type ($10 consumer, $50 small business, $500 enterprise, $20 developer).
+- **How often the problem comes up**: daily, weekly, monthly or rarely.
+- **Trust risk**: tick it if the product handles money, children, health, home access or personal data.
+
+**Not sure on price?** Press **Check 7 prices**. It re-runs the same setup at 7 prices, from a quarter to four times the reference price plus your own, and lists the share paying on day 30 and the simulated monthly revenue per 1,000 people for each. The highest revenue is highlighted, and **Use** sets that price. It takes under a second and makes no AI calls. The result depends on the model's hand-set price effect, so treat it as the starting point for a real price test.
+
+The text fields are used in the suggested tests, the AI review and the citation search, but never change the simulation. The **Market Ontology** panel lists competitors, workarounds and trust concerns it finds in the text, for context only.
+
+### 2. Pick a run mode and depth
+
+- **Free Rules**: deterministic and local. The same brief and settings always give the same result.
+- **AI-Assisted (≤100)**: click **Fetch AI review & run**. The server makes one model call per customer segment (4 calls by default). The model returns small bounded adjustments and a short rationale for each segment, which appears under the run button. The simulation itself still runs locally.
+- **Customer Data**: choose a JSON file. It is reduced to group counts in your browser, and those counts set the starting states of the fictional profiles.
+- **Causal depth**: 5 (Overview), 10 (Insight, the default) or 15 (Precision) drivers.
+- **Seeds** (2 to 12) and **Profiles** (10 to 400).
+
+Customer JSON is an array of rows like this. Only `status` is required:
+
+```json
+[
+  { "status": "trying", "ageBand": "25-34", "region": "NA", "activeDaysLast30": 14, "featuresUsed": ["saved_searches", "alerts"] }
+]
+```
+
+`status` must be one of `unaware | heard | trying | using | paying | stopped | left`. Files need 10 to 10,000 rows and must be under 1 MB.
+
+### 3. Read the result
+
+- **Summary strip**: the recommended action, P50 active share at day 30 (with change since day 7), the P10 to P90 range, depth, seeds and Brier score once an outcome is logged.
+- **Main chart**: active share (using + paying) per day. The line is the P50, the shaded band P10 to P90. An **S** flag marks a shock day and a **W** flag the word-of-mouth peak.
+- **Lower left**: **Net flow** shows daily gains against losses with a 5-day average. **States** shows how all profiles split across the seven states each day.
+- **Lower right**: **Waterfall** shows each driver's contribution to day-30 active share, with a sensitivity slider. **Graph** shows Offer / Change → driver → awareness, trial, activation, paid and retention. Click a driver in the graph to adjust it.
+
+### 4. Use the chart tools (left toolbar)
+
+| Tool | How to use it |
+| --- | --- |
+| Crosshair | Hover to read values. Drag across days to zoom. |
+| Trendline | Fits a straight line to the visible days and shows points per week and R². |
+| Fork | Click a day to open the branch dialog starting from that day. |
+| Graph | Toggles the driver graph in the lower right. |
+| Ruler | Click two days to see the change in points, percent and days. |
+| Reset | Clears the zoom. |
+
+The **7D / 14D / 30D** buttons in the top bar set the visible window.
+
+### 5. Branch from a day
+
+Open **Compare Branch** or use the Fork tool. Pick a shock preset (competitor price cut, acquisition cost spike, onboarding step removed, onboarding friction) and a start day. The dialog previews the branch, and applying it draws a dashed branch line on the main chart with its own day-30 tag.
+
+### 6. Dig in
+
+- **Cohort Watchlist** tab: segment results and individual profiles with their 30-day state history.
+- **Run Guide** tab: opens with the plain-language plan for the current run (see [Read the plan](#read-the-plan)), then a chat about the run. Ask things like "why TRIM?", "why is Budget the weakest segment?" or "what should I test first?", and follow up in the same thread. Answers use only this run's data. Questions about anything else get a one-line refusal.
+  - Profile questions such as "P-014" are answered by an exact lookup, with no AI call.
+  - When you re-run, earlier answers are greyed out and marked as from an earlier run.
+  - Without an AI key, or after the limit, it falls back to the fixed lookups (day, profile, segment, word of mouth, verdict).
+- **Market ontology & citations** panel: **Collect public citations** searches the web through Firecrawl. Citations appear in the panel and the report as background. They do not change the numbers.
+
+### Read the plan
+
+Every run gets a plain-language plan, written for someone who doesn't read charts. It's at the top of the Run Guide tab and of the report.
+
+![Plain-language plan in the Run Guide tab](docs/plan.png)
+
+- **The headline** says what the result means and what to do, for example "Still growing at day 30. Don't judge it too early."
+- **Why it could work** lists the two drivers that help most, in everyday words.
+- **What holds it back** lists the two that hurt most, each with a concrete fix, such as "Cut the first use down to one simple step. Set it up for them by hand if you have to."
+- **Your next step** is a 14-day test with 40 real people. It uses your target users, current workaround and price, and starts by tackling the biggest blocker.
+- **How to read the result** gives three counts out of 40. **Go** means at or above the model's middle case. **Fix and retest** means inside the model's range but below the middle. **Stop or rethink** means below the model's low case.
+- **A price note** appears when your price is 2× or more, or half or less, of what customers pay today.
+
+The go and stop counts come from the same number Log outcome scores against: the share of reached people who are active or paying on day 14. So the test you run, the counts you aim for and the score you get all line up. The wording for each driver is in [src/engine/advice.ts](src/engine/advice.ts).
+
+### 7. Save, test, log, report
+
+1. **Publish** saves the run and its prediction. Saved runs appear in the idea switcher next to the logo.
+2. Run the test from the plan in the real world.
+3. **Log outcome** records exposed and converted counts and the observation window. The app compares them with the published prediction for the same day: the share of reached people who are active or paying, which uses the same denominator as your test. It then computes Brier score, log loss and whether the result landed inside the predicted band. The ledger in the same dialog tracks these across all saved runs.
+   - The published prediction is never changed. If you re-run or move a slider after publishing, the new result becomes a separate, unpublished run. To score the published one, open it from the idea switcher first. The publish time is also kept, so it still shows the prediction was made before the test.
+4. **Export PDF** opens the report, with the plan at the top. **Run audit** in the report starts the decisions audit, and the print button saves the report as a PDF.
+
+### Example run: HomeSwarm
+
+This is the run the browser test does end to end, with live OpenAI and Firecrawl calls.
+
+| Field | Value |
+| --- | --- |
+| Idea name | HomeSwarm |
+| Target first users | Busy dual-income households in San Francisco apartments and houses who outsource cleaning and small chores |
+| Core offer | Book home-service robots like booking a ride: a self-driving van brings a swarm of robots from a nearby depot to clean, do laundry and handle small fixes, all managed in one booking portal on a monthly subscription |
+| Current workaround | Hiring house cleaners and handymen through Handy, TaskRabbit, Thumbtack or word of mouth |
+| Launch region | San Francisco, California, USA |
+| Market inputs | Consumer, weekly, trust risk ticked (robots enter the home), they pay **$300/month** today |
+
+**Pricing.** The founder wasn't sure about price, so the test starts at $199 and runs the price check:
+
+| $/month | Paying on day 30 | Revenue / 1,000 people / month |
+| --- | --- | --- |
+| 75 | 13.0% | $9,750 |
+| 150 | 13.0% | $19,500 |
+| 199 | 10.0% | $19,900 |
+| 225 | 9.0% | $20,250 |
+| **300** | **7.0%** | **$21,000** |
+| 450 | 4.0% | $18,000 |
+| 600 | 3.0% | $18,000 |
+| 1,200 | 1.0% | $12,000 |
+
+Revenue is almost flat from $150 to $300 and drops above $300. Twice the paying customers at $150 earn about the same as $300. The test uses $300, but $150 to $300 is the range worth testing for real.
+
+![Price check](docs/price-check.png)
+
+**Results at $300/month.**
+
+| Step | Result |
+| --- | --- |
+| Free Rules run | **WAIT BEFORE PIVOT**, P50 19.0% active by day 30, P10 to P90 18.4% to 22.2%, still climbing |
+| Biggest help / drag | Workaround Gap +11.6 pts / Onboarding Friction −6.4 pts, Switching Cost −5.8 pts |
+| Price at 5× ($1,500) | P50 drops to 11.0% |
+| Competitor branch from day 12 | Ends 2.0 pts lower |
+| AI-Assisted run (4 calls) | PROTOTYPE, P50 46.0%. The AI review is far more optimistic than the rules |
+| Run Guide | Explained the verdict using the run's numbers, suggested an onboarding-friction A/B test as the follow-up, and declined a poem request |
+| Plan | Test 40 households for 14 days at $300/month, starting by cutting the first use to one step. Go at 4 or more, stop below 2 (Free Rules run) |
+| Logged outcome (9 of 120 in 14 days) | Scored against the published prediction: 15.8% predicted vs 7.5% observed, Brier 0.076 |
+| Decisions audit | 4 of 4 checks pass |
+
+![Run Guide on the HomeSwarm run](docs/run-guide.png)
+
+The rules see a real gap against hiring cleaners, slowed by onboarding and the switching cost of trusting robots in the home. The plan turns that into one 14-day test with 40 households. In the logged outcome, the model predicted about twice the real conversion, which is the kind of miss the calibration ledger is there to catch.
+
+![HomeSwarm decision report](docs/report.png)
+
+---
+
+## How it works
+
+![Driver graph and cohort state views](docs/driver-graph.png)
+
+### In plain terms
+
+1. **You describe the idea.** The text fields and the region shape the wording of tests, the AI review, the citation search and the report. Only the four market inputs change the numbers, so two ideas with the same market inputs get the same result whatever they are called.
+2. **It creates 100 fictional customers** in four groups. Each customer gets five traits with some random variation: need, price sensitivity, trust needed, connectedness and engagement. At the start, 8% have heard of the idea. In Customer Data mode, your file sets the starting states instead.
+3. **It plays out 30 days.** Each day, each customer can make one move, such as from trying to using. The chance of each move starts from a base daily rate (for example, about 6% a day to hear about the idea) and is pushed up or down by the drivers, the market inputs, word of mouth from 6 contacts, AI adjustments in AI-Assisted mode, and a shock if you branch.
+4. **It repeats the 30 days** with 5 different sets of random draws and reports the middle result (P50) and the range most runs fell in (P10 to P90).
+5. **It explains the result.** It switches each driver off to show what helps and hurts most, picks one recommendation using fixed rules, and suggests real-world tests built around your current workaround.
+6. **You check it against reality.** Publish saves the prediction before you test. Log outcome compares what really happened with the prediction for customers who were reached, and the ledger tracks how often the app was right.
+
+**Real:** your inputs, your customer data, the citations and your logged outcomes. **Assumed:** the base rates, the driver strengths and the market-input effects, which are set by hand and not fitted to data. Use the app to compare ideas and choose a test, not as a forecast.
+
+### System overview
+
+```mermaid
+flowchart TB
+    subgraph Browser
+        UI[React workbench UI]
+        Hook[useWorkbench state hook]
+        Worker[Web Worker: simulation engine]
+        Privacy[Customer JSON reducer]
+        Onto[Market Ontology builder]
+        Store[(Run store: localStorage)]
+    end
+
+    subgraph Server["Server: Vercel functions / Vite dev middleware"]
+        Status[GET /api/status]
+        Assist[POST /api/ai-assist]
+        Research[POST /api/research]
+        Audit[POST /api/audit]
+        Guard[Zod validation, size cap, token check, PII redaction]
+    end
+
+    OpenAI[(OpenAI Chat Completions)]
+    Firecrawl[(Firecrawl v2 search)]
+
+    UI <--> Hook
+    Hook -- RunConfig --> Worker
+    Worker -- progress + EnsembleResult --> Hook
+    UI -- JSON file --> Privacy -- group counts only --> Hook
+    Hook --> Onto -- display only --> UI
+    Hook <--> Store
+    Hook -- brief, aggregates --> Guard
+    Guard --> Status
+    Guard --> Assist --> OpenAI
+    Guard --> Research --> Firecrawl
+    Guard --> Audit --> OpenAI
+```
+
+The simulation never runs on the server. The server only proposes bounded inputs (AI segment adjustments), fetches citations and audits a finished report. API keys stay on the server.
+
+### One simulation run
+
+```mermaid
+flowchart TD
+    A[Brief + settings] --> B[Fixed seed, same for every idea]
+    B --> C[Build RunConfig: mode, depth, seeds, profiles, sensitivity]
+    O[Market inputs: who pays, price, frequency, trust risk] --> C
+    P[Customer priors, if Customer Data] --> C
+    S[AI segment adjustments, if AI-Assisted] --> C
+    K[Shock, if branching] --> C
+    C --> D[Web Worker]
+    D --> E[For each seed: generate profiles in 4 segments]
+    E --> F[Step 30 days: transition each profile]
+    F --> G[Word-of-mouth from active and churned profiles]
+    G --> F
+    F --> H[Per-day P10 / P50 / P90 across seeds]
+    H --> I[Driver impact: re-run with each driver off]
+    I --> J[Decide recommendation]
+    J --> K2[EnsembleResult to the UI]
+```
+
+Each profile belongs to one of four fictional segments: `Core Urban`, `Power User`, `Budget` and `Late Majority`. Every day, each profile can make one transition. The probability is a logistic function of:
+
+```text
+base log-odds for the transition
++ sum of driver effects × driver sensitivity
++ market offsets from who pays, price, frequency and trust risk
++ AI segment adjustment (AI-Assisted only, clamped to ±1)
++ word-of-mouth signal from adopters and churners
++ shock adjustment (from the fork day onward, branch only)
+```
+
+Random draws use a seeded generator, so the same inputs always reproduce the same run.
+
+### Customer states
+
+```mermaid
+stateDiagram-v2
+    [*] --> unaware
+    unaware --> heard: aware
+    heard --> trying: try
+    trying --> using: adopt
+    trying --> stopped: dropTrial
+    using --> paying: pay
+    using --> stopped: lapse
+    paying --> stopped: churn
+    stopped --> trying: winback
+    stopped --> left: leave
+    left --> [*]
+```
+
+**Active share** is the share of profiles in `using` or `paying`.
+
+### Drivers
+
+Drivers are listed in order. Depth 5 uses the first 5, depth 10 the first 10 and depth 15 all of them.
+
+| # | Driver | # | Driver | # | Driver |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Workaround Gap | 6 | Switching Cost | 11 | Competitor Pressure |
+| 2 | Onboarding Friction | 7 | Core Value | 12 | Support Load |
+| 3 | Price Friction | 8 | Channel Reach | 13 | Feature Depth |
+| 4 | Social Contagion | 9 | Habit Formation | 14 | Referral Incentive |
+| 5 | Trust Blocker | 10 | Trigger Events | 15 | Segment Fit Gap |
+
+A driver's **contribution** is measured by turning that driver off, re-running, and taking the change in day-30 P50 active share. Interactions between drivers are not separated.
+
+**Market inputs** add fixed offsets, set in [src/engine/market.ts](src/engine/market.ts). Price is compared with what users pay today if you entered it, otherwise with a typical price for the buyer type ($10 consumer, $50 small business, $500 enterprise, $20 developer). Each doubling above that reference lowers the chance of paying and trying, and pricing below it helps a little. The price check in [src/engine/pricing.ts](src/engine/pricing.ts) re-runs the base simulation at each price and multiplies the paying share by the price. A free product can't convert to paying. A rarely needed product is slower to try and adopt and quicker to lapse. Trust risk slows trial. These offsets are hand-set assumptions, not fitted to data.
+
+The **Market Ontology** is display-only. Keyword matching can't tell whether a mention helps or hurts, so it never changes results.
+
+Every idea uses the same fixed seed, so renaming an idea or rewording the text fields never changes its result.
+
+### Recommendation rules
+
+```mermaid
+flowchart TD
+    A[Day-30 P10, P50, P90 and end slope] --> B{"P50 ≥ 25% and band ≤ 16 pts?"}
+    B -->|yes| PROTO[PROTOTYPE]
+    B -->|no| C{"Band wider than 16 pts?"}
+    C -->|yes| TEST[TEST FIRST]
+    C -->|no| D{"P50 under 10%?"}
+    D -->|yes| TRIM[TRIM]
+    D -->|no| E{"Still climbing faster than 0.4 pts/day?"}
+    E -->|yes| WAIT[WAIT BEFORE PIVOT]
+    E -->|no| HOLD[HOLD]
+```
+
+The thresholds are in `VERDICT_RULES` in [src/engine/simulate.ts](src/engine/simulate.ts). They are initial values chosen to give sensible results, not values fitted to real outcomes. The calibration ledger is how you check them.
+
+### AI-Assisted run
+
+```mermaid
+sequenceDiagram
+    participant U as You
+    participant B as Browser
+    participant S as /api/ai-assist
+    participant O as OpenAI
+
+    U->>B: Fetch AI review & run
+    B->>S: brief, depth, maxCalls (default 4), citation titles and snippets
+    S->>S: Validate, redact emails / phones / card numbers
+    loop One call per segment (hard cap 100)
+        S->>O: Segment + brief, strict JSON schema
+        O-->>S: Log-odds adjustment per transition + rationale
+        S->>S: Clamp each value to [-1, 1]
+    end
+    S-->>B: segmentAdjust, rationale, calls used
+    B->>B: Run the simulation locally with the adjustments
+    B-->>U: Chart, recommendation, rationale
+```
+
+The model never plays a customer or answers survey questions. It only proposes small fixed adjustments, and the same adjustments always reproduce the same run. Raw customer rows and individual profiles are never sent.
+
+### Public citations and ontology
+
+```mermaid
+sequenceDiagram
+    participant B as Browser
+    participant S as /api/research
+    participant F as Firecrawl
+
+    B->>S: brief
+    S->>S: Build query from offer, users and workaround, then redact
+    S->>F: POST /v2/search
+    F-->>S: web results
+    S->>S: Keep http(s) only, de-duplicate, redact, cap at 20, add retrieval date
+    S-->>B: citations
+    B->>B: Show citations and ontology items as context
+```
+
+### Decisions audit
+
+`/api/audit` receives the brief, the action and reason, the day-30 range, driver contributions, the next steps, whether customer data was used, and the citation count. It never receives customer rows or profiles. The model returns pass or flag with a one-sentence note for each check:
+
+- **Recommendation fit**: does the action follow from the range and drivers?
+- **Input coverage**: does the report use the brief, the workaround and any customer data?
+- **Next-step clarity**: are the tests concrete, with a signal and a threshold?
+- **Overclaim guard**: does it avoid presenting a simulation as proof of demand?
+
+Any check the model doesn't return is marked as a flag.
+
+### Calibration
+
+For an outcome with `k` conversions out of `n` exposed and a predicted rate `p`:
+
+```text
+Brier   = (k·(p − 1)² + (n − k)·p²) / n
+LogLoss = −(k·ln p + (n − k)·ln(1 − p)) / n
+Covered = observed rate is within [P10, P90]
+Drift   = mean(observed − predicted) across logged outcomes
+Abstention = share of saved runs with no outcome logged
+```
+
+---
+
+## Privacy and safety
+
+```mermaid
+flowchart LR
+    A[Customer JSON file] --> B{"Under 1 MB and 10 to 10,000 rows?"}
+    B -->|no| X[Rejected with a message]
+    B -->|yes| C[Drop all fields except status, ageBand, region, activeDaysLast30, featuresUsed]
+    C --> D[Flag name, email, phone, ID and free-text style keys]
+    D --> E[Validate each row and reject invalid ones]
+    E --> F[Count by status × activity band × feature band]
+    F --> G{"Group has at least 5 rows?"}
+    G -->|no| H[Roll into Other]
+    G -->|yes| I[Keep group]
+    H --> J[Group counts → starting priors]
+    I --> J
+```
+
+- **Customer data stays in the browser.** Reduction happens client-side, and only group counts reach the simulation. Nothing from the file is sent to any server or AI provider.
+- **Keys stay on the server.** They are read from environment variables and never use the `VITE_` prefix, so they are not bundled into the client.
+- **Inputs are validated.** Every endpoint checks the request with Zod, rejects bodies over 64 KB and only accepts POST (`/api/status` uses GET).
+- **Text is redacted.** Emails, phone numbers and card-like numbers are replaced before any text goes to OpenAI or Firecrawl, and in returned citations.
+- **Provider errors are hidden.** Upstream error text can include request details, so the client only receives a generic message.
+- **Optional shared token.** When `CRUCIBLE_API_TOKEN` is set, every endpoint requires `Authorization: Bearer <token>`.
+- **Links are safe.** Citation links open with `rel="noopener noreferrer nofollow"`, and only `http(s)` URLs are kept.
+- **Security headers.** [vercel.json](vercel.json) sets `nosniff`, `X-Frame-Options: DENY` and a strict referrer policy.
+
+---
+
+## Solution requirements and status
+
+The full specification is in [cruciblefish_final_solution_requirements_design_system.md](cruciblefish_final_solution_requirements_design_system.md). This table maps each requirement to the current build.
+
+**Legend:** ✅ built · 🟡 partly built or built differently · ⬜ not built
+
+### Epistemic rules
+
+| Requirement | Status | Notes |
+| --- | --- | --- |
+| Hypothesis and experiment tool, not a forecast | ✅ | Wording throughout the UI and report. The report's limitations section states this. |
+| 100 profiles × 30 days by default, cap 400, 2 to 12 seeds, default 5 | ✅ | |
+| Five actions: WAIT BEFORE PIVOT, TEST FIRST, PROTOTYPE, TRIM, HOLD | ✅ | Rules shown above. |
+| AI never used as a survey respondent | ✅ | The model only returns bounded adjustments and an audit. |
+| Save the prediction before testing, then score it | ✅ | Publish, then Log outcome, then the ledger. |
+| Customer JSON reduced to group counts, PII stripped, groups under 5 become Other | ✅ | Done in the browser. |
+
+### Functional requirements
+
+| § | Requirement | Status | Notes |
+| --- | --- | --- | --- |
+| 2.1 | Brief with name, users, offer, workaround | ✅ | |
+| 2.1 | Website URL, notes, current offering, baseline metrics | 🟡 | Proposed change has a field. The others exist in the data model, but the form has no fields for them yet. |
+| 2.1 | Workaround carried into suggested tests and AI context | ✅ | |
+| 2.2 | Free rule-based run, offline, zero AI calls | ✅ | |
+| 2.2 | AI-assisted run with a hard cap of 100 calls | ✅ | Uses 4 calls by default. |
+| 2.2 | User-supplied AI key, never saved | 🟡 | The server accepts an `x-provider-key` header for one request, but the UI has no field for it yet. Server keys are the normal route. |
+| 2.2 | Show a call estimate before starting | 🟡 | The button tooltip and the line under it show the call count. There is no confirm step. |
+| 2.2 | Customer-data run | ✅ | |
+| 2.2 | Depth tiers 5 / 10 / 15 | ✅ | |
+| 2.3 | Joint cohort frequencies with n ≥ 5 | 🟡 | Status × activity × feature-band cells with roll-up. |
+| 2.3 | Transition priors from uploaded data | 🟡 | Uploaded data sets starting states. Transition rates still come from the model. |
+| 2.3 | Reconcile individual and aggregate results | ⬜ | |
+| 2.4 | Firecrawl citations, up to 20, dated | ✅ | |
+| 2.4 | App listings, Wikimedia page views, OpenAI search | ⬜ | Firecrawl only. |
+| 2.4 | Typed Market Ontology governing all run modes | 🟡 | Built as display-only keyword rules. It no longer changes results because keywords could push them the wrong way. The four market inputs change results instead. |
+| 2.4 | Word-of-mouth from adopters and churners | ✅ | Positive and friction signals, with a W marker at the peak. |
+| 2.5 | Causal driver graph with sensitivity sliders | ✅ | Sliders re-run locally with no API calls. |
+| 2.5 | Fork from Day X with a shock, compared to baseline | ✅ | Four presets. |
+| 2.5 | Profile inspector and Run Guide | ✅ | Run Guide is an AI chat limited to the current run, with fixed limits on cost. |
+| 2.5 | Display of individual word-of-mouth events | 🟡 | The peak day is marked. Individual events are not listed. |
+| 2.6 | Optional decisions audit using aggregates only | ✅ | Reads `OPENAI_API_KEY`. `OPENAI_DECISIONS_API_KEY` is not read; `OPENAI_AUDIT_MODEL` sets the model. |
+| 2.6 | Log real outcome; Brier, log loss, drift, abstention | ✅ | Coverage is also reported. |
+| 2.6 | Subgroup error | ⬜ | |
+| 2.6 | Report with action first, next tests, evidence, PDF export | ✅ | Uses `window.print()`. |
+
+### Architecture
+
+| § | Requirement | Status | Notes |
+| --- | --- | --- | --- |
+| 3.1 | Runs at `localhost:4740` | ✅ | |
+| 3.1 | Node server `app/server.mjs` with SSE, runs saved to `data/runs/` | 🟡 | Built differently, for Vercel. The simulation runs in a Web Worker and posts progress messages, `/api/*` are serverless functions, and runs are saved in localStorage behind a `RunStore` interface ready for Supabase. |
+| 3.1 | Local chart bundle, no CDN | ✅ | Recharts, plus a custom SVG for the driver graph. Fonts are bundled. |
+| 3.1 | `npm test` with mocked providers, `npm run check` | ✅ | 51 unit tests, plus a 29-step browser test (`npm run e2e`). `check` is a TypeScript type check. |
+| 3.2 | Zod checks and regex redaction | ✅ | Presidio and Playwright are not used. |
+| 3.2 | Job queue for ensembles and AI batches | 🟡 | The Web Worker runs ensembles. AI calls run one after another inside one request. |
+| 3.2 | Seeded random numbers and P10 / P50 / P90 | ✅ | |
+| 3.3 | Customer row and saved run record formats | ✅ | Types in [src/engine/types.ts](src/engine/types.ts). |
+
+### Design system
+
+| § | Requirement | Status | Notes |
+| --- | --- | --- | --- |
+| 4.1 to 4.3 | Monochrome neumorphic and glass style | 🟡 | Built in a TradingView-style blue and white look instead, as chosen during the build. Layout, density and chart roles follow the spec. |
+| 4.4 | Inter for the interface and JetBrains Mono with tabular numbers for figures | ✅ | |
+| 4.5 | Trajectory with confidence band and branch curve | ✅ | |
+| 4.5 | Cohort state-flow chart | ✅ | Stacked area (the States view). |
+| 4.5 | Driver graph and waterfall | ✅ | |
+| 4.5 | Radial gauges for cohort sync and Brier | ⬜ | Shown as numbers instead. |
+
+---
+
+## Project structure
+
+```text
+api/                     Vercel function entry points (one file per route)
+  status.ts  ai-assist.ts  research.ts  audit.ts
+server/
+  handlers.ts            Route logic: AI review, research, audit, status
+  http.ts                Validation, token check, size cap, redaction, error handling
+  openai.ts              Chat Completions call with a strict JSON schema
+  vite-api.ts            Serves the same handlers during `npm run dev`
+  handlers.test.ts       Server tests with mocked fetch
+src/
+  engine/                Simulation and model logic (no UI)
+    simulate.ts          Ensemble runner, transitions, word-of-mouth, recommendation
+    drivers.ts           The 15 drivers and their effects
+    ontology.ts          Market Ontology from brief and citations
+    privacy.ts           Customer JSON reduction and k-anonymity roll-up
+    shocks.ts            Branch shock presets
+    calibration.ts       Brier, log loss, coverage, ledger stats
+    next-steps.ts        Extra real-world tests for the report
+    advice.ts            Plain-language plan: reasons, fixes, 14-day test, go / stop counts
+    run-guide.ts         Run Guide fixed lookups (no AI)
+    run-context.ts       Compact run summary sent with each Run Guide question
+    pricing.ts           Price check: re-runs the setup at several prices
+    rng.ts               Seeded random numbers and hashing
+    worker.ts            Web Worker entry
+    types.ts             Shared data types
+  components/
+    charts/              Adoption chart, net flow, states, driver graph
+    side-panel.tsx       Idea & Data, Cohort Watchlist, Run Guide tabs
+    report-view.tsx      Founder report, citations, audit
+    plan-card.tsx        Plain-language plan, shared by the Run Guide tab and the report
+    branch-dialog.tsx    Day-N fork dialog
+    outcome-dialog.tsx   Log outcome and calibration ledger
+  hooks/use-workbench.ts App state, worker, saving, API calls
+  lib/api.ts             Browser client for /api/*
+  lib/run-store.ts       Saved-run storage (localStorage, Supabase-ready)
+  App.tsx                Workbench layout and tools
+vercel.json              Build, SPA rewrite, security headers
+.env.example             Environment variable template
+```
+
+---
+
+## Configuration
+
+All variables are server-side only. Set them in `.env.local` or `.env` locally, or in the Vercel project settings.
+
+| Variable | Required for | Default |
+| --- | --- | --- |
+| `OPENAI_API_KEY` | AI-Assisted mode and the decisions audit | — |
+| `OPENAI_MODEL` | Model for AI-Assisted mode | `gpt-4.1-mini` |
+| `OPENAI_AUDIT_MODEL` | Model for the audit | `OPENAI_MODEL`, then `gpt-4.1-mini` |
+| `FIRECRAWL_API_KEY` | Public citations | — |
+| `CRUCIBLE_API_TOKEN` | Requiring a bearer token on `/api/*` | Not set, so no token is required |
+
+### API reference
+
+| Route | Method | Body | Returns |
+| --- | --- | --- | --- |
+| `/api/status` | GET | — | `{ ai, firecrawl, tokenRequired, aiCallCap }` |
+| `/api/ai-assist` | POST | `{ brief, depth, maxCalls?, citations? }` | `{ segmentAdjust, rationale, calls, cap }` |
+| `/api/research` | POST | `{ brief, limit? }` | `{ query, citations }` |
+| `/api/audit` | POST | `{ brief, verdict, final, drivers, nextSteps, hasPriors, citationCount }` | `{ checkedAt, model, checks }` |
+| `/api/guide` | POST | `{ question, history, asked, context }` | `{ answer, inScope, used, cap }` |
+
+Errors return `{ error }` with status 400 (invalid input or missing key), 401 (bad token), 405, 413 (body too large) or 502 (upstream failure).
+
+### Run Guide limits
+
+Each AI question is one OpenAI call, so the Run Guide has fixed limits. All of them are in `GUIDE_LIMITS` in [server/handlers.ts](server/handlers.ts) and enforced on the server.
+
+| Limit | Value | What it stops |
+| --- | --- | --- |
+| Questions per idea | 20 | Long sessions on one idea. The counter under the box shows what is left. It resets for a new idea or a loaded run. |
+| Questions per client address | 30 per 10 minutes | A modified browser skipping the per-idea count. |
+| Question length | 300 characters | Pasting long text. |
+| Earlier turns sent | Last 4, each answer cut to 600 characters | Cost growing as the thread gets longer. |
+| Run summary sent | Refused above 12,000 characters (a typical run is about 8,300) | Oversized requests. |
+| Answer length | 300 output tokens | Long answers. |
+
+Profile lookups and the no-AI fallback cost nothing. With the default `gpt-4.1-mini`, a question uses roughly 3,000 input tokens and at most 300 output tokens, so all 20 questions for one idea cost about $0.03 at gpt-4.1-mini's $0.40 / $1.60 per million token prices. Check OpenAI's pricing page, as prices change.
+
+The per-address limit is kept in memory, so on Vercel each server instance counts separately. It is a cost brake, not a security boundary. Set `CRUCIBLE_API_TOKEN` before a public deploy.
+
+---
+## Testing
+
+```bash
+npm test
+npm run check
+npm run dev        # in one terminal
+npm run e2e        # in another
+```
+
+- **Engine tests** ([src/engine/engine.test.ts](src/engine/engine.test.ts), [src/engine/ontology.test.ts](src/engine/ontology.test.ts), [src/engine/market.test.ts](src/engine/market.test.ts), [src/engine/pricing.test.ts](src/engine/pricing.test.ts), [src/engine/advice.test.ts](src/engine/advice.test.ts)): reproducible runs, percentile order, branching, recommendation rules, privacy reduction, calibration maths, ontology extraction, market inputs moving results the right way, the current-spend reference and the price check, trend fit, Run Guide lookups, the Run Guide context size, next steps, and the plan (wording for every verdict and driver, and go / stop counts that use the same number Log outcome scores against).
+- **Server tests** ([server/handlers.test.ts](server/handlers.test.ts)): the call cap and value clamping, PII redaction before sending, missing keys, citation limits and filtering, audit gap-filling, hidden provider errors, the token check, the launch region in the search query, and every Run Guide limit (per-idea cap, rate limit, question and context size, history trimming, output ceiling, off-topic refusal). `fetch` is mocked, so nothing touches the network.
+- **Browser test** ([e2e/flows.mjs](e2e/flows.mjs)): enters the HomeSwarm robot-dispatch idea for San Francisco, then clicks through every flow: runs, renaming, market inputs, the price check, empty region, sliders, chart views, tools, branching, the watchlist, the Run Guide (a free profile lookup, a live question, a follow-up, an off-topic refusal and stale marking), customer JSON upload, citations, the AI review, publishing, checking that logging after a re-run still scores the published prediction, logging an outcome, reloading after a refresh, the report with its plan, and the audit. It also fails on any browser console error. It uses the Chromium that Playwright caches, or `CHROME_PATH`. Screenshots go to `.shots/e2e/`.
+
+---
+
+## Deploying to Vercel
+
+1. Import the repository into Vercel. [vercel.json](vercel.json) sets the Vite build, the `dist` output and the SPA rewrite.
+2. Add `OPENAI_API_KEY`, `FIRECRAWL_API_KEY` and **`CRUCIBLE_API_TOKEN`** in Project → Settings → Environment Variables. Without the token, anyone with the URL can spend your API credits.
+3. Deploy. The files in `api/` become serverless functions automatically.
+
+The browser client sends a token from `sessionStorage` (`cruciblefish.apiToken`), but the UI has no field to enter it yet. Until that is added, a deployment that sets the token needs it entered manually in the browser console:
+
+```js
+sessionStorage.setItem('cruciblefish.apiToken', '<your token>')
+```
+
+---
+
+## Known limitations
+
+- **Model values are initial assumptions.** Transition rates, driver effects and the recommendation thresholds were chosen by hand to give plausible behaviour, and have not been fitted to real data. Log real outcomes to check them.
+- **AI reviews may lean optimistic.** In a test run the model nudged every adjustment in the idea's favour. Compare AI-Assisted results with Free Rules.
+- **The P10 to P90 band only shows random variation.** It does not include uncertainty about the hand-set rates themselves, so it looks more certain than it is.
+- **Price is monthly only.** Per-job or one-off pricing has to be entered as a typical monthly spend.
+- **The price check finds the best price under the model's own price rule.** That rule is hand-set, so the curve's shape is an assumption. Use it to choose which prices to test, not to set the final price.
+- **Region doesn't change the numbers.** It only affects the citation search, the AI review and the report, because there is no regional data behind the rates.
+- **Driver contributions don't separate interactions.** Each driver is switched off on its own.
+- **Saved runs live in one browser.** Clearing site data deletes them, and they don't sync between devices. The `RunStore` interface is ready for a Supabase version.
+- **Some spec items are not built yet**: source reconciliation, Wikimedia and app-listing sources, subgroup error, radial gauges, form fields for website URL, notes and current offering, and a token entry field. See the status tables above.

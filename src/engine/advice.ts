@@ -1,0 +1,222 @@
+import { referencePrice, DEFAULT_MARKET } from './market'
+import type { Brief, EnsembleResult, Verdict } from './types'
+
+/**
+ * Plain-language reading of a run for non-technical founders: what the result means,
+ * why it could work, what holds it back, and one concrete test with a go / stop rule.
+ * Everything here is derived from the run; nothing is invented.
+ */
+
+interface DriverText {
+  /** Why this helps, in everyday words. */
+  helps: string
+  /** Why this hurts, in everyday words. */
+  hurts: string
+  /** What to do about it in the real world. */
+  fix: string
+}
+
+const DRIVER_TEXT: Record<string, DriverText> = {
+  workaround_gap: {
+    helps: 'What people use today is clearly worse than your offer, so they have a reason to switch.',
+    hurts: 'What people use today is good enough, so they have little reason to switch.',
+    fix: 'Ask 10 target users what annoys them most about their current option and lead with that.',
+  },
+  onboarding_friction: {
+    helps: 'Getting started is easy, so people who try it tend to keep going.',
+    hurts: 'Getting started takes too much effort, so many people quit during their first try.',
+    fix: 'Cut the first use down to one simple step. Set it up for them by hand if you have to.',
+  },
+  price_friction: {
+    helps: 'The price feels fair for what people get.',
+    hurts: 'The price puts people off before they see the value.',
+    fix: 'Offer a first job or first month free, or test a lower plan alongside the current one.',
+  },
+  social_contagion: {
+    helps: 'Happy customers tell friends and neighbours, which brings in new ones.',
+    hurts: 'Unhappy customers warn others, which slows sign-ups.',
+    fix: 'Ask every happy customer for one introduction, and fix complaints fast before they spread.',
+  },
+  trust_blocker: {
+    helps: 'People feel safe trying it.',
+    hurts: 'People hesitate because they don’t trust it yet. That matters most for anything in their home, money or data.',
+    fix: 'Show proof up front: guarantees, insurance, reviews, background checks, or a supervised first visit.',
+  },
+  switching_cost: {
+    helps: 'Switching over is cheap and quick.',
+    hurts: 'Switching from what they use today costs time, money or habit, so people put it off.',
+    fix: 'Make switching free: move their details over, honour their current provider’s booking, or give a no-risk trial.',
+  },
+  core_value: {
+    helps: 'Once people use it, they get enough out of it to pay and stay.',
+    hurts: 'People try it but don’t get enough out of it to pay.',
+    fix: 'Find the one result users value most and make it happen every single time.',
+  },
+  channel_reach: {
+    helps: 'Your channels reach enough of the right people.',
+    hurts: 'Too few of the right people ever hear about it.',
+    fix: 'Pick one channel where your target users already gather and go deep there first.',
+  },
+  habit_formation: {
+    helps: 'It becomes part of people’s routine, so they keep using it.',
+    hurts: 'People forget about it between uses.',
+    fix: 'Add a regular schedule or reminder so the next use is already booked.',
+  },
+  trigger_events: {
+    helps: 'Everyday moments (a breakdown, a move, a busy week) prompt people to try it.',
+    hurts: 'Not much prompts people to try it right now.',
+    fix: 'Show up at the moment of need, for example ads for searches like “emergency” or “move-out”.',
+  },
+  competitor_pressure: {
+    helps: 'Competitors aren’t pulling customers away.',
+    hurts: 'Competitors are pulling price-sensitive customers away.',
+    fix: 'Lock in early customers with a simple loyalty perk or a longer plan at a better rate.',
+  },
+  support_load: {
+    helps: 'People rarely get stuck.',
+    hurts: 'People get stuck and give up during their trial.',
+    fix: 'Watch five people use it for the first time and fix every place they hesitate.',
+  },
+  feature_depth: {
+    helps: 'Heavy users find enough extra value to pay more.',
+    hurts: 'Heavy users run out of reasons to pay more.',
+    fix: 'Ask your most active users what they would pay extra for.',
+  },
+  referral_incentive: {
+    helps: 'A referral reward helps happy users bring friends.',
+    hurts: 'Referrals aren’t pulling their weight.',
+    fix: 'Try a simple two-sided reward, such as a free month for both people.',
+  },
+  segment_fit_gap: {
+    helps: 'The offer fits most of the groups you target.',
+    hurts: 'The offer fits some groups much worse than others.',
+    fix: 'Start with the group that responds best and leave the rest for later.',
+  },
+}
+
+const fallback = (label: string): DriverText => ({
+  helps: `${label} works in your favour.`,
+  hurts: `${label} works against you.`,
+  fix: `Look for a cheap way to reduce ${label.toLowerCase()} and test it.`,
+})
+
+export const VERDICT_PLAIN: Record<Verdict, { headline: string; meaning: string }> = {
+  PROTOTYPE: {
+    headline: 'Promising. Build a small version and test it with paying customers.',
+    meaning: 'Simulated customers adopt it steadily and the runs agree. That earns a real test, not a full build.',
+  },
+  'TEST FIRST': {
+    headline: 'Too uncertain to call. Run a small real test before building anything.',
+    meaning: 'The simulated runs disagree a lot, so the model can’t tell whether this works. Only real users can settle it.',
+  },
+  TRIM: {
+    headline: 'Weak as described. Narrow it down before spending more.',
+    meaning: 'Few simulated customers stick with it after 30 days. Focus on one group and one job, or change the price or offer, then test again.',
+  },
+  'WAIT BEFORE PIVOT': {
+    headline: 'Still growing at day 30. Don’t judge it too early.',
+    meaning: 'Simulated adoption is slow but still rising when the 30 days end. Give a real test its full time before you change direction.',
+  },
+  HOLD: {
+    headline: 'Steady but stuck. Keep the offer and fix the biggest blocker.',
+    meaning: 'Simulated adoption levelled off at a moderate level. More features won’t help as much as removing what holds people back.',
+  },
+}
+
+export interface Reason {
+  label: string
+  points: number
+  text: string
+  fix?: string
+}
+
+export interface Plan {
+  headline: string
+  meaning: string
+  /** Up to 2 drivers that help most. */
+  works: Reason[]
+  /** Up to 2 drivers that hurt most, each with what to do about it. */
+  blocks: Reason[]
+  test: {
+    people: number
+    days: number
+    steps: string[]
+    /** Go if at least this many become active or paying. */
+    goAt: number
+    /** Stop or rethink if fewer than this many. */
+    stopBelow: number
+    go: string
+    /** Empty when the model's low and middle cases round to the same count. */
+    middle?: string
+    stop: string
+  }
+  /** Notes about price, if the inputs suggest one. */
+  priceNote?: string
+}
+
+const PEOPLE = 40
+const DAYS = 14
+
+export function plan(brief: Brief, r: EnsembleResult): Plan {
+  const v = VERDICT_PLAIN[r.verdict.action]
+  const text = (id: string, label: string) => DRIVER_TEXT[id] ?? fallback(label)
+  const sorted = [...r.drivers].sort((a, b) => b.impact - a.impact)
+  const works = sorted
+    .filter((d) => d.impact > 0.005)
+    .slice(0, 2)
+    .map((d) => ({ label: d.label, points: d.impact * 100, text: text(d.id, d.label).helps }))
+  const blocks = [...sorted]
+    .reverse()
+    .filter((d) => d.impact < -0.005)
+    .slice(0, 2)
+    .map((d) => ({ label: d.label, points: d.impact * 100, text: text(d.id, d.label).hurts, fix: text(d.id, d.label).fix }))
+
+  // Pass marks come from the same number Log outcome scores against:
+  // share of reached people who are active or paying on the test's last day.
+  const day = r.series[Math.min(DAYS, r.series.length - 1)]
+  const band = day.reached ?? day
+  const goAt = Math.max(1, Math.round(band.p50 * PEOPLE))
+  const stopBelow = Math.max(1, Math.min(goAt, Math.floor(band.p10 * PEOPLE)))
+
+  const who = brief.targetUsers.trim() || 'your target users'
+  const today = brief.currentWorkaround.trim() || 'their current option'
+  const m = brief.market ?? DEFAULT_MARKET
+  const price = m.pricePerMonth > 0 ? `$${m.pricePerMonth}/month` : 'free'
+  const worst = blocks[0]
+
+  const steps = [
+    `Find ${PEOPLE} people who match “${who}”. Today they rely on: ${today}.`,
+    `Offer them the service at ${price}. Deliver it by hand or with a simple stand-in if the product isn’t built yet. What matters is whether they want the result.`,
+    worst ? `Tackle the biggest blocker from day one: ${worst.fix.charAt(0).toLowerCase() + worst.fix.slice(1)}` : 'Keep the offer the same for everyone so the result is easy to read.',
+    `After ${DAYS} days, count how many are still using it or paying.`,
+    `Enter the numbers with Log outcome (people exposed ${PEOPLE}, window ${DAYS} days) to see how close this prediction was.`,
+  ]
+
+  let priceNote: string | undefined
+  if (m.pricePerMonth > 0) {
+    const ratio = m.pricePerMonth / referencePrice(m)
+    if (ratio >= 2) priceNote = `Your price is ${ratio.toFixed(1)}× what these customers ${m.currentSpend ? 'pay today' : 'typically pay'}. Run “Check 7 prices” and test a lower price in your pilot too.`
+    else if (ratio <= 0.5) priceNote = `Your price is well below what these customers ${m.currentSpend ? 'pay today' : 'typically pay'}. You may be leaving money on the table. Run “Check 7 prices”.`
+  }
+
+  return {
+    headline: v.headline,
+    meaning: v.meaning,
+    works,
+    blocks,
+    test: {
+      people: PEOPLE,
+      days: DAYS,
+      steps,
+      goAt,
+      stopBelow,
+      go: `${goAt} or more of ${PEOPLE}: at or above the model's middle case. Build the smallest real version and charge for it.`,
+      middle:
+        goAt - 1 >= stopBelow
+          ? `${stopBelow === goAt - 1 ? stopBelow : `${stopBelow} to ${goAt - 1}`}: inside the model's range but below its middle case. Fix ${worst ? worst.label.toLowerCase() : 'the biggest blocker'} and run the test again.`
+          : undefined,
+      stop: `Fewer than ${stopBelow}: worse than the model’s low case. Change who it’s for, the offer or the price before going further.`,
+    },
+    priceNote,
+  }
+}
