@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { AI_CALL_CAP, GUIDE_LIMITS, RATE_LIMITS, aiAssist, audit, guide, research, researchQuery, resetRateLimits, status } from './handlers'
+import { AI_CALL_CAP, GUIDE_LIMITS, MAX_ADJUSTED_TRANSITIONS, RATE_LIMITS, aiAssist, limitAdjust, audit, guide, research, researchQuery, resetRateLimits, status } from './handlers'
 import { handle, redact, safeEqual, type Deps } from './http'
 
 const brief = {
@@ -45,6 +45,14 @@ describe('api handlers', () => {
     expect(out.segmentAdjust['Core Urban'].try).toBe(-1)
     for (const c of d.calls) expect(c.body).not.toContain('ann@example.com')
     expect(d.calls[0].auth).toBe('Bearer sk-1')
+  })
+
+  it('ai-assist keeps only the 3 largest changes and drops near-zero noise', () => {
+    const out = limitAdjust({ aware: 0.3, try: -0.6, adopt: 0.2, dropTrial: 0.1, pay: -0.9, lapse: 0.04, churn: -0.03, leave: 0, winback: 'x' })
+    expect(Object.values(out).filter((v) => v !== 0)).toHaveLength(MAX_ADJUSTED_TRANSITIONS)
+    expect(out).toMatchObject({ pay: -0.9, try: -0.6, aware: 0.3, adopt: 0, dropTrial: 0, lapse: 0, churn: 0, winback: 0 })
+    expect(Object.keys(out)).toHaveLength(9)
+    expect(limitAdjust(undefined).aware).toBe(0)
   })
 
   it('rejects maxCalls above the cap and missing keys', async () => {

@@ -61,4 +61,18 @@ describe('market inputs', () => {
     }
     expect(r.series.at(-1)!.reached.p50).toBeGreaterThanOrEqual(r.final.p50)
   })
+
+  it('an AI-assisted run carries the rules-only baseline for the same setup', () => {
+    const rules = runEnsemble(cfg(DEFAULT_MARKET))
+    expect(rules.baseline).toBeUndefined()
+    const up = { aware: 0.8, try: 0.8, adopt: 0.8 }
+    const ai = runEnsemble({ ...cfg(DEFAULT_MARKET), mode: 'ai', segmentAdjust: { 'Core Urban': up, 'Power User': up, Budget: up, 'Late Majority': up } })
+    // The baseline equals the plain rules run exactly, so the gap is the AI's effect alone.
+    expect(ai.baseline!.p50).toBe(rules.final.p50)
+    expect(ai.baseline!.p10).toBe(rules.final.p10)
+    expect(ai.baseline!.action).toBe(rules.verdict.action)
+    expect(ai.final.p50).toBeGreaterThan(ai.baseline!.p50)
+    // All-zero adjustments are not an AI change, so no baseline is attached.
+    expect(runEnsemble({ ...cfg(DEFAULT_MARKET), mode: 'ai', segmentAdjust: { Budget: { aware: 0 } } }).baseline).toBeUndefined()
+  })
 })

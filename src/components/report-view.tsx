@@ -15,9 +15,9 @@ const AUDIT_LABEL: Record<DecisionsAudit['checks'][number]['id'], string> = {
   next_step_clarity: 'Next-step clarity.',
   overclaim_guard: 'Overclaim guard.',
 }
-import { pct, signedPct } from '@/lib/utils'
+import { pct, signedPct, signedPts } from '@/lib/utils'
 
-const MODE_LABEL = { rule: 'Free rules', ai: 'AI-assisted', customer_data: 'Customer-data grounded' } as const
+const MODE_LABEL = { rule: 'Baseline', ai: 'AI-assisted', customer_data: 'Customer-data grounded' } as const
 
 export function ReportView({
   brief,
@@ -80,6 +80,9 @@ export function ReportView({
           <dl className="num mt-4 flex flex-wrap gap-x-6 gap-y-1 text-[12px] text-tv-ink-2">
             <Metric k="P50 active D30" v={pct(result.final.p50)} />
             <Metric k="P10–P90" v={`${pct(result.final.p10)} – ${pct(result.final.p90)}`} />
+            {result.baseline && (
+              <Metric k="Baseline (no AI)" v={`${pct(result.baseline.p50)} · AI ${signedPts(result.final.p50 - result.baseline.p50)}`} />
+            )}
             <Metric k="Mode" v={MODE_LABEL[c.mode]} />
             <Metric k="Depth" v={`${c.depth} (${DEPTH_LABEL[c.depth]})`} />
             <Metric k="Seeds × profiles" v={`${c.seeds} × ${c.profiles}`} />

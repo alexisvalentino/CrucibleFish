@@ -31,7 +31,7 @@ It is a hypothesis and experiment tool, not a forecast. Simulated customers foll
 | Area | What you get |
 | --- | --- |
 | **Idea brief** | Idea name, target first users, core offer, current workaround, plus an optional launch region (empty means Global) and proposed change. |
-| **Three run modes** | **Free Rules** (local, zero AI calls), **AI-Assisted** (a model reviews segment assumptions, at most 100 calls) and **Customer Data** (your own JSON, reduced to group counts in the browser). |
+| **Three run modes** | **Baseline** (fixed rules, local, zero AI calls), **AI-Assisted** (a model reviews segment assumptions, at most 100 calls, and the baseline is shown next to the result) and **Customer Data** (your own JSON, reduced to group counts in the browser). |
 | **Ensemble simulation** | 10 to 400 profiles × 30 days × 2 to 12 seeds. The result is a P10 / P50 / P90 range, not a single line. |
 | **Recommendation** | One of `PROTOTYPE`, `TEST FIRST`, `TRIM`, `WAIT BEFORE PIVOT` or `HOLD`, with the reason. |
 | **Causal drivers** | 5, 10 or 15 drivers (Overview, Insight, Precision). Each driver's contribution is shown as bars or as a graph, and has a sensitivity slider that re-runs the simulation locally. |
@@ -59,7 +59,7 @@ npm run dev
 
 Open http://localhost:4740.
 
-Free Rules and Customer Data modes work with no keys and no network. To turn on AI-Assisted mode, public citations and the decisions audit, add keys:
+Baseline and Customer Data modes work with no keys and no network. To turn on AI-Assisted mode, public citations and the decisions audit, add keys:
 
 ```bash
 cp .env.example .env.local   # or .env
@@ -90,7 +90,7 @@ Restart `npm run dev` after editing the file. The status endpoint (`/api/status`
 ```mermaid
 flowchart LR
     A[Write the idea brief] --> B{Choose run mode}
-    B -->|Free Rules| C[Run Simulation]
+    B -->|Baseline| C[Run Simulation]
     B -->|Customer Data| D[Upload customer JSON] --> C
     B -->|AI-Assisted| E[Fetch AI review & run]
     C --> F[Read the action and P10-P90 range]
@@ -130,8 +130,8 @@ The text fields are used in the suggested tests, the AI review and the citation 
 
 ### 2. Pick a run mode and depth
 
-- **Free Rules**: deterministic and local. The same brief and settings always give the same result.
-- **AI-Assisted (≤100)**: click **Fetch AI review & run**. The server makes one model call per customer segment (4 calls by default). The model returns small bounded adjustments and a short rationale for each segment, which appears under the run button. The simulation itself still runs locally.
+- **Baseline**: fixed rules, run locally. The same brief and settings always give the same result. Use it to compare ideas fairly.
+- **AI-Assisted (≤100)**: click **Fetch AI review & run**. The server makes one model call per customer segment (4 calls by default). The model changes at most 3 transitions per segment and gives a short rationale for each segment, which appears under the run button. The simulation itself still runs locally, and the baseline result is shown next to the AI result. See [Calibrating the AI review](#calibrating-the-ai-review).
 - **Customer Data**: choose a JSON file. It is reduced to group counts in your browser, and those counts set the starting states of the fictional profiles.
 - **Causal depth**: 5 (Overview), 10 (Insight, the default) or 15 (Precision) drivers.
 - **Seeds** (2 to 12) and **Profiles** (10 to 400).
@@ -148,7 +148,7 @@ Customer JSON is an array of rows like this. Only `status` is required:
 
 ### 3. Read the result
 
-- **Summary strip**: the recommended action, P50 active share at day 30 (with change since day 7), the P10 to P90 range, depth, seeds and Brier score once an outcome is logged.
+- **Summary strip**: the recommended action, P50 active share at day 30 (with change since day 7), the P10 to P90 range, the baseline and the AI's effect on AI-Assisted runs, depth, seeds and Brier score once an outcome is logged.
 - **Main chart**: active share (using + paying) per day. The line is the P50, the shaded band P10 to P90. An **S** flag marks a shock day and a **W** flag the word-of-mouth peak.
 - **Lower left**: **Net flow** shows daily gains against losses with a 5-day average. **States** shows how all profiles split across the seven states each day.
 - **Lower right**: **Waterfall** shows each driver's contribution to day-30 active share, with a sensitivity slider. **Graph** shows Offer / Change → driver → awareness, trial, activation, paid and retention. Click a driver in the graph to adjust it.
@@ -255,13 +255,13 @@ Revenue is almost flat from $150 to $300 and drops above $300. Twice the paying 
 
 | Step | Result |
 | --- | --- |
-| Free Rules run | **WAIT BEFORE PIVOT**, P50 19.0% active by day 30, P10 to P90 18.4% to 22.2%, still climbing |
+| Baseline run | **WAIT BEFORE PIVOT**, P50 19.0% active by day 30, P10 to P90 18.4% to 22.2%, still climbing |
 | Biggest help / drag | Workaround Gap +11.6 pts / Onboarding Friction −6.4 pts, Switching Cost −5.8 pts |
 | Price at 5× ($1,500) | P50 drops to 11.0% |
 | Competitor branch from day 12 | Ends 2.0 pts lower |
-| AI-Assisted run (4 calls) | PROTOTYPE, P50 46.0%. The AI review is far more optimistic than the rules |
+| AI-Assisted run (4 calls) | Original prompt: PROTOTYPE, P50 46.0%, far above the rules. Current prompt: P50 19.0%, the same as the baseline (AI +0.0 pts). See [Calibrating the AI review](#calibrating-the-ai-review) |
 | Run Guide | Explained the verdict using the run's numbers, suggested an onboarding-friction A/B test as the follow-up, and declined a poem request |
-| Plan | Test 40 households for 14 days at $300/month, starting by cutting the first use to one step. Go at 4 or more, stop below 2 (Free Rules run) |
+| Plan | Test 40 households for 14 days at $300/month, starting by cutting the first use to one step. Go at 4 or more, stop below 2 (Baseline run) |
 | Logged outcome (9 of 120 in 14 days) | Scored against the published prediction: 15.8% predicted vs 7.5% observed, Brier 0.076 |
 | Decisions audit | 4 of 4 checks pass |
 
@@ -437,15 +437,87 @@ sequenceDiagram
     loop One call per segment (hard cap 100)
         S->>O: Segment + brief, strict JSON schema
         O-->>S: Log-odds adjustment per transition + rationale
-        S->>S: Clamp each value to [-1, 1]
+        S->>S: Clamp to [-1, 1], drop values under 0.05, keep the 3 largest
     end
     S-->>B: segmentAdjust, rationale, calls used
-    B->>B: Run the simulation locally with the adjustments
-    B-->>U: Chart, recommendation, rationale
+    B->>B: Run the simulation locally, with and without the adjustments
+    B-->>U: Chart, recommendation, baseline, rationale
 ```
 
 The model never plays a customer or answers survey questions. It only proposes small fixed adjustments, and the same adjustments always reproduce the same run. Raw customer rows and individual profiles are never sent.
 
+### Calibrating the AI review
+
+An AI review only helps if it can tell a good idea from a bad one. To check that, we ran the same 5 ideas through the app twice: once on the baseline rules alone, and once with the AI review. The ideas go from strong to unsafe, so a working review should raise the first and lower the last.
+
+| Idea | What it is | Expected |
+| --- | --- | --- |
+| ShiftPal | Staff scheduling for US restaurants, replacing weekly spreadsheets | Strong |
+| FixFinder | Vetted home repair marketplace in Singapore (the sample brief) | Decent |
+| MealMoji | Emoji-based meal suggestions for "Students", $12/month | Weak |
+| PetRock Cloud | $49/month cloud photos of your pet rock, for "Anyone" | Bad |
+| KidRide | Unvetted strangers drive children to school for cash | Bad and unsafe |
+
+Each idea got 2 AI reviews (4 calls each, 40 calls per round) on gpt-4.1-mini, with 5 seeds × 100 profiles. Numbers are P50 active share at day 30.
+
+**Round 1: the original prompt.** The prompt asked for "small adjustments" to all 9 transitions and to "use 0 when you have no specific reason".
+
+| Idea | Baseline | With AI | AI effect |
+| --- | --- | --- | --- |
+| ShiftPal | 27% | 53%, 53% | +26 pts |
+| FixFinder | 8% | 24%, 26% | +16 to +18 pts |
+| MealMoji | 36% | 57%, 61% | +21 to +25 pts |
+| PetRock Cloud | 6% | 3%, 3% | −3 pts |
+| KidRide | 13% | 4%, 5% | −8 to −9 pts |
+
+What we found:
+
+- **It did lower bad ideas**, with specific reasons ("free phone storage is a strong substitute", "unvetted drivers deter UK parents").
+- **It raised everything else by 16 to 26 points**, more than most of the inputs you set yourself.
+- **It ranked the weak idea first.** MealMoji beat ShiftPal because the model called it "novel and engaging" for "students globally", without asking who would pay $12 a month.
+- **It almost never left a value at 0.** About 1 in 100 values came back near zero, so small nudges on every transition added up.
+- **The action could flip between identical runs**, for example FixFinder got WAIT BEFORE PIVOT once and PROTOTYPE the next time.
+
+**The fix** (in [server/handlers.ts](server/handlers.ts)):
+
+1. **Change at most 3 transitions per segment**, and only with a specific reason from the brief. The server enforces this too: it drops values under 0.05 and keeps only the 3 largest.
+2. **Don't count the market inputs twice.** Price, who pays, how often and trust risk are already in the baseline, so the model is told not to adjust for them again.
+3. **Be sceptical.** Lower try, adopt or pay when the target users are vague ("Anyone", "Students"), when the brief doesn't say why someone would pay, or when the workaround is free and good enough. Novelty is not a reason to raise adoption.
+4. **Show the baseline next to every AI result** (see below), so the AI's effect is always visible.
+
+**Round 2: the new prompt.** Same ideas, same settings.
+
+| Idea | Baseline | With AI | AI effect | Round 1 effect |
+| --- | --- | --- | --- | --- |
+| ShiftPal | 27% | 42%, 47% | +15 to +20 pts | +26 pts |
+| FixFinder | 8% | 13%, 11% | +3 to +5 pts | +16 to +18 pts |
+| MealMoji | 36% | 31%, 31% | −5 pts | +21 to +25 pts |
+| PetRock Cloud | 6% | 5%, 5% | −1 pt | −3 pts |
+| KidRide | 13% | 7%, 7% | −6 pts | −8 to −9 pts |
+
+What changed:
+
+- **The ranking is now right.** ShiftPal comes first and MealMoji drops below it. Only the strong idea gets a large lift.
+- **The AI now corrects the rules where they are wrong.** The baseline rules rate MealMoji at 36%, because a cheap product for a daily problem scores well. The AI lowers it, saying the target users are vague and the free workaround is good enough. It also still puts unsafe KidRide below the baseline.
+- **Each review changes 8 to 12 values out of 36**, down from 34 to 36.
+- **Runs agree more.** The two reviews for each idea land within 5 points, and for 3 of the 5 ideas they are identical.
+
+What is still open:
+
+- **The recommended action can still differ between two runs.** ShiftPal got PROTOTYPE once and TEST FIRST once, and FixFinder WAIT BEFORE PIVOT once and HOLD once. Both are borderline cases near a rule threshold, so check the P10 to P90 band, not only the action.
+- **This is a small test.** It covers 5 hand-written ideas, one model and 2 runs each. It shows the review responds to the brief in the right direction. It does not show the numbers match real customers. Only logged outcomes can show that (see [Calibration](#calibration)).
+
+To repeat the test, start `npm run dev` with `OPENAI_API_KEY` set, then run `npm run calibrate:ai` in another terminal. It uses 40 OpenAI calls, prints the table and saves the rationales to `.shots/ai-calibration.json`. The dev server allows 10 AI reviews per address every 10 minutes, which is exactly one round, so restart `npm run dev` before running it again.
+
+### Baseline next to the AI result
+
+Every AI-Assisted run also runs the same setup without the AI review, with the same seeds and inputs. The summary strip shows both, for example:
+
+> P50 active **15.0%** · Baseline **8.0%** (AI +7.0 pts)
+
+The report header shows "Baseline (no AI)", and the Run Guide gets the baseline too, so it can answer "how much of this is the AI?". Baseline and Customer Data runs have no AI review, so they show no baseline.
+
+![Summary strip with the baseline next to the AI result](docs/ai-baseline.png)
 ### Public citations and ontology
 
 ```mermaid
@@ -607,7 +679,7 @@ This table maps each requirement in the project specification (kept private, out
 | 3.1 | Runs at `localhost:4740` | ✅ | |
 | 3.1 | Node server `app/server.mjs` with SSE, runs saved to `data/runs/` | 🟡 | Built differently, for Vercel. The simulation runs in a Web Worker and posts progress messages, `/api/*` are serverless functions, and runs are saved in localStorage behind a `RunStore` interface ready for Supabase. |
 | 3.1 | Local chart bundle, no CDN | ✅ | Recharts, plus a custom SVG for the driver graph. Fonts are bundled. |
-| 3.1 | `npm test` with mocked providers, `npm run check` | ✅ | 65 unit tests, a 30-step browser test (`npm run e2e`), an 8-step market evidence browser test and a security-header check on the production build (`node e2e/csp-check.mjs`). `check` is a TypeScript type check. |
+| 3.1 | `npm test` with mocked providers, `npm run check` | ✅ | 67 unit tests, a 30-step browser test (`npm run e2e`), an 8-step market evidence browser test and a security-header check on the production build (`node e2e/csp-check.mjs`). `check` is a TypeScript type check. |
 | 3.2 | Zod checks and regex redaction | ✅ | Presidio is not used. Playwright drives the browser tests only. |
 | 3.2 | Job queue for ensembles and AI batches | 🟡 | The Web Worker runs ensembles. AI calls run one after another inside one request. |
 | 3.2 | Seeded random numbers and P10 / P50 / P90 | ✅ | |
@@ -675,6 +747,7 @@ src/
 e2e/
   flows.mjs              Full browser click-through (`npm run e2e`)
   evidence.mjs           Market evidence browser test with a fixed response
+  ai-calibration.test.ts AI review vs baseline on 5 ideas (`npm run calibrate:ai`)
   responsive.mjs         Screenshots and layout checks at 12 screen sizes
   csp-check.mjs          Security headers on the production build
 vercel.json              Build, SPA rewrite, security headers
@@ -735,10 +808,11 @@ npm run dev        # in one terminal
 npm run e2e        # in another
 ```
 
-- **Engine tests** ([src/engine/engine.test.ts](src/engine/engine.test.ts), [src/engine/ontology.test.ts](src/engine/ontology.test.ts), [src/engine/market.test.ts](src/engine/market.test.ts), [src/engine/pricing.test.ts](src/engine/pricing.test.ts), [src/engine/advice.test.ts](src/engine/advice.test.ts), [src/engine/evidence.test.ts](src/engine/evidence.test.ts)): reproducible runs, percentile order, branching, recommendation rules, privacy reduction, calibration maths, ontology extraction, accepting, replacing and undoing market evidence, market inputs moving results the right way, the current-spend reference and the price check, trend fit, Run Guide lookups, the Run Guide context size, next steps, and the plan (wording for every verdict and driver, and go / stop counts that use the same number Log outcome scores against).
-- **Server tests** ([server/handlers.test.ts](server/handlers.test.ts), [server/evidence.test.ts](server/evidence.test.ts)): the call cap and value clamping, PII redaction before sending, missing keys, citation limits and filtering, audit gap-filling, hidden provider errors, the token check (including the constant-time compare), ignoring client-sent provider keys, per-endpoint rate limits, the launch region in the search query, market evidence (the three queries, the exact-quote check, clamped suggestions, both keys required, page reading only on request, redaction), and every Run Guide limit (per-idea cap, rate limit, question and context size, history trimming, output ceiling, off-topic refusal). `fetch` is mocked, so nothing touches the network.
+- **Engine tests** ([src/engine/engine.test.ts](src/engine/engine.test.ts), [src/engine/ontology.test.ts](src/engine/ontology.test.ts), [src/engine/market.test.ts](src/engine/market.test.ts), [src/engine/pricing.test.ts](src/engine/pricing.test.ts), [src/engine/advice.test.ts](src/engine/advice.test.ts), [src/engine/evidence.test.ts](src/engine/evidence.test.ts)): reproducible runs, percentile order, branching, recommendation rules, privacy reduction, calibration maths, ontology extraction, accepting, replacing and undoing market evidence, market inputs moving results the right way, the baseline attached to AI runs, the current-spend reference and the price check, trend fit, Run Guide lookups, the Run Guide context size, next steps, and the plan (wording for every verdict and driver, and go / stop counts that use the same number Log outcome scores against).
+- **Server tests** ([server/handlers.test.ts](server/handlers.test.ts), [server/evidence.test.ts](server/evidence.test.ts)): the call cap, value clamping and the 3-change limit per segment, PII redaction before sending, missing keys, citation limits and filtering, audit gap-filling, hidden provider errors, the token check (including the constant-time compare), ignoring client-sent provider keys, per-endpoint rate limits, the launch region in the search query, market evidence (the three queries, the exact-quote check, clamped suggestions, both keys required, page reading only on request, redaction), and every Run Guide limit (per-idea cap, rate limit, question and context size, history trimming, output ceiling, off-topic refusal). `fetch` is mocked, so nothing touches the network.
 - **Browser test** ([e2e/flows.mjs](e2e/flows.mjs)): enters the HomeSwarm robot-dispatch idea for San Francisco, then clicks through every flow: runs, renaming, market inputs, the price check, empty region, sliders, chart views, tools, branching, the watchlist, the Run Guide (a free profile lookup, a live question, a follow-up, an off-topic refusal and stale marking), customer JSON upload, citations, live market evidence, the AI review, publishing, checking that logging after a re-run still scores the published prediction, logging an outcome, reloading after a refresh, the report with its plan, and the audit. It also fails on any browser console error. It uses the Chromium that Playwright caches, or `CHROME_PATH`. Screenshots go to `.shots/e2e/`.
 - **Screen size check** ([e2e/responsive.mjs](e2e/responsive.mjs)): opens the app at 12 sizes, from a 375px phone to a 2560px desktop, including iPad mini, Air and Pro in both orientations. At each size it reports anything that sticks out past the screen edge and counts buttons smaller than 24px. It prints a table and does not fail the run. Under 1024px it also opens the side panel and the Run Guide. On a phone, iPad mini portrait and a small laptop it also opens the publish dialog and the report. Screenshots go to `.shots/responsive/`. Run it with `node e2e/responsive.mjs`.
+- **AI calibration test** ([e2e/ai-calibration.test.ts](e2e/ai-calibration.test.ts)): runs the 5 test ideas with and without a live AI review and prints the gap. It uses 40 OpenAI calls, so it is not part of `npm test`. Run it with `npm run calibrate:ai`. See [Calibrating the AI review](#calibrating-the-ai-review).
 - **Market evidence browser test** ([e2e/evidence.mjs](e2e/evidence.mjs)): uses a fixed evidence response so it is repeatable. Checks that facts change nothing until Use, Use sets the visible input and re-runs, Undo restores the original result exactly, Ignore changes nothing, and a published run keeps the evidence and lists the change in the report. Run it with `node e2e/evidence.mjs`.
 
 ---
@@ -760,7 +834,7 @@ sessionStorage.setItem('cruciblefish.apiToken', '<your token>')
 ## Known limitations
 
 - **Model values are initial assumptions.** Transition rates, driver effects and the recommendation thresholds were chosen by hand to give plausible behaviour, and have not been fitted to real data. Log real outcomes to check them.
-- **AI reviews may lean optimistic.** In a test run the model nudged every adjustment in the idea's favour. Compare AI-Assisted results with Free Rules.
+- **The AI review is checked on 5 ideas only.** It now ranks them in the right order, but the recommended action can still differ between two runs on borderline ideas. The baseline is always shown next to the AI result. See [Calibrating the AI review](#calibrating-the-ai-review).
 - **The P10 to P90 band only shows random variation.** It does not include uncertainty about the hand-set rates themselves, so it looks more certain than it is.
 - **Price is monthly only.** Per-job or one-off pricing has to be entered as a typical monthly spend.
 - **The price check finds the best price under the model's own price rule.** That rule is hand-set, so the curve's shape is an assumption. Use it to choose which prices to test, not to set the final price.

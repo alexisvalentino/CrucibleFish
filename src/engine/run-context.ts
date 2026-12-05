@@ -34,6 +34,10 @@ export function runContext(brief: Brief, r: EnsembleResult, citations: Citation[
       endSlopePtsPerDay: n1(r.final.slope * 100),
       recommendation: r.verdict.action,
       reason: r.verdict.reason,
+      // AI-Assisted runs: the same setup without the AI review, so answers can say how much of the result the AI adds.
+      baselineWithoutAi: r.baseline
+        ? { p50Pct: r1(r.baseline.p50), p10Pct: r1(r.baseline.p10), p90Pct: r1(r.baseline.p90), recommendation: r.baseline.action, aiAddsPts: n1((r.final.p50 - r.baseline.p50) * 100) }
+        : undefined,
     },
     daily: r.series.map((d) => ({
       day: d.day,

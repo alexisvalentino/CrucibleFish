@@ -140,7 +140,7 @@ function IdeaTab({ wb }: { wb: Workbench }) {
             onChange={(v) => set('mode', v)}
             className="w-full"
             options={[
-              { value: 'rule', label: 'Free Rules' },
+              { value: 'rule', label: 'Baseline', title: 'Fixed rules only. Same inputs always give the same result. No AI calls.' },
               {
                 value: 'ai',
                 label: `AI-Assisted (≤${aiCap})`,
@@ -174,8 +174,8 @@ function IdeaTab({ wb }: { wb: Workbench }) {
           {s.mode === 'ai'
             ? s.aiReview
               ? `AI review applied (${s.aiReview.calls} of ${aiCap} calls); simulation runs locally`
-              : 'fetch an AI review first; until then rules apply'
-            : 'runs locally, zero AI calls'}
+              : 'fetch an AI review first; until then the baseline applies'
+            : 'baseline rules, runs locally, zero AI calls'}
         </p>
         {s.mode === 'ai' ? (
           <div className="grid grid-cols-[1fr_auto] gap-2">

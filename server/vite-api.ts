@@ -27,18 +27,31 @@ export function devApi(env: Record<string, string>): Plugin {
         }
         const fn = routes[name]
         if (!fn) return next()
-        const chunks: Buffer[] = []
-        for await (const c of req) chunks.push(c as Buffer)
-        const request = new Request(`http://localhost${url}`, {
-          method: req.method,
-          headers: req.headers as Record<string, string>,
-          body: req.method === 'GET' || req.method === 'HEAD' ? undefined : Buffer.concat(chunks),
-        })
-        const deps = { ...defaultDeps(), env: { ...process.env, ...env } }
-        const out = await handle((r) => fn(r, deps))(request)
-        res.statusCode = out.status
-        out.headers.forEach((v, k) => res.setHeader(k, v))
-        res.end(Buffer.from(await out.arrayBuffer()))
+        // A browser that reloads or closes mid-request aborts the socket. Without this catch the
+        // rejected promise is unhandled and takes the whole dev server down.
+        try {
+          const chunks: Buffer[] = []
+          for await (const c of req) chunks.push(c as Buffer)
+          const request = new Request(`http://localhost${url}`, {
+            method: req.method,
+            headers: req.headers as Record<string, string>,
+            body: req.method === 'GET' || req.method === 'HEAD' ? undefined : Buffer.concat(chunks),
+          })
+          const deps = { ...defaultDeps(), env: { ...process.env, ...env } }
+          const out = await handle((r) => fn(r, deps))(request)
+          if (res.destroyed) return
+          res.statusCode = out.status
+          out.headers.forEach((v, k) => res.setHeader(k, v))
+          res.end(Buffer.from(await out.arrayBuffer()))
+        } catch (e) {
+          if (res.destroyed || (e as NodeJS.ErrnoException).code === 'ECONNRESET') return
+          server.config.logger.error(`[dev api] ${name}: ${e instanceof Error ? e.message : String(e)}`)
+          if (!res.headersSent) {
+            res.statusCode = 500
+            res.setHeader('content-type', 'application/json')
+          }
+          res.end(JSON.stringify({ error: 'Dev API error' }))
+        }
       })
     },
   }

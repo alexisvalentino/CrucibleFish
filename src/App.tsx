@@ -28,7 +28,7 @@ import { DEPTH_LABEL, defaultSensitivity } from '@/engine/drivers'
 import { BASE_SEED, DEFAULT_MARKET } from '@/engine/market'
 import type { RunConfig } from '@/engine/types'
 import { useWorkbench } from '@/hooks/use-workbench'
-import { cn, pct, signedPct } from '@/lib/utils'
+import { cn, pct, signedPct, signedPts } from '@/lib/utils'
 
 export default function App() {
   const wb = useWorkbench()
@@ -409,6 +409,15 @@ function Readout({ wb }: { wb: ReturnType<typeof useWorkbench> }) {
           </span>
           <Kv k="P50 active" v={pct(r.final.p50)} extra={signedPct(r.final.p50 - r.final.day7)} extraTitle="Change since day 7" up={r.final.p50 >= r.final.day7} />
           <Kv k="P10–P90" v={`${pct(r.final.p10)} – ${pct(r.final.p90)}`} />
+          {r.baseline && (
+            <Kv
+              k="Baseline"
+              v={pct(r.baseline.p50)}
+              extra={`AI ${signedPts(r.final.p50 - r.baseline.p50)}`}
+              extraTitle={`Same setup without the AI review: ${pct(r.baseline.p50)}, ${r.baseline.action}. The AI review moves the result by this much.`}
+              up={r.final.p50 >= r.baseline.p50}
+            />
+          )}
           <Kv k="Drivers" v={`${r.config.depth} (${DEPTH_LABEL[r.config.depth]})`} />
           <Kv k="Seeds" v={String(r.config.seeds)} />
           {r.branch && <Kv k={`Branch D${r.branch.fromDay}`} v={signedPct(r.branch.delta)} up={r.branch.delta >= 0} color />}

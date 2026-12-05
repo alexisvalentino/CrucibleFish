@@ -84,6 +84,29 @@ const adjustSchema = {
   },
 }
 
+/** Most transitions one segment review may change. The model is told the same; this enforces it. */
+export const MAX_ADJUSTED_TRANSITIONS = 3
+
+/**
+ * Clamp each value to [-1, 1], drop near-zero noise, and keep only the largest few changes.
+ * Without the limit the model nudged nearly every transition, and the small pushes added up to a large lift.
+ */
+export function limitAdjust(raw: Record<string, unknown> | undefined): Record<string, number> {
+  const vals = TRANSITIONS.map((t) => {
+    const v = Number(raw?.[t] ?? 0)
+    const c = Number.isFinite(v) ? Math.max(-1, Math.min(1, v)) : 0
+    return [t, Math.abs(c) < 0.05 ? 0 : c] as const
+  })
+  const keep = new Set(
+    [...vals]
+      .filter(([, v]) => v !== 0)
+      .sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))
+      .slice(0, MAX_ADJUSTED_TRANSITIONS)
+      .map(([t]) => t),
+  )
+  return Object.fromEntries(vals.map(([t, v]) => [t, keep.has(t) ? v : 0]))
+}
+
 export async function aiAssist(req: Request, deps: Deps) {
   const body = await readBody(req, AssistReq, deps)
   const key = keyFrom(deps, 'OPENAI_API_KEY')
@@ -101,11 +124,21 @@ export async function aiAssist(req: Request, deps: Deps) {
       key,
       schemaName: 'segment_adjust',
       schema: adjustSchema,
+      // Calibrated against five test ideas (README: "Calibrating the AI review"). The first prompt raised
+      // every idea that was not obviously bad by 16-26 pts and ranked an emoji meal app above a staff
+      // scheduling tool, so this one asks for scepticism, forbids double counting and limits the changes.
       system:
         'You review assumptions for a synthetic customer simulation. You never claim real demand. ' +
-        'Return small log-odds adjustments in [-1, 1] for each daily transition for ONE fictional segment, relative to a neutral baseline. ' +
-        'Use 0 when you have no specific reason. Judge the idea in its launch region (Global means no single region). ' +
-        'Keep the rationale under 40 words and tie it to the brief or citations.',
+        'For ONE fictional segment, return log-odds adjustments in [-1, 1] for the daily transitions, relative to a rules-only baseline. ' +
+        'Rules: ' +
+        '(1) Change at most 3 transitions. Every other value must be 0. Only change a transition when the brief gives a specific reason. ' +
+        '(2) The baseline already includes the market inputs: who pays, price, what they pay today, how often the problem comes up and trust risk. Do not adjust again for those. ' +
+        '(3) Be sceptical. Most new products fail. Lower try, adopt or pay when the target users are vague (for example "Anyone" or "Students"), ' +
+        'when the brief does not say why someone would pay, or when the current workaround is free and good enough. ' +
+        'Novelty, fun or curiosity is not a reason to raise adopt or pay. ' +
+        '(4) Raise a transition only for a concrete strength in the brief, such as a painful, frequent workaround the offer clearly replaces. ' +
+        'Judge the idea in its launch region (Global means no single region). ' +
+        'Keep the rationale under 40 words, name the transitions you changed, and tie each to the brief or citations.',
       user: JSON.stringify({
         segment,
         transitions: {
@@ -124,12 +157,7 @@ export async function aiAssist(req: Request, deps: Deps) {
         citations: body.citations.map((c) => ({ title: redact(c.title), snippet: redact(c.snippet) })),
       }),
     })
-    const adj: Record<string, number> = {}
-    for (const t of TRANSITIONS) {
-      const v = Number(out.adjust?.[t] ?? 0)
-      adj[t] = Number.isFinite(v) ? Math.max(-1, Math.min(1, v)) : 0
-    }
-    segmentAdjust[segment] = adj
+    segmentAdjust[segment] = limitAdjust(out.adjust)
     rationale[segment] = String(out.rationale ?? '').slice(0, 400)
   }
   return json({ segmentAdjust, rationale, calls, cap: AI_CALL_CAP })

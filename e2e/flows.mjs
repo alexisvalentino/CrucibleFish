@@ -286,7 +286,7 @@ await step('Customer Data mode with a JSON upload (PII stripped)', async () => {
   await runSim()
   const p = await p50Text()
   await page.getByRole('button', { name: 'Remove customer data' }).click()
-  await page.getByRole('radiogroup', { name: 'Run mode' }).getByRole('radio', { name: 'Free Rules' }).click()
+  await page.getByRole('radiogroup', { name: 'Run mode' }).getByRole('radio', { name: 'Baseline' }).click()
   await runSim()
   return `with data P50 ${p}`
 })
@@ -314,7 +314,9 @@ if (LIVE) {
     await page.getByText(/AI review applied \(\d+ of 100 calls\)/).waitFor({ timeout: 90_000 })
     await waitIdle().catch(() => {})
     await page.getByText(/^ACTION: /).first().waitFor()
-    return `${await actionText()}, P50 ${await p50Text()}`
+    const base = (await readout()).match(/Baseline\s+([\d.]+%)\s*\(AI ([+−-][\d.]+ pts)\)/)
+    assert(base, 'baseline not shown next to the AI result')
+    return `${await actionText()}, P50 ${await p50Text()}, baseline ${base[1]}, AI ${base[2]}`
   })
 }
 

@@ -418,6 +418,7 @@ export function runEnsemble(config: RunConfig, onProgress?: (done: number, total
     : undefined
 
   const final = { p10: last.p10, p50: last.p50, p90: last.p90, day7, slope }
+  const baseline = hasAdjust(config.segmentAdjust) ? baselineOf(config, n, driverImpacts) : undefined
   const { priors, ...rest } = config
   return {
     config: { ...rest, hasPriors: Boolean(priors) },
@@ -430,7 +431,26 @@ export function runEnsemble(config: RunConfig, onProgress?: (done: number, total
     events,
     markers,
     verdict: decideVerdict(final, driverImpacts),
+    baseline,
   }
+}
+
+const hasAdjust = (a: RunConfig['segmentAdjust']) => !!a && Object.values(a).some((t) => t && Object.values(t).some((v) => v))
+
+/** Same seeds and inputs without the AI adjustments. Uses the AI run's driver ranking for the verdict's "largest drag". */
+function baselineOf(config: RunConfig, n: number, drivers: EnsembleResult['drivers']): EnsembleResult['baseline'] {
+  const runs = runSeeds({ ...config, shock: undefined, segmentAdjust: undefined }, false)
+  const at = (d: number) => runs.map((r) => activeShare(r.counts[d], n))
+  const end = at(config.days)
+  const p50 = quantile(end, 0.5)
+  const final = {
+    p10: quantile(end, 0.1),
+    p50,
+    p90: quantile(end, 0.9),
+    day7: quantile(at(Math.min(7, config.days)), 0.5),
+    slope: (p50 - quantile(at(Math.max(0, config.days - 7)), 0.5)) / 7,
+  }
+  return { p10: final.p10, p50: final.p50, p90: final.p90, action: decideVerdict(final, drivers).action }
 }
 
 function cohortRows(runs: SingleRun[]): CohortRow[] {

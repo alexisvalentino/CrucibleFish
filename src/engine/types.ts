@@ -169,6 +169,11 @@ export interface EnsembleResult {
   events: ContagionEvent[]
   markers: Array<{ day: number; kind: 'S' | 'W'; label: string }>
   verdict: { action: Verdict; reason: string }
+  /**
+   * AI-Assisted runs only: the same setup with the AI adjustments removed.
+   * Shown next to the AI result so the AI's share of the number is visible.
+   */
+  baseline?: { p10: number; p50: number; p90: number; action: Verdict }
 }
 
 export interface OutcomeRecord {

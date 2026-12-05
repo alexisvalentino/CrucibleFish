@@ -7,7 +7,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "check": "tsc -b --noEmit",
-    "e2e": "node e2e/flows.mjs"
+    "e2e": "node e2e/flows.mjs",
+    "calibrate:ai": "vitest run --config e2e/vitest.calibration.config.ts --silent=false"
   },
   "type": "module",
   "private": true,
