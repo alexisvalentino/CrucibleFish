@@ -193,6 +193,40 @@ export interface Citation {
   retrievedAt: string
 }
 
+/** Drivers that market evidence may suggest a new strength for. */
+export const EVIDENCE_DRIVERS = ['workaround_gap', 'price_friction', 'trust_blocker', 'switching_cost', 'trigger_events', 'competitor_pressure'] as const
+export type EvidenceDriver = (typeof EVIDENCE_DRIVERS)[number]
+
+/** One input change backed by a quote. Each kind maps to an input the founder can already see and edit. */
+export type EvidenceSuggestion =
+  | { target: 'currentSpend'; value: number; note: string }
+  | { target: 'trustRisk'; value: boolean; note: string }
+  | { target: 'frequency'; value: 'daily' | 'weekly' | 'monthly' | 'rarely'; note: string }
+  | { target: 'sensitivity'; driver: EvidenceDriver; value: number; note: string }
+
+export interface EvidenceFact {
+  id: string
+  kind: 'price' | 'complaint' | 'competitor' | 'demand' | 'other'
+  claim: string
+  /** Exact words from the source. The server drops any fact whose quote it cannot find in the source text. */
+  quote: string
+  url: string
+  title: string
+  suggestion?: EvidenceSuggestion
+  status: 'pending' | 'accepted' | 'rejected'
+  /** The input value before this fact was accepted, so it can be undone. */
+  previous?: number | boolean | string | null
+}
+
+export interface MarketEvidence {
+  searchedAt: string
+  queries: string[]
+  readPages: boolean
+  facts: EvidenceFact[]
+  /** Facts the model returned that failed the quote check. */
+  dropped: number
+}
+
 export interface DecisionsAudit {
   checkedAt: string
   model: string
@@ -207,4 +241,5 @@ export interface SavedRun {
   outcome?: OutcomeRecord
   citations?: Citation[]
   audit?: DecisionsAudit
+  evidence?: MarketEvidence
 }

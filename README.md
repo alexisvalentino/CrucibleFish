@@ -40,6 +40,7 @@ It is a hypothesis and experiment tool, not a forecast. Simulated customers foll
 | **Price check** | Re-runs the setup at 7 monthly prices and shows paying customers and simulated revenue for each, with one click to use a price. Local, no AI calls. |
 | **Market Ontology** | Competitors, switching costs, trigger events and trust concerns found in the brief and citations. Shown for context only. |
 | **Public citations** | Up to 20 dated web sources collected through Firecrawl. |
+| **Market evidence** | Quoted facts from three targeted web searches: what people pay, what they complain about and recent demand. Each fact can suggest a change to one of your inputs, which you accept or ignore. |
 | **Decisions audit** | A second model checks the report on four points without changing the recommendation. |
 | **Calibration ledger** | Log a real outcome against a saved prediction to get Brier score, log loss, band coverage, drift and abstention rate. |
 | **Plain-language plan** | For every run: what the result means, why it could work, what holds it back and what to do about each blocker, and one 14-day test with 40 people with go, fix-and-retest and stop counts. Shown in the Run Guide tab and at the top of the report. |
@@ -176,6 +177,7 @@ Open **Compare Branch** or use the Fork tool. Pick a shock preset (competitor pr
   - Profile questions such as "P-014" are answered by an exact lookup, with no AI call.
   - When you re-run, earlier answers are greyed out and marked as from an earlier run.
   - Without an AI key, or after the limit, it falls back to the fixed lookups (day, profile, segment, word of mouth, verdict).
+- **Market evidence** panel: **Find market evidence** runs three web searches and returns quoted facts. A fact with a suggestion has **Use** and **Ignore** buttons. Use changes the matching input and re-runs; Undo puts your value back. See [Market evidence](#market-evidence).
 - **Market ontology & citations** panel: **Collect public citations** searches the web through Firecrawl. Citations appear in the panel and the report as background. They do not change the numbers.
 
 ### Read the plan
@@ -266,7 +268,7 @@ The rules see a real gap against hiring cleaners, slowed by onboarding and the s
 5. **It explains the result.** It switches each driver off to show what helps and hurts most, picks one recommendation using fixed rules, and suggests real-world tests built around your current workaround.
 6. **You check it against reality.** Publish saves the prediction before you test. Log outcome compares what really happened with the prediction for customers who were reached, and the ledger tracks how often the app was right.
 
-**Real:** your inputs, your customer data, the citations and your logged outcomes. **Assumed:** the base rates, the driver strengths and the market-input effects, which are set by hand and not fitted to data. Use the app to compare ideas and choose a test, not as a forecast.
+**Real:** your inputs, your customer data, the citations, the quoted market facts you accept, and your logged outcomes. **Assumed:** the base rates, the driver strengths and the market-input effects, which are set by hand and not fitted to data. Use the app to compare ideas and choose a test, not as a forecast.
 
 ### System overview
 
@@ -438,6 +440,43 @@ sequenceDiagram
     B->>B: Show citations and ontology items as context
 ```
 
+### Market evidence
+
+Citations are background. **Market evidence** goes further: it pulls checkable facts from the web and offers each one as a change to an input you can already see. Nothing changes until you click **Use**.
+
+```mermaid
+sequenceDiagram
+    participant B as Browser
+    participant S as /api/evidence
+    participant F as Firecrawl
+    participant O as OpenAI
+
+    B->>S: brief, readPages
+    S->>S: Build 3 searches: pricing and competitors, complaints about the workaround, demand in the region
+    S->>F: 3 × POST /v2/search (page text only if readPages)
+    F-->>S: results
+    S->>O: 1 call: pull facts, each with an exact quote and an optional input change
+    O-->>S: facts
+    S->>S: Drop any fact whose quote is not in its source, clamp every change
+    S-->>B: up to 8 facts, all pending
+    B->>B: You click Use or Ignore on each fact
+```
+
+| Fact says | Suggested change | Limit |
+| --- | --- | --- |
+| What people pay today, with a number in the quote | "They pay today / month" | $1 to $100,000 |
+| Safety, privacy, scam or trust worries, named in the quote | Turn on trust risk | — |
+| How often the problem happens, stated in the quote | "How often the problem comes up" | daily, weekly, monthly or rarely |
+| Workaround gap, price objections, distrust, switching cost, trigger moments or competitors | That driver's slider | 0.5× to 1.5× (sliders go 0 to 2) |
+
+- **Quotes are checked, not trusted.** The server keeps a fact only if its quote appears word for word in the source text. It ignores case, spacing and markdown, and treats "…" as a cut. In the HomeSwarm and ShiftPal test runs, this dropped between 0 and 3 of the 7 to 8 facts the model returned.
+- **Suggestions need support in the quote itself.** A price change needs a number in the quote. Trust risk and frequency need words that say so, so "wastes hours" cannot set a frequency.
+- **Every change can be undone.** Undo puts back your own value. Two facts about the same input replace each other instead of stacking.
+- **Runs stay repeatable.** Facts are saved with a published run, and the report lists each accepted change with its quote and link. Re-running uses the saved inputs, not a new search.
+- **Cost.** 3 searches cost about 6 Firecrawl credits. **Read full pages** fetches the text of 2 pages per search, about 12 credits, and usually finds more facts. Either way, there is 1 model call per search. It's limited to 6 per address every 10 minutes.
+
+Most facts come back without a suggestion. Competitor names and market-size reports are background, and the model is told not to turn them into input changes.
+
 ### Decisions audit
 
 `/api/audit` receives the brief, the action and reason, the day-30 range, driver contributions, the next steps, whether customer data was used, and the citation count. It never receives customer rows or profiles. The model returns pass or flag with a one-sentence note for each check:
@@ -486,7 +525,7 @@ flowchart LR
 - **Text is redacted.** Emails, phone numbers and card-like numbers are replaced before any text goes to OpenAI or Firecrawl, and in returned citations.
 - **Provider errors are hidden.** Upstream error text can include request details, so the client only receives a generic message.
 - **Optional shared token.** When `CRUCIBLE_API_TOKEN` is set, every endpoint requires `Authorization: Bearer <token>`. The token is compared in constant time.
-- **Per-address request limits.** Each endpoint that spends provider credit has its own limit per client address: 10 requests per 10 minutes for AI-Assisted runs, citations and the audit, and 30 for Run Guide questions.
+- **Per-address request limits.** Each endpoint that spends provider credit has its own limit per client address: 10 requests per 10 minutes for AI-Assisted runs, citations and the audit, 6 for market evidence, and 30 for Run Guide questions.
 - **Links are safe.** Citation links open with `rel="noopener noreferrer nofollow"`, and only `http(s)` URLs are kept.
 - **Security headers.** [vercel.json](vercel.json) sets a Content-Security-Policy that only allows scripts, workers, fonts and API calls from the app's own origin, and blocks framing. It also sets HSTS, `nosniff`, `X-Frame-Options: DENY`, a strict referrer policy and a Permissions-Policy that turns off camera, microphone, location and payment. [e2e/csp-check.mjs](e2e/csp-check.mjs) serves the production build with these headers and fails on any policy violation.
 
@@ -545,7 +584,7 @@ This table maps each requirement in the project specification (kept private, out
 | 3.1 | Runs at `localhost:4740` | ✅ | |
 | 3.1 | Node server `app/server.mjs` with SSE, runs saved to `data/runs/` | 🟡 | Built differently, for Vercel. The simulation runs in a Web Worker and posts progress messages, `/api/*` are serverless functions, and runs are saved in localStorage behind a `RunStore` interface ready for Supabase. |
 | 3.1 | Local chart bundle, no CDN | ✅ | Recharts, plus a custom SVG for the driver graph. Fonts are bundled. |
-| 3.1 | `npm test` with mocked providers, `npm run check` | ✅ | 54 unit tests, a 29-step browser test (`npm run e2e`) and a security-header check on the production build (`node e2e/csp-check.mjs`). `check` is a TypeScript type check. |
+| 3.1 | `npm test` with mocked providers, `npm run check` | ✅ | 65 unit tests, a 30-step browser test (`npm run e2e`), an 8-step market evidence browser test and a security-header check on the production build (`node e2e/csp-check.mjs`). `check` is a TypeScript type check. |
 | 3.2 | Zod checks and regex redaction | ✅ | Presidio and Playwright are not used. |
 | 3.2 | Job queue for ensembles and AI batches | 🟡 | The Web Worker runs ensembles. AI calls run one after another inside one request. |
 | 3.2 | Seeded random numbers and P10 / P50 / P90 | ✅ | |
@@ -568,18 +607,20 @@ This table maps each requirement in the project specification (kept private, out
 
 ```text
 api/                     Vercel function entry points (one file per route)
-  status.ts  ai-assist.ts  research.ts  audit.ts
+  status.ts  ai-assist.ts  research.ts  evidence.ts  audit.ts  guide.ts
 server/
-  handlers.ts            Route logic: AI review, research, audit, status
+  handlers.ts            Route logic: AI review, research, evidence, audit, Run Guide, status
+  evidence.ts            Market evidence: targeted searches, fact extraction, quote check
   http.ts                Validation, token check, size cap, redaction, error handling
   openai.ts              Chat Completions call with a strict JSON schema
   vite-api.ts            Serves the same handlers during `npm run dev`
-  handlers.test.ts       Server tests with mocked fetch
+  *.test.ts              Server tests with mocked fetch
 src/
   engine/                Simulation and model logic (no UI)
     simulate.ts          Ensemble runner, transitions, word-of-mouth, recommendation
     drivers.ts           The 15 drivers and their effects
     ontology.ts          Market Ontology from brief and citations
+    evidence.ts          Accept, ignore and undo market facts
     privacy.ts           Customer JSON reduction and k-anonymity roll-up
     shocks.ts            Branch shock presets
     calibration.ts       Brier, log loss, coverage, ledger stats
@@ -594,6 +635,7 @@ src/
   components/
     charts/              Adoption chart, net flow, states, driver graph
     side-panel.tsx       Idea & Data, Cohort Watchlist, Run Guide tabs
+    evidence-panel.tsx   Market evidence panel
     report-view.tsx      Founder report, citations, audit
     plan-card.tsx        Plain-language plan, shared by the Run Guide tab and the report
     branch-dialog.tsx    Day-N fork dialog
@@ -617,7 +659,7 @@ All variables are server-side only. Set them in `.env.local` or `.env` locally, 
 | `OPENAI_API_KEY` | AI-Assisted mode and the decisions audit | — |
 | `OPENAI_MODEL` | Model for AI-Assisted mode | `gpt-4.1-mini` |
 | `OPENAI_AUDIT_MODEL` | Model for the audit | `OPENAI_MODEL`, then `gpt-4.1-mini` |
-| `FIRECRAWL_API_KEY` | Public citations | — |
+| `FIRECRAWL_API_KEY` | Public citations and market evidence (which also needs `OPENAI_API_KEY`) | — |
 | `CRUCIBLE_API_TOKEN` | Requiring a bearer token on `/api/*` | Not set, so no token is required |
 
 ### API reference
@@ -627,6 +669,7 @@ All variables are server-side only. Set them in `.env.local` or `.env` locally, 
 | `/api/status` | GET | — | `{ ai, firecrawl, tokenRequired, aiCallCap }` |
 | `/api/ai-assist` | POST | `{ brief, depth, maxCalls?, citations? }` | `{ segmentAdjust, rationale, calls, cap }` |
 | `/api/research` | POST | `{ brief, limit? }` | `{ query, citations }` |
+| `/api/evidence` | POST | `{ brief, readPages? }` | `{ searchedAt, queries, readPages, facts, dropped }` |
 | `/api/audit` | POST | `{ brief, verdict, final, drivers, nextSteps, hasPriors, citationCount }` | `{ checkedAt, model, checks }` |
 | `/api/guide` | POST | `{ question, history, asked, context }` | `{ answer, inScope, used, cap }` |
 
@@ -659,9 +702,10 @@ npm run dev        # in one terminal
 npm run e2e        # in another
 ```
 
-- **Engine tests** ([src/engine/engine.test.ts](src/engine/engine.test.ts), [src/engine/ontology.test.ts](src/engine/ontology.test.ts), [src/engine/market.test.ts](src/engine/market.test.ts), [src/engine/pricing.test.ts](src/engine/pricing.test.ts), [src/engine/advice.test.ts](src/engine/advice.test.ts)): reproducible runs, percentile order, branching, recommendation rules, privacy reduction, calibration maths, ontology extraction, market inputs moving results the right way, the current-spend reference and the price check, trend fit, Run Guide lookups, the Run Guide context size, next steps, and the plan (wording for every verdict and driver, and go / stop counts that use the same number Log outcome scores against).
-- **Server tests** ([server/handlers.test.ts](server/handlers.test.ts)): the call cap and value clamping, PII redaction before sending, missing keys, citation limits and filtering, audit gap-filling, hidden provider errors, the token check (including the constant-time compare), ignoring client-sent provider keys, per-endpoint rate limits, the launch region in the search query, and every Run Guide limit (per-idea cap, rate limit, question and context size, history trimming, output ceiling, off-topic refusal). `fetch` is mocked, so nothing touches the network.
-- **Browser test** ([e2e/flows.mjs](e2e/flows.mjs)): enters the HomeSwarm robot-dispatch idea for San Francisco, then clicks through every flow: runs, renaming, market inputs, the price check, empty region, sliders, chart views, tools, branching, the watchlist, the Run Guide (a free profile lookup, a live question, a follow-up, an off-topic refusal and stale marking), customer JSON upload, citations, the AI review, publishing, checking that logging after a re-run still scores the published prediction, logging an outcome, reloading after a refresh, the report with its plan, and the audit. It also fails on any browser console error. It uses the Chromium that Playwright caches, or `CHROME_PATH`. Screenshots go to `.shots/e2e/`.
+- **Engine tests** ([src/engine/engine.test.ts](src/engine/engine.test.ts), [src/engine/ontology.test.ts](src/engine/ontology.test.ts), [src/engine/market.test.ts](src/engine/market.test.ts), [src/engine/pricing.test.ts](src/engine/pricing.test.ts), [src/engine/advice.test.ts](src/engine/advice.test.ts), [src/engine/evidence.test.ts](src/engine/evidence.test.ts)): reproducible runs, percentile order, branching, recommendation rules, privacy reduction, calibration maths, ontology extraction, accepting, replacing and undoing market evidence, market inputs moving results the right way, the current-spend reference and the price check, trend fit, Run Guide lookups, the Run Guide context size, next steps, and the plan (wording for every verdict and driver, and go / stop counts that use the same number Log outcome scores against).
+- **Server tests** ([server/handlers.test.ts](server/handlers.test.ts), [server/evidence.test.ts](server/evidence.test.ts)): the call cap and value clamping, PII redaction before sending, missing keys, citation limits and filtering, audit gap-filling, hidden provider errors, the token check (including the constant-time compare), ignoring client-sent provider keys, per-endpoint rate limits, the launch region in the search query, market evidence (the three queries, the exact-quote check, clamped suggestions, both keys required, page reading only on request, redaction), and every Run Guide limit (per-idea cap, rate limit, question and context size, history trimming, output ceiling, off-topic refusal). `fetch` is mocked, so nothing touches the network.
+- **Browser test** ([e2e/flows.mjs](e2e/flows.mjs)): enters the HomeSwarm robot-dispatch idea for San Francisco, then clicks through every flow: runs, renaming, market inputs, the price check, empty region, sliders, chart views, tools, branching, the watchlist, the Run Guide (a free profile lookup, a live question, a follow-up, an off-topic refusal and stale marking), customer JSON upload, citations, live market evidence, the AI review, publishing, checking that logging after a re-run still scores the published prediction, logging an outcome, reloading after a refresh, the report with its plan, and the audit. It also fails on any browser console error. It uses the Chromium that Playwright caches, or `CHROME_PATH`. Screenshots go to `.shots/e2e/`.
+- **Market evidence browser test** ([e2e/evidence.mjs](e2e/evidence.mjs)): uses a fixed evidence response so it is repeatable. Checks that facts change nothing until Use, Use sets the visible input and re-runs, Undo restores the original result exactly, Ignore changes nothing, and a published run keeps the evidence and lists the change in the report. Run it with `node e2e/evidence.mjs`.
 
 ---
 

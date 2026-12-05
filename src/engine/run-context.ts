@@ -1,7 +1,8 @@
 import { nextSteps } from './next-steps'
 import { plan } from './advice'
 import { DEFAULT_MARKET } from './market'
-import type { Brief, Citation, EnsembleResult, OutcomeRecord } from './types'
+import { describeSuggestion } from './evidence'
+import type { Brief, Citation, EnsembleResult, MarketEvidence, OutcomeRecord } from './types'
 
 const r1 = (v: number) => Math.round(v * 1000) / 10 // share -> percent with 1 decimal
 const n1 = (v: number) => Math.round(v * 10) / 10
@@ -11,7 +12,7 @@ const n1 = (v: number) => Math.round(v * 10) / 10
  * Kept small on purpose (about 4–7k characters) because it is sent with every question.
  * Per-profile logs are left out; profile questions are answered locally instead.
  */
-export function runContext(brief: Brief, r: EnsembleResult, citations: Citation[] = [], outcome?: OutcomeRecord) {
+export function runContext(brief: Brief, r: EnsembleResult, citations: Citation[] = [], outcome?: OutcomeRecord, evidence?: MarketEvidence) {
   const c = r.config
   const finalStates: Record<string, number> = {}
   for (const p of r.profiles) finalStates[p.final] = (finalStates[p.final] ?? 0) + 1
@@ -61,6 +62,16 @@ export function runContext(brief: Brief, r: EnsembleResult, citations: Citation[
       return { headline: p.headline, firstTest: `${p.test.days} days, ${p.test.people} people`, goAtOrAbove: p.test.goAt, stopBelow: p.test.stopBelow, priceNote: p.priceNote }
     })(),
     citations: citations.slice(0, 8).map((x) => ({ title: x.title.slice(0, 120), snippet: x.snippet.slice(0, 160) })),
+    marketEvidence: evidence?.facts.length
+      ? {
+          note: 'Quoted facts from public web pages. Only accepted ones changed the inputs above.',
+          facts: evidence.facts.slice(0, 8).map((f) => ({
+            claim: f.claim.slice(0, 160),
+            status: f.status,
+            change: f.suggestion ? describeSuggestion(f.suggestion) : undefined,
+          })),
+        }
+      : undefined,
     outcome: outcome
       ? { exposed: outcome.exposed, converted: outcome.converted, windowDays: outcome.windowDays, predictedPct: r1(outcome.predicted), brier: outcome.brier, insideBand: outcome.covered }
       : undefined,

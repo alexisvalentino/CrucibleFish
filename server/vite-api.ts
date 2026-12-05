@@ -21,6 +21,7 @@ export function devApi(env: Record<string, string>): Plugin {
           status: h.status,
           'ai-assist': h.aiAssist,
           research: h.research,
+          evidence: h.evidence,
           audit: h.audit,
           guide: h.guide,
         }

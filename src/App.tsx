@@ -83,6 +83,7 @@ export default function App() {
           onBack={() => setView('workbench')}
           onLogOutcome={openOutcome}
           citations={s.citations}
+          evidence={s.evidence}
           audit={s.audit}
           auditAvailable={!!s.apiStatus?.ai}
           auditBusy={s.busy === 'audit'}

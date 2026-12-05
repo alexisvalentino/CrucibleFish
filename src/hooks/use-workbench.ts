@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { defaultSensitivity } from '@/engine/drivers'
 import type { ReduceReport } from '@/engine/privacy'
-import type { Brief, Citation, DecisionsAudit, SegmentAdjust, DepthTier, EnsembleResult, OutcomeRecord, RunConfig, RunMode, SavedRun, Shock } from '@/engine/types'
+import type { Brief, Citation, DecisionsAudit, SegmentAdjust, DepthTier, EnsembleResult, MarketEvidence, OutcomeRecord, RunConfig, RunMode, SavedRun, Shock } from '@/engine/types'
+import { acceptFact, rejectFact, resetFact, type EvidenceInputs } from '@/engine/evidence'
 import type { WorkerRequest, WorkerResponse } from '@/engine/worker'
 import { BASE_SEED, DEFAULT_MARKET, type MarketInputs } from '@/engine/market'
 import { candidatePrices, priceSweep, type PriceRow } from '@/engine/pricing'
@@ -41,6 +42,8 @@ export interface WorkbenchState {
   savedRuns: SavedRun[]
   activeRunId?: string
   citations: Citation[]
+  /** Quoted market facts from the web. They change inputs only when the founder accepts one. */
+  evidence?: MarketEvidence
   aiReview?: { segmentAdjust: SegmentAdjust; rationale: Record<string, string>; calls: number }
   audit?: DecisionsAudit
   apiStatus?: ApiStatus & { offline?: boolean }
@@ -63,7 +66,7 @@ export interface GuideTurn {
   stale?: boolean
 }
 
-type Busy = 'ai' | 'research' | 'audit' | 'guide'
+type Busy = 'ai' | 'research' | 'evidence' | 'audit' | 'guide'
 
 /** The simulation config for the current workbench state. */
 function configFrom(cur: WorkbenchState): RunConfig {
@@ -184,6 +187,7 @@ export function useWorkbench() {
       outcome: cur.savedRuns.find((r) => r.id === cur.activeRunId)?.outcome,
       audit: cur.savedRuns.find((r) => r.id === cur.activeRunId)?.audit,
       citations: cur.citations,
+      evidence: cur.evidence,
     }
     await runStore.save(rec)
     const savedRuns = await runStore.list()
@@ -205,6 +209,7 @@ export function useWorkbench() {
         shock: c.shock,
         result: r.result,
         citations: r.citations ?? [],
+        evidence: r.evidence,
         audit: r.audit,
         activeRunId: r.id,
         guideThread: [],
@@ -223,6 +228,7 @@ export function useWorkbench() {
       shock: undefined,
       grounding: undefined,
       citations: [],
+      evidence: undefined,
       mode: 'rule',
       result: undefined,
       activeRunId: undefined,
@@ -277,6 +283,32 @@ export function useWorkbench() {
         setS((p) => ({ ...p, citations: out.citations }))
         run({ citations: out.citations })
       }),
+    [run],
+  )
+
+  const fetchEvidence = useCallback(
+    (readPages: boolean) =>
+      withBusy('evidence', async () => {
+        const evidence = await api.evidence(stateRef.current.brief, readPages)
+        // New facts start as pending, so the current result stays valid until one is accepted.
+        setS((p) => ({ ...p, evidence }))
+      }),
+    [],
+  )
+
+  /** Accept, reject or reset one fact. Changing an input re-runs the simulation locally. */
+  const decideFact = useCallback(
+    (id: string, action: 'accept' | 'reject' | 'reset') => {
+      const cur = stateRef.current
+      if (!cur.evidence) return
+      const inp: EvidenceInputs = { market: cur.brief.market ?? DEFAULT_MARKET, sensitivity: cur.sensitivity }
+      const fn = action === 'accept' ? acceptFact : action === 'reject' ? rejectFact : resetFact
+      const out = fn(cur.evidence, id, inp)
+      const changed = out.inputs.market !== inp.market || out.inputs.sensitivity !== inp.sensitivity
+      const over = { evidence: out.evidence, brief: { ...cur.brief, market: out.inputs.market }, sensitivity: out.inputs.sensitivity }
+      if (changed) run(over)
+      else setS((p) => ({ ...p, evidence: out.evidence }))
+    },
     [run],
   )
 
@@ -341,7 +373,7 @@ export function useWorkbench() {
     try {
       const outcome = cur.savedRuns.find((x) => x.id === cur.activeRunId)?.outcome
       const history = cur.guideThread.filter((t) => t.source === 'ai' && !t.stale).map(({ q, a }) => ({ q, a }))
-      const out = await api.guide(q, history, cur.guideUsed, runContext(cur.brief, r, cur.citations, outcome))
+      const out = await api.guide(q, history, cur.guideUsed, runContext(cur.brief, r, cur.citations, outcome, cur.evidence))
       setS((p) => ({ ...p, guideUsed: out.used, guideThread: [...p.guideThread, { q, a: out.answer, source: 'ai' as const }].slice(-GUIDE_THREAD_MAX) }))
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e)
@@ -353,7 +385,7 @@ export function useWorkbench() {
     }
   }, [])
 
-  return { s, set, run, setSensitivity, save, load, newIdea, logOutcome, fetchAiReview, fetchCitations, runAudit, refreshStatus, askGuide, checkPrices }
+  return { s, set, run, setSensitivity, save, load, newIdea, logOutcome, fetchAiReview, fetchCitations, fetchEvidence, decideFact, runAudit, refreshStatus, askGuide, checkPrices }
 }
 
 export type Workbench = ReturnType<typeof useWorkbench>

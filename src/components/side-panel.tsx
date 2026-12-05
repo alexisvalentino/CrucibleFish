@@ -14,6 +14,7 @@ import { BUYER_LABEL, DEFAULT_MARKET, FREQUENCY_LABEL, REFERENCE_PRICE, referenc
 import { bestPrice } from '@/engine/pricing'
 import { plan } from '@/engine/advice'
 import { PlanBody } from '@/components/plan-card'
+import { EvidencePanel } from '@/components/evidence-panel'
 import type { Brief, DepthTier, ProfileRecord, RunMode, State } from '@/engine/types'
 import { GUIDE_QUESTION_CHARS, type Workbench } from '@/hooks/use-workbench'
 import { cn, pct, signedPct } from '@/lib/utils'
@@ -127,6 +128,7 @@ function IdeaTab({ wb }: { wb: Workbench }) {
       <MarketFields wb={wb} market={b.market ?? DEFAULT_MARKET} onChange={(market) => set('brief', { ...b, market })} />
 
       <Grounding wb={wb} />
+      <EvidencePanel wb={wb} />
       <Research wb={wb} />
 
       <section className="grid gap-2">

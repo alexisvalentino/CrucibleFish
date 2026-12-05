@@ -6,7 +6,8 @@ import { DEPTH_LABEL } from '@/engine/drivers'
 import { nextSteps } from '@/engine/next-steps'
 import { plan } from '@/engine/advice'
 import { PlanBody } from '@/components/plan-card'
-import type { Brief, Citation, DecisionsAudit, EnsembleResult, OutcomeRecord } from '@/engine/types'
+import { describeSuggestion } from '@/engine/evidence'
+import type { Brief, Citation, DecisionsAudit, EnsembleResult, MarketEvidence, OutcomeRecord } from '@/engine/types'
 
 const AUDIT_LABEL: Record<DecisionsAudit['checks'][number]['id'], string> = {
   recommendation_fit: 'Recommendation fit.',
@@ -25,6 +26,7 @@ export function ReportView({
   onBack,
   onLogOutcome,
   citations = [],
+  evidence,
   audit,
   auditAvailable,
   auditBusy,
@@ -37,6 +39,7 @@ export function ReportView({
   onBack: () => void
   onLogOutcome: () => void
   citations?: Citation[]
+  evidence?: MarketEvidence
   audit?: DecisionsAudit
   auditAvailable?: boolean
   auditBusy?: boolean
@@ -46,6 +49,7 @@ export function ReportView({
   const steps = nextSteps(brief, result)
   const p = plan(brief, result)
   const c = result.config
+  const usedFacts = evidence?.facts.filter((f) => f.status === 'accepted' && f.suggestion) ?? []
   return (
     <div className="h-full overflow-y-auto bg-tv-panel print:bg-white">
       <div className="no-print sticky top-0 z-10 flex h-12 items-center gap-2 border-b border-tv-border bg-white px-4">
@@ -137,6 +141,11 @@ export function ReportView({
                   : 'Free rules: no model calls were made.'}
               </li>
               <li>
+                {evidence?.facts.length
+                  ? `Market evidence: ${evidence.facts.length} quoted fact${evidence.facts.length === 1 ? '' : 's'} found on the web; ${usedFacts.length} ${usedFacts.length === 1 ? 'was' : 'were'} used to change inputs${usedFacts.length ? ' (listed below)' : ''}. Unused facts did not affect the numbers.`
+                  : 'No market evidence was used. All inputs are your own.'}
+              </li>
+              <li>
                 {citations.length
                   ? `${citations.length} public citation${citations.length === 1 ? '' : 's'} were collected as background. They describe the market, not demand for this idea, and do not change the numbers.`
                   : 'No public citations were collected for this run.'}
@@ -156,6 +165,22 @@ export function ReportView({
                   </li>
                 ))}
               </ol>
+            )}
+            {usedFacts.length > 0 && (
+              <div className="mt-3 border-t border-tv-border pt-2">
+                <h3 className="text-[12px] font-semibold text-tv-ink">Inputs changed by market evidence</h3>
+                <ul className="mt-1 grid gap-1.5 text-[11px]">
+                  {usedFacts.map((f) => (
+                    <li key={f.id}>
+                      <span className="font-medium text-tv-ink">{describeSuggestion(f.suggestion!)}</span>
+                      <span className="text-tv-ink-2"> · “{f.quote}” · </span>
+                      <a href={f.url} target="_blank" rel="noopener noreferrer nofollow" className="text-tv-blue hover:underline">
+                        {f.title}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </div>
             )}
           </section>
           <section className="rounded-md border border-tv-border bg-white p-4">

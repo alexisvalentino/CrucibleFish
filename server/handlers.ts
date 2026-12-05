@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { BriefSchema, HttpError, json, readBody, redact, redactBrief, regionOf, type Deps } from './http'
 import { openaiJson } from './openai'
+import { EvidenceReq, collectEvidence } from './evidence'
 import { SEGMENTS, TRANSITIONS, type Citation, type DecisionsAudit, type SegmentAdjust } from '../src/engine/types'
 
 /** Hard cap from the requirements: AI-assisted runs use at most 100 model calls. */
@@ -23,6 +24,7 @@ export const RATE_LIMITS = {
   windowMs: 10 * 60_000,
   'ai-assist': 10,
   research: 10,
+  evidence: 6,
   audit: 10,
   guide: 30,
 } as const
@@ -179,6 +181,20 @@ export async function research(req: Request, deps: Deps) {
     if (citations.length >= MAX_CITATIONS) break
   }
   return json({ query, citations })
+}
+
+/* ---------------------------------------------------------- /api/evidence */
+
+/**
+ * Market evidence: three targeted searches, optional page text, then one model call that
+ * pulls out quoted facts. Facts never change a run by themselves; the founder accepts each one.
+ */
+export async function evidence(req: Request, deps: Deps) {
+  const body = await readBody(req, EvidenceReq, deps)
+  const firecrawl = keyFrom(deps, 'FIRECRAWL_API_KEY')
+  const openai = keyFrom(deps, 'OPENAI_API_KEY')
+  checkRate('evidence', req, deps)
+  return json(await collectEvidence(body, deps, { firecrawl, openai }))
 }
 
 /* ------------------------------------------------------------- /api/audit */

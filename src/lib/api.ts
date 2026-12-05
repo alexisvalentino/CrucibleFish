@@ -1,4 +1,4 @@
-import type { Brief, Citation, DecisionsAudit, DepthTier, SegmentAdjust } from '@/engine/types'
+import type { Brief, Citation, DecisionsAudit, DepthTier, MarketEvidence, SegmentAdjust } from '@/engine/types'
 
 export interface ApiStatus {
   ai: boolean
@@ -41,6 +41,7 @@ export const api = {
       citations: citations.map((c) => ({ title: c.title, snippet: c.snippet })),
     }),
   research: (brief: Brief, limit = 8) => call<{ query: string; citations: Citation[] }>('/api/research', { brief, limit }),
+  evidence: (brief: Brief, readPages: boolean) => call<MarketEvidence>('/api/evidence', { brief, readPages }),
   audit: (payload: unknown) => call<DecisionsAudit>('/api/audit', payload),
   guide: (question: string, history: Array<{ q: string; a: string }>, asked: number, context: unknown) =>
     call<GuideAnswer>('/api/guide', { question, history, asked, context }),

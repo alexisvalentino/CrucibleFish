@@ -298,6 +298,16 @@ if (LIVE) {
     return (await page.getByText(/^\d+\/20$/).first().innerText()) + ' citations'
   })
 
+  await step('Find market evidence (Firecrawl + OpenAI, live)', async () => {
+    const before = await p50Text()
+    await page.getByRole('button', { name: 'Find market evidence' }).click()
+    await page.getByText(/^\d+ of \d+ used$/).or(page.getByText(/^No quoted facts found/)).first().waitFor({ timeout: 90_000 })
+    assert((await p50Text()) === before, 'result changed before any fact was accepted')
+    const facts = await page.getByRole('list', { name: 'Market facts' }).getByRole('listitem').count().catch(() => 0)
+    const offers = await page.getByRole('button', { name: /^Use: / }).count()
+    return `${facts} quoted facts, ${offers} with an input change`
+  })
+
   await step('AI-Assisted run (OpenAI, live, 4 calls)', async () => {
     await page.getByRole('radiogroup', { name: 'Run mode' }).getByRole('radio', { name: /AI-Assisted/ }).click()
     await page.getByRole('button', { name: /Fetch AI review & run/ }).click()
