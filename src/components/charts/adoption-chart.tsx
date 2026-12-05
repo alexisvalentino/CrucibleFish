@@ -16,6 +16,7 @@ import {
 import type { NameType, ValueType } from 'recharts/types/component/DefaultTooltipContent'
 import type { EnsembleResult } from '@/engine/types'
 import { pct } from '@/lib/utils'
+import { dayLabel, dayTicks } from './day-ticks'
 
 const C = {
   blue: '#2962FF',
@@ -49,33 +50,59 @@ export function AdoptionChart({
   onForkDay?: (day: number) => void
 }) {
   const [lo, hi] = zoom ?? [0, window]
+  const fromDay = result.branch?.fromDay
   const data: Row[] = useMemo(
     () =>
       result.series
         .filter((p) => p.day >= lo && p.day <= Math.min(hi, window))
-        .map((p) => ({ day: p.day, p50: p.p50, band: [p.p10, p.p90], branch: p.branchP50 })),
-    [result, window, lo, hi],
+        // The branch only differs from the fork day on, so start its line there.
+        .map((p) => ({ day: p.day, p50: p.p50, band: [p.p10, p.p90], branch: fromDay !== undefined && p.day >= fromDay ? p.branchP50 : undefined })),
+    [result, window, lo, hi, fromDay],
   )
   const last = data[data.length - 1]
-  const yMax = Math.max(0.5, Math.ceil(Math.max(...data.map((d) => Math.max(d.band[1], d.branch ?? 0))) * 10) / 10)
+  // Fit the visible data (7D, 14D and zoomed views would otherwise sit flat at the bottom).
+  const peak = Math.max(0, ...data.map((d) => Math.max(d.band[1], (showBranch && d.branch) || 0)))
+  const yStep = peak <= 0.04 ? 0.01 : peak <= 0.09 ? 0.02 : peak <= 0.3 ? 0.05 : 0.1
+  const yMax = Math.max(yStep * 2, Math.ceil((peak * 1.15) / yStep) * yStep)
+  // Leave out axis labels the end-value tags would cover.
+  const near = (v: number, at?: number) => at !== undefined && Math.abs(v - at) < yMax * 0.05
+  const yTicks = Array.from({ length: Math.round(yMax / yStep) + 1 }, (_, i) => Math.round(i * yStep * 1000) / 1000).filter(
+    (v) => !near(v, last?.p50) && !(showBranch && near(v, last?.branch)),
+  )
+  // Two tags with nearly the same value would stack exactly; nudge the branch tag.
+  const branchNudge = last?.branch !== undefined && last && Math.abs(last.branch - last.p50) < yMax * 0.07 ? (last.branch >= last.p50 ? -19 : 19) : 0
   const markers = result.markers.filter((m) => m.day >= lo && m.day <= Math.min(hi, window))
   const hasBranch = showBranch && result.branch
-  const span = Math.min(hi, window) - lo
-  const step = span > 14 ? 5 : span > 6 ? 2 : 1
 
   // Interaction state: drag-to-zoom (crosshair) and click-to-branch (fork).
   const [drag, setDrag] = useState<{ a: number; b: number }>()
   const [hoverDay, setHoverDay] = useState<number>()
-  const dayOf = (st: { activeTooltipIndex?: number | string | null } | null | undefined) => {
+  const dayOf = (st: { activeTooltipIndex?: number | string | null; activeLabel?: number | string } | null | undefined) => {
     const i = st?.activeTooltipIndex
-    return i === undefined || i === null ? undefined : data[Number(i)]?.day
+    if (i !== undefined && i !== null && data[Number(i)]) return data[Number(i)].day
+    // A first tap on a touch screen may arrive before the tooltip index is set.
+    const l = Number(st?.activeLabel)
+    return Number.isFinite(l) ? l : undefined
   }
 
   const cursorCls = tool === 'crosshair' ? 'cursor-crosshair' : 'cursor-copy'
+  const lastDay = Math.min(hi, window)
+  // Touch: a tap has no hover first, so recharts may not know the day yet. Map the tap's x
+  // onto the plot area (the grid) instead, so one tap picks the fork day.
+  const onTouchFork = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (tool !== 'fork' || e.pointerType === 'mouse') return
+    const grid = e.currentTarget.querySelector('.recharts-cartesian-grid')?.getBoundingClientRect()
+    if (!grid || !grid.width) return
+    const d = Math.round(lo + ((e.clientX - grid.left) / grid.width) * (lastDay - lo))
+    if (d >= 1 && d <= 29) onForkDay?.(d)
+  }
 
   return (
-    <div className={`relative h-full ${cursorCls}`}>
-      {tool === 'fork' && hoverDay !== undefined && (
+    <div className={`relative h-full touch-pan-y ${cursorCls}`} onPointerUp={onTouchFork}>
+      {tool === 'fork' && hoverDay !== undefined && (hoverDay < 1 || hoverDay > 29) && (
+        <div className="num pointer-events-none absolute right-16 top-1 z-10 rounded-sm bg-tv-ink-2 px-2 py-1 text-[11px] font-semibold text-white">Pick a day from D01 to D29</div>
+      )}
+      {tool === 'fork' && hoverDay !== undefined && hoverDay >= 1 && hoverDay <= 29 && (
         <div className="num pointer-events-none absolute right-16 top-1 z-10 rounded-sm bg-tv-blue px-2 py-1 text-[11px] font-semibold text-white">
           Click to fork from D{String(hoverDay).padStart(2, '0')}
         </div>
@@ -83,7 +110,7 @@ export function AdoptionChart({
     <ResponsiveContainer width="100%" height="100%">
       <ComposedChart
         data={data}
-        margin={{ top: 12, right: 0, bottom: 4, left: 8 }}
+        margin={{ top: 12, right: 0, bottom: 4, left: 18 }}
         onMouseDown={(st) => {
           const d = dayOf(st)
           if (d === undefined) return
@@ -102,7 +129,9 @@ export function AdoptionChart({
           if (drag && Math.abs(drag.b - drag.a) >= 2) onZoom?.([Math.min(drag.a, drag.b), Math.max(drag.a, drag.b)])
           setDrag(undefined)
         }}
-        onClick={(st) => {
+        onClick={(st, e) => {
+          // Touch taps are handled once by the wrapper's pointer handler.
+          if ((e as unknown as { nativeEvent?: PointerEvent })?.nativeEvent?.pointerType === 'touch') return
           const d = dayOf(st)
           if (d === undefined) return
           if (tool === 'fork' && d >= 1 && d <= 29) onForkDay?.(d)
@@ -120,8 +149,9 @@ export function AdoptionChart({
           type="number"
           domain={[lo, Math.min(hi, window)]}
           allowDataOverflow
-          ticks={Array.from({ length: Math.floor(span / step) + 1 }, (_, i) => lo + i * step)}
-          tickFormatter={(d: number) => `D${String(d).padStart(2, '0')}`}
+          ticks={dayTicks(lo, Math.min(hi, window))}
+          interval={0}
+          tickFormatter={dayLabel}
           tick={{ fontSize: 11, fill: C.axis, fontFamily: 'JetBrains Mono Variable' }}
           axisLine={{ stroke: C.border }}
           tickLine={false}
@@ -130,7 +160,7 @@ export function AdoptionChart({
         <YAxis
           orientation="right"
           domain={[0, yMax]}
-          ticks={Array.from({ length: Math.round(yMax * 20) + 1 }, (_, i) => i * 0.05)}
+          ticks={yTicks}
           interval={0}
           tickFormatter={(v: number) => `${Math.round(v * 100)}%`}
           tick={{ fontSize: 11, fill: C.axis, fontFamily: 'JetBrains Mono Variable' }}
@@ -182,7 +212,7 @@ export function AdoptionChart({
             x={m.day}
             y={0}
             r={0}
-            label={(p: { viewBox?: { x?: number; y?: number } }) => <EventFlag {...p} kind={m.kind} />}
+            label={(p: { viewBox?: { x?: number; y?: number } }) => <EventFlag {...p} kind={m.kind} title={m.label} />}
           />
         ))}
         {last && (
@@ -201,7 +231,7 @@ export function AdoptionChart({
             y={last.branch}
             stroke="none"
             label={(p: { viewBox?: { x?: number; y?: number; width?: number } }) => (
-              <AxisTag {...p} value={last.branch!} color={C.indigo} />
+              <AxisTag {...p} value={last.branch!} color={C.indigo} dy={branchNudge} />
             )}
           />
         )}
@@ -217,9 +247,9 @@ export function AdoptionChart({
   )
 }
 
-function AxisTag({ viewBox, value, color }: { viewBox?: { x?: number; y?: number; width?: number }; value: number; color: string }) {
+function AxisTag({ viewBox, value, color, dy = 0 }: { viewBox?: { x?: number; y?: number; width?: number }; value: number; color: string; dy?: number }) {
   const x = (viewBox?.x ?? 0) + (viewBox?.width ?? 0)
-  const y = viewBox?.y ?? 0
+  const y = (viewBox?.y ?? 0) + dy
   return (
     <g transform={`translate(${x + 2},${y - 9})`}>
       <rect width={50} height={18} rx={2} fill={color} />
@@ -230,13 +260,14 @@ function AxisTag({ viewBox, value, color }: { viewBox?: { x?: number; y?: number
   )
 }
 
-function EventFlag({ viewBox, kind }: { viewBox?: { x?: number; y?: number }; kind: 'S' | 'W' }) {
+function EventFlag({ viewBox, kind, title }: { viewBox?: { x?: number; y?: number }; kind: 'S' | 'W'; title: string }) {
   const x = viewBox?.x ?? 0
   const y = (viewBox?.y ?? 0) - 12
   const fill = kind === 'S' ? C.blue : '#fff'
   const ink = kind === 'S' ? '#fff' : C.indigo
   return (
-    <g transform={`translate(${x},${y})`}>
+    <g transform={`translate(${x},${y})`} style={{ cursor: 'help' }}>
+      <title>{title}</title>
       <circle r={9} fill={fill} stroke={kind === 'S' ? C.blue : C.indigo} strokeWidth={1.5} />
       <text y={4} textAnchor="middle" fontSize={10} fontWeight={700} fill={ink} fontFamily="Inter Variable">
         {kind}

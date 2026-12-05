@@ -1,9 +1,12 @@
 import { Bar, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import type { EnsembleResult } from '@/engine/types'
+import { dayLabel, dayTicks, visibleDays } from './day-ticks'
 
-export function FlowHistogram({ result, window }: { result: EnsembleResult; window: number }) {
+export function FlowHistogram({ result, window, zoom }: { result: EnsembleResult; window: number; zoom?: [number, number] }) {
+  const [lo, hi] = visibleDays(window, zoom)
+  const from = Math.max(1, lo)
   const data = result.series
-    .filter((p) => p.day > 0 && p.day <= window)
+    .filter((p) => p.day >= from && p.day <= hi)
     .map((p) => ({ day: p.day, conv: p.conversions, churn: -p.churn, ma: p.netFlowMA }))
   return (
     <ResponsiveContainer width="100%" height="100%">
@@ -11,9 +14,12 @@ export function FlowHistogram({ result, window }: { result: EnsembleResult; wind
         <CartesianGrid stroke="#F0F3FA" vertical={false} />
         <XAxis
           dataKey="day"
-          tickFormatter={(d: number) => `D${String(d).padStart(2, '0')}`}
-          tick={{ fontSize: 10, fill: '#6A6D78', fontFamily: 'JetBrains Mono Variable' }}
-          interval={window > 14 ? 4 : 1}
+          type="number"
+          domain={[from - 0.5, hi + 0.5]}
+          ticks={dayTicks(from, hi)}
+          interval={0}
+          tickFormatter={dayLabel}
+          tick={{ fontSize: 11, fill: '#6A6D78', fontFamily: 'JetBrains Mono Variable' }}
           axisLine={{ stroke: '#E0E3EB' }}
           tickLine={false}
           height={20}

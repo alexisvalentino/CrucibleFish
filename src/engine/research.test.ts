@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { assumptionsFor } from './assumptions'
 import { passRuleFor, plan } from './advice'
 import { MIN_TESTS_FOR_CORRECTION, correctionFactor, csvCell, gradeOutcome, ledgerCsv, ledgerOf, outcomesOf } from './calibration'
-import { fitCorrection, predictedAt } from './correction'
+import { correctionLabel, fitCorrection, predictedAt } from './correction'
 import { defaultSensitivity } from './drivers'
 import { DEFAULT_MARKET } from './market'
 import { customShock, isEmptyShock } from './shocks'
@@ -128,6 +128,24 @@ describe('outcomes and ledger', () => {
     const fit = fitCorrection(c, 0.5, 5)
     expect(fit.adoptShift).toBeLessThan(0)
     expect(predictedAt({ ...c, correction: fit }, 14)).toBeCloseTo(before * 0.5, 1)
+  })
+
+  it('records the factor the run actually moved by, close to the one asked for', () => {
+    // Default 5 seeds × 100 profiles: the median moves in whole-profile steps.
+    const c = cfg({})
+    const fit = fitCorrection(c, 0.84, 5)
+    expect(fit.reached).toBeDefined()
+    expect(Math.abs(fit.reached! - 0.84)).toBeLessThan(0.15)
+    expect(correctionLabel({ ...fit, reached: 0.84 })).toBe('× 0.84')
+    expect(correctionLabel({ ...fit, factor: 0.84, reached: 0.68 })).toBe('× 0.84 (run moved × 0.68)')
+  })
+
+  it('keeps the full custom branch text so reopening matches the same rules', () => {
+    const text = 'we will run a big marketing push across many cities and then add a price discount'
+    const s = customShock(text, 12)
+    expect(s.label.length).toBeLessThanOrEqual(48)
+    expect(s.text).toBe(text)
+    expect(customShock(s.text!, 12).adjust).toEqual(s.adjust)
   })
 
   it('exports CSV with formula cells neutralised', () => {

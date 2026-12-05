@@ -56,11 +56,11 @@ export function acceptFact(ev: MarketEvidence, id: string, inp: EvidenceInputs):
   return { evidence: { ...ev, facts }, inputs: write(inp, fact.suggestion, fact.suggestion.value) }
 }
 
-/** Reject a fact. If it was accepted, its input goes back to the value it replaced. */
+/** Reject a fact. If it was accepted and the input is unchanged since, it goes back to the value it replaced. */
 export function rejectFact(ev: MarketEvidence, id: string, inp: EvidenceInputs): { evidence: MarketEvidence; inputs: EvidenceInputs } {
   const fact = ev.facts.find((f) => f.id === id)
   if (!fact) return { evidence: ev, inputs: inp }
-  const inputs = fact.status === 'accepted' && fact.suggestion ? write(inp, fact.suggestion, fact.previous ?? null) : inp
+  const inputs = fact.status === 'accepted' && fact.suggestion && read(inp, fact.suggestion) === fact.suggestion.value ? write(inp, fact.suggestion, fact.previous ?? null) : inp
   const facts = ev.facts.map((f): EvidenceFact => (f.id === id ? { ...f, status: 'rejected', previous: undefined } : f))
   return { evidence: { ...ev, facts }, inputs }
 }
@@ -69,7 +69,7 @@ export function rejectFact(ev: MarketEvidence, id: string, inp: EvidenceInputs):
 export function resetFact(ev: MarketEvidence, id: string, inp: EvidenceInputs): { evidence: MarketEvidence; inputs: EvidenceInputs } {
   const fact = ev.facts.find((f) => f.id === id)
   if (!fact) return { evidence: ev, inputs: inp }
-  const inputs = fact.status === 'accepted' && fact.suggestion ? write(inp, fact.suggestion, fact.previous ?? null) : inp
+  const inputs = fact.status === 'accepted' && fact.suggestion && read(inp, fact.suggestion) === fact.suggestion.value ? write(inp, fact.suggestion, fact.previous ?? null) : inp
   const facts = ev.facts.map((f): EvidenceFact => (f.id === id ? { ...f, status: 'pending', previous: undefined } : f))
   return { evidence: { ...ev, facts }, inputs }
 }

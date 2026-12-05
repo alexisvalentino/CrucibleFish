@@ -1,4 +1,5 @@
 import { DRIVERS } from './drivers'
+import { correctionLabel } from './correction'
 import { BUYER, BUYER_LABEL, FREE, FREQUENCY, FREQUENCY_LABEL, PRICE_RULE, REFERENCE_PRICE, TRUST_RISK, marketOffsets, type Buyer, type Frequency } from './market'
 import { NEIGHBOURS, SEGMENT_MIX, TARGET, VERDICT_RULES, WOM_WEIGHTS } from './simulate'
 import { SEGMENTS, TRANSITIONS, type Correction, type RunConfig, type Transition } from './types'
@@ -45,8 +46,17 @@ const offsets = (o: Partial<Record<Transition, number>>) =>
  * constants, so the table cannot drift from the code. Almost every row says
  * "assumption": that is the honest state of the model until outcomes are logged.
  */
-export function assumptionsFor(config: Omit<RunConfig, 'priors'> & { correction?: Correction }): Assumption[] {
+export function assumptionsFor(config: Omit<RunConfig, 'priors'> & { correction?: Correction; hasPriors?: boolean; priors?: unknown }): Assumption[] {
   const out: Assumption[] = []
+  if (config.hasPriors || config.priors) {
+    out.push({
+      group: 'Starting states',
+      name: 'Customer data',
+      value: 'Profiles start from your grouped customer counts',
+      source: 'input',
+      note: 'Your uploaded file sets where each profile starts (aware, trying, using, paying). The daily rates below still apply from there.',
+    })
+  }
   for (const t of TRANSITIONS) {
     out.push({
       group: 'Daily base rates',
@@ -60,7 +70,7 @@ export function assumptionsFor(config: Omit<RunConfig, 'priors'> & { correction?
     out.push({
       group: 'Daily base rates',
       name: 'Correction from your tests',
-      value: `× ${config.correction.factor.toFixed(2)} (${config.correction.tests} tests)`,
+      value: `${correctionLabel(config.correction)} (${config.correction.tests} tests)`,
       source: 'measured',
       note: 'Trial → regular use shifted so predictions match the median of your measured tests.',
     })

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { defaultSensitivity } from '@/engine/drivers'
 import type { ReduceReport } from '@/engine/privacy'
 import type { Brief, Correction, SegmentAdjust, DepthTier, EnsembleResult, MarketEvidence, OutcomeRecord, RunConfig, RunMode, SavedRun, Shock } from '@/engine/types'
@@ -45,6 +45,8 @@ export interface WorkbenchState {
   error?: string
   savedRuns: SavedRun[]
   activeRunId?: string
+  /** The published run a corrected re-run came from; saved as `parentId` when it is published. */
+  parentRunId?: string
   /** Quoted market facts from the web. They change inputs only when the founder accepts one. */
   evidence?: MarketEvidence
   aiReview?: { segmentAdjust: SegmentAdjust; rationale: Record<string, string>; calls: number }
@@ -95,6 +97,9 @@ function configFrom(cur: WorkbenchState): RunConfig {
     correction: cur.correction,
   }
 }
+
+/** AI-Assisted runs use at most this many profiles. */
+export const AI_MAX_PROFILES = 100
 
 export function useWorkbench() {
   const [s, setS] = useState<WorkbenchState>({
@@ -201,7 +206,7 @@ export function useWorkbench() {
       result: cur.result,
       outcomes: prev ? outcomesOf(prev) : [],
       passRule: prev?.passRule ?? passRuleFor(cur.brief, cur.result),
-      parentId: prev?.parentId,
+      parentId: prev?.parentId ?? (cur.result.config.correction ? cur.parentRunId : undefined),
       evidence: cur.evidence,
     }
     await runStore.save(rec)
@@ -244,6 +249,7 @@ export function useWorkbench() {
       mode: p.apiStatus?.ai ? 'ai' : 'rule',
       result: undefined,
       activeRunId: undefined,
+      parentRunId: undefined,
       running: false,
       aiReview: undefined,
       autofilled: undefined,
@@ -276,7 +282,8 @@ export function useWorkbench() {
         const out = await api.aiAssist(cur.brief, cur.depth, maxCalls, facts)
         const aiReview = { segmentAdjust: out.segmentAdjust, rationale: out.rationale, calls: out.calls }
         if (auto && stateRef.current.mode !== 'ai') return setS((p) => ({ ...p, aiReview }))
-        run({ mode: 'ai', aiReview, profiles: Math.min(stateRef.current.profiles, 100) })
+        // AI-Assisted runs are capped at 100 profiles; the panel says so next to the field.
+        run({ mode: 'ai', aiReview, profiles: Math.min(stateRef.current.profiles, AI_MAX_PROFILES) })
       }),
     [run],
   )
@@ -389,6 +396,9 @@ export function useWorkbench() {
     const f = correctionFactor(cur.savedRuns, cur.brief.ideaName)
     if (!f) return
     const correction = fitCorrection({ ...configFrom(cur), correction: undefined }, f.factor, f.tests)
+    // Remember the run being corrected (the published one, or the newest run of this idea).
+    const parent = cur.activeRunId ?? cur.savedRuns.filter((r) => r.brief.ideaName === cur.brief.ideaName && !r.result.config.correction).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]?.id
+    setS((p) => ({ ...p, parentRunId: parent }))
     run({ correction })
   }, [run])
 
@@ -434,8 +444,18 @@ export function useWorkbench() {
     }
   }, [])
 
+  // True when the inputs no longer match the shown result, so the panel can say "run to update".
+  const inputsChanged = useMemo(() => {
+    if (!s.result || s.running) return false
+    const next = configFrom(s)
+    const was = s.result.config
+    const key = (c: Partial<RunConfig> & { hasPriors?: boolean }, priors: boolean) =>
+      JSON.stringify([c.mode === 'ai' ? 'ai' : c.mode, c.depth, c.seeds, c.profiles, c.market, c.sensitivity, c.shock?.id, c.shock?.fromDay, c.shock?.days, c.shock?.segment, priors])
+    return key(next, !!next.priors) !== key(was, !!was.hasPriors)
+  }, [s])
+
   return {
-    s, set, run, setSensitivity, save, load, newIdea, logOutcome, removeOutcome, applyCorrection,
+    s, inputsChanged, set, run, setSensitivity, save, load, newIdea, logOutcome, removeOutcome, applyCorrection,
     exportBackup, importBackup, fetchAiReview, fetchEvidence, autofill, decideFact, refreshStatus, askGuide, checkPrices,
   }
 }

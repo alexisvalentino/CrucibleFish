@@ -57,6 +57,8 @@ export interface Shock {
   segment?: Segment
   /** Custom changes only: which word rules matched, in plain words, e.g. 'discount → pay +0.4'. */
   rules?: string[]
+  /** Custom changes only: the full typed text. `label` is shortened for display. */
+  text?: string
 }
 
 /**
@@ -70,6 +72,11 @@ export interface Correction {
   factor: number
   /** Number of measured tests behind the factor. */
   tests: number
+  /**
+   * Factor the run's own day-14 median actually moved by. The simulation moves in steps
+   * of whole profiles, so this can differ from `factor`; the UI shows both when it does.
+   */
+  reached?: number
 }
 
 /** Smallest, median and largest per-seed value. A range of model variation, not a confidence interval. */

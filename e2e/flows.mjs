@@ -187,16 +187,16 @@ await step('Sensitivity slider re-runs locally', async () => {
   return `${baseP50} → ${p}`
 })
 
-await step('Chart views: States, Graph, Net flow, Waterfall', async () => {
-  await page.getByRole('group', { name: /^Cohort .* view$/ }).getByRole('button', { name: 'States' }).click()
-  await page.getByRole('group', { name: /^Causal driver .* view$/ }).getByRole('button', { name: 'Graph' }).click()
+await step('Chart views: States, Graph, Net flow, Impact', async () => {
+  await page.getByRole('group', { name: /^(New active|Where profiles) .* view$/ }).getByRole('button', { name: 'States' }).click()
+  await page.getByRole('group', { name: /^Driver .* view$/ }).getByRole('button', { name: 'Graph' }).click()
   const graph = page.getByRole('img', { name: 'Causal driver graph' })
   await graph.waitFor({ timeout: 5000 })
   const nodes = (await graph.locator('text').allTextContents()).map((t) => t.trim())
   assert(['Awareness', 'Trial', 'Activation', 'Paid', 'Retention'].every((x) => nodes.includes(x)), `graph outcomes missing: ${nodes.join(', ')}`)
   await page.screenshot({ path: `${OUT}/02-views.png` })
-  await page.getByRole('group', { name: /^Cohort .* view$/ }).getByRole('button', { name: 'Net flow' }).click()
-  await page.getByRole('group', { name: /^Causal driver .* view$/ }).getByRole('button', { name: 'Waterfall' }).click()
+  await page.getByRole('group', { name: /^(New active|Where profiles) .* view$/ }).getByRole('button', { name: 'Net flow' }).click()
+  await page.getByRole('group', { name: /^Driver .* view$/ }).getByRole('button', { name: 'Impact', exact: true }).click()
   // The toolbar button toggles the graph too.
   await page.getByRole('button', { name: 'Causal driver graph' }).first().click()
   await graph.waitFor({ timeout: 5000 })
@@ -218,7 +218,7 @@ await step('Command palette opens with Ctrl+K and runs a command', async () => {
   return `assumptions tab shows ${n} hand-set numbers`
 })
 await step('Branch from day 12 with a shock', async () => {
-  await page.getByRole('button', { name: 'Compare Branch' }).click()
+  await page.getByRole('button', { name: 'Create branch' }).first().click()
   const dlg = page.getByRole('dialog')
   await dlg.waitFor()
   await dlg.getByRole('button', { name: /Competitor/ }).click()

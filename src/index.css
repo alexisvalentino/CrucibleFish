@@ -137,7 +137,17 @@
 }
 
 @media print {
+  /* The app is a full-height shell on screen; on paper the report must flow across pages. */
+  html,
+  body,
+  #root {
+    height: auto !important;
+    overflow: visible !important;
+  }
   .no-print {
     display: none !important;
+  }
+  section {
+    break-inside: avoid;
   }
 }

@@ -2,7 +2,8 @@ import { useMemo, useState } from 'react'
 import { Slider } from '@/components/ui/slider'
 import { DRIVERS } from '@/engine/drivers'
 import type { DriverImpact, EffectKey } from '@/engine/types'
-import { cn, signedPct } from '@/lib/utils'
+import { RotateCcw } from 'lucide-react'
+import { cn, signedPts } from '@/lib/utils'
 
 /** Cohort-movement outcomes, and the sign that means "good for adoption". */
 const OUTCOMES: Array<{ id: string; label: string; keys: Array<[EffectKey, 1 | -1]> }> = [
@@ -25,13 +26,16 @@ export function DriverDag({
   drivers,
   hasChange,
   onSensitivity,
+  onReset,
   disabled,
 }: {
   drivers: DriverImpact[]
   hasChange: boolean
   onSensitivity: (id: string, v: number) => void
+  onReset?: () => void
   disabled?: boolean
 }) {
+  const changed = drivers.some((d) => d.sensitivity !== 1)
   const [sel, setSel] = useState<string>()
   const [hover, setHover] = useState<string>()
   const focus = hover ?? sel
@@ -103,7 +107,7 @@ export function DriverDag({
               className="cursor-pointer"
               role="button"
               tabIndex={0}
-              aria-label={`${d.label}, ${signedPct(d.impact)}`}
+              aria-label={`${d.label}, ${signedPts(d.impact)}`}
               onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && setSel((s) => (s === d.id ? undefined : d.id))}
             >
               <Node
@@ -111,7 +115,7 @@ export function DriverDag({
                 y={layout.yDrv(i)}
                 w={152}
                 label={d.label}
-                value={signedPct(d.impact)}
+                value={signedPts(d.impact)}
                 good={d.impact >= 0}
                 kind="drv"
                 active={sel === d.id}
@@ -141,10 +145,15 @@ export function DriverDag({
               className="max-w-48 [&_[data-slot=slider-thumb]]:size-3 [&_[data-slot=slider-track]]:h-1"
             />
             <span className="num w-8 text-tv-ink-3">{selected.sensitivity.toFixed(1)}×</span>
-            <span className={cn('num ml-auto font-semibold', selected.impact >= 0 ? 'text-tv-up' : 'text-tv-down')}>{signedPct(selected.impact)}</span>
+            <span className={cn('num ml-auto font-semibold', selected.impact >= 0 ? 'text-tv-up' : 'text-tv-down')}>{signedPts(selected.impact)}</span>
           </>
         ) : (
           <span className="text-tv-ink-3">Click a driver to adjust its sensitivity. Edge width shows effect strength; blue helps adoption, red hurts it.</span>
+        )}
+        {changed && onReset && (
+          <button type="button" onClick={onReset} className="ml-1 flex shrink-0 items-center gap-1 rounded px-1.5 py-1 text-tv-blue hover:bg-tv-blue-tint" aria-label="Reset all sensitivities" title="Reset all sensitivities">
+            <RotateCcw className="size-3" /> Reset
+          </button>
         )}
       </div>
     </div>
@@ -182,11 +191,11 @@ function Node({
   return (
     <g transform={`translate(${x - w / 2},${y})`} opacity={dim ? 0.35 : 1} className="transition-opacity duration-150">
       <rect width={w} height={NODE_H} rx={3} fill={fill} stroke={stroke} strokeWidth={active ? 1.5 : 1} />
-      <text x={8} y={13.5} fontSize={10.5} fontFamily="Inter Variable" fontWeight={kind === 'drv' ? 500 : 600} fill={kind === 'src' ? '#fff' : '#131722'}>
+      <text x={8} y={13.5} fontSize={11} fontFamily="Inter Variable" fontWeight={kind === 'drv' ? 500 : 600} fill={kind === 'src' ? '#fff' : '#131722'}>
         {label}
       </text>
       {value && (
-        <text x={w - 6} y={13.5} textAnchor="end" fontSize={10} fontFamily="JetBrains Mono Variable" fontWeight={600} fill={good ? '#089981' : '#F23645'}>
+        <text x={w - 6} y={13.5} textAnchor="end" fontSize={10.5} fontFamily="JetBrains Mono Variable" fontWeight={600} fill={good ? '#089981' : '#F23645'}>
           {value}
         </text>
       )}

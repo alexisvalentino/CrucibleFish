@@ -6,6 +6,7 @@ import { AssumptionsTable } from '@/components/side-panel'
 import { DEPTH_LABEL } from '@/engine/drivers'
 import { nextSteps } from '@/engine/next-steps'
 import { plan } from '@/engine/advice'
+import { correctionLabel } from '@/engine/correction'
 import { PlanBody } from '@/components/plan-card'
 import { describeSuggestion } from '@/engine/evidence'
 import { isMeasured } from '@/engine/calibration'
@@ -52,7 +53,7 @@ export function ReportView({
   const facts = evidence?.facts ?? []
   const byStance = (s: NonNullable<EvidenceFact['stance']>) => facts.filter((f) => (f.stance ?? 'neutral') === s)
   return (
-    <div className="h-full overflow-y-auto bg-tv-panel print:bg-white">
+    <div className="h-full overflow-y-auto bg-tv-panel print:h-auto print:overflow-visible print:bg-white">
       <div className="no-print sticky top-0 z-10 flex h-12 items-center gap-2 border-b border-tv-border bg-white px-2 sm:px-4">
         <Button variant="ghost" size="sm" onClick={onBack} className="text-tv-ink-2" aria-label="Back to workbench">
           <ArrowLeft /> <span className="hidden sm:inline">Workbench</span>
@@ -88,7 +89,7 @@ export function ReportView({
             <Metric k="Depth" v={`${c.depth} (${DEPTH_LABEL[c.depth]})`} />
             <Metric k="Seeds × profiles" v={`${c.seeds} × ${c.profiles}`} />
             {result.branch && <Metric k={`Branch D${result.branch.fromDay}`} v={`${signedPct(result.branch.delta)}${noise(result.branch.pairs)}`} />}
-            {c.correction && <Metric k="Corrected from tests" v={`× ${c.correction.factor.toFixed(2)} (${c.correction.tests})`} />}
+            {c.correction && <Metric k="Corrected from tests" v={`${correctionLabel(c.correction)} · ${c.correction.tests} tests`} />}
           </dl>
         </header>
 
@@ -267,12 +268,13 @@ export function ReportView({
                         {!isMeasured(o) && ' · estimated'}
                         {o.priceSurvey && ` · price survey $${o.priceSurvey.lower}–${o.priceSurvey.upper} (${o.priceSurvey.responses} people)`}
                       </td>
-                      <td className="text-right">{pct(o.converted / o.exposed)}</td>
                       <td className="text-right">
-                        {pct(o.predicted)} {o.covered ? '' : '(outside band)'}
+                        {pct(o.converted / o.exposed)}
+                        {isMeasured(o) && !o.covered && <span className="text-tv-ink-3"> (outside band)</span>}
                       </td>
+                      <td className="text-right">{pct(o.predicted)}</td>
                       <td className="text-right">{isMeasured(o) ? o.brier.toFixed(3) : '—'}</td>
-                      <td className={cn('text-right font-semibold', o.grade === 'GO' ? 'text-tv-up' : o.grade === 'STOP' ? 'text-tv-down' : '')}>{o.grade ?? '—'}</td>
+                      <td className={cn('text-right font-semibold', o.grade === 'GO' ? 'text-tv-up' : o.grade === 'STOP' ? 'text-tv-down' : '')}>{isMeasured(o) ? (o.grade ?? '—') : '—'}</td>
                     </tr>
                   ))}
                 </tbody>

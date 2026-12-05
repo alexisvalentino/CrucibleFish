@@ -54,7 +54,8 @@ export function customShock(text: string, fromDay: number): Shock {
       rules.push(`"${r.name}" → ${k} ${signed(v)}`)
     }
   }
-  return { id: 'custom', label: text.trim().slice(0, 48) || 'Custom change', fromDay, adjust, rules }
+  // `label` is shortened for display; `text` keeps the full wording so reopening the branch matches the same rules.
+  return { id: 'custom', label: text.trim().slice(0, 48) || 'Custom change', text: text.trim().slice(0, 500), fromDay, adjust, rules }
 }
 
 /** True when a change has no effect at all, so it should not be run as a branch. */

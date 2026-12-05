@@ -37,6 +37,8 @@ export function OutcomeDialog({ open, onOpenChange, wb }: { open: boolean; onOpe
   const [quality, setQuality] = useState<'measured' | 'estimated'>('measured')
   const [err, setErr] = useState<string>()
   const [note, setNote] = useState<string>()
+  /** Result waiting for a confirming second click on its remove button. */
+  const [armed, setArmed] = useState<string>()
   const fileRef = useRef<HTMLInputElement>(null)
   const upd = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value })
 
@@ -51,6 +53,8 @@ export function OutcomeDialog({ open, onOpenChange, wb }: { open: boolean; onOpe
     const k = Number(f.converted)
     const w = Number(f.windowDays)
     if (!f.cohort.trim() || !f.offer.trim()) return setErr('Name the cohort and the offer you tested.')
+    // Number('') is 0, so an empty box would silently save as "0 converted".
+    if (!f.exposed.trim() || !f.converted.trim() || !f.windowDays.trim()) return setErr('Fill in exposed, converted and the observation window.')
     if (!Number.isInteger(n) || n < 1) return setErr('Exposed must be a whole number of at least 1.')
     if (!Number.isInteger(k) || k < 0 || k > n) return setErr('Converted must be a whole number between 0 and exposed.')
     if (!Number.isInteger(w) || w < 1 || w > 30) return setErr('Observation window must be 1–30 days, the length of the simulation.')
@@ -73,10 +77,14 @@ export function OutcomeDialog({ open, onOpenChange, wb }: { open: boolean; onOpe
       covered: covered(k / n, pt.p10, pt.p90),
       ...(surveyRange ? { priceSurvey: { responses: surveyRange.responses, lower: surveyRange.lower, upper: surveyRange.upper } } : {}),
     })
+    const surveyDropped = !!survey.trim() && !surveyRange
     setSurvey('')
     setErr(undefined)
     setF({ ...f, exposed: '', converted: '' })
-    setNote(rule ? `Saved. ${k} of ${n} grades ${gradeOutcome(rule, k, n)} against the pass rule.` : 'Saved.')
+    // Each result starts as measured again, so a later real test isn't quietly left unscored.
+    setQuality('measured')
+    const graded = rule ? (quality === 'measured' ? `${k} of ${n} grades ${gradeOutcome(rule, k, n)} against the pass rule.` : `${k} of ${n} saved as an estimate, so it isn't graded or scored.`) : ''
+    setNote(`Saved. ${graded}${surveyDropped ? ' Price survey not saved: it needs at least 5 answers.' : ''}`.trim())
   }
 
   const onImport = async (file?: File) => {
@@ -190,16 +198,26 @@ export function OutcomeDialog({ open, onOpenChange, wb }: { open: boolean; onOpe
                     </span>
                     <span className="text-tv-ink-3">day {o.windowDays}</span>
                     <span className="num text-tv-ink-2">vs {pct(o.predicted)} predicted</span>
-                    {o.grade && <span className={cn('font-semibold', GRADE_CLS[o.grade])}>{o.grade}</span>}
+                    {o.grade && o.quality !== 'estimated' && <span className={cn('font-semibold', GRADE_CLS[o.grade])}>{o.grade}</span>}
                     {o.priceSurvey && <span className="num text-tv-ink-3" title="Price survey range">${o.priceSurvey.lower}–{o.priceSurvey.upper}</span>}
                     <span className="text-tv-ink-3">{o.quality === 'estimated' ? 'estimated' : o.covered ? 'inside band' : 'outside band'}</span>
+                    {/* Two clicks: the first arms the button, so a stray click can't delete a real result. */}
                     <button
                       type="button"
-                      aria-label={`Remove result logged ${new Date(o.loggedAt).toLocaleString()}`}
-                      className="ml-auto rounded p-0.5 text-tv-ink-3 hover:bg-tv-panel hover:text-tv-down"
-                      onClick={() => void wb.removeOutcome(active!.id, o.loggedAt)}
+                      aria-label={armed === o.loggedAt ? `Confirm removing result logged ${new Date(o.loggedAt).toLocaleString()}` : `Remove result logged ${new Date(o.loggedAt).toLocaleString()}`}
+                      className={cn(
+                        'ml-auto flex items-center gap-1 rounded px-1 py-0.5 hover:bg-tv-panel',
+                        armed === o.loggedAt ? 'font-semibold text-tv-down' : 'text-tv-ink-3 hover:text-tv-down',
+                      )}
+                      onClick={() => {
+                        if (armed !== o.loggedAt) return setArmed(o.loggedAt)
+                        setArmed(undefined)
+                        void wb.removeOutcome(active!.id, o.loggedAt)
+                      }}
+                      onBlur={() => setArmed((a) => (a === o.loggedAt ? undefined : a))}
                     >
                       <Trash2 className="size-3" />
+                      {armed === o.loggedAt && 'Remove?'}
                     </button>
                   </li>
                 ))}
@@ -209,7 +227,7 @@ export function OutcomeDialog({ open, onOpenChange, wb }: { open: boolean; onOpe
 
           <div className="rounded-md border border-tv-border bg-tv-panel p-3">
             <div className="mb-2 text-[11px] font-semibold text-tv-ink">
-              Calibration ledger · {stats.n} measured test{stats.n === 1 ? '' : 's'} across {s.savedRuns.length} saved runs
+              Calibration ledger · {stats.n} measured test{stats.n === 1 ? '' : 's'} across {s.savedRuns.length} saved run{s.savedRuns.length === 1 ? '' : 's'}
               {stats.estimated > 0 && <span className="font-normal text-tv-ink-3"> · {stats.estimated} estimated, not scored</span>}
             </div>
             <dl className="num grid grid-cols-5 gap-2 text-[11px]">

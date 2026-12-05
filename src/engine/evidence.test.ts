@@ -38,6 +38,13 @@ describe('evidence decisions', () => {
     expect(u.evidence.facts[0].status).toBe('pending')
   })
 
+  it('undo keeps a manual edit made after accepting', () => {
+    const a = acceptFact(ev, 'F1', inp)
+    const edited = { ...a.inputs, market: { ...a.inputs.market, currentSpend: 30 } }
+    expect(resetFact(a.evidence, 'F1', edited).inputs.market.currentSpend).toBe(30)
+    expect(rejectFact(a.evidence, 'F1', edited).inputs.market.currentSpend).toBe(30)
+  })
+
   it('two facts for one input replace each other, and undo still returns to the original', () => {
     const a = acceptFact(ev, 'F1', { ...inp, market: { ...inp.market, currentSpend: 20 } })
     const b = acceptFact(a.evidence, 'F2', a.inputs)

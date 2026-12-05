@@ -1,5 +1,6 @@
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { STATES, type EnsembleResult } from '@/engine/types'
+import { dayLabel, dayTicks, visibleDays } from './day-ticks'
 
 /** Blue-to-slate ramp from engaged to gone. Order matches stacking (bottom first). */
 export const STATE_COLOR: Record<(typeof STATES)[number], string> = {
@@ -13,11 +14,12 @@ export const STATE_COLOR: Record<(typeof STATES)[number], string> = {
 }
 const ORDER = ['paying', 'using', 'trying', 'heard', 'unaware', 'stopped', 'left'] as const
 
-export function StateFlow({ result, window }: { result: EnsembleResult; window: number }) {
-  const data = result.series.filter((p) => p.day <= window).map((p) => ({ day: p.day, ...p.shares }))
+export function StateFlow({ result, window, zoom }: { result: EnsembleResult; window: number; zoom?: [number, number] }) {
+  const [lo, hi] = visibleDays(window, zoom)
+  const data = result.series.filter((p) => p.day >= lo && p.day <= hi).map((p) => ({ day: p.day, ...p.shares }))
   return (
     <div className="flex h-full flex-col">
-      <div className="flex shrink-0 flex-wrap gap-x-2.5 gap-y-0.5 px-2 pb-1 text-[10px] text-tv-ink-2">
+      <div className="flex shrink-0 flex-wrap gap-x-2.5 gap-y-0.5 px-2 pb-1 text-[11px] text-tv-ink-2">
         {ORDER.map((s) => (
           <span key={s} className="flex items-center gap-1">
             <span className="size-2 rounded-[1px] border border-black/5" style={{ background: STATE_COLOR[s] }} />
@@ -31,9 +33,12 @@ export function StateFlow({ result, window }: { result: EnsembleResult; window: 
             <CartesianGrid stroke="#F0F3FA" vertical={false} />
             <XAxis
               dataKey="day"
-              tickFormatter={(d: number) => `D${String(d).padStart(2, '0')}`}
-              tick={{ fontSize: 10, fill: '#6A6D78', fontFamily: 'JetBrains Mono Variable' }}
-              interval={window > 14 ? 4 : 1}
+              type="number"
+              domain={[lo, hi]}
+              ticks={dayTicks(lo, hi)}
+              interval={0}
+              tickFormatter={dayLabel}
+              tick={{ fontSize: 11, fill: '#6A6D78', fontFamily: 'JetBrains Mono Variable' }}
               axisLine={{ stroke: '#E0E3EB' }}
               tickLine={false}
               height={20}

@@ -16,9 +16,9 @@ import { PEOPLE, plan, validPassRule } from '@/engine/advice'
 import { PlanBody } from '@/components/plan-card'
 import { EvidencePanel } from '@/components/evidence-panel'
 import type { Brief, DepthTier, ProfileRecord, RunMode, State } from '@/engine/types'
-import { GUIDE_QUESTION_CHARS, type Workbench } from '@/hooks/use-workbench'
+import { AI_MAX_PROFILES, GUIDE_QUESTION_CHARS, type Workbench } from '@/hooks/use-workbench'
 import { getApiToken, setApiToken } from '@/lib/api'
-import { cn, pct, signedPct } from '@/lib/utils'
+import { cn, pct } from '@/lib/utils'
 
 export function SidePanel({ wb, tab, onTab }: { wb: Workbench; tab: string; onTab: (t: string) => void }) {
   return (
@@ -39,16 +39,16 @@ export function SidePanel({ wb, tab, onTab }: { wb: Workbench; tab: string; onTa
           </TabsTrigger>
         ))}
       </TabsList>
-      <TabsContent value="idea" className="min-h-0 flex-1 overflow-y-auto">
+      <TabsContent value="idea" forceMount className="data-[state=inactive]:hidden min-h-0 flex-1 overflow-y-auto">
         <IdeaTab wb={wb} />
       </TabsContent>
-      <TabsContent value="watch" className="flex min-h-0 flex-1 flex-col">
-        <Watchlist wb={wb} />
+      <TabsContent value="watch" forceMount className="data-[state=inactive]:hidden flex min-h-0 flex-1 flex-col">
+        <Watchlist wb={wb} onOpenGuide={() => onTab('guide')} />
       </TabsContent>
-      <TabsContent value="assumptions" className="flex min-h-0 flex-1 flex-col">
+      <TabsContent value="assumptions" forceMount className="data-[state=inactive]:hidden flex min-h-0 flex-1 flex-col">
         <Assumptions wb={wb} />
       </TabsContent>
-      <TabsContent value="guide" className="flex min-h-0 flex-1 flex-col">
+      <TabsContent value="guide" forceMount className="data-[state=inactive]:hidden flex min-h-0 flex-1 flex-col">
         <Guide wb={wb} />
       </TabsContent>
     </Tabs>
@@ -98,10 +98,15 @@ function IdeaTab({ wb }: { wb: Workbench }) {
   const groundingMissing = s.mode === 'customer_data' && !s.grounding
   const aiReady = !!s.apiStatus?.ai
   const aiCap = s.apiStatus?.aiCallCap ?? 100
+  // Advanced keeps its own open state; Customer Data mode opens it once so the upload is visible.
+  const [advOpen, setAdvOpen] = useState(false)
+  useEffect(() => {
+    if (s.mode === 'customer_data') setAdvOpen(true)
+  }, [s.mode])
 
   return (
     <form
-      className="grid gap-4 p-3"
+      className="grid gap-4 p-3 [&>*]:min-w-0"
       onSubmit={(e) => {
         e.preventDefault()
         if (ready && !groundingMissing) run({ activeRunId: undefined })
@@ -177,7 +182,7 @@ function IdeaTab({ wb }: { wb: Workbench }) {
               disabled={!ready || !!s.busy || s.running}
               onClick={() => void wb.fetchAiReview(4)}
               className="h-9 bg-tv-blue text-[13px] font-semibold hover:bg-tv-blue-hover"
-              title="Uses one model call per segment (4 calls), well under the 100-call cap"
+              title={`Uses one model call per segment (4 calls), under the ${aiCap}-call cap. AI-Assisted runs use at most ${AI_MAX_PROFILES} profiles.`}
             >
               {s.busy === 'ai' && <Loader2 className="animate-spin" />}
               {s.aiReview ? 'Refresh AI review & run' : 'Fetch AI review & run'}
@@ -204,16 +209,21 @@ function IdeaTab({ wb }: { wb: Workbench }) {
             </ul>
           </details>
         )}
+        {wb.inputsChanged && ready && !groundingMissing && (
+          <p role="status" className="rounded-sm bg-[#FFF4E5] px-2 py-1 text-[11px] font-medium text-[#8A5300]">
+            Inputs changed since this result. Run again to update the numbers.
+          </p>
+        )}
         {s.apiError && <p className="text-[11px] text-tv-down">{s.apiError}</p>}
         {!ready && <p className="text-[11px] text-tv-down">Fill in the idea name, target users, core offer and current workaround.</p>}
         {groundingMissing && <p className="text-[11px] text-tv-down">Customer Data mode needs a JSON file under Advanced.</p>}
         {s.error && <p className="text-[11px] text-tv-down">{s.error}</p>}
       </section>
 
-      <details className="group rounded-md border border-tv-border bg-white" open={s.mode === 'customer_data' && !s.grounding ? true : undefined}>
+      <details className="group rounded-md border border-tv-border bg-white" open={advOpen} onToggle={(e) => setAdvOpen(e.currentTarget.open)}>
         <summary className="flex cursor-pointer items-center gap-1 px-2.5 py-2 text-[12px] font-semibold text-tv-ink">
           <ChevronRight className="size-3.5 transition-transform group-open:rotate-90" /> Advanced
-          <span className="ml-auto text-[10px] font-normal text-tv-ink-3">
+          <span className="ml-auto text-[11px] font-normal text-tv-ink-3">
             {DEPTH_LABEL[s.depth]} · {s.seeds} seeds · {s.profiles} profiles
           </span>
         </summary>
@@ -232,6 +242,9 @@ function IdeaTab({ wb }: { wb: Workbench }) {
             <NumberField label="Seeds" value={s.seeds} min={2} max={12} onChange={(v) => set('seeds', v)} />
             <NumberField label="Profiles" value={s.profiles} min={10} max={400} step={10} onChange={(v) => set('profiles', v)} />
           </div>
+          {s.mode === 'ai' && s.profiles > AI_MAX_PROFILES && (
+            <p className="text-[11px] text-[#8A5300]">AI-Assisted runs use at most {AI_MAX_PROFILES} profiles. Baseline and Customer Data runs use all {s.profiles}.</p>
+          )}
           <p className="text-[11px] text-tv-ink-3">
             Depth sets how many drivers are shown and attributed; the others still run at their defaults. More seeds make ranges steadier. Changes apply on the next run.
           </p>
@@ -433,7 +446,7 @@ function MoneyField({ label, value, placeholder, onCommit }: { label: string; va
     </label>
   )
 }
-function NumberField({ label, value, min, max, step = 1, onChange }: { label: string; value: number; min: number; max: number; step?: number; onChange: (v: number) => void }) {
+function NumberField({ label, value, min, max, step = 1, onChange, suffix }: { label: string; value: number; min: number; max: number; step?: number; onChange: (v: number) => void; suffix?: string }) {
   const [draft, setDraft] = useState<string | null>(null)
   const commit = (raw: string) => {
     const n = Math.round(Number(raw) / step) * step
@@ -441,8 +454,9 @@ function NumberField({ label, value, min, max, step = 1, onChange }: { label: st
     setDraft(null)
   }
   return (
-    <label className="grid w-16 gap-1">
-      <span className="text-[11px] font-medium text-tv-ink-2">{label}</span>
+    <label className="grid gap-1">
+      <span className="whitespace-nowrap text-[11px] font-medium text-tv-ink-2">{label}</span>
+      <span className="flex items-center gap-1">
       <Input
         type="number"
         inputMode="numeric"
@@ -452,8 +466,16 @@ function NumberField({ label, value, min, max, step = 1, onChange }: { label: st
         step={step}
         onChange={(e) => setDraft(e.target.value)}
         onBlur={(e) => commit(e.target.value)}
-        className="num h-[30px] border-tv-border px-2 text-[12px] shadow-none focus-visible:ring-0 focus-visible:border-tv-blue"
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault()
+            commit(e.currentTarget.value)
+          }
+        }}
+        className="num h-[30px] w-16 border-tv-border px-2 text-[12px] shadow-none focus-visible:ring-0 focus-visible:border-tv-blue"
       />
+      {suffix && <span className="whitespace-nowrap text-[11px] text-tv-ink-3">{suffix}</span>}
+      </span>
     </label>
   )
 }
@@ -528,13 +550,19 @@ function PassRuleField({ wb }: { wb: Workbench }) {
         {!own && suggested && ` Suggested from the model: go at ${suggested.goAt}, stop below ${suggested.stopBelow}.`}
       </p>
       <div className="flex items-end gap-2">
-        <NumberField label={`Go at (of ${PEOPLE})`} value={own?.goAt ?? suggested?.goAt ?? 8} min={1} max={PEOPLE} onChange={(v) => setRule(v, Math.min(v, own?.stopBelow ?? suggested?.stopBelow ?? 4))} />
+        <NumberField label="Go at" suffix={`of ${PEOPLE}`} value={own?.goAt ?? suggested?.goAt ?? 8} min={1} max={PEOPLE} onChange={(v) => setRule(v, Math.min(v, own?.stopBelow ?? suggested?.stopBelow ?? 4))} />
         <NumberField label="Stop below" value={own?.stopBelow ?? suggested?.stopBelow ?? 4} min={0} max={PEOPLE} onChange={(v) => setRule(Math.max(v, own?.goAt ?? suggested?.goAt ?? 8), v)} />
         <span className="pb-1.5 text-[11px] text-tv-ink-3">{own ? 'Your marks' : 'Using the suggestion'}</span>
       </div>
       {invalid && <p className="text-[11px] text-tv-down">Stop must be at or below go.</p>}
     </section>
   )
+}
+
+/** A segment is the weakest only when its best seed is below every other segment's worst seed. */
+function weakestSegment(r: NonNullable<Workbench['s']['result']>) {
+  const sorted = [...r.cohorts].sort((a, b) => a.activeShare - b.activeShare)
+  return sorted.length > 1 && sorted[0].high !== undefined && sorted.slice(1).every((c) => sorted[0].high! < c.low!) ? sorted[0].segment : undefined
 }
 
 /* ---------------------------------------------------------------- Assumptions */
@@ -556,7 +584,7 @@ export function AssumptionsTable({ config, compact = false }: { config: Paramete
         Every number the simulation uses and where it comes from:{' '}
         {(['assumption', 'input', 'ai', 'measured'] as Provenance[])
           .filter((p) => count(p))
-          .map((p) => `${count(p)} ${PROVENANCE_LABEL[p].toLowerCase()}`)
+          .map((p) => `${count(p)} ${PROVENANCE_LABEL[p].toLowerCase()}${count(p) === 1 || p === 'input' || p === 'ai' ? '' : 's'}`)
           .join(', ')}
         . Assumptions are hand-set to give plausible behaviour and have not been fitted to real launches.
       </p>
@@ -697,40 +725,36 @@ export function StateTag({ state }: { state: State }) {
   return <span className={cn('num rounded-sm px-1.5 py-px text-[10px] font-medium', STATE_TAG[state])}>{state}</span>
 }
 
-function Watchlist({ wb }: { wb: Workbench }) {
+function Watchlist({ wb, onOpenGuide }: { wb: Workbench; onOpenGuide?: () => void }) {
   const r = wb.s.result
   const [sel, setSel] = useState<ProfileRecord>()
   const [filter, setFilter] = useState<'moved' | 'all'>('moved')
   if (!r) return <Empty text="Run a simulation to populate the watchlist." />
   const profiles = r.profiles.filter((p) => filter === 'all' || p.log.length > 0)
   const wom = new Set(r.events.map((e) => e.profileId))
-  // Call a segment the weakest only when its best seed is below every other segment's worst seed.
-  const sorted = [...r.cohorts].sort((a, b) => a.activeShare - b.activeShare)
-  const weakest = sorted.length > 1 && sorted[0].high !== undefined && sorted.slice(1).every((c) => sorted[0].high < c.low) ? sorted[0].segment : undefined
+  const weakest = weakestSegment(r)
 
   return (
     <>
       <table className="w-full shrink-0 text-[12px]">
         <thead>
-          <tr className="border-b border-tv-border text-[10px] uppercase tracking-wide text-tv-ink-3">
-            <th className="px-3 py-1.5 text-left font-medium">Cohort</th>
+          <tr className="border-b border-tv-border text-[11px] text-tv-ink-3">
+            <th className="px-3 py-1.5 text-left font-medium">Segment</th>
             <th className="px-2 py-1.5 text-right font-medium">Profiles</th>
             <th className="px-2 py-1.5 text-right font-medium">D30 active</th>
-            <th className="px-2 py-1.5 text-right font-medium" title="Lowest and highest across seeds">Seed range</th>
-            <th className="px-3 py-1.5 text-right font-medium">Δ</th>
+            <th className="px-3 py-1.5 text-right font-medium" title="Lowest and highest across seeds">Seed range</th>
           </tr>
         </thead>
         <tbody>
           {r.cohorts.map((c) => (
-            <tr key={c.segment} className="border-b border-[#F0F3FA] hover:bg-white">
+            <tr key={c.segment} className="border-b border-[#F0F3FA]">
               <td className="px-3 py-1.5 font-medium text-tv-ink">{c.segment}</td>
               <td className="num px-2 py-1.5 text-right text-tv-ink-2">{c.profiles}</td>
               <td className="num px-2 py-1.5 text-right text-tv-ink">
                 {pct(c.activeShare)}
                 {weakest === c.segment && <span className="ml-1 font-sans text-[10px] text-tv-down">weakest</span>}
               </td>
-              <td className="num px-2 py-1.5 text-right text-[11px] text-tv-ink-3">{c.low !== undefined ? `${pct(c.low, 0)}–${pct(c.high, 0)}` : '—'}</td>
-              <td className={cn('num px-3 py-1.5 text-right font-medium', c.delta >= 0 ? 'text-tv-up' : 'text-tv-down')}>{signedPct(c.delta)}</td>
+              <td className="num px-3 py-1.5 text-right text-[11px] text-tv-ink-3">{c.low !== undefined ? `${pct(c.low, 0)}–${pct(c.high, 0)}` : '—'}</td>
             </tr>
           ))}
         </tbody>
@@ -776,7 +800,7 @@ function Watchlist({ wb }: { wb: Workbench }) {
         ))}
         {profiles.length === 0 && <Empty text="No profile changed state in this seed." />}
       </ul>
-      <AskBar wb={wb} />
+      <AskBar wb={wb} onAsk={(q) => { void wb.askGuide(q); onOpenGuide?.() }} />
     </>
   )
 }
@@ -839,7 +863,7 @@ function AskBar({ wb, onAsk }: { wb: Workbench; onAsk?: (q: string) => void }) {
     >
       {a && !onAsk && <p className="mb-2 rounded-sm bg-tv-panel p-2 text-[11px] leading-relaxed text-tv-ink-2">{a}</p>}
       <div className="flex items-center gap-1.5">
-        <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ask Run Guide… e.g. day 12, P-014" disabled={!r} className="h-8 border-tv-border text-[12px] shadow-none focus-visible:ring-0 focus-visible:border-tv-blue" />
+        <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ask Run Guide… e.g. day 12, P-014 (answer opens in Run Guide)" disabled={!r} className="h-8 border-tv-border text-[12px] shadow-none focus-visible:ring-0 focus-visible:border-tv-blue" />
         <Button type="submit" size="icon-sm" disabled={!r || !q.trim()} className="bg-tv-blue hover:bg-tv-blue-hover" aria-label="Ask">
           <SendHorizontal />
         </Button>
@@ -867,12 +891,13 @@ function Guide({ wb }: { wb: Workbench }) {
 
   const pl = plan(s.brief, r)
   const worst = [...r.drivers].sort((a, b) => a.impact - b.impact)[0]
-  const lowSeg = [...r.cohorts].sort((a, b) => a.activeShare - b.activeShare)[0]
+  // Same test as the Watchlist, so the two tabs never disagree about the weakest segment.
+  const lowSeg = weakestSegment(r)
   const suggestions = aiOn
     ? [
         `Why ${r.verdict.action}?`,
         worst ? `How much is ${worst.label} holding it back?` : 'What holds adoption back most?',
-        lowSeg ? `Why is ${lowSeg.segment} the weakest segment?` : 'Which segment is weakest?',
+        lowSeg ? `Why is ${lowSeg} the weakest segment?` : 'Which segment is weakest?',
         'What should I test first, and what result counts as a pass?',
         r.profiles.find((p) => p.log.length > 1)?.id ?? 'P-001',
       ]

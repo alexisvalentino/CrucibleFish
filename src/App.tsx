@@ -20,7 +20,8 @@ import type { RunConfig, SeedRange } from '@/engine/types'
 import { useWorkbench } from '@/hooks/use-workbench'
 import { signalOf } from '@/engine/simulate'
 import { outcomesOf } from '@/engine/calibration'
-import { cn, pct, signedPct, signedPts } from '@/lib/utils'
+import { correctionLabel } from '@/engine/correction'
+import { cn, pct, signedPts } from '@/lib/utils'
 
 export default function App() {
   const wb = useWorkbench()
@@ -70,6 +71,26 @@ export default function App() {
     [s.mode, s.depth, s.seeds, s.profiles, s.brief, s.sensitivity, s.grounding],
   )
 
+  /** Start a new idea. An unpublished result would be lost, so ask first. */
+  const startNewIdea = () => {
+    if (r && !s.activeRunId && !globalThis.confirm('Start a new idea? The current result is not published and will be cleared.')) return false
+    wb.newIdea()
+    setTab('idea')
+    return true
+  }
+
+  // Escape closes the saved-runs menu and returns focus to its button.
+  useEffect(() => {
+    if (!ideasOpen) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      setIdeasOpen(false)
+      document.getElementById('ideas-trigger')?.focus()
+    }
+    globalThis.addEventListener('keydown', onKey)
+    return () => globalThis.removeEventListener('keydown', onKey)
+  }, [ideasOpen])
+
   const openOutcome = async () => {
     if (!s.activeRunId) await wb.save()
     setOutcomeOpen(true)
@@ -95,9 +116,31 @@ export default function App() {
         </button>
       ))}
       <Divider />
-      <ToggleChip on={showBranch && !!s.shock} onClick={() => (s.shock ? setShowBranch((v) => !v) : setBranchOpen(true))}>
-        Compare Branch
-      </ToggleChip>
+      {s.shock ? (
+        <>
+          <ToggleChip on={showBranch} onClick={() => setShowBranch((v) => !v)} title={showBranch ? 'Hide the branch line' : 'Show the branch line'}>
+            Compare Branch
+          </ToggleChip>
+          <button
+            type="button"
+            onClick={() => setBranchOpen(true)}
+            className="h-7 shrink-0 rounded px-1.5 text-[12px] text-tv-ink-3 hover:bg-tv-panel hover:text-tv-ink"
+            title="Edit or remove the branch"
+          >
+            Edit
+          </button>
+        </>
+      ) : (
+        <button
+          type="button"
+          disabled={!r}
+          onClick={() => setBranchOpen(true)}
+          title={r ? 'Test one change from a chosen day' : 'Run a simulation first'}
+          className="h-7 shrink-0 whitespace-nowrap rounded px-2 text-[12px] font-medium text-tv-ink-2 hover:bg-tv-panel hover:text-tv-ink disabled:pointer-events-none disabled:opacity-40"
+        >
+          Create branch
+        </button>
+      )}
     </>
   )
 
@@ -111,10 +154,7 @@ export default function App() {
         side={side}
         icon={Maximize}
         label="Reset zoom"
-        onClick={() => {
-          setZoom(undefined)
-          setTool('crosshair')
-        }}
+        onClick={() => setZoom(undefined)}
       />
     </>
   )
@@ -156,6 +196,7 @@ export default function App() {
           <div className="relative">
             <button
               type="button"
+              id="ideas-trigger"
               onClick={() => setIdeasOpen((o) => !o)}
               className="flex h-8 min-w-0 items-center gap-1.5 whitespace-nowrap rounded px-2 text-[13px] font-semibold hover:bg-tv-panel"
               aria-expanded={ideasOpen}
@@ -175,9 +216,7 @@ export default function App() {
                   setIdeasOpen(false)
                 }}
                 onNew={() => {
-                  wb.newIdea()
-                  setTab('idea')
-                  setIdeasOpen(false)
+                  if (startNewIdea()) setIdeasOpen(false)
                 }}
                 onClose={() => setIdeasOpen(false)}
               />
@@ -185,10 +224,7 @@ export default function App() {
           </div>
           <button
             type="button"
-            onClick={() => {
-              wb.newIdea()
-              setTab('idea')
-            }}
+            onClick={startNewIdea}
             aria-label="New idea"
             className="flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded px-2 text-[12px] text-tv-ink-2 hover:bg-tv-panel hover:text-tv-ink"
           >
@@ -307,7 +343,7 @@ export default function App() {
             <div className="grid shrink-0 grid-cols-1 md:grid-cols-2 lg:min-h-0">
               <section aria-label="Cohort flow" className="flex h-[300px] min-h-0 flex-col border-b border-tv-border md:border-r md:border-b-0 lg:h-auto">
                 <PaneTitle
-                  title={leftPane === 'flow' ? 'Cohort transition volume & net flow' : 'Cohort state flow'}
+                  title={leftPane === 'flow' ? 'New active vs stopped per day' : 'Where profiles are each day'}
                   meta={leftPane === 'flow' ? 'mean per day · 5D MA' : 'share of profiles'}
                   views={[
                     { id: 'flow', label: 'Net flow' },
@@ -317,15 +353,15 @@ export default function App() {
                   onView={(v) => setLeftPane(v as 'flow' | 'states')}
                 />
                 <div className="min-h-0 flex-1 px-1 pb-1">
-                  {r && (leftPane === 'flow' ? <FlowHistogram result={r} window={window} /> : <StateFlow result={r} window={window} />)}
+                  {r && (leftPane === 'flow' ? <FlowHistogram result={r} window={window} zoom={zoom} /> : <StateFlow result={r} window={window} zoom={zoom} />)}
                 </div>
               </section>
               <section aria-label="Driver impact" className="flex h-[420px] min-h-0 flex-col lg:h-auto">
                 <PaneTitle
-                  title={rightPane === 'bars' ? `Causal driver impact (${s.depth} drivers)` : `Causal driver graph (${s.depth} drivers)`}
+                  title={rightPane === 'bars' ? `Driver impact (${s.depth})` : `Driver graph (${s.depth})`}
                   meta={DEPTH_LABEL[s.depth]}
                   views={[
-                    { id: 'bars', label: 'Waterfall' },
+                    { id: 'bars', label: 'Impact' },
                     { id: 'dag', label: 'Graph' },
                   ]}
                   view={rightPane}
@@ -344,6 +380,7 @@ export default function App() {
                         drivers={r.drivers.map((d) => ({ ...d, sensitivity: s.sensitivity[d.id] ?? 1 }))}
                         hasChange={!!s.brief.proposedChange?.trim() || !!s.shock}
                         onSensitivity={wb.setSensitivity}
+                        onReset={() => wb.run({ sensitivity: defaultSensitivity() })}
                       />
                     ))}
                 </div>
@@ -368,6 +405,7 @@ export default function App() {
             }}
             baseConfig={baseConfig}
             initial={forkDay ? { ...(s.shock ?? { id: 'competitor_price_cut', label: '', adjust: {} }), fromDay: forkDay } : s.shock}
+            hasBranch={!!s.shock}
             onApply={(shock) => {
               setForkDay(undefined)
               setShowBranch(true)
@@ -382,7 +420,7 @@ export default function App() {
             onOpenChange={setPaletteOpen}
             commands={[
               { id: 'run', label: 'Run simulation', hint: 'Re-run with the current inputs', run: () => wb.run() },
-              { id: 'new', label: 'New idea', run: () => (wb.newIdea(), setTab('idea')) },
+              { id: 'new', label: 'New idea', run: () => void startNewIdea() },
               { id: 'branch', label: 'Create branch', hint: 'Test one change from a day', disabled: r ? undefined : 'Run first', run: () => setBranchOpen(true) },
               { id: 'prices', label: 'Check 7 prices', run: () => (wb.checkPrices(), setTab('idea'), setPane('panel')) },
               { id: 'evidence', label: 'Find market evidence', disabled: s.apiStatus?.firecrawl && s.apiStatus.ai ? undefined : 'Needs server keys', run: () => void wb.fetchEvidence(false) },
@@ -392,7 +430,7 @@ export default function App() {
               { id: 'publish', label: s.activeRunId ? 'Log outcome' : 'Publish / Log outcome', disabled: r ? undefined : 'Run first', run: () => void openOutcome() },
               { id: 'report', label: 'Open report / Export PDF', disabled: r ? undefined : 'Run first', run: () => setView('report') },
               { id: 'guide', label: 'Ask Run Guide', run: () => (setTab('guide'), setPane('panel')) },
-              { id: 'watch', label: 'Open cohort watchlist', run: () => (setTab('watch'), setPane('panel')) },
+              { id: 'watch', label: 'Open watchlist', run: () => (setTab('watch'), setPane('panel')) },
               ...[7, 14, 30].map((w) => ({ id: `w${w}`, label: `Show ${w} days`, run: () => (setWindow(w), setZoom(undefined)) })),
             ]}
           />
@@ -414,11 +452,11 @@ function Readout({ wb }: { wb: ReturnType<typeof useWorkbench> }) {
     <div className="flex min-h-10 flex-wrap items-center gap-x-4 gap-y-1 border-b border-tv-border px-3 py-1.5 text-[12px]">
       {r ? (
         <>
-          <span className="rounded-full border border-tv-blue bg-tv-ink px-2.5 py-0.5 text-[11px] font-semibold tracking-wide text-white">
+          <span className="cursor-help rounded-full border border-tv-blue bg-tv-ink px-2.5 py-0.5 text-[11px] font-semibold tracking-wide text-white" title={r.verdict.reason}>
             ACTION: {r.verdict.action}
           </span>
-          <Kv k="P50 active" v={pct(r.final.p50)} extra={signedPct(r.final.p50 - r.final.day7)} extraTitle="Change since day 7" up={r.final.p50 >= r.final.day7} />
-          <Kv k="P10–P90" v={`${pct(r.final.p10)} – ${pct(r.final.p90)}`} />
+          <Kv k="P50 active" v={pct(r.final.p50)} extra={`${signedPts(r.final.p50 - r.final.day7)} since D7`} extraTitle="Median share of profiles using or paying on day 30, across seeds. The bracket is the change since day 7, in percentage points." up={r.final.p50 >= r.final.day7} />
+          <Kv k="P10–P90" v={`${pct(r.final.p10)} – ${pct(r.final.p90)}`} extraTitle="80% of seeds end inside this range. It shows run-to-run variation, not whether the hand-set rates are right." />
           {r.baseline && (
             <Kv
               k="Baseline"
@@ -432,14 +470,14 @@ function Readout({ wb }: { wb: ReturnType<typeof useWorkbench> }) {
           {r.branch && (
             <Kv
               k={`Branch D${r.branch.fromDay}`}
-              v={signedPct(r.branch.delta)}
+              v={signedPts(r.branch.delta)}
               up={r.branch.delta >= 0}
               color
               extraTitle={pairText(r.branch.pairs, 'The change')}
               tag={r.branch.pairs ? signalTag(r.branch.pairs) : undefined}
             />
           )}
-          {r.config.correction && <Kv k="Corrected" v={`× ${r.config.correction.factor.toFixed(2)}`} extraTitle={`Fitted from ${r.config.correction.tests} of your measured tests.`} />}
+          {r.config.correction && <Kv k="Corrected" v={correctionLabel(r.config.correction)} extraTitle={`Fitted from ${r.config.correction.tests} of your measured tests. The trial-to-use rate was moved so the day-14 prediction changes by about this factor.`} />}
           <Kv k="Brier" v={brier !== undefined ? brier.toFixed(3) : 'Pending'} extraTitle={scored.length ? `Mean over ${scored.length} measured test${scored.length === 1 ? '' : 's'}` : 'Log a real outcome to score this prediction'} />
         </>
       ) : (
@@ -496,7 +534,7 @@ function PaneTitle({
   return (
     <div className="flex h-8 shrink-0 items-center gap-2 px-3 text-[11px] lg:h-7">
       <span className="truncate font-semibold text-tv-ink">{title}</span>
-      {meta && <span className="shrink-0 text-tv-ink-3">{meta}</span>}
+      {meta && <span className="hidden shrink-0 text-tv-ink-3 2xl:inline">{meta}</span>}
       {views && (
         <span className="ml-auto flex shrink-0 gap-0.5" role="group" aria-label={`${title} view`}>
           {views.map((v) => (
@@ -505,7 +543,7 @@ function PaneTitle({
               type="button"
               aria-pressed={view === v.id}
               onClick={() => onView?.(v.id)}
-              className={cn('rounded px-1.5 py-1 font-medium lg:py-0.5 lg:pointer-coarse:py-1', view === v.id ? 'bg-tv-blue-tint text-tv-blue' : 'text-tv-ink-3 hover:text-tv-ink')}
+              className={cn('rounded px-1.5 py-1 font-medium', view === v.id ? 'bg-tv-blue-tint text-tv-blue' : 'text-tv-ink-3 hover:text-tv-ink')}
             >
               {v.label}
             </button>
@@ -533,10 +571,11 @@ function Divider() {
   return <span className="mx-1 h-5 w-px shrink-0 bg-tv-border" />
 }
 
-function ToggleChip({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
+function ToggleChip({ on, onClick, children, title }: { on: boolean; onClick: () => void; children: React.ReactNode; title?: string }) {
   return (
     <button
       type="button"
+      title={title}
       aria-pressed={on}
       onClick={onClick}
       className={cn('h-7 shrink-0 whitespace-nowrap rounded px-2 text-[12px] font-medium', on ? 'text-tv-blue' : 'text-tv-ink-2 hover:bg-tv-panel hover:text-tv-ink')}

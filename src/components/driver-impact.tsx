@@ -1,9 +1,12 @@
 import { RotateCcw } from 'lucide-react'
 import { Slider } from '@/components/ui/slider'
 import type { DriverImpact as DI } from '@/engine/types'
-import { cn, signedPct } from '@/lib/utils'
+import { cn, signedPts } from '@/lib/utils'
 
-/** Horizontal driver contribution bars with inline sensitivity sliders. */
+/**
+ * Effect of each driver on day-30 active share, measured by turning that driver off with
+ * everything else unchanged. Effects interact, so they don't add up to P50.
+ */
 export function DriverImpact({
   drivers,
   onSensitivity,
@@ -20,10 +23,10 @@ export function DriverImpact({
   const changed = drivers.some((d) => d.sensitivity !== 1)
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="grid grid-cols-[minmax(0,9.5rem)_1fr_4rem_5.5rem] items-center gap-x-3 border-b border-tv-border px-3 py-1 text-[10px] font-medium uppercase tracking-wide text-tv-ink-3">
+      <div className="grid grid-cols-[minmax(0,9.5rem)_1fr_4rem_5.5rem] items-center gap-x-3 border-b border-tv-border px-3 py-1 text-[11px] font-medium text-tv-ink-3">
         <span>Driver</span>
-        <span className="text-center">Contribution to day-30 active</span>
-        <span className="text-right">Δ pts</span>
+        <span className="truncate text-center" title="How much lower or higher day-30 active would be without this driver. Each is tested on its own, so effects don't add up to P50.">Effect if turned off</span>
+        <span className="text-right">pts</span>
         <span className="flex items-center justify-end gap-1">
           Sensitivity
           {changed && (
@@ -59,7 +62,7 @@ export function DriverImpact({
                 />
               </span>
               <span className={cn('num text-right text-[12px] font-semibold', pos ? 'text-tv-up' : 'text-tv-down')}>
-                {signedPct(d.impact)}
+                {signedPts(d.impact)}
               </span>
               <span className="flex items-center gap-1.5">
                 <Slider
@@ -72,12 +75,13 @@ export function DriverImpact({
                   aria-label={`${d.label} sensitivity`}
                   className="[&_[data-slot=slider-thumb]]:size-3 [&_[data-slot=slider-track]]:h-1"
                 />
-                <span className="num w-7 text-right text-[10px] text-tv-ink-3">{d.sensitivity.toFixed(1)}×</span>
+                <span className={cn('num w-8 text-right text-[11px]', d.sensitivity === 1 ? 'text-tv-ink-3' : 'font-semibold text-tv-blue')}>{d.sensitivity.toFixed(1)}×</span>
               </span>
             </li>
           )
         })}
       </ul>
+      <p className="shrink-0 border-t border-tv-border px-3 py-1 text-[11px] text-tv-ink-3">Each driver is turned off on its own, so the effects overlap and don't sum to P50. Sliders re-run with the driver weakened (0×) or doubled (2×).</p>
     </div>
   )
 }

@@ -8,24 +8,27 @@ import { runEnsemble, signalOf } from '@/engine/simulate'
 import { SHOCK_PRESETS, customShock, isEmptyShock } from '@/engine/shocks'
 import { Segmented } from '@/components/segmented'
 import { SEGMENTS, type RunConfig, type Segment, type Shock } from '@/engine/types'
-import { cn, pct, signedPct, signedPts } from '@/lib/utils'
+import { cn, pct, signedPts } from '@/lib/utils'
 
 export function BranchDialog({
   open,
   onOpenChange,
   baseConfig,
   initial,
+  hasBranch,
   onApply,
 }: {
   open: boolean
   onOpenChange: (o: boolean) => void
   baseConfig: RunConfig
   initial?: Shock
+  /** A branch is applied now, so "Remove branch" means something. */
+  hasBranch: boolean
   onApply: (s: Shock | undefined) => void
 }) {
   const [fromDay, setFromDay] = useState(initial?.fromDay ?? 12)
   const [preset, setPreset] = useState<string | undefined>(initial?.id ?? SHOCK_PRESETS[0].id)
-  const [custom, setCustom] = useState(initial?.id === 'custom' ? initial.label : '')
+  const [custom, setCustom] = useState(initial?.id === 'custom' ? (initial.text ?? initial.label) : '')
   const [days, setDays] = useState<number | undefined>(initial?.days)
   const [segment, setSegment] = useState<Segment | 'all'>(initial?.segment ?? 'all')
 
@@ -108,7 +111,7 @@ export function BranchDialog({
             )}
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid gap-3 sm:grid-cols-2">
             <div className="grid gap-1">
               <span className="text-[11px] font-medium text-tv-ink-2">How long it lasts</span>
               <Segmented<string>
@@ -151,8 +154,11 @@ export function BranchDialog({
                 </span>
               </span>
               {preview?.branch && (
-                <span className={cn('num rounded-sm px-1.5 py-0.5 font-semibold text-white', delta >= 0 ? 'bg-tv-up' : 'bg-tv-down')}>
-                  D30 {signedPct(delta)}
+                <span
+                  className={cn('num rounded-sm px-1.5 py-0.5 font-semibold text-white', sig === 'noise' ? 'bg-tv-ink-3' : delta >= 0 ? 'bg-tv-up' : 'bg-tv-down')}
+                  title="Day-30 difference from the baseline, in percentage points"
+                >
+                  D30 {signedPts(delta)}
                 </span>
               )}
             </div>
@@ -180,7 +186,7 @@ export function BranchDialog({
           </div>
 
           <div className="flex items-center justify-between gap-2">
-            {initial ? (
+            {hasBranch ? (
               <Button
                 variant="ghost"
                 size="sm"
