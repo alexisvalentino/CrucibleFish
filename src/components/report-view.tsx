@@ -13,7 +13,7 @@ import { isMeasured } from '@/engine/calibration'
 import { signalOf } from '@/engine/simulate'
 import { customerStories, findings } from '@/engine/stories'
 import type { Brief, EnsembleResult, EvidenceFact, MarketEvidence, OutcomeRecord, PassRule, SeedRange } from '@/engine/types'
-import { cn, pct, signedPct, signedPts } from '@/lib/utils'
+import { cn, pct, signedPts } from '@/lib/utils'
 
 const MODE_LABEL = { rule: 'Baseline', ai: 'AI-assisted', customer_data: 'Customer-data grounded' } as const
 const STANCE_LABEL = { supports: 'Supports the idea', contradicts: 'Against the idea', neutral: 'Neutral' } as const
@@ -88,7 +88,7 @@ export function ReportView({
             <Metric k="Mode" v={MODE_LABEL[c.mode]} />
             <Metric k="Depth" v={`${c.depth} (${DEPTH_LABEL[c.depth]})`} />
             <Metric k="Seeds × profiles" v={`${c.seeds} × ${c.profiles}`} />
-            {result.branch && <Metric k={`Branch D${result.branch.fromDay}`} v={`${signedPct(result.branch.delta)}${noise(result.branch.pairs)}`} />}
+            {result.branch && <Metric k={`Branch D${result.branch.fromDay}`} v={`${signedPts(result.branch.delta)}${noise(result.branch.pairs)}`} />}
             {c.correction && <Metric k="Corrected from tests" v={`${correctionLabel(c.correction)} · ${c.correction.tests} tests`} />}
           </dl>
         </header>

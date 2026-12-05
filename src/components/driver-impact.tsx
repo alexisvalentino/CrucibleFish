@@ -23,7 +23,7 @@ export function DriverImpact({
   const changed = drivers.some((d) => d.sensitivity !== 1)
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="grid grid-cols-[minmax(0,9.5rem)_1fr_4rem_5.5rem] items-center gap-x-3 border-b border-tv-border px-3 py-1 text-[11px] font-medium text-tv-ink-3">
+      <div className="grid grid-cols-[minmax(0,9.5rem)_1fr_3.5rem_5.5rem] items-center gap-x-3 border-b border-tv-border px-3 py-1 text-[11px] font-medium text-tv-ink-3">
         <span>Driver</span>
         <span className="truncate text-center" title="How much lower or higher day-30 active would be without this driver. Each is tested on its own, so effects don't add up to P50.">Effect if turned off</span>
         <span className="text-right">pts</span>
@@ -49,7 +49,7 @@ export function DriverImpact({
           return (
             <li
               key={d.id}
-              className="grid grid-cols-[minmax(0,9.5rem)_1fr_4rem_5.5rem] items-center gap-x-3 px-3 py-[5px] hover:bg-tv-panel"
+              className="grid grid-cols-[minmax(0,9.5rem)_1fr_3.5rem_5.5rem] items-center gap-x-3 px-3 py-[5px] hover:bg-tv-panel"
             >
               <span className="truncate text-[12px] text-tv-ink" title={d.label}>
                 {d.label}
@@ -62,7 +62,7 @@ export function DriverImpact({
                 />
               </span>
               <span className={cn('num text-right text-[12px] font-semibold', pos ? 'text-tv-up' : 'text-tv-down')}>
-                {signedPts(d.impact)}
+                {signedPts(d.impact).replace(' pts', '')}
               </span>
               <span className="flex items-center gap-1.5">
                 <Slider

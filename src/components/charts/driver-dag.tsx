@@ -115,7 +115,7 @@ export function DriverDag({
                 y={layout.yDrv(i)}
                 w={152}
                 label={d.label}
-                value={signedPts(d.impact)}
+                value={signedPts(d.impact).replace(' pts', '')}
                 good={d.impact >= 0}
                 kind="drv"
                 active={sel === d.id}
@@ -148,7 +148,7 @@ export function DriverDag({
             <span className={cn('num ml-auto font-semibold', selected.impact >= 0 ? 'text-tv-up' : 'text-tv-down')}>{signedPts(selected.impact)}</span>
           </>
         ) : (
-          <span className="text-tv-ink-3">Click a driver to adjust its sensitivity. Edge width shows effect strength; blue helps adoption, red hurts it.</span>
+          <span className="text-tv-ink-3">Click a driver to adjust its sensitivity. Numbers are pts of day-30 active share. Edge width shows effect strength; blue helps adoption, red hurts it.</span>
         )}
         {changed && onReset && (
           <button type="button" onClick={onReset} className="ml-1 flex shrink-0 items-center gap-1 rounded px-1.5 py-1 text-tv-blue hover:bg-tv-blue-tint" aria-label="Reset all sensitivities" title="Reset all sensitivities">

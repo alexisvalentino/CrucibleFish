@@ -345,9 +345,9 @@ Under **Your pass rule**, decide before testing what counts as a pass in a 14-da
 ### 4. Read the result
 
 - **Summary strip:** the action, P50 active share at day 30 with the change since day 7, the P10 to P90 range, the baseline and AI effect on AI runs, any branch effect, and the Brier score once an outcome is logged.
-- **Main chart:** active share (using + paying) per day. The line is P50 and the band P10 to P90. **S** marks a shock day and **W** the word-of-mouth peak. Drag to zoom.
+- **Main chart:** active share (using + paying) per day. The line is P50 and the band P10 to P90. The Y axis fits the visible data. **S** marks a shock day and **W** the word-of-mouth peak. Drag to zoom; the lower charts follow the same days.
 - **Lower left:** **Net flow** (daily gains against losses, with a 5-day average) or **States** (how profiles split across the seven states).
-- **Lower right:** **Waterfall** shows each driver's contribution to day-30 active share, with a sensitivity slider that re-runs locally. **Graph** shows Offer (and Change, when there is one) → driver → awareness, trial, activation, paid and retention. Edge width shows effect strength, blue helps and red hurts. Click a driver to adjust its sensitivity. The graph button on the tool rail and **Show causal driver graph** in Ctrl K open it too.
+- **Lower right:** **Impact** shows how many points of day-30 active share each driver accounts for, measured by turning it off on its own. The effects overlap, so they don't add up to P50. Each row has a sensitivity slider (0× to 2×) that re-runs locally. **Graph** shows Offer (and Change, when there is one) → driver → awareness, trial, activation, paid and retention. Edge width shows effect strength, blue helps and red hurts. Click a driver to adjust its sensitivity, and **Reset** puts every slider back to 1×. The graph button on the tool rail and **Show causal driver graph** in Ctrl K open it too.
 
 ![Cohort states and the causal driver graph](docs/views.png)
 
@@ -359,7 +359,7 @@ Every run gets a plain-language plan at the top of the Run Guide tab and the rep
 
 ### 6. Dig in
 
-- **Branch from a day** (the fork tool, or **Compare Branch**): pick a shock preset or type a change, a start day, how long it lasts (7 days, 14 days or to day 30) and which customer group it applies to. Typed changes show which word rule matched, for example "price: pay +0.4", or say **Not modelled** when nothing matches. The result shows the per-seed range and a noise label.
+- **Branch from a day** (the fork tool, or **Create branch** in the top bar): pick a shock preset or type a change, a start day, how long it lasts (7 days, 14 days or to day 30) and which customer group it applies to. Typed changes show which word rule matched, for example "price: pay +0.4", or say **Not modelled** when nothing matches. The result shows the per-seed range and a noise label. Once a branch exists, **Compare Branch** shows or hides it and **Edit** reopens it.
 - **Watchlist:** each customer group's day-30 range across seeds, with a "weakest" label only when ranges don't overlap. It also shows individual profiles with their 30-day history.
 - **Assumptions:** every number the simulation uses, tagged **assumption**, **your input**, **AI** or **measured**.
 - **Run Guide:** a chat limited to this run. AI answers list the days, groups, drivers and profiles they rely on, and the server keeps only references that exist in the run. Any number in an answer that isn't in the run's data is flagged in red. Profile questions such as "P-014" are answered by exact lookup, with no AI call.
@@ -664,12 +664,14 @@ Errors return `{ error }` with status 400, 401, 405, 413, 429, 502 or 504.
 ## Testing
 
 ```bash
-npm test             # 88 engine and server tests, providers mocked
+npm test             # 91 engine and server tests, providers mocked
 npm run check        # type check
 npm run backtest     # backtest harness
 npm run dev          # then, in another terminal:
 npm run e2e          # 28-step browser test (E2E_LIVE=0 skips the live steps)
 node e2e/evidence.mjs     # 8 market evidence flows with a fixed response
+node e2e/controls.mjs     # 12 checks on chart, panel and dialog controls
+node e2e/screenshots.mjs  # regenerates the README screenshots in docs/
 node e2e/token.mjs        # 4 API token flows with a routed server
 node e2e/responsive.mjs   # 12 screen sizes
 node e2e/csp-check.mjs    # security headers on the production build
