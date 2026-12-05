@@ -47,6 +47,8 @@ page.on('console', (m) => m.type() === 'error' && errors.push(m.text()))
 page.on('pageerror', (e) => errors.push(String(e)))
 let evidenceCalls = 0
 await page.route('**/api/status', (r) => r.fulfill({ json: { ai: true, firecrawl: true, tokenRequired: false, aiCallCap: 100, guideCap: 20 } }))
+// The page opens AI-assisted when a key is reported; a review with no adjustments keeps the numbers equal to the baseline.
+await page.route('**/api/ai-assist', (r) => r.fulfill({ json: { segmentAdjust: {}, rationale: {}, calls: 4, cap: 100 } }))
 await page.route('**/api/evidence', async (r) => {
   evidenceCalls++
   const body = r.request().postDataJSON()
@@ -117,16 +119,17 @@ await step('Published run keeps the evidence and the report lists the change', a
   await page.getByRole('button', { name: 'Use: Set "what they pay today" to $45/month' }).click()
   await idle()
   await page.getByRole('button', { name: 'Publish / Log outcome' }).click()
-  await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).locator('visible=true').last().click()
   await page.getByRole('button', { name: 'Log outcome', exact: true }).waitFor({ timeout: 5000 })
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('cruciblefish.runs.v1') ?? '[]'))
   assert(saved[0]?.evidence?.facts?.find((f) => f.id === 'F1')?.status === 'accepted', 'evidence not saved with run')
   await page.getByRole('button', { name: 'Export PDF' }).click()
   const body = await page.locator('article').innerText()
-  assert(/3 quoted facts found on the web; 1 was used to change inputs/.test(body), 'report summary missing')
+  assert(/3 quoted facts found on the web, \d+ for the idea and \d+ against it\. 1 was used to change inputs/.test(body), 'report summary missing')
   assert(/Inputs changed by market evidence/.test(body) && /Set "what they pay today" to \$45\/month/.test(body), 'report change list missing')
   await page.screenshot({ path: `${OUT}/evidence-report.png`, fullPage: true })
   await page.getByRole('button', { name: 'Workbench' }).click()
+  await page.getByText(/^ACTION: /).first().waitFor()
 })
 
 await step('Screenshot of the panel', async () => {

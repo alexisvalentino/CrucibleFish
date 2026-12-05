@@ -15,6 +15,7 @@ import {
   type ProfileTraits,
   type RunConfig,
   type Segment,
+  type SeedRange,
   type SingleRun,
   type State,
   type Transition,
@@ -25,8 +26,8 @@ import {
 /* Model constants                                                            */
 /* ------------------------------------------------------------------------- */
 
-/** Target average daily probabilities at default sensitivity, before peer signals. */
-const TARGET: Record<Transition, number> = {
+/** Target average daily probabilities at default sensitivity, before peer signals. Hand-set, not fitted. */
+export const TARGET: Record<Transition, number> = {
   aware: 0.06,
   try: 0.055,
   adopt: 0.11,
@@ -57,14 +58,16 @@ const OUT: Partial<Record<State, Array<[Transition, State]>>> = {
   ],
 }
 
-const SEGMENT_MIX: Record<Segment, { share: number; t: Omit<ProfileTraits, 'id' | 'segment'> }> = {
+export const SEGMENT_MIX: Record<Segment, { share: number; t: Omit<ProfileTraits, 'id' | 'segment'> }> = {
   'Core Urban': { share: 0.3, t: { need: 0.6, priceSensitivity: 0.5, trustNeed: 0.4, connectedness: 0.6, engagement: 0.55 } },
   'Power User': { share: 0.2, t: { need: 0.75, priceSensitivity: 0.3, trustNeed: 0.3, connectedness: 0.5, engagement: 0.75 } },
   Budget: { share: 0.25, t: { need: 0.5, priceSensitivity: 0.8, trustNeed: 0.5, connectedness: 0.45, engagement: 0.45 } },
   'Late Majority': { share: 0.25, t: { need: 0.4, priceSensitivity: 0.55, trustNeed: 0.75, connectedness: 0.35, engagement: 0.35 } },
 }
 
-const NEIGHBOURS = 6
+export const NEIGHBOURS = 6
+/** Log-odds per share of active (positive) or stopped (friction) neighbours. */
+export const WOM_WEIGHTS = { aware: 2.5, tryPositive: 1.5, tryFriction: 1.5, lossFriction: 1.0 } as const
 const ACTIVE_IDX = [STATES.indexOf('using'), STATES.indexOf('paying')]
 const STOP_IDX = [STATES.indexOf('stopped'), STATES.indexOf('left')]
 
@@ -212,11 +215,13 @@ export function simulateOnce(config: RunConfig, seed: number, keepDetail = false
   const staticLogit = new Float64Array(n * T)
   const womPos = new Float64Array(n)
   const womFric = new Float64Array(n)
+  const adoptShift = config.correction ? Math.max(-3, Math.min(3, config.correction.adoptShift)) : 0
   profiles.forEach((p, i) => {
     const adj = config.segmentAdjust?.[p.segment]
     TRANSITIONS.forEach((t, j) => {
       const a = adj?.[t] ?? 0
-      staticLogit[i * T + j] = BASE_LOGIT[t] + driverOffset(p, t, sens) + (mkt[t] ?? 0) + Math.max(-1, Math.min(1, a))
+      staticLogit[i * T + j] =
+        BASE_LOGIT[t] + driverOffset(p, t, sens) + (mkt[t] ?? 0) + Math.max(-1, Math.min(1, a)) + (t === 'adopt' ? adoptShift : 0)
     })
     const w = wom(p, sens)
     womPos[i] = w.pos
@@ -237,10 +242,13 @@ export function simulateOnce(config: RunConfig, seed: number, keepDetail = false
     let conv = 0
     let ch = 0
     let wm = 0
-    const shock = config.shock && day >= config.shock.fromDay ? config.shock.adjust : undefined
+    const sh = config.shock
+    const shockOn = sh && day >= sh.fromDay && (sh.days === undefined || day < sh.fromDay + sh.days)
+    const shockAll = shockOn ? sh.adjust : undefined
 
     for (let i = 0; i < n; i++) {
       const u = rand() // exactly one draw per profile per day: common random numbers across branches
+      const shock = shockAll && (!sh!.segment || profiles[i].segment === sh!.segment) ? shockAll : undefined
       const from = STATES[state[i]]
       const options = OUT[from]
       if (!options) continue
@@ -258,9 +266,9 @@ export function simulateOnce(config: RunConfig, seed: number, keepDetail = false
       let acc = 0
       for (const [t, to] of options) {
         let x = staticLogit[i * T + tIdx[t]]
-        if (t === 'aware') x += 2.5 * womPos[i] * posF
-        if (t === 'try') x += 1.5 * womPos[i] * posF - 1.5 * womFric[i] * fricF
-        if (t === 'lapse' || t === 'churn') x += 1.0 * womFric[i] * fricF
+        if (t === 'aware') x += WOM_WEIGHTS.aware * womPos[i] * posF
+        if (t === 'try') x += WOM_WEIGHTS.tryPositive * womPos[i] * posF - WOM_WEIGHTS.tryFriction * womFric[i] * fricF
+        if (t === 'lapse' || t === 'churn') x += WOM_WEIGHTS.lossFriction * womFric[i] * fricF
         if (shock?.[t]) x += shock[t]!
         acc += sigmoid(x) * 0.95
         if (u < acc) {
@@ -294,7 +302,15 @@ export function simulateOnce(config: RunConfig, seed: number, keepDetail = false
     womMoves.push(wm)
   }
 
-  const run: SingleRun = { seed, counts, conversions, churn, womMoves }
+  const segments = Object.fromEntries(SEGMENTS.map((s) => [s, { n: 0, active: 0, initialActive: 0 }])) as SingleRun['segments']
+  const isActive = (x: number) => x === ACTIVE_IDX[0] || x === ACTIVE_IDX[1]
+  profiles.forEach((p, i) => {
+    const a = segments[p.segment]
+    a.n++
+    if (isActive(state[i])) a.active++
+    if (isActive(STATES.indexOf(initial[i]))) a.initialActive++
+  })
+  const run: SingleRun = { seed, counts, conversions, churn, womMoves, segments }
   if (keepDetail) {
     run.profiles = profiles.map((p, i) => ({ ...p, initial: initial[i], final: STATES[state[i]], log: logs[i] }))
     run.events = events
@@ -408,17 +424,20 @@ export function runEnsemble(config: RunConfig, onProgress?: (done: number, total
   const peakDay = womByDay.indexOf(Math.max(...womByDay))
   if (peakDay > 0) markers.push({ day: peakDay, kind: 'W', label: 'Word-of-mouth peak' })
 
+  const finalShare = (r: SingleRun) => activeShare(r.counts[config.days], n)
   const branch = config.shock && branchRuns
     ? {
         label: config.shock.label,
         fromDay: config.shock.fromDay,
         finalP50: last.branchP50!,
         delta: last.branchP50! - last.p50,
+        // Same seeds on both sides, so each pair differs only by the change.
+        pairs: seedRange(branchRuns.map((b, i) => finalShare(b) - finalShare(baseRuns[i]))),
       }
     : undefined
 
   const final = { p10: last.p10, p50: last.p50, p90: last.p90, day7, slope }
-  const baseline = hasAdjust(config.segmentAdjust) ? baselineOf(config, n, driverImpacts) : undefined
+  const baseline = hasAdjust(config.segmentAdjust) ? baselineOf(config, n, driverImpacts, baseRuns) : undefined
   const { priors, ...rest } = config
   return {
     config: { ...rest, hasPriors: Boolean(priors) },
@@ -438,7 +457,7 @@ export function runEnsemble(config: RunConfig, onProgress?: (done: number, total
 const hasAdjust = (a: RunConfig['segmentAdjust']) => !!a && Object.values(a).some((t) => t && Object.values(t).some((v) => v))
 
 /** Same seeds and inputs without the AI adjustments. Uses the AI run's driver ranking for the verdict's "largest drag". */
-function baselineOf(config: RunConfig, n: number, drivers: EnsembleResult['drivers']): EnsembleResult['baseline'] {
+function baselineOf(config: RunConfig, n: number, drivers: EnsembleResult['drivers'], aiRuns: SingleRun[]): EnsembleResult['baseline'] {
   const runs = runSeeds({ ...config, shock: undefined, segmentAdjust: undefined }, false)
   const at = (d: number) => runs.map((r) => activeShare(r.counts[d], n))
   const end = at(config.days)
@@ -450,28 +469,42 @@ function baselineOf(config: RunConfig, n: number, drivers: EnsembleResult['drive
     day7: quantile(at(Math.min(7, config.days)), 0.5),
     slope: (p50 - quantile(at(Math.max(0, config.days - 7)), 0.5)) / 7,
   }
-  return { p10: final.p10, p50: final.p50, p90: final.p90, action: decideVerdict(final, drivers).action }
+  const pairs = seedRange(aiRuns.map((a, i) => activeShare(a.counts[config.days], n) - activeShare(runs[i].counts[config.days], n)))
+  return { p10: final.p10, p50: final.p50, p90: final.p90, action: decideVerdict(final, drivers).action, pairs }
 }
 
+/** Smallest, median and largest of a set of per-seed values. */
+export function seedRange(xs: number[]): SeedRange {
+  return { n: xs.length, min: Math.min(...xs), median: quantile(xs, 0.5), max: Math.max(...xs) }
+}
+
+/**
+ * How a difference compares with run-to-run noise. "consistent" means every seed moved the
+ * same way; "noise" means the seeds disagree on direction or the median move is under 1 point.
+ * A rule of thumb, not a significance test.
+ */
+export type Signal = 'consistent' | 'mixed' | 'noise'
+export function signalOf(r: SeedRange, minPts = 0.01): Signal {
+  if (Math.abs(r.median) < minPts) return 'noise'
+  if (r.min > 0 || r.max < 0) return 'consistent'
+  return 'mixed'
+}
+
+/** Per-segment day-30 active share across seeds: median and the per-seed low and high. */
 function cohortRows(runs: SingleRun[]): CohortRow[] {
-  const acc = new Map<Segment, { n: number; active: number; initial: number }>()
-  for (const s of SEGMENTS) acc.set(s, { n: 0, active: 0, initial: 0 })
-  for (const r of runs) {
-    for (const p of r.profiles ?? []) {
-      const a = acc.get(p.segment)!
-      a.n++
-      if (p.final === 'using' || p.final === 'paying') a.active++
-      if (p.initial === 'using' || p.initial === 'paying') a.initial++
-    }
-  }
   return SEGMENTS.map((segment) => {
-    const a = acc.get(segment)!
-    const activeShare = a.n ? a.active / a.n : 0
+    const per = runs.map((r) => r.segments[segment]).filter((a) => a.n > 0)
+    const shares = per.map((a) => a.active / a.n)
+    const start = per.map((a) => a.initialActive / a.n)
+    const mean = (xs: number[]) => (xs.length ? xs.reduce((x, y) => x + y, 0) / xs.length : 0)
+    const activeShare = shares.length ? quantile(shares, 0.5) : 0
     return {
       segment,
-      profiles: Math.round(a.n / runs.length),
+      profiles: Math.round(mean(per.map((a) => a.n))),
       activeShare,
-      delta: activeShare - (a.n ? a.initial / a.n : 0),
+      low: shares.length ? Math.min(...shares) : 0,
+      high: shares.length ? Math.max(...shares) : 0,
+      delta: activeShare - mean(start),
     }
   })
 }

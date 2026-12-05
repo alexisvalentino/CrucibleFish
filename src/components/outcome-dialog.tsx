@@ -1,40 +1,49 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
+import { Download, Trash2, Upload } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { brierScore, covered, ledgerStats, logLoss } from '@/engine/calibration'
-import type { EnsembleResult, OutcomeRecord, SavedRun } from '@/engine/types'
-import { pct } from '@/lib/utils'
+import { Textarea } from '@/components/ui/textarea'
+import { Segmented } from '@/components/segmented'
+import { passRuleFor } from '@/engine/advice'
+import { MIN_PRICE_ANSWERS, parsePriceAnswers, priceSurvey } from '@/engine/price-survey'
+import { MIN_TESTS_FOR_CORRECTION, brierScore, correctionFactor, covered, gradeOutcome, ledgerCsv, ledgerOf, logLoss, outcomesOf, testsForIdea } from '@/engine/calibration'
+import type { OutcomeRecord } from '@/engine/types'
+import type { Workbench } from '@/hooks/use-workbench'
+import { BackupError } from '@/lib/run-store'
+import { cn, pct } from '@/lib/utils'
 
-export function OutcomeDialog({
-  open,
-  onOpenChange,
-  result,
-  savedRuns,
-  onLog,
-}: {
-  open: boolean
-  onOpenChange: (o: boolean) => void
-  result?: EnsembleResult
-  savedRuns: SavedRun[]
-  onLog: (o: OutcomeRecord) => Promise<void>
-}) {
-  const [f, setF] = useState({ cohort: '', offer: '', price: '', exposed: '', converted: '', windowDays: '30' })
+const GRADE_CLS = { GO: 'text-tv-up', FIX: 'text-tv-ink', STOP: 'text-tv-down' } as const
+
+function download(name: string, text: string, type: string) {
+  const url = URL.createObjectURL(new Blob([text], { type }))
+  const a = document.createElement('a')
+  a.href = url
+  a.download = name
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+export function OutcomeDialog({ open, onOpenChange, wb }: { open: boolean; onOpenChange: (o: boolean) => void; wb: Workbench }) {
+  const { s } = wb
+  const result = s.result
+  const active = s.savedRuns.find((r) => r.id === s.activeRunId)
+  const rule = active?.passRule ?? (result ? passRuleFor(s.brief, result) : undefined)
+  const [f, setF] = useState({ cohort: '', offer: '', price: '', exposed: '', converted: '', windowDays: String(rule?.days ?? 14) })
+  const [survey, setSurvey] = useState('')
+  const surveyRange = survey.trim() ? priceSurvey(survey) : undefined
+  const surveyCount = survey.trim() ? parsePriceAnswers(survey) : undefined
+  const [quality, setQuality] = useState<'measured' | 'estimated'>('measured')
   const [err, setErr] = useState<string>()
+  const [note, setNote] = useState<string>()
+  const fileRef = useRef<HTMLInputElement>(null)
   const upd = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value })
 
-  const logged = savedRuns.filter((r) => r.outcome)
-  const stats = ledgerStats(
-    logged.map((r) => ({
-      predicted: r.outcome!.predicted,
-      observed: r.outcome!.converted / r.outcome!.exposed,
-      brier: r.outcome!.brier,
-      logLoss: r.outcome!.logLoss,
-      covered: r.outcome!.covered,
-    })),
-    savedRuns.length,
-  )
+  const stats = ledgerOf(s.savedRuns)
+  const past = active ? outcomesOf(active) : []
+  const tests = testsForIdea(s.savedRuns, s.brief.ideaName)
+  const corr = correctionFactor(s.savedRuns, s.brief.ideaName)
 
   const submit = async () => {
     if (!result) return
@@ -44,17 +53,17 @@ export function OutcomeDialog({
     if (!f.cohort.trim() || !f.offer.trim()) return setErr('Name the cohort and the offer you tested.')
     if (!Number.isInteger(n) || n < 1) return setErr('Exposed must be a whole number of at least 1.')
     if (!Number.isInteger(k) || k < 0 || k > n) return setErr('Converted must be a whole number between 0 and exposed.')
-    if (!Number.isInteger(w) || w < 1 || w > 90) return setErr('Observation window must be 1–90 days.')
+    if (!Number.isInteger(w) || w < 1 || w > 30) return setErr('Observation window must be 1–30 days, the length of the simulation.')
     // Compare like with like: conversion among reached profiles vs. conversion among people exposed.
     const day = result.series[Math.min(w, result.series.length - 1)]
-    // Runs saved before the reached series existed fall back to active share.
     const pt = day.reached ?? day
     const predicted = pt.p50
-    await onLog({
+    await wb.logOutcome({
       loggedAt: new Date().toISOString(),
-      cohort: f.cohort.trim(),
-      offer: f.offer.trim(),
-      price: f.price.trim(),
+      quality,
+      cohort: f.cohort.trim().slice(0, 200),
+      offer: f.offer.trim().slice(0, 200),
+      price: f.price.trim().slice(0, 60),
       exposed: n,
       converted: k,
       windowDays: w,
@@ -62,23 +71,50 @@ export function OutcomeDialog({
       brier: brierScore(predicted, k, n),
       logLoss: logLoss(predicted, k, n),
       covered: covered(k / n, pt.p10, pt.p90),
+      ...(surveyRange ? { priceSurvey: { responses: surveyRange.responses, lower: surveyRange.lower, upper: surveyRange.upper } } : {}),
     })
+    setSurvey('')
     setErr(undefined)
-    onOpenChange(false)
+    setF({ ...f, exposed: '', converted: '' })
+    setNote(rule ? `Saved. ${k} of ${n} grades ${gradeOutcome(rule, k, n)} against the pass rule.` : 'Saved.')
+  }
+
+  const onImport = async (file?: File) => {
+    if (!file) return
+    try {
+      const { added, updated } = await wb.importBackup(await file.text())
+      setNote(`Restored ${added} new run${added === 1 ? '' : 's'}${updated ? ` and updated ${updated}` : ''}.`)
+      setErr(undefined)
+    } catch (e) {
+      setErr(e instanceof BackupError ? e.message : 'Could not read that file.')
+    } finally {
+      if (fileRef.current) fileRef.current.value = ''
+    }
   }
 
   const cls = 'h-8 border-tv-border text-[13px] shadow-none focus-visible:border-tv-blue focus-visible:ring-0'
+  const stamp = new Date().toISOString().slice(0, 10)
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg gap-0 overflow-hidden rounded-md border-tv-border p-0 sm:max-w-lg">
+      <DialogContent className="max-h-[92vh] max-w-lg gap-0 overflow-y-auto rounded-md border-tv-border p-0 sm:max-w-lg">
         <div className="h-0.5 bg-tv-blue" />
         <div className="grid gap-4 p-5">
           <div>
             <DialogTitle className="text-[15px] font-semibold text-tv-ink">Log real outcome</DialogTitle>
             <DialogDescription className="mt-1 text-[12px] text-tv-ink-3">
-              Record what happened in your real test. The saved prediction is scored against it; the prediction itself is not changed.
+              Record what happened in your real test. The published prediction and its pass rule stay as they were; each result is scored against them. You can log several tests for one run.
             </DialogDescription>
           </div>
+
+          {rule && (
+            <div className="rounded-md border border-tv-border px-3 py-2 text-[12px] text-tv-ink-2">
+              <span className="font-semibold text-tv-ink">Pass rule {active ? '(frozen at publish)' : '(frozen when you save)'}:</span> go at{' '}
+              <span className="num font-semibold text-tv-up">{rule.goAt}</span> or more of {rule.people}, stop below{' '}
+              <span className="num font-semibold text-tv-down">{rule.stopBelow}</span>. {rule.source === 'founder' ? 'Your own marks.' : 'Suggested from the model; set your own in the brief before publishing.'}{' '}
+              Other group sizes are scaled.
+            </div>
+          )}
+
           <div className="grid grid-cols-2 gap-3">
             <Labeled id="cohort" label="Cohort tested">
               <Input id="cohort" value={f.cohort} onChange={upd('cohort')} placeholder="First-time owners, Brooklyn" className={cls} />
@@ -99,17 +135,90 @@ export function OutcomeDialog({
               <Input id="converted" type="number" value={f.converted} onChange={upd('converted')} placeholder="9" className={`${cls} num`} />
             </Labeled>
           </div>
+          <div className="grid gap-1">
+            <span className="text-[11px] font-medium text-tv-ink-2">How you got these numbers</span>
+            <Segmented
+              label="How you got these numbers"
+              value={quality}
+              onChange={setQuality}
+              options={[
+                { value: 'measured', label: 'Measured', title: 'Counted from a real test. Scored in the ledger.' },
+                { value: 'estimated', label: 'Estimated', title: 'A guess or a partial count. Kept, but not scored.' },
+              ]}
+            />
+          </div>
+          <details className="rounded-md border border-tv-border px-3 py-2 text-[12px]">
+            <summary className="cursor-pointer font-medium text-tv-ink-2">Price survey (optional)</summary>
+            <p className="mt-1.5 text-[11px] text-tv-ink-3">
+              Ask each person four monthly prices for this offer: too cheap to trust, a bargain, expensive but worth considering, and too expensive to consider. Paste one person per line, for example{' '}
+              <span className="num">5 12 25 40</span>.
+            </p>
+            <Textarea
+              aria-label="Price survey answers"
+              value={survey}
+              onChange={(e) => setSurvey(e.target.value.slice(0, 20_000))}
+              rows={3}
+              className="num mt-1.5 border-tv-border text-[12px] shadow-none focus-visible:border-tv-blue focus-visible:ring-0"
+            />
+            {surveyCount && (
+              <p className="mt-1 text-[11px] text-tv-ink-2">
+                {surveyRange ? (
+                  <>
+                    Acceptable range{' '}
+                    <span className="num font-semibold text-tv-ink">
+                      ${surveyRange.lower} – ${surveyRange.upper}
+                    </span>{' '}
+                    from {surveyRange.responses} answers{surveyRange.skipped ? `, ${surveyRange.skipped} skipped` : ''}. People stated these prices; they did not pay them. Test prices inside the range.
+                  </>
+                ) : (
+                  `${surveyCount.answers.length} usable answer${surveyCount.answers.length === 1 ? '' : 's'}${surveyCount.skipped ? ` (${surveyCount.skipped} skipped: each line needs four rising numbers)` : ''}. A range needs at least ${MIN_PRICE_ANSWERS}.`
+                )}
+              </p>
+            )}
+          </details>
           {err && <p className="text-[12px] text-tv-down">{err}</p>}
+          {note && !err && <p className="text-[12px] text-tv-up">{note}</p>}
+
+          {past.length > 0 && (
+            <div>
+              <div className="mb-1 text-[11px] font-semibold text-tv-ink">Results logged for this run</div>
+              <ul className="grid gap-1 text-[11px]">
+                {past.map((o) => (
+                  <li key={o.loggedAt} className={cn('flex items-center gap-2 rounded-sm border border-tv-border px-2 py-1', o.quality === 'estimated' && 'opacity-60')}>
+                    <span className="num font-semibold text-tv-ink">
+                      {o.converted}/{o.exposed}
+                    </span>
+                    <span className="text-tv-ink-3">day {o.windowDays}</span>
+                    <span className="num text-tv-ink-2">vs {pct(o.predicted)} predicted</span>
+                    {o.grade && <span className={cn('font-semibold', GRADE_CLS[o.grade])}>{o.grade}</span>}
+                    {o.priceSurvey && <span className="num text-tv-ink-3" title="Price survey range">${o.priceSurvey.lower}–{o.priceSurvey.upper}</span>}
+                    <span className="text-tv-ink-3">{o.quality === 'estimated' ? 'estimated' : o.covered ? 'inside band' : 'outside band'}</span>
+                    <button
+                      type="button"
+                      aria-label={`Remove result logged ${new Date(o.loggedAt).toLocaleString()}`}
+                      className="ml-auto rounded p-0.5 text-tv-ink-3 hover:bg-tv-panel hover:text-tv-down"
+                      onClick={() => void wb.removeOutcome(active!.id, o.loggedAt)}
+                    >
+                      <Trash2 className="size-3" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
 
           <div className="rounded-md border border-tv-border bg-tv-panel p-3">
-            <div className="mb-2 text-[11px] font-semibold text-tv-ink">Calibration ledger · {stats.n} of {savedRuns.length} saved runs scored</div>
+            <div className="mb-2 text-[11px] font-semibold text-tv-ink">
+              Calibration ledger · {stats.n} measured test{stats.n === 1 ? '' : 's'} across {s.savedRuns.length} saved runs
+              {stats.estimated > 0 && <span className="font-normal text-tv-ink-3"> · {stats.estimated} estimated, not scored</span>}
+            </div>
             <dl className="num grid grid-cols-5 gap-2 text-[11px]">
               {[
                 ['Brier', stats.n ? stats.meanBrier.toFixed(3) : '—'],
                 ['Log loss', stats.n ? stats.meanLogLoss.toFixed(3) : '—'],
-                ['Coverage', stats.n ? pct(stats.coverage, 0) : '—'],
+                ['In band', stats.n ? pct(stats.coverage, 0) : '—'],
                 ['Drift', stats.n ? `${stats.drift >= 0 ? '+' : ''}${(stats.drift * 100).toFixed(1)}` : '—'],
-                ['Abstain', savedRuns.length ? pct(stats.abstentionRate, 0) : '—'],
+                ['No result', s.savedRuns.length ? pct(stats.abstentionRate, 0) : '—'],
               ].map(([k, v]) => (
                 <div key={k}>
                   <dt className="font-sans text-tv-ink-3">{k}</dt>
@@ -117,16 +226,47 @@ export function OutcomeDialog({
                 </div>
               ))}
             </dl>
+            <p className="mt-2 text-[11px] text-tv-ink-3">
+              {corr
+                ? `${corr.tests} measured tests of ${s.brief.ideaName || 'this idea'}: real results run at ${corr.factor.toFixed(2)}× the model (median, limited to 0.25–1.5×).`
+                : `${tests} of ${MIN_TESTS_FOR_CORRECTION} measured tests of ${s.brief.ideaName || 'this idea'} logged. The model's rates are corrected only after ${MIN_TESTS_FOR_CORRECTION}, and only from tests of this idea.`}
+            </p>
+            {corr && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="mt-2 h-7 border-tv-border text-[12px] text-tv-blue shadow-none"
+                onClick={() => {
+                  wb.applyCorrection()
+                  onOpenChange(false)
+                }}
+              >
+                Re-run with this correction
+              </Button>
+            )}
           </div>
 
-          <div className="flex justify-end gap-2">
-            <Button variant="outline" size="sm" className="border-tv-border shadow-none" onClick={() => onOpenChange(false)}>
-              Cancel
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="outline" size="sm" className="h-7 border-tv-border text-[12px] shadow-none" onClick={() => download(`cruciblefish-backup-${stamp}.json`, wb.exportBackup(), 'application/json')}>
+              <Download /> Back up runs
             </Button>
-            <Button size="sm" className="bg-tv-blue hover:bg-tv-blue-hover" onClick={submit} disabled={!result}>
-              Save and score
+            <Button variant="outline" size="sm" className="h-7 border-tv-border text-[12px] shadow-none" disabled={!stats.n && !stats.estimated} onClick={() => download(`cruciblefish-outcomes-${stamp}.csv`, ledgerCsv(s.savedRuns), 'text/csv')}>
+              <Download /> Outcomes CSV
             </Button>
+            <Button variant="outline" size="sm" className="h-7 border-tv-border text-[12px] shadow-none" onClick={() => fileRef.current?.click()}>
+              <Upload /> Restore
+            </Button>
+            <input ref={fileRef} type="file" accept="application/json,.json" className="hidden" onChange={(e) => void onImport(e.target.files?.[0])} aria-label="Restore backup file" />
+            <div className="ml-auto flex gap-2">
+              <Button variant="outline" size="sm" className="border-tv-border shadow-none" onClick={() => onOpenChange(false)}>
+                Close
+              </Button>
+              <Button size="sm" className="bg-tv-blue hover:bg-tv-blue-hover" onClick={submit} disabled={!result}>
+                Save and score
+              </Button>
+            </div>
           </div>
+          <p className="text-[10px] text-tv-ink-3">Runs live in this browser only. Back them up before clearing browser data or switching device.</p>
         </div>
       </DialogContent>
     </Dialog>
@@ -143,3 +283,5 @@ function Labeled({ id, label, children }: { id: string; label: string; children:
     </div>
   )
 }
+
+export type { OutcomeRecord }

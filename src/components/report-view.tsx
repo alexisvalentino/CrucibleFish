@@ -1,55 +1,56 @@
-import { ArrowLeft, Check, Loader2, Printer, ShieldCheck, X } from 'lucide-react'
+import { ArrowLeft, Printer } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DriverImpact } from '@/components/driver-impact'
 import { AdoptionChart } from '@/components/charts/adoption-chart'
+import { AssumptionsTable } from '@/components/side-panel'
 import { DEPTH_LABEL } from '@/engine/drivers'
 import { nextSteps } from '@/engine/next-steps'
 import { plan } from '@/engine/advice'
 import { PlanBody } from '@/components/plan-card'
 import { describeSuggestion } from '@/engine/evidence'
-import type { Brief, Citation, DecisionsAudit, EnsembleResult, MarketEvidence, OutcomeRecord } from '@/engine/types'
-
-const AUDIT_LABEL: Record<DecisionsAudit['checks'][number]['id'], string> = {
-  recommendation_fit: 'Recommendation fit.',
-  input_coverage: 'Input coverage.',
-  next_step_clarity: 'Next-step clarity.',
-  overclaim_guard: 'Overclaim guard.',
-}
-import { pct, signedPct, signedPts } from '@/lib/utils'
+import { isMeasured } from '@/engine/calibration'
+import { signalOf } from '@/engine/simulate'
+import { customerStories, findings } from '@/engine/stories'
+import type { Brief, EnsembleResult, EvidenceFact, MarketEvidence, OutcomeRecord, PassRule, SeedRange } from '@/engine/types'
+import { cn, pct, signedPct, signedPts } from '@/lib/utils'
 
 const MODE_LABEL = { rule: 'Baseline', ai: 'AI-assisted', customer_data: 'Customer-data grounded' } as const
+const STANCE_LABEL = { supports: 'Supports the idea', contradicts: 'Against the idea', neutral: 'Neutral' } as const
+
+const noise = (p?: SeedRange) => {
+  if (!p) return ''
+  const sig = signalOf(p)
+  return sig === 'noise' ? ' · no real change' : sig === 'mixed' ? ' · seeds disagree' : ''
+}
 
 export function ReportView({
   brief,
   result,
-  outcome,
+  outcomes = [],
+  passRule,
   onBack,
   onLogOutcome,
-  citations = [],
+  onSeeDay,
   evidence,
-  audit,
-  auditAvailable,
-  auditBusy,
-  auditError,
-  onAudit,
 }: {
   brief: Brief
   result: EnsembleResult
-  outcome?: OutcomeRecord
+  outcomes?: OutcomeRecord[]
+  passRule?: PassRule
   onBack: () => void
   onLogOutcome: () => void
-  citations?: Citation[]
+  /** Back to the workbench with the chart zoomed around this day. */
+  onSeeDay?: (day: number) => void
   evidence?: MarketEvidence
-  audit?: DecisionsAudit
-  auditAvailable?: boolean
-  auditBusy?: boolean
-  auditError?: string
-  onAudit?: () => void
 }) {
   const steps = nextSteps(brief, result)
   const p = plan(brief, result)
   const c = result.config
   const usedFacts = evidence?.facts.filter((f) => f.status === 'accepted' && f.suggestion) ?? []
+  const stories = customerStories(result)
+  const found = findings(result)
+  const facts = evidence?.facts ?? []
+  const byStance = (s: NonNullable<EvidenceFact['stance']>) => facts.filter((f) => (f.stance ?? 'neutral') === s)
   return (
     <div className="h-full overflow-y-auto bg-tv-panel print:bg-white">
       <div className="no-print sticky top-0 z-10 flex h-12 items-center gap-2 border-b border-tv-border bg-white px-2 sm:px-4">
@@ -81,12 +82,13 @@ export function ReportView({
             <Metric k="P50 active D30" v={pct(result.final.p50)} />
             <Metric k="P10–P90" v={`${pct(result.final.p10)} – ${pct(result.final.p90)}`} />
             {result.baseline && (
-              <Metric k="Baseline (no AI)" v={`${pct(result.baseline.p50)} · AI ${signedPts(result.final.p50 - result.baseline.p50)}`} />
+              <Metric k="Baseline (no AI)" v={`${pct(result.baseline.p50)} · AI ${signedPts(result.final.p50 - result.baseline.p50)}${noise(result.baseline.pairs)}`} />
             )}
             <Metric k="Mode" v={MODE_LABEL[c.mode]} />
             <Metric k="Depth" v={`${c.depth} (${DEPTH_LABEL[c.depth]})`} />
             <Metric k="Seeds × profiles" v={`${c.seeds} × ${c.profiles}`} />
-            {result.branch && <Metric k={`Branch D${result.branch.fromDay}`} v={signedPct(result.branch.delta)} />}
+            {result.branch && <Metric k={`Branch D${result.branch.fromDay}`} v={`${signedPct(result.branch.delta)}${noise(result.branch.pairs)}`} />}
+            {c.correction && <Metric k="Corrected from tests" v={`× ${c.correction.factor.toFixed(2)} (${c.correction.tests})`} />}
           </dl>
         </header>
 
@@ -134,119 +136,158 @@ export function ReportView({
           </section>
         </div>
 
+        {(stories.length > 0 || found.length > 0) && (
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-4 md:grid-cols-2 print:grid-cols-2">
+            {stories.length > 0 && (
+              <section className="rounded-md border border-tv-border bg-white p-4">
+                <h2 className="text-[13px] font-semibold text-tv-ink">Example customer paths</h2>
+                <p className="mt-0.5 text-[11px] text-tv-ink-3">Simulated profiles from one seed. Each reason is the rule engine's own record, not a written story.</p>
+                <ul className="mt-2 grid gap-2 text-[12px]">
+                  {stories.map((st) => (
+                    <li key={st.id}>
+                      <span className="font-semibold text-tv-ink">{st.title}</span>{' '}
+                      <span className="num text-[11px] text-tv-ink-3">
+                        {st.id} · {st.segment}
+                      </span>
+                      <ol className="mt-0.5 grid gap-0.5 pl-3 text-[11px] text-tv-ink-2">
+                        {st.steps.map((x) => (
+                          <li key={x}>{x}</li>
+                        ))}
+                      </ol>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+            {found.length > 0 && (
+              <section className="rounded-md border border-tv-border bg-white p-4">
+                <h2 className="text-[13px] font-semibold text-tv-ink">Patterns in this run</h2>
+                <p className="mt-0.5 text-[11px] text-tv-ink-3">Found by fixed rules. Each cites the profiles behind it.</p>
+                <ul className="mt-2 grid gap-1.5 text-[12px] text-tv-ink-2">
+                  {found.map((f) => (
+                    <li key={f.kind}>
+                      {f.text} <span className="num text-[11px] text-tv-ink-3">({f.profiles.join(', ')})</span>
+                      {f.day !== undefined &&
+                        (onSeeDay ? (
+                          <button type="button" onClick={() => onSeeDay(f.day!)} className="no-print ml-1 text-[11px] text-tv-blue hover:underline">
+                            See day {f.day}
+                          </button>
+                        ) : (
+                          <span className="num ml-1 text-[11px] text-tv-ink-3">day {f.day}</span>
+                        ))}
+                      {f.day !== undefined && onSeeDay && <span className="num hidden text-[11px] text-tv-ink-3 print:inline">day {f.day}</span>}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+          </div>
+        )}
+
         <div className="grid grid-cols-[minmax(0,1fr)] gap-4 md:grid-cols-2 print:grid-cols-2">
           <section className="rounded-md border border-tv-border bg-white p-4">
             <h2 className="text-[13px] font-semibold text-tv-ink">Evidence & limitations</h2>
             <ul className="mt-2 list-disc space-y-1.5 pl-4 text-[12px] leading-relaxed text-tv-ink-2">
               <li>These are seeded scenarios from model rules, not observed purchases. They do not show real willingness to pay or market size.</li>
+              <li>Almost every number in the model is a hand-set assumption (listed below). None has been fitted to real launches yet.</li>
               <li>Driver contributions come from neutralising one driver at a time. Interactions between drivers are not separated.</li>
               <li>{c.hasPriors ? 'Starting states come from your grouped customer counts (groups under 5 rolled up). Individual customers were not replayed.' : 'No customer data was used. Starting states are generic assumptions.'}</li>
               <li>
                 {c.mode === 'ai'
-                  ? 'AI-assisted: a model proposed bounded (±1 log-odds) segment adjustments. The simulation itself stayed deterministic.'
-                  : 'Free rules: no model calls were made.'}
+                  ? 'AI-assisted: a model proposed bounded (±1 log-odds) segment adjustments. The simulation itself stayed deterministic, and the baseline without them is shown above.'
+                  : 'Baseline rules: no model calls were made.'}
               </li>
               <li>
-                {evidence?.facts.length
-                  ? `Market evidence: ${evidence.facts.length} quoted fact${evidence.facts.length === 1 ? '' : 's'} found on the web; ${usedFacts.length} ${usedFacts.length === 1 ? 'was' : 'were'} used to change inputs${usedFacts.length ? ' (listed below)' : ''}. Unused facts did not affect the numbers.`
+                {facts.length
+                  ? `Market evidence: ${facts.length} quoted fact${facts.length === 1 ? '' : 's'} found on the web, ${byStance('supports').length} for the idea and ${byStance('contradicts').length} against it. ${usedFacts.length} ${usedFacts.length === 1 ? 'was' : 'were'} used to change inputs. Unused facts did not affect the numbers.`
                   : 'No market evidence was used. All inputs are your own.'}
               </li>
-              <li>
-                {citations.length
-                  ? `${citations.length} public citation${citations.length === 1 ? '' : 's'} were collected as background. They describe the market, not demand for this idea, and do not change the numbers.`
-                  : 'No public citations were collected for this run.'}
-              </li>
             </ul>
-            {citations.length > 0 && (
-              <ol className="mt-3 grid gap-1 border-t border-tv-border pt-2 text-[11px]">
-                {citations.map((ct, i) => (
-                  <li key={ct.url} className="grid grid-cols-[1.5rem_1fr] gap-1">
-                    <span className="num text-tv-ink-3">[{i + 1}]</span>
-                    <span>
-                      <a href={ct.url} target="_blank" rel="noopener noreferrer nofollow" className="text-tv-blue hover:underline">
-                        {ct.title}
-                      </a>
-                      <span className="text-tv-ink-3"> · retrieved {new Date(ct.retrievedAt).toLocaleDateString()}</span>
-                    </span>
-                  </li>
-                ))}
-              </ol>
-            )}
             {usedFacts.length > 0 && (
-              <div className="mt-3 border-t border-tv-border pt-2">
+              <div className="mt-3 border-t border-tv-border pt-2 text-[11px]">
                 <h3 className="text-[12px] font-semibold text-tv-ink">Inputs changed by market evidence</h3>
-                <ul className="mt-1 grid gap-1.5 text-[11px]">
+                <ul className="mt-0.5 grid gap-0.5">
                   {usedFacts.map((f) => (
-                    <li key={f.id}>
-                      <span className="font-medium text-tv-ink">{describeSuggestion(f.suggestion!)}</span>
-                      <span className="text-tv-ink-2"> · “{f.quote}” · </span>
-                      <a href={f.url} target="_blank" rel="noopener noreferrer nofollow" className="text-tv-blue hover:underline">
-                        {f.title}
-                      </a>
+                    <li key={f.id} className="text-tv-ink-2">
+                      {describeSuggestion(f.suggestion!)} ({f.id})
                     </li>
                   ))}
                 </ul>
               </div>
             )}
+            {facts.length > 0 && (
+              <div className="mt-3 grid gap-2 border-t border-tv-border pt-2 text-[11px]">
+                {(['contradicts', 'supports', 'neutral'] as const).map((st) =>
+                  byStance(st).length ? (
+                    <div key={st}>
+                      <h3 className={cn('text-[12px] font-semibold', st === 'contradicts' ? 'text-tv-down' : st === 'supports' ? 'text-tv-up' : 'text-tv-ink')}>{STANCE_LABEL[st]}</h3>
+                      <ul className="mt-0.5 grid gap-1">
+                        {byStance(st).map((f) => (
+                          <li key={f.id}>
+                            <span className="text-tv-ink">{f.claim}</span>
+                            <span className="text-tv-ink-2"> “{f.quote}” · </span>
+                            <a href={f.url} target="_blank" rel="noopener noreferrer nofollow" className="text-tv-blue hover:underline">
+                              {f.title}
+                            </a>
+                            {f.status === 'accepted' && f.suggestion && <span className="font-medium text-tv-ink"> · Used: {describeSuggestion(f.suggestion)}</span>}
+                            {f.status === 'rejected' && <span className="text-tv-ink-3"> · Rejected by you</span>}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  ) : null,
+                )}
+              </div>
+            )}
           </section>
           <section className="rounded-md border border-tv-border bg-white p-4">
-            <h2 className="text-[13px] font-semibold text-tv-ink">Real outcome & calibration</h2>
-            {outcome ? (
-              <dl className="num mt-2 grid grid-cols-3 gap-3 text-[12px]">
-                <Metric k="Observed" v={pct(outcome.converted / outcome.exposed)} />
-                <Metric k="Predicted" v={pct(outcome.predicted)} />
-                <Metric k="In band" v={outcome.covered ? 'Yes' : 'No'} />
-                <Metric k="Brier" v={outcome.brier.toFixed(3)} />
-                <Metric k="Log loss" v={outcome.logLoss.toFixed(3)} />
-                <Metric k="Window" v={`${outcome.windowDays}d`} />
-              </dl>
+            <h2 className="text-[13px] font-semibold text-tv-ink">Real outcomes</h2>
+            {passRule && (
+              <p className="mt-1 text-[12px] text-tv-ink-2">
+                Pass rule frozen at publish: go at <span className="num font-semibold">{passRule.goAt}</span> of {passRule.people}, stop below{' '}
+                <span className="num font-semibold">{passRule.stopBelow}</span> ({passRule.source === 'founder' ? 'your own marks' : 'suggested from the model'}).
+              </p>
+            )}
+            {outcomes.length ? (
+              <table className="num mt-2 w-full text-[11px]">
+                <thead className="text-tv-ink-3">
+                  <tr>
+                    <th className="text-left font-medium">Result</th>
+                    <th className="text-right font-medium">Observed</th>
+                    <th className="text-right font-medium">Predicted</th>
+                    <th className="text-right font-medium">Brier</th>
+                    <th className="text-right font-medium">Grade</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {outcomes.map((o) => (
+                    <tr key={o.loggedAt} className={cn('border-t border-tv-border', !isMeasured(o) && 'text-tv-ink-3')}>
+                      <td className="py-1">
+                        {o.converted}/{o.exposed} · day {o.windowDays}
+                        {!isMeasured(o) && ' · estimated'}
+                        {o.priceSurvey && ` · price survey $${o.priceSurvey.lower}–${o.priceSurvey.upper} (${o.priceSurvey.responses} people)`}
+                      </td>
+                      <td className="text-right">{pct(o.converted / o.exposed)}</td>
+                      <td className="text-right">
+                        {pct(o.predicted)} {o.covered ? '' : '(outside band)'}
+                      </td>
+                      <td className="text-right">{isMeasured(o) ? o.brier.toFixed(3) : '—'}</td>
+                      <td className={cn('text-right font-semibold', o.grade === 'GO' ? 'text-tv-up' : o.grade === 'STOP' ? 'text-tv-down' : '')}>{o.grade ?? '—'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             ) : (
               <p className="mt-2 text-[12px] text-tv-ink-2">No outcome logged. Run the first test above, then log what happened to score this prediction.</p>
             )}
           </section>
         </div>
 
-        <section className="rounded-md border border-tv-border bg-white p-4">
-          <div className="flex items-center gap-2">
-            <h2 className="text-[13px] font-semibold text-tv-ink">Decisions audit</h2>
-            <span className="text-[11px] text-tv-ink-3">Second-model check of this report. It does not change the recommendation.</span>
-            <Button
-              variant="outline"
-              size="sm"
-              className="no-print ml-auto h-7 border-tv-border text-[12px] shadow-none"
-              disabled={!auditAvailable || auditBusy}
-              title={auditAvailable ? 'Runs 1 model call server-side' : 'Set OPENAI_API_KEY on the server to enable'}
-              onClick={onAudit}
-            >
-              {auditBusy ? <Loader2 className="animate-spin" /> : <ShieldCheck />} {audit ? 'Re-run audit' : 'Run audit'}
-            </Button>
+        <section className="rounded-md border border-tv-border bg-white p-4 print:break-before-page">
+          <h2 className="text-[13px] font-semibold text-tv-ink">Assumptions behind these numbers</h2>
+          <div className="mt-2">
+            <AssumptionsTable config={c} compact />
           </div>
-          {audit ? (
-            <ul className="mt-3 grid gap-2 md:grid-cols-2 print:grid-cols-2">
-              {audit.checks.map((ch) => (
-                <li key={ch.id} className="flex gap-2 text-[12px]">
-                  <span
-                    className={`mt-0.5 grid size-4 shrink-0 place-items-center rounded-full text-white ${ch.pass ? 'bg-tv-up' : 'bg-tv-down'}`}
-                    role="img"
-                    aria-label={ch.pass ? 'Pass' : 'Flag'}
-                  >
-                    {ch.pass ? <Check className="size-3" /> : <X className="size-3" />}
-                  </span>
-                  <span>
-                    <span className="font-semibold text-tv-ink">{AUDIT_LABEL[ch.id]}</span>{' '}
-                    <span className="text-tv-ink-2">{ch.note}</span>
-                  </span>
-                </li>
-              ))}
-              <li className="num text-[11px] text-tv-ink-3 md:col-span-2">
-                {audit.model} · {new Date(audit.checkedAt).toLocaleString()}
-              </li>
-            </ul>
-          ) : (
-            <p className="mt-2 text-[12px] text-tv-ink-2">
-              {auditAvailable ? 'Not run yet.' : 'Unavailable: no AI key is configured on the server.'} {auditError && <span className="text-tv-down">{auditError}</span>}
-            </p>
-          )}
         </section>
       </article>
     </div>

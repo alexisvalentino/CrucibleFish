@@ -26,6 +26,10 @@ export function EvidencePanel({ wb }: { wb: Workbench }) {
   const ev = s.evidence
   const inputs = { market: s.brief.market ?? DEFAULT_MARKET, sensitivity: s.sensitivity }
   const accepted = ev?.facts.filter((f) => f.status === 'accepted').length ?? 0
+  const fl = ev?.filtered
+  const leftOut = fl
+    ? [fl.offTopic && `${fl.offTopic} off-topic`, fl.restricted && `${fl.restricted} from restricted sites`, fl.injection && `${fl.injection} with instructions aimed at the AI`].filter(Boolean).join(', ')
+    : ''
 
   return (
     <section className="rounded-md border border-tv-border bg-white p-2.5" aria-labelledby="evidence-title">
@@ -41,7 +45,7 @@ export function EvidencePanel({ wb }: { wb: Workbench }) {
         )}
       </div>
       <p className="text-[11px] leading-snug text-tv-ink-3">
-        Searches the web for what people pay, what they complain about and recent demand. Each fact quotes its source. A fact changes your inputs only when you click Use.
+        Searches the web for what people pay, what they complain about and recent demand, including facts against the idea. Each fact quotes its source. A fact changes your inputs only when you click Use. Google, YouTube, Reddit and review sites are left out.
       </p>
 
       {ev && ev.facts.length === 0 && (
@@ -64,6 +68,11 @@ export function EvidencePanel({ wb }: { wb: Workbench }) {
               >
                 <div className="flex items-baseline gap-1.5">
                   <span className="shrink-0 rounded-sm bg-tv-panel px-1 text-[10px] font-medium text-tv-ink-2">{KIND_LABEL[f.kind]}</span>
+                  {f.stance && f.stance !== 'neutral' && (
+                    <span className={cn('shrink-0 rounded-sm px-1 text-[10px] font-medium', f.stance === 'contradicts' ? 'bg-[#FDECEE] text-tv-down' : 'bg-[#E6F4EA] text-tv-up')}>
+                      {f.stance === 'contradicts' ? 'Against' : 'For'}
+                    </span>
+                  )}
                   <span className="font-medium text-tv-ink">{f.claim}</span>
                 </div>
                 <blockquote className="mt-1 border-l-2 border-tv-border pl-1.5 text-tv-ink-2 italic">“{f.quote}”</blockquote>
@@ -143,7 +152,13 @@ export function EvidencePanel({ wb }: { wb: Workbench }) {
         {s.busy === 'evidence' ? <Loader2 className="animate-spin" /> : <Search />}
         {s.busy === 'evidence' ? 'Searching and checking quotes…' : ev ? 'Search again' : 'Find market evidence'}
       </Button>
-      {ev && <p className="mt-1 text-[10px] text-tv-ink-3">Searched {new Date(ev.searchedAt).toLocaleString()}. Searching again replaces these facts but keeps your inputs.</p>}
+      {ev && (
+        <p className="mt-1 text-[10px] text-tv-ink-3">
+          Searched {new Date(ev.searchedAt).toLocaleString()}.
+          {ev.facts.length > 0 && ` ${ev.facts.filter((f) => f.stance === 'supports').length} for, ${ev.facts.filter((f) => f.stance === 'contradicts').length} against.`}
+          {leftOut && ` Left out before reading: ${leftOut}.`} Searching again replaces these facts but keeps your inputs.
+        </p>
+      )}
     </section>
   )
 }

@@ -27,27 +27,7 @@ const C = {
 
 type Row = { day: number; p50: number; band: [number, number]; branch?: number }
 
-export type ChartTool = 'crosshair' | 'trend' | 'ruler' | 'fork'
-
-/** Ordinary least squares fit of P50 over the visible days. */
-export function fitTrend(rows: Array<{ day: number; p50: number }>) {
-  const n = rows.length
-  if (n < 2) return undefined
-  const mx = rows.reduce((a, r) => a + r.day, 0) / n
-  const my = rows.reduce((a, r) => a + r.p50, 0) / n
-  let sxy = 0
-  let sxx = 0
-  let sst = 0
-  for (const r of rows) {
-    sxy += (r.day - mx) * (r.p50 - my)
-    sxx += (r.day - mx) ** 2
-    sst += (r.p50 - my) ** 2
-  }
-  const slope = sxx ? sxy / sxx : 0
-  const intercept = my - slope * mx
-  const sse = rows.reduce((a, r) => a + (r.p50 - (intercept + slope * r.day)) ** 2, 0)
-  return { slope, intercept, r2: sst ? 1 - sse / sst : 1 }
-}
+export type ChartTool = 'crosshair' | 'fork'
 
 export function AdoptionChart({
   result,
@@ -83,29 +63,18 @@ export function AdoptionChart({
   const span = Math.min(hi, window) - lo
   const step = span > 14 ? 5 : span > 6 ? 2 : 1
 
-  // Interaction state: drag-to-zoom (crosshair) and two-click ruler.
+  // Interaction state: drag-to-zoom (crosshair) and click-to-branch (fork).
   const [drag, setDrag] = useState<{ a: number; b: number }>()
-  const [ruler, setRuler] = useState<{ a: number; b?: number }>()
   const [hoverDay, setHoverDay] = useState<number>()
-  const trend = tool === 'trend' ? fitTrend(data) : undefined
   const dayOf = (st: { activeTooltipIndex?: number | string | null } | null | undefined) => {
     const i = st?.activeTooltipIndex
     return i === undefined || i === null ? undefined : data[Number(i)]?.day
   }
-  const at = (d: number) => data.find((r) => r.day === d)
 
-  const cursorCls = tool === 'crosshair' ? 'cursor-crosshair' : tool === 'fork' ? 'cursor-copy' : 'cursor-cell'
+  const cursorCls = tool === 'crosshair' ? 'cursor-crosshair' : 'cursor-copy'
 
   return (
     <div className={`relative h-full ${cursorCls}`}>
-      {tool === 'ruler' && ruler?.b !== undefined && at(ruler.a) && at(ruler.b) && (
-        <RulerBadge a={at(ruler.a)!} b={at(ruler.b)!} />
-      )}
-      {trend && (
-        <div className="num pointer-events-none absolute right-16 top-1 z-10 rounded-sm border border-tv-border bg-white px-2 py-1 text-[11px] text-tv-ink-2">
-          Trend <span className="font-semibold text-tv-ink">{trend.slope >= 0 ? '+' : ''}{(trend.slope * 700).toFixed(1)} pts/wk</span> · R² {trend.r2.toFixed(2)}
-        </div>
-      )}
       {tool === 'fork' && hoverDay !== undefined && (
         <div className="num pointer-events-none absolute right-16 top-1 z-10 rounded-sm bg-tv-blue px-2 py-1 text-[11px] font-semibold text-white">
           Click to fork from D{String(hoverDay).padStart(2, '0')}
@@ -137,7 +106,6 @@ export function AdoptionChart({
           const d = dayOf(st)
           if (d === undefined) return
           if (tool === 'fork' && d >= 1 && d <= 29) onForkDay?.(d)
-          if (tool === 'ruler') setRuler((r) => (!r || r.b !== undefined ? { a: d } : { a: r.a, b: d }))
         }}
       >
         <defs>
@@ -240,58 +208,11 @@ export function AdoptionChart({
         {drag && drag.a !== drag.b && (
           <ReferenceArea x1={Math.min(drag.a, drag.b)} x2={Math.max(drag.a, drag.b)} fill={C.blue} fillOpacity={0.08} stroke={C.blue} strokeOpacity={0.3} />
         )}
-        {trend && (
-          <ReferenceLine
-            segment={[
-              { x: data[0].day, y: trend.intercept + trend.slope * data[0].day },
-              { x: last.day, y: trend.intercept + trend.slope * last.day },
-            ]}
-            stroke="#131722"
-            strokeWidth={1.25}
-            strokeDasharray="5 3"
-          />
-        )}
-        {tool === 'ruler' && ruler && at(ruler.a) && (
-          <ReferenceDot x={ruler.a} y={at(ruler.a)!.p50} r={4} fill="#fff" stroke="#131722" strokeWidth={1.5} />
-        )}
-        {tool === 'ruler' && ruler?.b !== undefined && at(ruler.a) && at(ruler.b) && (
-          <>
-            <ReferenceArea
-              x1={Math.min(ruler.a, ruler.b)}
-              x2={Math.max(ruler.a, ruler.b)}
-              fill={at(ruler.b)!.p50 >= at(ruler.a)!.p50 ? '#089981' : '#F23645'}
-              fillOpacity={0.07}
-            />
-            <ReferenceLine
-              segment={[
-                { x: ruler.a, y: at(ruler.a)!.p50 },
-                { x: ruler.b, y: at(ruler.b)!.p50 },
-              ]}
-              stroke="#131722"
-              strokeWidth={1.25}
-            />
-            <ReferenceDot x={ruler.b} y={at(ruler.b)!.p50} r={4} fill="#fff" stroke="#131722" strokeWidth={1.5} />
-          </>
-        )}
         {tool === 'fork' && hoverDay !== undefined && hoverDay >= 1 && hoverDay <= 29 && (
           <ReferenceLine x={hoverDay} stroke={C.blue} strokeWidth={1.5} strokeDasharray="3 3" />
         )}
       </ComposedChart>
     </ResponsiveContainer>
-    </div>
-  )
-}
-
-function RulerBadge({ a, b }: { a: Row; b: Row }) {
-  const [x, y] = a.day <= b.day ? [a, b] : [b, a]
-  const d = y.p50 - x.p50
-  const rel = x.p50 > 0 ? d / x.p50 : undefined
-  return (
-    <div
-      className={`num pointer-events-none absolute right-16 top-1 z-10 rounded-sm px-2 py-1 text-[11px] font-semibold text-white ${d >= 0 ? 'bg-tv-up' : 'bg-tv-down'}`}
-    >
-      D{String(x.day).padStart(2, '0')}→D{String(y.day).padStart(2, '0')} · {d >= 0 ? '+' : ''}
-      {(d * 100).toFixed(1)} pts{rel !== undefined ? ` (${rel >= 0 ? '+' : ''}${(rel * 100).toFixed(0)}%)` : ''} · {y.day - x.day}d
     </div>
   )
 }

@@ -1,3 +1,4 @@
+import { z } from 'zod'
 import type { SavedRun } from '@/engine/types'
 
 /**
@@ -9,6 +10,8 @@ export interface RunStore {
   get(id: string): Promise<SavedRun | undefined>
   save(run: SavedRun): Promise<void>
   remove(id: string): Promise<void>
+  /** Replace every saved run, for restoring a backup. */
+  replaceAll(runs: SavedRun[]): Promise<void>
 }
 
 const KEY = 'cruciblefish.runs.v1'
@@ -41,9 +44,102 @@ export class LocalRunStore implements RunStore {
   async remove(id: string) {
     this.write(this.read().filter((r) => r.id !== id))
   }
+  async replaceAll(runs: SavedRun[]) {
+    this.write(runs)
+  }
 }
 
 export const runStore: RunStore = new LocalRunStore()
 
 export const newRunId = () =>
   `run_${new Date().toISOString().slice(0, 10).replace(/-/g, '')}_${Math.random().toString(36).slice(2, 8)}`
+
+/* ------------------------------------------------------------ Backup / restore */
+
+export const BACKUP_FORMAT = 'cruciblefish.backup.v1'
+
+/** Everything needed to move saved runs and their logged outcomes to another browser. */
+export const backupOf = (runs: SavedRun[]) => JSON.stringify({ format: BACKUP_FORMAT, exportedAt: new Date().toISOString(), runs }, null, 2)
+
+const finite = z.number().refine(Number.isFinite)
+const share = finite.refine((v) => v >= 0 && v <= 1)
+const Outcome = z.object({
+  loggedAt: z.string().max(40),
+  quality: z.enum(['measured', 'estimated']).optional(),
+  grade: z.enum(['GO', 'FIX', 'STOP']).optional(),
+  cohort: z.string().max(200),
+  offer: z.string().max(200),
+  price: z.string().max(60),
+  exposed: z.number().int().min(1).max(10_000_000),
+  converted: z.number().int().min(0),
+  windowDays: z.number().int().min(1).max(90),
+  predicted: share,
+  brier: finite,
+  logLoss: finite,
+  covered: z.boolean(),
+  priceSurvey: z.object({ responses: z.number().int().min(1).max(100_000), lower: finite, upper: finite }).optional(),
+})
+
+/** Checked shape of a saved run. Only fields the app reads are checked; others pass through. */
+const Run = z
+  .object({
+    id: z.string().regex(/^run_[\w-]{1,40}$/),
+    createdAt: z.string().max(40),
+    brief: z.object({ ideaName: z.string().max(120), targetUsers: z.string().max(400), coreOffer: z.string().max(800), currentWorkaround: z.string().max(400) }).passthrough(),
+    result: z
+      .object({
+        config: z.object({ mode: z.enum(['rule', 'ai', 'customer_data']), depth: z.union([z.literal(5), z.literal(10), z.literal(15)]), seeds: z.number().int(), profiles: z.number().int(), days: z.number().int() }).passthrough(),
+        series: z.array(z.object({ day: z.number().int(), p10: share, p50: share, p90: share }).passthrough()).min(2).max(31),
+        final: z.object({ p10: share, p50: share, p90: share }).passthrough(),
+        verdict: z.object({ action: z.enum(['WAIT BEFORE PIVOT', 'TEST FIRST', 'PROTOTYPE', 'TRIM', 'HOLD']), reason: z.string().max(600) }),
+        drivers: z.array(z.object({ id: z.string(), label: z.string(), impact: finite }).passthrough()).max(15),
+        cohorts: z.array(z.object({}).passthrough()).max(8),
+        profiles: z.array(z.object({}).passthrough()).max(400),
+        events: z.array(z.object({}).passthrough()).max(20_000),
+        markers: z.array(z.object({}).passthrough()).max(10),
+      })
+      .passthrough(),
+    outcomes: z.array(Outcome).max(200).optional(),
+    outcome: Outcome.optional(),
+  })
+  .passthrough()
+
+const Backup = z.object({ format: z.literal(BACKUP_FORMAT), runs: z.array(Run).max(MAX_RUNS) })
+
+export class BackupError extends Error {}
+
+/**
+ * Read a backup file. Runs already in this browser keep their own copy unless the
+ * backup has more logged outcomes for them; nothing is deleted.
+ */
+export function parseBackup(text: string): SavedRun[] {
+  if (text.length > 5_000_000) throw new BackupError('That file is larger than 5 MB.')
+  let raw: unknown
+  try {
+    raw = JSON.parse(text)
+  } catch {
+    throw new BackupError('That file is not JSON.')
+  }
+  const parsed = Backup.safeParse(raw)
+  if (!parsed.success) throw new BackupError(`Not a CrucibleFish backup: ${parsed.error.issues[0]?.path.join('.') || 'format'} ${parsed.error.issues[0]?.message ?? ''}`.trim())
+  return parsed.data.runs as unknown as SavedRun[]
+}
+
+export function mergeRuns(current: SavedRun[], incoming: SavedRun[]): { runs: SavedRun[]; added: number; updated: number } {
+  const count = (r: SavedRun) => r.outcomes?.length ?? (r.outcome ? 1 : 0)
+  const byId = new Map(current.map((r) => [r.id, r]))
+  let added = 0
+  let updated = 0
+  for (const r of incoming) {
+    const have = byId.get(r.id)
+    if (!have) {
+      byId.set(r.id, r)
+      added++
+    } else if (count(r) > count(have)) {
+      byId.set(r.id, r)
+      updated++
+    }
+  }
+  const runs = [...byId.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, MAX_RUNS)
+  return { runs, added, updated }
+}

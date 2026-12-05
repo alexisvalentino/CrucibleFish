@@ -42,7 +42,7 @@ async function step(name, fn) {
     console.log(`PASS  ${name}${note ? `  (${note})` : ''}`)
   } catch (e) {
     results.push({ name, ok: false, ms: Date.now() - t0, note: String(e?.message ?? e).split('\n')[0] })
-    console.log(`FAIL  ${name}  ${String(e?.message ?? e).split('\n')[0]}`)
+    console.log(`FAIL  ${name}  ${String(e?.message ?? e).split('\n').slice(0, process.env.E2E_VERBOSE ? 8 : 1).join(' | ')}`)
     await page.screenshot({ path: `${OUT}/fail-${results.length}.png` }).catch(() => {})
   }
 }
@@ -56,6 +56,8 @@ const ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 } }
 const page = await ctx.newPage()
 page.on('console', (m) => m.type() === 'error' && consoleErrors.push(m.text()))
 page.on('pageerror', (e) => consoleErrors.push(String(e)))
+// Without live calls, report no AI key so the page does not start an AI review on load.
+if (!LIVE) await page.route('**/api/status', (r) => r.fulfill({ json: { ai: false, firecrawl: false, tokenRequired: false, aiCallCap: 100, guideCap: 20 } }))
 
 const readout = () => page.locator('main').first().innerText()
 const actionText = async () => (await page.getByText(/^ACTION: /).first().innerText()).replace('ACTION: ', '')
@@ -74,7 +76,15 @@ await step('Page loads and the first run finishes', async () => {
   await page.evaluate(() => localStorage.clear())
   await page.reload()
   await page.getByText(/^ACTION: /).first().waitFor({ timeout: 30_000 })
-  return `default sample: ${await actionText()}, P50 ${await p50Text()}`
+  let note = ''
+  if (LIVE) {
+    // With a key, the sample opens AI-assisted with the baseline shown beside it.
+    await page.getByText(/^Baseline$/).first().waitFor({ timeout: 60_000 })
+    note = ', opened AI-assisted with baseline'
+    // The rest of this suite checks the baseline rules; the AI step switches back later.
+    await page.getByRole('radiogroup', { name: 'Run mode' }).getByRole('radio', { name: 'Baseline' }).click()
+  }
+  return `default sample: ${await actionText()}, P50 ${await p50Text()}${note}`
 })
 
 await step('Enter the marketplace idea and region', async () => {
@@ -180,19 +190,33 @@ await step('Sensitivity slider re-runs locally', async () => {
 await step('Chart views: States, Graph, Net flow, Waterfall', async () => {
   await page.getByRole('group', { name: /^Cohort .* view$/ }).getByRole('button', { name: 'States' }).click()
   await page.getByRole('group', { name: /^Causal driver .* view$/ }).getByRole('button', { name: 'Graph' }).click()
-  assert(await page.getByRole('img', { name: 'Causal driver graph' }).isVisible(), 'driver graph not shown')
+  const graph = page.getByRole('img', { name: 'Causal driver graph' })
+  await graph.waitFor({ timeout: 5000 })
+  const nodes = (await graph.locator('text').allTextContents()).map((t) => t.trim())
+  assert(['Awareness', 'Trial', 'Activation', 'Paid', 'Retention'].every((x) => nodes.includes(x)), `graph outcomes missing: ${nodes.join(', ')}`)
   await page.screenshot({ path: `${OUT}/02-views.png` })
   await page.getByRole('group', { name: /^Cohort .* view$/ }).getByRole('button', { name: 'Net flow' }).click()
   await page.getByRole('group', { name: /^Causal driver .* view$/ }).getByRole('button', { name: 'Waterfall' }).click()
+  // The toolbar button toggles the graph too.
+  await page.getByRole('button', { name: 'Causal driver graph' }).first().click()
+  await graph.waitFor({ timeout: 5000 })
+  await page.getByRole('button', { name: 'Causal driver graph' }).first().click()
+  await graph.waitFor({ state: 'detached', timeout: 5000 })
+  return `graph shows ${nodes.length} labels`
 })
 
-await step('Toolbar: trendline and ruler', async () => {
-  await page.getByRole('button', { name: /Trendline/ }).click()
-  await page.getByText(/R²/).first().waitFor({ timeout: 5000 })
-  await page.getByRole('button', { name: /Ruler/ }).click()
-  await page.getByRole('button', { name: /Crosshair/ }).click()
+await step('Command palette opens with Ctrl+K and runs a command', async () => {
+  await page.keyboard.press('Control+k')
+  const box = page.getByRole('combobox', { name: 'Command' })
+  await box.waitFor({ timeout: 5000 })
+  await box.fill('assumptions')
+  await box.press('Enter')
+  await page.getByRole('table', { name: 'Daily base rates' }).waitFor({ timeout: 5000 })
+  const n = await page.getByText('Assumption', { exact: true }).count()
+  assert(n >= 9, `only ${n} assumption tags`)
+  await page.getByRole('tab', { name: 'Idea & Data' }).click()
+  return `assumptions tab shows ${n} hand-set numbers`
 })
-
 await step('Branch from day 12 with a shock', async () => {
   await page.getByRole('button', { name: 'Compare Branch' }).click()
   const dlg = page.getByRole('dialog')
@@ -205,9 +229,10 @@ await step('Branch from day 12 with a shock', async () => {
   return 'branch line shown'
 })
 
-await step('Cohort Watchlist', async () => {
-  await page.getByRole('tab', { name: 'Cohort Watchlist' }).click()
+await step('Watchlist shows segment ranges', async () => {
+  await page.getByRole('tab', { name: 'Watchlist' }).click()
   await page.getByText('Core Urban').first().waitFor()
+  assert(await page.getByRole('columnheader', { name: 'Seed range' }).isVisible(), 'no seed range column')
 })
 
 const guideBox = () => page.getByRole('textbox', { name: 'Ask Run Guide' })
@@ -246,7 +271,8 @@ if (LIVE) {
     assert(a.text.includes(action) && /\d/.test(a.text), `answer does not cite the run: ${a.text.slice(0, 160)}`)
     assert(await page.getByText(/19 of 20 AI questions left/).isVisible(), 'counter did not drop to 19')
     guideFirst = a.text
-    return a.text.replace(/\s+/g, ' ').slice(0, 140) + '…'
+    const cited = await page.getByLabel('Run data cited').last().innerText().catch(() => '')
+    return `${a.text.replace(/\s+/g, ' ').slice(0, 120)}… [cited: ${cited.replace(/\s+/g, ' ') || 'none'}]`
   })
 
   await step('Run Guide: follow-up keeps the conversation (OpenAI, live)', async () => {
@@ -280,6 +306,7 @@ await step('Customer Data mode with a JSON upload (PII stripped)', async () => {
     featuresUsed: i % 3 ? ['quotes'] : ['quotes', 'booking', 'payment'],
     email: `owner${i}@example.com`,
   }))
+  await page.locator('summary', { hasText: 'Advanced' }).click()
   await page.locator('input[type=file]').setInputFiles({ name: 'customers.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(rows)) })
   await page.getByText(/PII stripped/).waitFor({ timeout: 5000 })
   assert(await page.getByText(/Removed before simulation/).isVisible(), 'email field not reported as removed')
@@ -292,12 +319,6 @@ await step('Customer Data mode with a JSON upload (PII stripped)', async () => {
 })
 
 if (LIVE) {
-  await step('Collect public citations (Firecrawl, live)', async () => {
-    await page.getByRole('button', { name: /public citations/ }).click()
-    await page.getByText(/^\d+\/20$/).filter({ hasNotText: /^0\/20$/ }).first().waitFor({ timeout: 60_000 })
-    return (await page.getByText(/^\d+\/20$/).first().innerText()) + ' citations'
-  })
-
   await step('Find market evidence (Firecrawl + OpenAI, live)', async () => {
     const before = await p50Text()
     await page.getByRole('button', { name: 'Find market evidence' }).click()
@@ -310,8 +331,8 @@ if (LIVE) {
 
   await step('AI-Assisted run (OpenAI, live, 4 calls)', async () => {
     await page.getByRole('radiogroup', { name: 'Run mode' }).getByRole('radio', { name: /AI-Assisted/ }).click()
-    await page.getByRole('button', { name: /Fetch AI review & run/ }).click()
-    await page.getByText(/AI review applied \(\d+ of 100 calls\)/).waitFor({ timeout: 90_000 })
+    await page.getByRole('button', { name: /AI review & run/ }).click()
+    await page.getByText(/AI review applied \(\d+ calls\)/).waitFor({ timeout: 90_000 })
     await waitIdle().catch(() => {})
     await page.getByText(/^ACTION: /).first().waitFor()
     const base = (await readout()).match(/Baseline\s+([\d.]+%)\s*\(AI ([+−-][\d.]+ pts)\)/)
@@ -324,7 +345,7 @@ await step('Publish saves the run', async () => {
   await page.getByRole('button', { name: 'Publish / Log outcome' }).click()
   const dlg = page.getByRole('dialog')
   await dlg.waitFor()
-  await dlg.getByRole('button', { name: 'Cancel' }).click()
+  await dlg.getByRole('button', { name: 'Close', exact: true }).locator('visible=true').last().click()
   await page.getByRole('button', { name: 'Log outcome', exact: true }).waitFor({ timeout: 5000 })
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('cruciblefish.runs.v1') ?? '[]'))
   assert(saved.length === 1, `expected 1 saved run, found ${saved.length}`)
@@ -361,16 +382,25 @@ await step('Log a real outcome and see it scored', async () => {
   await dlg.locator('#windowDays').fill('14')
   await dlg.locator('#exposed').fill('120')
   await dlg.locator('#converted').fill('9')
+  await dlg.getByText('Price survey (optional)').click()
+  await dlg.getByLabel('Price survey answers').fill(['100 200 350 500', '150 250 400 600', '80 180 300 450', '120 220 380 550', '100 200 320 480'].join('\n'))
+  await dlg.getByText(/Acceptable range \$\d/).waitFor({ timeout: 3000 })
   await dlg.getByRole('button', { name: 'Save and score' }).click()
+  await dlg.getByText(/^Saved\. 9 of 120 grades (GO|FIX|STOP)/).waitFor({ timeout: 5000 })
+  await dlg.getByRole('button', { name: 'Close', exact: true }).locator('visible=true').last().click()
   await dlg.waitFor({ state: 'detached', timeout: 5000 })
   const brier = (await readout()).match(/Brier\s+([\d.]+)/)?.[1]
   assert(brier, 'Brier score not shown after logging')
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('cruciblefish.runs.v1') ?? '[]'))
-  assert(saved[0].outcome?.exposed === 120, 'outcome not saved')
+  const o = saved[0].outcomes?.[0]
+  assert(o?.exposed === 120, 'outcome not saved')
+  assert(['GO', 'FIX', 'STOP'].includes(o.grade), `no grade: ${o.grade}`)
+  assert(saved[0].passRule?.goAt >= 1, 'pass rule not frozen')
+  assert(o.priceSurvey?.responses === 5 && o.priceSurvey.lower < o.priceSurvey.upper, `price survey not saved: ${JSON.stringify(o.priceSurvey)}`)
   // The score must use the saved run's own day-14 reached conversion.
   const expect14 = saved[0].result.series[14].reached.p50
-  assert(Math.abs(saved[0].outcome.predicted - expect14) < 1e-12, `scored against ${saved[0].outcome.predicted}, saved run says ${expect14}`)
-  return `Brier ${brier}, predicted ${(saved[0].outcome.predicted * 100).toFixed(1)}% vs observed 7.5%`
+  assert(Math.abs(o.predicted - expect14) < 1e-12, `scored against ${o.predicted}, saved run says ${expect14}`)
+  return `Brier ${brier}, ${o.grade}, predicted ${(o.predicted * 100).toFixed(1)}% vs observed 7.5%`
 })
 
 await step('Saved run reloads from the idea menu after a page refresh', async () => {
@@ -382,7 +412,7 @@ await step('Saved run reloads from the idea menu after a page refresh', async ()
   assert((await page.locator('#region').inputValue()) === IDEA.region, 'saved region not restored')
 })
 
-await step('Report opens with region, next steps and citations', async () => {
+await step('Report opens with region, next steps, assumptions and outcomes', async () => {
   await page.getByRole('button', { name: 'Export PDF' }).click()
   await page.getByText(/Decision report · HomeSwarm/).waitFor({ timeout: 10_000 })
   const body = await page.locator('article').innerText()
@@ -390,26 +420,35 @@ await step('Report opens with region, next steps and citations', async () => {
   assert(/More tests to try/.test(body) && /Switch interview/.test(body), 'extra tests missing')
   assert(/Why it could work/.test(body) && /What holds it back/.test(body), 'plain-language reasons missing')
   assert(/Your next step: a 14-day test with 40 people/.test(body) && /Go\./.test(body) && /Stop or rethink\./.test(body), 'test plan missing')
+  assert(/Assumptions behind these numbers/.test(body), 'assumptions table missing')
+  assert(/9\/120 · day 14/.test(body), 'logged outcome missing from report')
   await page.screenshot({ path: `${OUT}/03-report.png`, fullPage: true })
 })
 
-if (LIVE) {
-  await step('Decisions audit (OpenAI, live)', async () => {
-    await page.getByRole('button', { name: /Run audit/ }).click()
-    await page.getByRole('img', { name: /Pass|Flag/ }).first().waitFor({ timeout: 90_000 })
-    const pass = await page.getByRole('img', { name: 'Pass' }).count()
-    const flag = await page.getByRole('img', { name: 'Flag' }).count()
-    return `${pass} pass, ${flag} flag`
-  })
-}
-
-await step('Back to workbench', async () => {
-  await page.getByRole('button', { name: 'Workbench' }).click()
+await step('Report "See day" link zooms the workbench chart to that day', async () => {
+  const link = page.getByRole('button', { name: /^See day \d+$/ }).first()
+  if (!(await link.count())) {
+    // No finding with a day in this run: go back the normal way.
+    await page.getByRole('button', { name: 'Workbench' }).click()
+    await page.getByText(/^ACTION: /).first().waitFor()
+    return 'no dated finding in this run'
+  }
+  const day = Number((await link.innerText()).match(/\d+/)[0])
+  await link.click()
   await page.getByText(/^ACTION: /).first().waitFor()
+  const tickSel = page.locator('section[aria-label="Adoption chart"] svg text').filter({ hasText: /^D\d\d$/ })
+  await tickSel.first().waitFor({ timeout: 5000 })
+  const ticks = (await tickSel.allTextContents()).map((t) => t.trim())
+  const days = ticks.map((t) => Number(t.slice(1)))
+  assert(days.length && Math.min(...days) >= Math.max(0, day - 4) && Math.max(...days) <= Math.min(30, day + 4), `chart not zoomed to day ${day}: ticks ${ticks.join(' ')}`)
+  await page.getByRole('button', { name: 'Reset zoom' }).first().click()
+  return `zoomed to day ${day} (ticks ${ticks.join(' ')})`
 })
 
 await step('No console errors during the session', async () => {
-  const real = consoleErrors.filter((e) => !/favicon|Download the React DevTools/.test(e))
+  // 429s come from the server's own per-address rate limiter (RATE_LIMITS in server/handlers.ts)
+  // when the suite is re-run inside its 10-minute window; the app shows them as a message, not a crash.
+  const real = consoleErrors.filter((e) => !/favicon|Download the React DevTools|status of 429 \(Too Many Requests\)/.test(e))
   assert(real.length === 0, `${real.length} error(s): ${real.slice(0, 3).join(' | ')}`)
 })
 

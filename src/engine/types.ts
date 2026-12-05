@@ -38,6 +38,11 @@ export interface Brief {
   region?: string
   /** Structured answers that drive the model. Optional so older saved runs still load. */
   market?: MarketInputs
+  /**
+   * The founder's own pass marks for the real test, out of `PEOPLE` people. When missing,
+   * the plan suggests marks from the model's range. Frozen into the saved run at publish.
+   */
+  passRule?: { goAt: number; stopBelow: number }
 }
 
 export interface Shock {
@@ -46,6 +51,33 @@ export interface Shock {
   fromDay: number
   /** Log-odds adjustments applied from `fromDay` onward. */
   adjust: Partial<Record<Transition, number>>
+  /** How many days the change lasts. Missing means until the end of the run. */
+  days?: number
+  /** Apply the change to one segment only. Missing means everyone. */
+  segment?: Segment
+  /** Custom changes only: which word rules matched, in plain words, e.g. 'discount → pay +0.4'. */
+  rules?: string[]
+}
+
+/**
+ * Correction from the founder's own logged tests of this idea: one log-odds shift on the
+ * trial-to-use rate, fitted so the model's prediction moves by the observed/predicted factor.
+ */
+export interface Correction {
+  /** Log-odds added to the `adopt` transition. */
+  adoptShift: number
+  /** Median observed ÷ predicted across the tests, clamped to 0.25–1.5. */
+  factor: number
+  /** Number of measured tests behind the factor. */
+  tests: number
+}
+
+/** Smallest, median and largest per-seed value. A range of model variation, not a confidence interval. */
+export interface SeedRange {
+  n: number
+  min: number
+  median: number
+  max: number
 }
 
 /** Reduced, privacy-safe cohort priors produced in the browser from customer JSON. */
@@ -76,6 +108,8 @@ export interface RunConfig {
   market?: MarketInputs
   /** AI-assisted per-segment log-odds adjustments, bounded to ±1. Applied as fixed inputs so runs stay reproducible. */
   segmentAdjust?: SegmentAdjust
+  /** Correction fitted from the founder's logged tests. Missing means the hand-set rates. */
+  correction?: Correction
 }
 
 export type SegmentAdjust = Partial<Record<Segment, Partial<Record<Transition, number>>>>
@@ -122,6 +156,8 @@ export interface SingleRun {
   conversions: number[]
   churn: number[]
   womMoves: number[]
+  /** Per segment on the last day: profiles, active (using or paying) and active at the start. */
+  segments: Record<Segment, { n: number; active: number; initialActive: number }>
   profiles?: ProfileRecord[]
   events?: ContagionEvent[]
 }
@@ -153,8 +189,14 @@ export interface DriverImpact {
 
 export interface CohortRow {
   segment: Segment
+  /** Mean profiles per seed in this segment. */
   profiles: number
+  /** Median day-30 active share across seeds. */
   activeShare: number
+  /** Lowest and highest per-seed active share. */
+  low: number
+  high: number
+  /** Change in active share since day 0. */
   delta: number
 }
 
@@ -162,7 +204,8 @@ export interface EnsembleResult {
   config: Omit<RunConfig, 'priors'> & { hasPriors: boolean }
   series: DayPoint[]
   final: { p10: number; p50: number; p90: number; day7: number; slope: number }
-  branch?: { label: string; fromDay: number; finalP50: number; delta: number }
+  /** `pairs`: per-seed day-30 difference, branch minus base, on the same seeds. */
+  branch?: { label: string; fromDay: number; finalP50: number; delta: number; pairs: SeedRange }
   drivers: DriverImpact[]
   cohorts: CohortRow[]
   profiles: ProfileRecord[]
@@ -173,11 +216,25 @@ export interface EnsembleResult {
    * AI-Assisted runs only: the same setup with the AI adjustments removed.
    * Shown next to the AI result so the AI's share of the number is visible.
    */
-  baseline?: { p10: number; p50: number; p90: number; action: Verdict }
+  baseline?: { p10: number; p50: number; p90: number; action: Verdict; pairs: SeedRange }
+}
+
+/** Pass marks for the real test, frozen when a run is published. */
+export interface PassRule {
+  people: number
+  days: number
+  goAt: number
+  stopBelow: number
+  /** Who set the marks: the founder, or suggested from the model's range. */
+  source: 'founder' | 'model'
 }
 
 export interface OutcomeRecord {
   loggedAt: string
+  /** Measured counts go into the calibration ledger. Estimated ones are shown but not scored. */
+  quality?: 'measured' | 'estimated'
+  /** Grade against the run's frozen pass rule. */
+  grade?: 'GO' | 'FIX' | 'STOP'
   cohort: string
   offer: string
   price: string
@@ -188,6 +245,8 @@ export interface OutcomeRecord {
   brier: number
   logLoss: number
   covered: boolean
+  /** Optional four-question price survey from the same test: the acceptable range people stated. */
+  priceSurvey?: { responses: number; lower: number; upper: number }
 }
 
 export interface Citation {
@@ -218,6 +277,8 @@ export interface EvidenceFact {
   url: string
   title: string
   suggestion?: EvidenceSuggestion
+  /** Whether the fact makes the idea look more or less likely to work, as read by the model. */
+  stance?: 'supports' | 'contradicts' | 'neutral'
   status: 'pending' | 'accepted' | 'rejected'
   /** The input value before this fact was accepted, so it can be undone. */
   previous?: number | boolean | string | null
@@ -230,12 +291,8 @@ export interface MarketEvidence {
   facts: EvidenceFact[]
   /** Facts the model returned that failed the quote check. */
   dropped: number
-}
-
-export interface DecisionsAudit {
-  checkedAt: string
-  model: string
-  checks: Array<{ id: 'recommendation_fit' | 'input_coverage' | 'next_step_clarity' | 'overclaim_guard'; pass: boolean; note: string }>
+  /** Search results removed before the model saw them. */
+  filtered?: { restricted: number; offTopic: number; injection: number }
 }
 
 export interface SavedRun {
@@ -243,8 +300,15 @@ export interface SavedRun {
   createdAt: string
   brief: Brief
   result: EnsembleResult
+  /** Real test results for this prediction, oldest first. */
+  outcomes?: OutcomeRecord[]
+  /** Runs saved before multiple outcomes existed. Read through `outcomesOf`. */
   outcome?: OutcomeRecord
+  /** Pass marks frozen at publish, so they cannot be moved after the result is known. */
+  passRule?: PassRule
+  /** The run this one was derived from, e.g. by applying a correction. */
+  parentId?: string
+  /** Runs saved before citations were folded into market evidence. */
   citations?: Citation[]
-  audit?: DecisionsAudit
   evidence?: MarketEvidence
 }

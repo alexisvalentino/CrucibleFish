@@ -4,10 +4,11 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Slider } from '@/components/ui/slider'
-import { runEnsemble } from '@/engine/simulate'
-import { SHOCK_PRESETS, customShock } from '@/engine/shocks'
-import type { RunConfig, Shock } from '@/engine/types'
-import { cn, pct, signedPct } from '@/lib/utils'
+import { runEnsemble, signalOf } from '@/engine/simulate'
+import { SHOCK_PRESETS, customShock, isEmptyShock } from '@/engine/shocks'
+import { Segmented } from '@/components/segmented'
+import { SEGMENTS, type RunConfig, type Segment, type Shock } from '@/engine/types'
+import { cn, pct, signedPct, signedPts } from '@/lib/utils'
 
 export function BranchDialog({
   open,
@@ -25,21 +26,26 @@ export function BranchDialog({
   const [fromDay, setFromDay] = useState(initial?.fromDay ?? 12)
   const [preset, setPreset] = useState<string | undefined>(initial?.id ?? SHOCK_PRESETS[0].id)
   const [custom, setCustom] = useState(initial?.id === 'custom' ? initial.label : '')
+  const [days, setDays] = useState<number | undefined>(initial?.days)
+  const [segment, setSegment] = useState<Segment | 'all'>(initial?.segment ?? 'all')
 
   const shock: Shock | undefined = useMemo(() => {
-    if (custom.trim()) return customShock(custom, fromDay)
+    const scope = { days, segment: segment === 'all' ? undefined : segment }
+    if (custom.trim()) return { ...customShock(custom, fromDay), ...scope }
     const p = SHOCK_PRESETS.find((x) => x.id === preset)
-    return p ? { id: p.id, label: p.label, adjust: p.adjust, fromDay } : undefined
-  }, [preset, custom, fromDay])
+    return p ? { id: p.id, label: p.label, adjust: p.adjust, fromDay, ...scope } : undefined
+  }, [preset, custom, fromDay, days, segment])
+  const empty = isEmptyShock(shock)
 
   // Live preview: small, fast ensemble (3 seeds, no driver attribution needed beyond depth 5).
   const preview = useMemo(() => {
-    if (!open || !shock) return undefined
+    if (!open || !shock || empty) return undefined
     return runEnsemble({ ...baseConfig, seeds: 3, depth: 5, shock })
-  }, [open, shock, baseConfig])
+  }, [open, shock, empty, baseConfig])
 
   const data = preview?.series.map((p) => ({ day: p.day, base: p.p50, branch: p.branchP50 }))
   const delta = preview?.branch?.delta ?? 0
+  const sig = preview?.branch?.pairs ? signalOf(preview.branch.pairs) : undefined
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -93,6 +99,45 @@ export function BranchDialog({
               placeholder="Or describe a feature diff, e.g. “add referral invites”"
               className="h-8 border-tv-border text-[13px] shadow-none focus-visible:border-tv-blue focus-visible:ring-0"
             />
+            {custom.trim() && shock && (
+              <p className={cn('text-[11px]', empty ? 'text-tv-down' : 'text-tv-ink-3')}>
+                {empty
+                  ? 'Not modelled: no rule matches this change, so the simulation has nothing to apply. Try words like price, discount, onboarding, referral, ads or reviews.'
+                  : `Matched rules: ${shock.rules?.join('; ')}. These are fixed word rules, not a reading of your feature.`}
+              </p>
+            )}
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div className="grid gap-1">
+              <span className="text-[11px] font-medium text-tv-ink-2">How long it lasts</span>
+              <Segmented<string>
+                label="How long it lasts"
+                value={days === undefined ? 'end' : String(days)}
+                onChange={(v) => setDays(v === 'end' ? undefined : Number(v))}
+                className="w-full"
+                options={[
+                  { value: '7', label: '7 days' },
+                  { value: '14', label: '14 days' },
+                  { value: 'end', label: 'To day 30' },
+                ]}
+              />
+            </div>
+            <label className="grid gap-1">
+              <span className="text-[11px] font-medium text-tv-ink-2">Who it applies to</span>
+              <select
+                value={segment}
+                onChange={(e) => setSegment(e.target.value as Segment | 'all')}
+                className="h-[30px] rounded-md border border-tv-border bg-white px-2 text-[12px]"
+              >
+                <option value="all">Everyone</option>
+                {SEGMENTS.map((x) => (
+                  <option key={x} value={x}>
+                    {x} only
+                  </option>
+                ))}
+              </select>
+            </label>
           </div>
 
           <div className="rounded-md border border-tv-border">
@@ -110,6 +155,14 @@ export function BranchDialog({
                   D30 {signedPct(delta)}
                 </span>
               )}
+            </div>
+            {preview?.branch && (
+              <p className="border-b border-tv-border px-3 py-1 text-[11px] text-tv-ink-3">
+                Per seed {signedPts(preview.branch.pairs.min)} to {signedPts(preview.branch.pairs.max)} ({preview.branch.pairs.n} seeds in this preview).{' '}
+                {sig === 'noise' ? 'Within run-to-run noise: treat it as no real change.' : sig === 'mixed' ? 'Seeds disagree on direction, so the effect is not reliable.' : 'Every seed moved the same way.'}
+              </p>
+            )}
+            <div className="hidden">
             </div>
             <div className="h-40 px-1 py-2">
               {data && (
@@ -149,7 +202,7 @@ export function BranchDialog({
               <Button
                 size="sm"
                 className="bg-tv-blue hover:bg-tv-blue-hover"
-                disabled={!shock}
+                disabled={!shock || empty}
                 onClick={() => {
                   onApply(shock)
                   onOpenChange(false)

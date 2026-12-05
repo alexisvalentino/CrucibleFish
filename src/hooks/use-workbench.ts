@@ -1,16 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { defaultSensitivity } from '@/engine/drivers'
 import type { ReduceReport } from '@/engine/privacy'
-import type { Brief, Citation, DecisionsAudit, SegmentAdjust, DepthTier, EnsembleResult, MarketEvidence, OutcomeRecord, RunConfig, RunMode, SavedRun, Shock } from '@/engine/types'
-import { acceptFact, rejectFact, resetFact, type EvidenceInputs } from '@/engine/evidence'
+import type { Brief, Correction, SegmentAdjust, DepthTier, EnsembleResult, MarketEvidence, OutcomeRecord, RunConfig, RunMode, SavedRun, Shock } from '@/engine/types'
+import { acceptFact, acceptedFacts, rejectFact, resetFact, type EvidenceInputs } from '@/engine/evidence'
 import type { WorkerRequest, WorkerResponse } from '@/engine/worker'
 import { BASE_SEED, DEFAULT_MARKET, type MarketInputs } from '@/engine/market'
 import { candidatePrices, priceSweep, type PriceRow } from '@/engine/pricing'
-import { nextSteps } from '@/engine/next-steps'
+import { passRuleFor } from '@/engine/advice'
+import { correctionFactor, gradeOutcome, outcomesOf } from '@/engine/calibration'
+import { fitCorrection } from '@/engine/correction'
 import { isLocalQuestion, runContext } from '@/engine/run-context'
 import { askRunGuide } from '@/engine/run-guide'
-import { api, type ApiStatus } from '@/lib/api'
-import { newRunId, runStore } from '@/lib/run-store'
+import { api, type ApiStatus, type GuideAnswer } from '@/lib/api'
+import { backupOf, mergeRuns, newRunId, parseBackup, runStore } from '@/lib/run-store'
 
 export const SAMPLE_BRIEF: Brief = {
   ideaName: 'FixFinder',
@@ -35,17 +37,17 @@ export interface WorkbenchState {
   sensitivity: Record<string, number>
   grounding?: ReduceReport
   shock?: Shock
+  /** Applied correction from the founder's logged tests of this idea. */
+  correction?: Correction
   result?: EnsembleResult
   running: boolean
   progress: number
   error?: string
   savedRuns: SavedRun[]
   activeRunId?: string
-  citations: Citation[]
   /** Quoted market facts from the web. They change inputs only when the founder accepts one. */
   evidence?: MarketEvidence
   aiReview?: { segmentAdjust: SegmentAdjust; rationale: Record<string, string>; calls: number }
-  audit?: DecisionsAudit
   apiStatus?: ApiStatus & { offline?: boolean }
   busy?: Busy
   apiError?: string
@@ -55,6 +57,8 @@ export interface WorkbenchState {
   guideUsed: number
   /** Last price check, with the market inputs it was run for. */
   priceCheck?: { rows: PriceRow[]; market: MarketInputs }
+  /** Fields filled from the founder's website, so the form can say where they came from. */
+  autofilled?: { url: string; fields: string[]; injectionWarning: boolean }
 }
 
 export interface GuideTurn {
@@ -62,16 +66,20 @@ export interface GuideTurn {
   a: string
   /** 'ai' = model answer, 'local' = exact lookup from run data, 'error' = not answered. */
   source: 'ai' | 'local' | 'error'
+  /** AI answers: the run data cited, checked on the server. */
+  refs?: GuideAnswer['refs']
+  /** AI answers: numbers not found in this run's data. */
+  unmatched?: string[]
   /** Results changed after this answer, so it may describe an earlier run. */
   stale?: boolean
 }
 
-type Busy = 'ai' | 'research' | 'evidence' | 'audit' | 'guide'
+type Busy = 'ai' | 'evidence' | 'guide' | 'autofill'
 
 /** The simulation config for the current workbench state. */
 function configFrom(cur: WorkbenchState): RunConfig {
   return {
-    // AI mode without fetched adjustments falls back to rules until "Fetch AI review" runs.
+    // AI mode without fetched adjustments falls back to rules until the AI review runs.
     segmentAdjust: cur.mode === 'ai' ? cur.aiReview?.segmentAdjust : undefined,
     mode: cur.mode,
     depth: cur.depth,
@@ -84,6 +92,7 @@ function configFrom(cur: WorkbenchState): RunConfig {
     priors: cur.mode === 'customer_data' ? cur.grounding?.priors : undefined,
     shock: cur.shock,
     market: cur.brief.market ?? DEFAULT_MARKET,
+    correction: cur.correction,
   }
 }
 
@@ -98,7 +107,6 @@ export function useWorkbench() {
     running: false,
     progress: 0,
     savedRuns: [],
-    citations: [],
     guideThread: [],
     guideUsed: 0,
   })
@@ -174,6 +182,13 @@ export function useWorkbench() {
     [run],
   )
 
+  const refreshRuns = async () => {
+    const savedRuns = await runStore.list()
+    setS((p) => ({ ...p, savedRuns }))
+    return savedRuns
+  }
+
+  /** Publish the current result. The pass rule is frozen here so it cannot move after a test. */
   const save = useCallback(async () => {
     const cur = stateRef.current
     if (!cur.result) return
@@ -184,9 +199,9 @@ export function useWorkbench() {
       createdAt: prev?.createdAt ?? new Date().toISOString(),
       brief: cur.brief,
       result: cur.result,
-      outcome: cur.savedRuns.find((r) => r.id === cur.activeRunId)?.outcome,
-      audit: cur.savedRuns.find((r) => r.id === cur.activeRunId)?.audit,
-      citations: cur.citations,
+      outcomes: prev ? outcomesOf(prev) : [],
+      passRule: prev?.passRule ?? passRuleFor(cur.brief, cur.result),
+      parentId: prev?.parentId,
       evidence: cur.evidence,
     }
     await runStore.save(rec)
@@ -195,29 +210,25 @@ export function useWorkbench() {
     return rec
   }, [])
 
-  const load = useCallback(
-    (r: SavedRun) => {
-      const c = r.result.config
-      setS((p) => ({
-        ...p,
-        brief: r.brief,
-        mode: c.mode,
-        depth: c.depth,
-        seeds: c.seeds,
-        profiles: c.profiles,
-        sensitivity: c.sensitivity,
-        shock: c.shock,
-        result: r.result,
-        citations: r.citations ?? [],
-        evidence: r.evidence,
-        audit: r.audit,
-        activeRunId: r.id,
-        guideThread: [],
-        guideUsed: 0,
-      }))
-    },
-    [],
-  )
+  const load = useCallback((r: SavedRun) => {
+    const c = r.result.config
+    setS((p) => ({
+      ...p,
+      brief: r.brief,
+      mode: c.mode,
+      depth: c.depth,
+      seeds: c.seeds,
+      profiles: c.profiles,
+      sensitivity: c.sensitivity,
+      shock: c.shock,
+      correction: c.correction,
+      result: r.result,
+      evidence: r.evidence,
+      activeRunId: r.id,
+      guideThread: [],
+      guideUsed: 0,
+    }))
+  }, [])
 
   const newIdea = useCallback(() => {
     reqId.current++
@@ -226,20 +237,20 @@ export function useWorkbench() {
       brief: { ideaName: '', targetUsers: '', coreOffer: '', currentWorkaround: '' },
       sensitivity: defaultSensitivity(),
       shock: undefined,
+      correction: undefined,
       grounding: undefined,
-      citations: [],
       evidence: undefined,
-      mode: 'rule',
+      // AI review is the default whenever the server has a key; the baseline is shown next to it.
+      mode: p.apiStatus?.ai ? 'ai' : 'rule',
       result: undefined,
       activeRunId: undefined,
       running: false,
       aiReview: undefined,
-      audit: undefined,
+      autofilled: undefined,
       guideThread: [],
       guideUsed: 0,
     }))
   }, [])
-
   /* ------------------------------------------------------------- server calls */
 
   const withBusy = async <T,>(key: Busy, fn: () => Promise<T>) => {
@@ -253,38 +264,43 @@ export function useWorkbench() {
     }
   }
 
+  /**
+   * `auto` is the review started on page load. If the founder picks another mode while it is
+   * in flight, the review is kept for later but does not switch the mode back.
+   */
+  const fetchAiReview = useCallback(
+    (maxCalls = 4, auto = false) =>
+      withBusy('ai', async () => {
+        const cur = stateRef.current
+        const facts = acceptedFacts(cur.evidence).map((f) => ({ claim: f.claim, quote: f.quote }))
+        const out = await api.aiAssist(cur.brief, cur.depth, maxCalls, facts)
+        const aiReview = { segmentAdjust: out.segmentAdjust, rationale: out.rationale, calls: out.calls }
+        if (auto && stateRef.current.mode !== 'ai') return setS((p) => ({ ...p, aiReview }))
+        run({ mode: 'ai', aiReview, profiles: Math.min(stateRef.current.profiles, 100) })
+      }),
+    [run],
+  )
+
   const refreshStatus = useCallback(async () => {
     try {
       const apiStatus = await api.status()
       setS((p) => ({ ...p, apiStatus }))
+      return apiStatus
     } catch {
       setS((p) => ({ ...p, apiStatus: { ai: false, firecrawl: false, tokenRequired: false, aiCallCap: 100, guideCap: 0, offline: true } }))
     }
   }, [])
   useEffect(() => {
-    void refreshStatus()
-  }, [refreshStatus])
-
-  const fetchAiReview = useCallback(
-    (maxCalls = 4) =>
-      withBusy('ai', async () => {
-        const cur = stateRef.current
-        const out = await api.aiAssist(cur.brief, cur.depth, maxCalls, cur.citations)
-        const aiReview = { segmentAdjust: out.segmentAdjust, rationale: out.rationale, calls: out.calls }
-        run({ mode: 'ai', aiReview, profiles: Math.min(cur.profiles, 100) })
-      }),
-    [run],
-  )
-
-  const fetchCitations = useCallback(
-    () =>
-      withBusy('research', async () => {
-        const out = await api.research(stateRef.current.brief, 8)
-        setS((p) => ({ ...p, citations: out.citations }))
-        run({ citations: out.citations })
-      }),
-    [run],
-  )
+    // AI-Assisted is the default when the server has a key: the sample opens with a reviewed run
+    // and the rules-only baseline beside it. Without a key, or if the review fails, the baseline stays.
+    void refreshStatus().then((st) => {
+      const cur = stateRef.current
+      if (st?.ai && cur.mode === 'rule' && !cur.activeRunId) {
+        setS((p) => ({ ...p, mode: 'ai' }))
+        void fetchAiReview(4, true)
+      }
+    })
+  }, [refreshStatus, fetchAiReview])
 
   const fetchEvidence = useCallback(
     (readPages: boolean) =>
@@ -292,6 +308,35 @@ export function useWorkbench() {
         const evidence = await api.evidence(stateRef.current.brief, readPages)
         // New facts start as pending, so the current result stays valid until one is accepted.
         setS((p) => ({ ...p, evidence }))
+      }),
+    [],
+  )
+
+  /** Fill empty brief fields from the founder's own page. Fields already typed are never replaced. */
+  const autofill = useCallback(
+    (url: string) =>
+      withBusy('autofill', async () => {
+        const out = await api.autofill(url)
+        const cur = stateRef.current
+        const b = { ...cur.brief, websiteUrl: out.url }
+        const filled: string[] = []
+        for (const [k, v] of Object.entries(out.fields) as Array<[keyof typeof out.fields, string | undefined]>) {
+          if (v && !String(b[k] ?? '').trim()) {
+            b[k] = v
+            filled.push(k)
+          }
+        }
+        const m = { ...(b.market ?? DEFAULT_MARKET) }
+        if (out.market.buyer && !cur.brief.market) {
+          m.buyer = out.market.buyer
+          filled.push('buyer')
+        }
+        if (out.market.pricePerMonth && out.market.pricePerMonth > 0 && (!cur.brief.market || cur.brief.market.pricePerMonth === DEFAULT_MARKET.pricePerMonth)) {
+          m.pricePerMonth = out.market.pricePerMonth
+          filled.push('pricePerMonth')
+        }
+        b.market = m
+        setS((p) => ({ ...p, brief: b, autofilled: { url: out.url, fields: filled, injectionWarning: out.injectionWarning } }))
       }),
     [],
   )
@@ -312,46 +357,50 @@ export function useWorkbench() {
     [run],
   )
 
-  const runAudit = useCallback(
-    () =>
-      withBusy('audit', async () => {
-        const cur = stateRef.current
-        const r = cur.result
-        if (!r) return
-        const result = await api.audit({
-          brief: cur.brief,
-          verdict: r.verdict,
-          final: { p10: r.final.p10, p50: r.final.p50, p90: r.final.p90 },
-          drivers: r.drivers.map((d) => ({ label: d.label, impact: d.impact })),
-          nextSteps: nextSteps(cur.brief, r),
-          hasPriors: r.config.hasPriors,
-          citationCount: cur.citations.length,
-        })
-        setS((p) => ({ ...p, audit: result }))
-        if (cur.activeRunId) {
-          const rec = cur.savedRuns.find((x) => x.id === cur.activeRunId)
-          if (rec) {
-            await runStore.save({ ...rec, audit: result })
-            const savedRuns = await runStore.list()
-            setS((p) => ({ ...p, savedRuns }))
-          }
-        }
-      }),
-    [],
-  )
-
+  /** Add one real result. Earlier results stay; each is graded against the frozen pass rule. */
   const logOutcome = useCallback(
     async (outcome: OutcomeRecord) => {
       const cur = stateRef.current
       // Score the published record as it was saved. Only publish now if nothing is published yet.
       const rec = cur.savedRuns.find((r) => r.id === cur.activeRunId) ?? (await save())
       if (!rec) return
-      await runStore.save({ ...rec, outcome })
-      const savedRuns = await runStore.list()
-      setS((p) => ({ ...p, savedRuns }))
+      const rule = rec.passRule ?? passRuleFor(rec.brief, rec.result)
+      const graded: OutcomeRecord = { ...outcome, grade: gradeOutcome(rule, outcome.converted, outcome.exposed) }
+      await runStore.save({ ...rec, passRule: rule, outcomes: [...outcomesOf(rec), graded], outcome: undefined })
+      await refreshRuns()
     },
     [save],
   )
+
+  /** Remove one logged result, for example one entered by mistake. */
+  const removeOutcome = useCallback(async (runId: string, loggedAt: string) => {
+    const rec = stateRef.current.savedRuns.find((r) => r.id === runId)
+    if (!rec) return
+    await runStore.save({ ...rec, outcomes: outcomesOf(rec).filter((o) => o.loggedAt !== loggedAt), outcome: undefined })
+    await refreshRuns()
+  }, [])
+
+  /**
+   * Re-run with a correction fitted from this idea's measured tests. The published prediction
+   * is not changed; the corrected result is a new, unpublished run that remembers its parent.
+   */
+  const applyCorrection = useCallback(() => {
+    const cur = stateRef.current
+    const f = correctionFactor(cur.savedRuns, cur.brief.ideaName)
+    if (!f) return
+    const correction = fitCorrection({ ...configFrom(cur), correction: undefined }, f.factor, f.tests)
+    run({ correction })
+  }, [run])
+
+  const exportBackup = useCallback(() => backupOf(stateRef.current.savedRuns), [])
+  const importBackup = useCallback(async (text: string) => {
+    const incoming = parseBackup(text)
+    const { runs, added, updated } = mergeRuns(stateRef.current.savedRuns, incoming)
+    await runStore.replaceAll(runs)
+    await refreshRuns()
+    return { added, updated }
+  }, [])
+
 
   /**
    * Run Guide: profile questions and everything when AI is unavailable are answered locally
@@ -371,10 +420,10 @@ export function useWorkbench() {
     }
     setS((p) => ({ ...p, busy: 'guide', apiError: undefined }))
     try {
-      const outcome = cur.savedRuns.find((x) => x.id === cur.activeRunId)?.outcome
+      const rec = cur.savedRuns.find((x) => x.id === cur.activeRunId)
       const history = cur.guideThread.filter((t) => t.source === 'ai' && !t.stale).map(({ q, a }) => ({ q, a }))
-      const out = await api.guide(q, history, cur.guideUsed, runContext(cur.brief, r, cur.citations, outcome, cur.evidence))
-      setS((p) => ({ ...p, guideUsed: out.used, guideThread: [...p.guideThread, { q, a: out.answer, source: 'ai' as const }].slice(-GUIDE_THREAD_MAX) }))
+      const out = await api.guide(q, history, cur.guideUsed, runContext(cur.brief, r, rec ? outcomesOf(rec) : [], cur.evidence))
+      setS((p) => ({ ...p, guideUsed: out.used, guideThread: [...p.guideThread, { q, a: out.answer, source: 'ai' as const, refs: out.refs, unmatched: out.unmatched }].slice(-GUIDE_THREAD_MAX) }))
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e)
       // Count a refused question as used up, so the counter matches what the server enforces.
@@ -385,7 +434,10 @@ export function useWorkbench() {
     }
   }, [])
 
-  return { s, set, run, setSensitivity, save, load, newIdea, logOutcome, fetchAiReview, fetchCitations, fetchEvidence, decideFact, runAudit, refreshStatus, askGuide, checkPrices }
+  return {
+    s, set, run, setSensitivity, save, load, newIdea, logOutcome, removeOutcome, applyCorrection,
+    exportBackup, importBackup, fetchAiReview, fetchEvidence, autofill, decideFact, refreshStatus, askGuide, checkPrices,
+  }
 }
 
 export type Workbench = ReturnType<typeof useWorkbench>

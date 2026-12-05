@@ -1,0 +1,89 @@
+{
+  "schemaVersion": 1,
+  "frozenAt": "2026-12-05T15:48:21.487Z",
+  "engine": {
+    "seeds": 5,
+    "profiles": 100,
+    "depth": 10,
+    "days": 30,
+    "baseSeed": 20261204,
+    "verdictRules": {
+      "prototypeP50": 0.25,
+      "wideBand": 0.16,
+      "trimP50": 0.1,
+      "climbingSlope": 0.004
+    }
+  },
+  "predictions": [
+    {
+      "caseId": "grab_mytaksi",
+      "action": "PROTOTYPE",
+      "p10": 0.252,
+      "p50": 0.3,
+      "p90": 0.378
+    },
+    {
+      "caseId": "carousell",
+      "action": "WAIT BEFORE PIVOT",
+      "p10": 0.16,
+      "p50": 0.2,
+      "p90": 0.256
+    },
+    {
+      "caseId": "redmart",
+      "action": "PROTOTYPE",
+      "p10": 0.252,
+      "p50": 0.3,
+      "p90": 0.378
+    },
+    {
+      "caseId": "shopee",
+      "action": "WAIT BEFORE PIVOT",
+      "p10": 0.16,
+      "p50": 0.2,
+      "p90": 0.256
+    },
+    {
+      "caseId": "viu_my",
+      "action": "PROTOTYPE",
+      "p10": 0.28600000000000003,
+      "p50": 0.34,
+      "p90": 0.35
+    },
+    {
+      "caseId": "honestbee",
+      "action": "PROTOTYPE",
+      "p10": 0.252,
+      "p50": 0.3,
+      "p90": 0.378
+    },
+    {
+      "caseId": "qlapa",
+      "action": "WAIT BEFORE PIVOT",
+      "p10": 0.16,
+      "p50": 0.2,
+      "p90": 0.256
+    },
+    {
+      "caseId": "razer_pay",
+      "action": "WAIT BEFORE PIVOT",
+      "p10": 0.166,
+      "p50": 0.23,
+      "p90": 0.264
+    },
+    {
+      "caseId": "zipster",
+      "action": "PROTOTYPE",
+      "p10": 0.40399999999999997,
+      "p50": 0.47,
+      "p90": 0.512
+    },
+    {
+      "caseId": "hooq_ph",
+      "action": "PROTOTYPE",
+      "p10": 0.28600000000000003,
+      "p50": 0.34,
+      "p90": 0.35
+    }
+  ]
+}

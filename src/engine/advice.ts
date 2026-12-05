@@ -1,5 +1,5 @@
 import { referencePrice, DEFAULT_MARKET } from './market'
-import type { Brief, EnsembleResult, Verdict } from './types'
+import type { Brief, EnsembleResult, PassRule, Verdict } from './types'
 
 /**
  * Plain-language reading of a run for non-technical founders: what the result means,
@@ -145,6 +145,10 @@ export interface Plan {
     goAt: number
     /** Stop or rethink if fewer than this many. */
     stopBelow: number
+    /** Whether the marks are the founder's own or suggested from the model. */
+    source: PassRule['source']
+    /** The model's suggested marks, shown next to the founder's for comparison. */
+    model: { goAt: number; stopBelow: number }
     go: string
     /** Empty when the model's low and middle cases round to the same count. */
     middle?: string
@@ -154,8 +158,29 @@ export interface Plan {
   priceNote?: string
 }
 
-const PEOPLE = 40
-const DAYS = 14
+export const PEOPLE = 40
+export const DAYS = 14
+
+/**
+ * Suggested pass marks from the same number Log outcome scores against:
+ * share of reached people who are active or paying on the test's last day.
+ */
+export function modelPassRule(r: EnsembleResult) {
+  const day = r.series[Math.min(DAYS, r.series.length - 1)]
+  const band = day.reached ?? day
+  const goAt = Math.max(1, Math.round(band.p50 * PEOPLE))
+  const stopBelow = Math.max(1, Math.min(goAt, Math.floor(band.p10 * PEOPLE)))
+  return { goAt, stopBelow }
+}
+
+export const validPassRule = (p: { goAt: number; stopBelow: number }) =>
+  Number.isInteger(p.goAt) && Number.isInteger(p.stopBelow) && p.goAt >= 1 && p.goAt <= PEOPLE && p.stopBelow >= 0 && p.stopBelow <= p.goAt
+
+/** The pass rule to freeze into a published run. */
+export function passRuleFor(brief: Brief, r: EnsembleResult): PassRule {
+  const own = brief.passRule && validPassRule(brief.passRule) ? brief.passRule : undefined
+  return { people: PEOPLE, days: DAYS, ...(own ?? modelPassRule(r)), source: own ? 'founder' : 'model' }
+}
 
 export function plan(brief: Brief, r: EnsembleResult): Plan {
   const v = VERDICT_PLAIN[r.verdict.action]
@@ -171,12 +196,10 @@ export function plan(brief: Brief, r: EnsembleResult): Plan {
     .slice(0, 2)
     .map((d) => ({ label: d.label, points: d.impact * 100, text: text(d.id, d.label).hurts, fix: text(d.id, d.label).fix }))
 
-  // Pass marks come from the same number Log outcome scores against:
-  // share of reached people who are active or paying on the test's last day.
-  const day = r.series[Math.min(DAYS, r.series.length - 1)]
-  const band = day.reached ?? day
-  const goAt = Math.max(1, Math.round(band.p50 * PEOPLE))
-  const stopBelow = Math.max(1, Math.min(goAt, Math.floor(band.p10 * PEOPLE)))
+  const model = modelPassRule(r)
+  const own = brief.passRule && validPassRule(brief.passRule) ? brief.passRule : undefined
+  const { goAt, stopBelow } = own ?? model
+  const source: PassRule['source'] = own ? 'founder' : 'model'
 
   const who = brief.targetUsers.trim() || 'your target users'
   const today = brief.currentWorkaround.trim() || 'their current option'
@@ -210,12 +233,20 @@ export function plan(brief: Brief, r: EnsembleResult): Plan {
       steps,
       goAt,
       stopBelow,
-      go: `${goAt} or more of ${PEOPLE}: at or above the model's middle case. Build the smallest real version and charge for it.`,
+      source,
+      model,
+      go:
+        source === 'founder'
+          ? `${goAt} or more of ${PEOPLE}: your own pass mark. Build the smallest real version and charge for it.`
+          : `${goAt} or more of ${PEOPLE}: at or above the model's middle case. Build the smallest real version and charge for it.`,
       middle:
         goAt - 1 >= stopBelow
-          ? `${stopBelow === goAt - 1 ? stopBelow : `${stopBelow} to ${goAt - 1}`}: inside the model's range but below its middle case. Fix ${worst ? worst.label.toLowerCase() : 'the biggest blocker'} and run the test again.`
+          ? `${stopBelow === goAt - 1 ? stopBelow : `${stopBelow} to ${goAt - 1}`}: ${source === 'founder' ? 'between your marks' : "inside the model's range but below its middle case"}. Fix ${worst ? worst.label.toLowerCase() : 'the biggest blocker'} and run the test again.`
           : undefined,
-      stop: `Fewer than ${stopBelow}: worse than the model’s low case. Change who it’s for, the offer or the price before going further.`,
+      stop:
+        source === 'founder'
+          ? `Fewer than ${stopBelow}: below your stop mark. Change who it’s for, the offer or the price before going further.`
+          : `Fewer than ${stopBelow}: worse than the model’s low case. Change who it’s for, the offer or the price before going further.`,
     },
     priceNote,
   }

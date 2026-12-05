@@ -1,0 +1,103 @@
+{
+  "scoredAt": "2026-12-05T18:16:30.830Z",
+  "predictionsFrozenAt": "2026-12-05T15:48:21.487Z",
+  "n": 10,
+  "committed": 6,
+  "coverage": 0.6,
+  "hits": 3,
+  "accuracy": 0.5,
+  "baseline": {
+    "direction": "positive",
+    "accuracy": 0.5,
+    "note": "Always predict the majority direction of the outcome set."
+  },
+  "rank": {
+    "meanP50Positive": 0.268,
+    "meanP50Negative": 0.308,
+    "pairs": 25,
+    "auc": 0.38
+  },
+  "rows": [
+    {
+      "caseId": "grab_mytaksi",
+      "action": "PROTOTYPE",
+      "call": "positive",
+      "outcome": "positive",
+      "p50": 0.3,
+      "hit": true
+    },
+    {
+      "caseId": "carousell",
+      "action": "WAIT BEFORE PIVOT",
+      "call": "abstain",
+      "outcome": "positive",
+      "p50": 0.2,
+      "hit": null
+    },
+    {
+      "caseId": "redmart",
+      "action": "PROTOTYPE",
+      "call": "positive",
+      "outcome": "positive",
+      "p50": 0.3,
+      "hit": true
+    },
+    {
+      "caseId": "shopee",
+      "action": "WAIT BEFORE PIVOT",
+      "call": "abstain",
+      "outcome": "positive",
+      "p50": 0.2,
+      "hit": null
+    },
+    {
+      "caseId": "honestbee",
+      "action": "PROTOTYPE",
+      "call": "positive",
+      "outcome": "negative",
+      "p50": 0.3,
+      "hit": false
+    },
+    {
+      "caseId": "qlapa",
+      "action": "WAIT BEFORE PIVOT",
+      "call": "abstain",
+      "outcome": "negative",
+      "p50": 0.2,
+      "hit": null
+    },
+    {
+      "caseId": "razer_pay",
+      "action": "WAIT BEFORE PIVOT",
+      "call": "abstain",
+      "outcome": "negative",
+      "p50": 0.23,
+      "hit": null
+    },
+    {
+      "caseId": "zipster",
+      "action": "PROTOTYPE",
+      "call": "positive",
+      "outcome": "negative",
+      "p50": 0.47,
+      "hit": false
+    },
+    {
+      "caseId": "hooq_ph",
+      "action": "PROTOTYPE",
+      "call": "positive",
+      "outcome": "negative",
+      "p50": 0.34,
+      "hit": false
+    },
+    {
+      "caseId": "viu_my",
+      "action": "PROTOTYPE",
+      "call": "positive",
+      "outcome": "positive",
+      "p50": 0.34,
+      "hit": true
+    }
+  ],
+  "summary": "6 of 10 cases got a directional call (coverage 60%). 3 of 6 committed calls were right (50%). Always predicting \"positive\" scores 50% on this set. Ranking by median active share puts the positive case higher in 38% of positive/negative pairs (50% is chance)."
+}

@@ -31,20 +31,25 @@ export const REFERENCE_PRICE: Record<Buyer, number> = { consumer: 10, smb: 50, e
 
 type Offsets = Partial<Record<Transition, number>>
 
-const FREQUENCY: Record<Frequency, Offsets> = {
+export const FREQUENCY: Record<Frequency, Offsets> = {
   daily: { try: 0.3, adopt: 0.3, lapse: -0.4 },
   weekly: {},
   monthly: { try: -0.3, adopt: -0.3, lapse: 0.4 },
   rarely: { try: -0.8, adopt: -0.7, lapse: 0.9, pay: -0.5 },
 }
 
-const BUYER: Record<Buyer, Offsets> = {
+export const BUYER: Record<Buyer, Offsets> = {
   consumer: {},
   smb: { aware: -0.2, churn: -0.2 },
   // Longer buying cycles: fewer starts inside 30 days, but stickier once in.
   enterprise: { aware: -0.5, try: -0.6, churn: -0.5 },
   developer: { pay: -0.5 },
 }
+
+export const TRUST_RISK: Offsets = { try: -0.5, dropTrial: 0.3 }
+export const FREE: Offsets = { try: 0.4, pay: -4 }
+/** Log-odds per doubling of price over the reference, with floors and ceilings. */
+export const PRICE_RULE = { payPerDoubling: -0.6, payMin: -2.5, payMax: 0.6, tryPerDoubling: -0.3, tryMin: -1.5, tryMax: 0.3 } as const
 
 /**
  * Log-odds offsets per transition from the structured market inputs.
@@ -57,14 +62,15 @@ export function marketOffsets(m: MarketInputs): Offsets {
   }
   add(FREQUENCY[m.frequency])
   add(BUYER[m.buyer])
-  if (m.trustRisk) add({ try: -0.5, dropTrial: 0.3 })
+  if (m.trustRisk) add(TRUST_RISK)
   if (m.pricePerMonth <= 0) {
     // Free: easier to start, and nobody moves to paying.
-    add({ try: 0.4, pay: -4 })
+    add(FREE)
   } else {
     // Each doubling above the reference price costs log-odds; below it helps a little.
     const r = Math.log2(m.pricePerMonth / referencePrice(m))
-    add({ pay: Math.max(-2.5, Math.min(0.6, -0.6 * r)), try: Math.max(-1.5, Math.min(0.3, -0.3 * r)) })
+    const P = PRICE_RULE
+    add({ pay: Math.max(P.payMin, Math.min(P.payMax, P.payPerDoubling * r)), try: Math.max(P.tryMin, Math.min(P.tryMax, P.tryPerDoubling * r)) })
   }
   for (const t of Object.keys(out) as Transition[]) out[t] = Math.max(-4, Math.min(1.5, out[t]!))
   return out

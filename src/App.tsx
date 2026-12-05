@@ -1,17 +1,6 @@
-import { lazy, Suspense, useMemo, useState } from 'react'
-import {
-  Check,
-  ChevronDown,
-  Crosshair,
-  FileDown,
-  GitBranch,
-  Loader2,
-  Maximize,
-  Network,
-  Plus,
-  Ruler,
-  TrendingUp,
-} from 'lucide-react'
+import { Suspense, useEffect, useMemo, useState } from 'react'
+import { lazy } from 'react'
+import { Check, ChevronDown, Crosshair, FileDown, GitBranch, Loader2, Maximize, Network, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { AdoptionChart, type ChartTool } from '@/components/charts/adoption-chart'
@@ -22,12 +11,15 @@ import { DriverImpact } from '@/components/driver-impact'
 const ReportView = lazy(() => import('@/components/report-view').then((m) => ({ default: m.ReportView })))
 const BranchDialog = lazy(() => import('@/components/branch-dialog').then((m) => ({ default: m.BranchDialog })))
 const OutcomeDialog = lazy(() => import('@/components/outcome-dialog').then((m) => ({ default: m.OutcomeDialog })))
+const CommandPalette = lazy(() => import('@/components/command-palette').then((m) => ({ default: m.CommandPalette })))
 import { SidePanel } from '@/components/side-panel'
 import { Logo } from '@/components/logo'
 import { DEPTH_LABEL, defaultSensitivity } from '@/engine/drivers'
 import { BASE_SEED, DEFAULT_MARKET } from '@/engine/market'
-import type { RunConfig } from '@/engine/types'
+import type { RunConfig, SeedRange } from '@/engine/types'
 import { useWorkbench } from '@/hooks/use-workbench'
+import { signalOf } from '@/engine/simulate'
+import { outcomesOf } from '@/engine/calibration'
 import { cn, pct, signedPct, signedPts } from '@/lib/utils'
 
 export default function App() {
@@ -36,7 +28,6 @@ export default function App() {
   const [view, setView] = useState<'workbench' | 'report'>('workbench')
   const [tab, setTab] = useState('idea')
   const [window, setWindow] = useState(30)
-  const [showBands, setShowBands] = useState(true)
   const [showBranch, setShowBranch] = useState(true)
   const [branchOpen, setBranchOpen] = useState(false)
   const [outcomeOpen, setOutcomeOpen] = useState(false)
@@ -44,6 +35,18 @@ export default function App() {
   const [leftPane, setLeftPane] = useState<'flow' | 'states'>('flow')
   const [rightPane, setRightPane] = useState<'bars' | 'dag'>('bars')
   const [tool, setTool] = useState<ChartTool>('crosshair')
+  const [paletteOpen, setPaletteOpen] = useState(false)
+  // Ctrl+K / Cmd+K opens the command palette.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        setPaletteOpen((o) => !o)
+      }
+    }
+    globalThis.addEventListener('keydown', onKey)
+    return () => globalThis.removeEventListener('keydown', onKey)
+  }, [])
   const [zoom, setZoom] = useState<[number, number]>()
   const [forkDay, setForkDay] = useState<number>()
   /** Below 1024px only one of results or the side panel shows at a time. */
@@ -92,18 +95,6 @@ export default function App() {
         </button>
       ))}
       <Divider />
-      <ToggleChip on={showBands} onClick={() => setShowBands((v) => !v)}>
-        Spline + Bands
-      </ToggleChip>
-      <ToggleChip
-        on={tab === 'watch'}
-        onClick={() => {
-          setTab('watch')
-          setPane('panel')
-        }}
-      >
-        Causal Overlay
-      </ToggleChip>
       <ToggleChip on={showBranch && !!s.shock} onClick={() => (s.shock ? setShowBranch((v) => !v) : setBranchOpen(true))}>
         Compare Branch
       </ToggleChip>
@@ -113,10 +104,8 @@ export default function App() {
   const tools = (side: 'right' | 'bottom') => (
     <>
       <Tool side={side} icon={Crosshair} label="Crosshair inspect · drag to zoom" active={tool === 'crosshair'} onClick={() => setTool('crosshair')} />
-      <Tool side={side} icon={TrendingUp} label="Trendline / regression fit" active={tool === 'trend'} onClick={() => setTool('trend')} />
-      <Tool side={side} icon={GitBranch} label="Day-N shock fork · click a day" active={tool === 'fork'} onClick={() => setTool('fork')} />
+      <Tool side={side} icon={GitBranch} label="Branch from a day · click a day" active={tool === 'fork'} onClick={() => setTool('fork')} />
       <Tool side={side} icon={Network} label="Causal driver graph" active={rightPane === 'dag'} onClick={() => setRightPane((p) => (p === 'dag' ? 'bars' : 'dag'))} />
-      <Tool side={side} icon={Ruler} label="Ruler · click two days to measure Δ" active={tool === 'ruler'} onClick={() => setTool('ruler')} />
       <div className={side === 'right' ? 'my-1 h-px w-6 bg-tv-border' : 'mx-0.5 h-5 w-px bg-tv-border'} />
       <Tool
         side={side}
@@ -137,19 +126,20 @@ export default function App() {
         <ReportView
           brief={s.brief}
           result={r}
-          outcome={active?.outcome}
+          outcomes={active ? outcomesOf(active) : []}
+          passRule={active?.passRule}
           onBack={() => setView('workbench')}
           onLogOutcome={openOutcome}
-          citations={s.citations}
+          onSeeDay={(d) => {
+            setView('workbench')
+            setPane('results')
+            setWindow(30)
+            setZoom([Math.max(0, d - 4), Math.min(30, d + 4)])
+          }}
           evidence={s.evidence}
-          audit={s.audit}
-          auditAvailable={!!s.apiStatus?.ai}
-          auditBusy={s.busy === 'audit'}
-          auditError={s.apiError}
-          onAudit={() => void wb.runAudit()}
         />
         {outcomeOpen && (
-          <OutcomeDialog open={outcomeOpen} onOpenChange={setOutcomeOpen} result={r} savedRuns={s.savedRuns} onLog={wb.logOutcome} />
+          <OutcomeDialog open={outcomeOpen} onOpenChange={setOutcomeOpen} wb={wb} />
         )}
         </Suspense>
       </TooltipProvider>
@@ -211,7 +201,7 @@ export default function App() {
 
           <div className="ml-auto flex shrink-0 items-center gap-2">
             <span className="hidden whitespace-nowrap rounded border border-tv-border px-2 py-1 text-[11px] text-tv-ink-2 min-[1600px]:inline">
-              Research workbench • <span className="num">{s.profiles}</span> profiles × <span className="num">30D</span> • Scenario test only
+              Research workbench • Scenario test only • <kbd className="num">Ctrl K</kbd> commands
             </span>
             <Button
               variant="outline"
@@ -289,7 +279,7 @@ export default function App() {
               <div className="pointer-events-none absolute left-3 top-2 z-10 flex flex-wrap items-center gap-x-3 text-[11px] text-tv-ink-2">
                 <span className="font-semibold text-tv-ink">Active share (using + paying)</span>
                 <Legend color="bg-tv-blue" label="P50" />
-                {showBands && <Legend color="bg-tv-blue/20" label="P10–P90" box />}
+                <Legend color="bg-tv-blue/20" label="P10–P90" box />
                 {s.shock && showBranch && <Legend color="border-tv-indigo" label={`Branch D${s.shock.fromDay}`} dashed />}
               </div>
               {r ? (
@@ -298,7 +288,7 @@ export default function App() {
                     key={`${tool}-${window}`}
                     result={r}
                     window={window}
-                    showBands={showBands}
+                    showBands
                     showBranch={showBranch}
                     tool={tool}
                     zoom={zoom}
@@ -385,8 +375,27 @@ export default function App() {
             }}
           />
         )}
-        {outcomeOpen && (
-          <OutcomeDialog open={outcomeOpen} onOpenChange={setOutcomeOpen} result={r} savedRuns={s.savedRuns} onLog={wb.logOutcome} />
+        {outcomeOpen && <OutcomeDialog open={outcomeOpen} onOpenChange={setOutcomeOpen} wb={wb} />}
+        {paletteOpen && (
+          <CommandPalette
+            open={paletteOpen}
+            onOpenChange={setPaletteOpen}
+            commands={[
+              { id: 'run', label: 'Run simulation', hint: 'Re-run with the current inputs', run: () => wb.run() },
+              { id: 'new', label: 'New idea', run: () => (wb.newIdea(), setTab('idea')) },
+              { id: 'branch', label: 'Create branch', hint: 'Test one change from a day', disabled: r ? undefined : 'Run first', run: () => setBranchOpen(true) },
+              { id: 'prices', label: 'Check 7 prices', run: () => (wb.checkPrices(), setTab('idea'), setPane('panel')) },
+              { id: 'evidence', label: 'Find market evidence', disabled: s.apiStatus?.firecrawl && s.apiStatus.ai ? undefined : 'Needs server keys', run: () => void wb.fetchEvidence(false) },
+              { id: 'ai', label: 'Refresh AI review', disabled: s.apiStatus?.ai ? undefined : 'Needs OPENAI_API_KEY', run: () => void wb.fetchAiReview(4) },
+              { id: 'graph', label: 'Show causal driver graph', hint: 'Offer → drivers → awareness, trial, activation, paid, retention', disabled: r ? undefined : 'Run first', run: () => (setRightPane('dag'), setPane('results')) },
+      { id: 'assumptions', label: 'Show assumptions', hint: 'Every number and where it comes from', run: () => (setTab('assumptions'), setPane('panel')) },
+              { id: 'publish', label: s.activeRunId ? 'Log outcome' : 'Publish / Log outcome', disabled: r ? undefined : 'Run first', run: () => void openOutcome() },
+              { id: 'report', label: 'Open report / Export PDF', disabled: r ? undefined : 'Run first', run: () => setView('report') },
+              { id: 'guide', label: 'Ask Run Guide', run: () => (setTab('guide'), setPane('panel')) },
+              { id: 'watch', label: 'Open cohort watchlist', run: () => (setTab('watch'), setPane('panel')) },
+              ...[7, 14, 30].map((w) => ({ id: `w${w}`, label: `Show ${w} days`, run: () => (setWindow(w), setZoom(undefined)) })),
+            ]}
+          />
         )}
       </Suspense>
     </TooltipProvider>
@@ -399,7 +408,8 @@ function Readout({ wb }: { wb: ReturnType<typeof useWorkbench> }) {
   const { s } = wb
   const r = s.result
   const active = s.savedRuns.find((x) => x.id === s.activeRunId)
-  const brier = active?.outcome?.brier
+  const scored = active ? outcomesOf(active).filter((o) => (o.quality ?? 'measured') === 'measured') : []
+  const brier = scored.length ? scored.reduce((a, o) => a + o.brier, 0) / scored.length : undefined
   return (
     <div className="flex min-h-10 flex-wrap items-center gap-x-4 gap-y-1 border-b border-tv-border px-3 py-1.5 text-[12px]">
       {r ? (
@@ -414,14 +424,23 @@ function Readout({ wb }: { wb: ReturnType<typeof useWorkbench> }) {
               k="Baseline"
               v={pct(r.baseline.p50)}
               extra={`AI ${signedPts(r.final.p50 - r.baseline.p50)}`}
-              extraTitle={`Same setup without the AI review: ${pct(r.baseline.p50)}, ${r.baseline.action}. The AI review moves the result by this much.`}
+              extraTitle={`Same setup without the AI review: ${pct(r.baseline.p50)}, ${r.baseline.action}. ${pairText(r.baseline.pairs, 'The AI review')}`}
               up={r.final.p50 >= r.baseline.p50}
+              tag={r.baseline.pairs ? signalTag(r.baseline.pairs) : undefined}
             />
           )}
-          <Kv k="Drivers" v={`${r.config.depth} (${DEPTH_LABEL[r.config.depth]})`} />
-          <Kv k="Seeds" v={String(r.config.seeds)} />
-          {r.branch && <Kv k={`Branch D${r.branch.fromDay}`} v={signedPct(r.branch.delta)} up={r.branch.delta >= 0} color />}
-          <Kv k="Brier" v={brier !== undefined ? brier.toFixed(3) : 'Pending'} />
+          {r.branch && (
+            <Kv
+              k={`Branch D${r.branch.fromDay}`}
+              v={signedPct(r.branch.delta)}
+              up={r.branch.delta >= 0}
+              color
+              extraTitle={pairText(r.branch.pairs, 'The change')}
+              tag={r.branch.pairs ? signalTag(r.branch.pairs) : undefined}
+            />
+          )}
+          {r.config.correction && <Kv k="Corrected" v={`× ${r.config.correction.factor.toFixed(2)}`} extraTitle={`Fitted from ${r.config.correction.tests} of your measured tests.`} />}
+          <Kv k="Brier" v={brier !== undefined ? brier.toFixed(3) : 'Pending'} extraTitle={scored.length ? `Mean over ${scored.length} measured test${scored.length === 1 ? '' : 's'}` : 'Log a real outcome to score this prediction'} />
         </>
       ) : (
         <span className="text-tv-ink-3">No run yet</span>
@@ -436,16 +455,27 @@ function Readout({ wb }: { wb: ReturnType<typeof useWorkbench> }) {
   )
 }
 
-function Kv({ k, v, extra, extraTitle, up, color }: { k: string; v: string; extra?: string; extraTitle?: string; up?: boolean; color?: boolean }) {
+/** Plain words for a same-seed comparison, used in tooltips. */
+function pairText(p: SeedRange | undefined, what: string) {
+  if (!p) return ''
+  const sig = signalOf(p)
+  const range = `Per seed: ${signedPts(p.min)} to ${signedPts(p.max)} across ${p.n} seeds.`
+  if (sig === 'noise') return `${range} ${what} is within run-to-run noise, so treat it as no real change.`
+  if (sig === 'mixed') return `${range} Seeds disagree on direction, so the effect is not reliable.`
+  return `${range} Every seed moved the same way.`
+}
+function signalTag(p: SeedRange) {
+  const sig = signalOf(p)
+  return sig === 'consistent' ? undefined : sig === 'noise' ? 'no real change' : 'mixed'
+}
+
+function Kv({ k, v, extra, extraTitle, up, color, tag }: { k: string; v: string; extra?: string; extraTitle?: string; up?: boolean; color?: boolean; tag?: string }) {
   return (
-    <span className="flex items-baseline gap-1.5 whitespace-nowrap">
+    <span className="flex items-baseline gap-1.5 whitespace-nowrap" title={extraTitle}>
       <span className="text-tv-ink-3">{k}</span>
-      <span className={cn('num font-semibold', color ? (up ? 'text-tv-up' : 'text-tv-down') : 'text-tv-ink')}>{v}</span>
-      {extra && (
-        <span title={extraTitle} className={cn('num text-[11px]', up ? 'text-tv-up' : 'text-tv-down')}>
-          ({extra})
-        </span>
-      )}
+      <span className={cn('num font-semibold', tag ? 'text-tv-ink-2' : color ? (up ? 'text-tv-up' : 'text-tv-down') : 'text-tv-ink')}>{v}</span>
+      {extra && <span className={cn('num text-[11px]', tag ? 'text-tv-ink-3' : up ? 'text-tv-up' : 'text-tv-down')}>({extra})</span>}
+      {tag && <span className="rounded-sm bg-tv-panel px-1 text-[10px] text-tv-ink-3">{tag}</span>}
     </span>
   )
 }

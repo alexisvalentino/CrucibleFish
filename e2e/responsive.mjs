@@ -74,7 +74,7 @@ for (const s of SIZES.filter((x) => !only || x.name.includes(only))) {
     const dlg = await page.getByRole('dialog').boundingBox()
     if (dlg && (dlg.x < 0 || dlg.x + dlg.width > s.w + 1)) extra.push(`dialog off-screen x=${dlg.x} w=${dlg.width}`)
     await page.screenshot({ path: `${OUT}/${s.name}-dialog.png` })
-    await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).locator('visible=true').last().click()
     await page.getByRole('button', { name: 'Export PDF' }).click()
     await page.getByText(/Decision report/).waitFor()
     await page.waitForTimeout(300)

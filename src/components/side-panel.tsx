@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { FileJson, Globe, Loader2, Play, SendHorizontal, ShieldCheck, Upload, X } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { ChevronRight, FileJson, Globe, Loader2, Play, SendHorizontal, ShieldCheck, Upload, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -9,14 +9,15 @@ import { Segmented } from '@/components/segmented'
 import { DEPTH_LABEL } from '@/engine/drivers'
 import { GroundingError, reduceCustomerJson } from '@/engine/privacy'
 import { askRunGuide } from '@/engine/run-guide'
-import { buildOntology, ONTOLOGY_LABEL, type OntologyKind } from '@/engine/ontology'
+import { assumptionsFor, PROVENANCE_LABEL, type Provenance } from '@/engine/assumptions'
 import { BUYER_LABEL, DEFAULT_MARKET, FREQUENCY_LABEL, REFERENCE_PRICE, referencePrice, type Buyer, type Frequency, type MarketInputs } from '@/engine/market'
 import { bestPrice } from '@/engine/pricing'
-import { plan } from '@/engine/advice'
+import { PEOPLE, plan, validPassRule } from '@/engine/advice'
 import { PlanBody } from '@/components/plan-card'
 import { EvidencePanel } from '@/components/evidence-panel'
 import type { Brief, DepthTier, ProfileRecord, RunMode, State } from '@/engine/types'
 import { GUIDE_QUESTION_CHARS, type Workbench } from '@/hooks/use-workbench'
+import { getApiToken, setApiToken } from '@/lib/api'
 import { cn, pct, signedPct } from '@/lib/utils'
 
 export function SidePanel({ wb, tab, onTab }: { wb: Workbench; tab: string; onTab: (t: string) => void }) {
@@ -25,7 +26,8 @@ export function SidePanel({ wb, tab, onTab }: { wb: Workbench; tab: string; onTa
       <TabsList className="h-10 w-full shrink-0 justify-start gap-4 rounded-none border-b border-tv-border bg-white px-3 py-0">
         {[
           ['idea', 'Idea & Data'],
-          ['watch', 'Cohort Watchlist'],
+          ['watch', 'Watchlist'],
+          ['assumptions', 'Assumptions'],
           ['guide', 'Run Guide'],
         ].map(([v, l]) => (
           <TabsTrigger
@@ -42,6 +44,9 @@ export function SidePanel({ wb, tab, onTab }: { wb: Workbench; tab: string; onTa
       </TabsContent>
       <TabsContent value="watch" className="flex min-h-0 flex-1 flex-col">
         <Watchlist wb={wb} />
+      </TabsContent>
+      <TabsContent value="assumptions" className="flex min-h-0 flex-1 flex-col">
+        <Assumptions wb={wb} />
       </TabsContent>
       <TabsContent value="guide" className="flex min-h-0 flex-1 flex-col">
         <Guide wb={wb} />
@@ -125,11 +130,12 @@ function IdeaTab({ wb }: { wb: Workbench }) {
         <Field id="proposedChange" label="Proposed change (optional)" value={b.proposedChange ?? ''} onChange={upd('proposedChange')} placeholder="Feature diff you are considering" />
       </section>
 
+      <Autofill wb={wb} />
+
       <MarketFields wb={wb} market={b.market ?? DEFAULT_MARKET} onChange={(market) => set('brief', { ...b, market })} />
 
-      <Grounding wb={wb} />
+      <PassRuleField wb={wb} />
       <EvidencePanel wb={wb} />
-      <Research wb={wb} />
 
       <section className="grid gap-2">
         <div className="grid gap-1">
@@ -140,42 +146,29 @@ function IdeaTab({ wb }: { wb: Workbench }) {
             onChange={(v) => set('mode', v)}
             className="w-full"
             options={[
-              { value: 'rule', label: 'Baseline', title: 'Fixed rules only. Same inputs always give the same result. No AI calls.' },
               {
                 value: 'ai',
-                label: `AI-Assisted (≤${aiCap})`,
+                label: 'AI-Assisted',
                 disabled: !aiReady,
                 title: aiReady
-                  ? 'Model reviews segment assumptions server-side; capped at 100 calls'
+                  ? `A model reviews the assumptions for each segment (4 calls, cap ${aiCap}). The rules-only baseline is shown next to it.`
                   : s.apiStatus?.offline
                     ? 'API not reachable. Run `npm run dev` or deploy to Vercel.'
                     : 'Set OPENAI_API_KEY on the server to enable.',
               },
-              { value: 'customer_data', label: 'Customer Data' },
+              { value: 'rule', label: 'Baseline', title: 'Fixed rules only. Same inputs always give the same result. No AI calls.' },
+              { value: 'customer_data', label: 'Customer Data', title: 'Start from your own customers, reduced to grouped counts in this browser. Upload under Advanced.' },
             ]}
           />
         </div>
-        <div className="flex items-end gap-2">
-          <div className="grid flex-1 gap-1">
-            <span className="text-[11px] font-medium text-tv-ink-2">Causal depth</span>
-            <Segmented<DepthTier>
-              label="Causal depth"
-              value={s.depth}
-              onChange={(v) => set('depth', v)}
-              className="w-full"
-              options={[5, 10, 15].map((d) => ({ value: d as DepthTier, label: `${d}`, title: DEPTH_LABEL[d as DepthTier] }))}
-            />
-          </div>
-          <NumberField label="Seeds" value={s.seeds} min={2} max={12} onChange={(v) => set('seeds', v)} />
-          <NumberField label="Profiles" value={s.profiles} min={10} max={400} step={10} onChange={(v) => set('profiles', v)} />
-        </div>
         <p className="text-[11px] text-tv-ink-3">
-          {DEPTH_LABEL[s.depth]} · {s.profiles} profiles × 30 days × {s.seeds} seeds ·{' '}
           {s.mode === 'ai'
             ? s.aiReview
-              ? `AI review applied (${s.aiReview.calls} of ${aiCap} calls); simulation runs locally`
-              : 'fetch an AI review first; until then the baseline applies'
-            : 'baseline rules, runs locally, zero AI calls'}
+              ? `AI review applied (${s.aiReview.calls} calls). The baseline without it is shown in the readout.`
+              : 'Fetch an AI review first; until then the baseline applies.'
+            : s.mode === 'customer_data'
+              ? 'Starts from your customer data. Runs locally, no AI calls.'
+              : 'Baseline rules, runs locally, zero AI calls.'}
         </p>
         {s.mode === 'ai' ? (
           <div className="grid grid-cols-[1fr_auto] gap-2">
@@ -213,10 +206,91 @@ function IdeaTab({ wb }: { wb: Workbench }) {
         )}
         {s.apiError && <p className="text-[11px] text-tv-down">{s.apiError}</p>}
         {!ready && <p className="text-[11px] text-tv-down">Fill in the idea name, target users, core offer and current workaround.</p>}
-        {groundingMissing && <p className="text-[11px] text-tv-down">Customer Data mode needs a JSON file above.</p>}
+        {groundingMissing && <p className="text-[11px] text-tv-down">Customer Data mode needs a JSON file under Advanced.</p>}
         {s.error && <p className="text-[11px] text-tv-down">{s.error}</p>}
       </section>
+
+      <details className="group rounded-md border border-tv-border bg-white" open={s.mode === 'customer_data' && !s.grounding ? true : undefined}>
+        <summary className="flex cursor-pointer items-center gap-1 px-2.5 py-2 text-[12px] font-semibold text-tv-ink">
+          <ChevronRight className="size-3.5 transition-transform group-open:rotate-90" /> Advanced
+          <span className="ml-auto text-[10px] font-normal text-tv-ink-3">
+            {DEPTH_LABEL[s.depth]} · {s.seeds} seeds · {s.profiles} profiles
+          </span>
+        </summary>
+        <div className="grid gap-3 border-t border-tv-border p-2.5">
+          <div className="flex items-end gap-2">
+            <div className="grid flex-1 gap-1">
+              <span className="text-[11px] font-medium text-tv-ink-2">Causal depth</span>
+              <Segmented<DepthTier>
+                label="Causal depth"
+                value={s.depth}
+                onChange={(v) => set('depth', v)}
+                className="w-full"
+                options={[5, 10, 15].map((d) => ({ value: d as DepthTier, label: `${d}`, title: DEPTH_LABEL[d as DepthTier] }))}
+              />
+            </div>
+            <NumberField label="Seeds" value={s.seeds} min={2} max={12} onChange={(v) => set('seeds', v)} />
+            <NumberField label="Profiles" value={s.profiles} min={10} max={400} step={10} onChange={(v) => set('profiles', v)} />
+          </div>
+          <p className="text-[11px] text-tv-ink-3">
+            Depth sets how many drivers are shown and attributed; the others still run at their defaults. More seeds make ranges steadier. Changes apply on the next run.
+          </p>
+          <Grounding wb={wb} />
+          {s.apiStatus?.tokenRequired && <ApiTokenField onSaved={() => void wb.refreshStatus()} />}
+        </div>
+      </details>
     </form>
+  )
+}
+
+/**
+ * Shown only when the server sets CRUCIBLE_API_TOKEN. The token lives in sessionStorage,
+ * so it is gone when the tab closes, and it is only ever sent as a Bearer header.
+ */
+function ApiTokenField({ onSaved }: { onSaved: () => void }) {
+  const [value, setValue] = useState('')
+  const [saved, setSaved] = useState(() => !!getApiToken())
+  const save = (t: string) => {
+    setApiToken(t.trim())
+    setSaved(!!t.trim())
+    setValue('')
+    onSaved()
+  }
+  return (
+    <div className="grid gap-1 border-t border-tv-border pt-2.5">
+      <Label htmlFor="apiToken" className="text-[12px] font-semibold text-tv-ink">
+        API access token
+      </Label>
+      <p className="text-[11px] text-tv-ink-3">
+        This server needs a token for AI and web features. It stays in this browser tab only and is cleared when you close it.
+      </p>
+      <div className="flex gap-1.5">
+        <Input
+          id="apiToken"
+          type="password"
+          autoComplete="off"
+          spellCheck={false}
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && value.trim()) {
+              e.preventDefault()
+              save(value)
+            }
+          }}
+          placeholder={saved ? 'Token saved for this tab' : 'Paste token'}
+          className="h-8 text-[12px]"
+        />
+        <Button type="button" size="sm" variant="outline" disabled={!value.trim()} onClick={() => save(value)}>
+          Save
+        </Button>
+        {saved && (
+          <Button type="button" size="sm" variant="ghost" onClick={() => save('')}>
+            Clear
+          </Button>
+        )}
+      </div>
+    </div>
   )
 }
 
@@ -384,71 +458,140 @@ function NumberField({ label, value, min, max, step = 1, onChange }: { label: st
   )
 }
 
-function Research({ wb }: { wb: Workbench }) {
+/** Fill empty brief fields from the founder's own product page. */
+function Autofill({ wb }: { wb: Workbench }) {
   const { s } = wb
-  const ready = !!s.apiStatus?.firecrawl
-  const ontology = useMemo(() => buildOntology(s.brief, s.citations), [s.brief, s.citations])
-  const groups = (Object.keys(ONTOLOGY_LABEL) as OntologyKind[])
-    .map((k) => ({ k, items: ontology.items.filter((i) => i.kind === k) }))
-    .filter((g) => g.items.length)
-
+  const [url, setUrl] = useState(s.brief.websiteUrl ?? '')
+  const ready = !!s.apiStatus?.firecrawl && !!s.apiStatus?.ai
+  const af = s.autofilled
   return (
-    <section className="rounded-md border border-tv-border bg-white p-2.5">
-      <div className="mb-1.5 flex items-center gap-1.5">
+    <section className="grid gap-1.5 rounded-md border border-tv-border bg-white p-2.5">
+      <div className="flex items-center gap-1.5">
         <Globe className="size-3.5 text-tv-blue" />
-        <span className="text-[12px] font-semibold text-tv-ink">Market ontology & citations</span>
-        <span className="num ml-auto text-[10px] text-tv-ink-3">{s.citations.length}/20</span>
+        <label htmlFor="websiteUrl" className="text-[12px] font-semibold text-tv-ink">
+          Fill from your website
+        </label>
       </div>
-      {groups.length ? (
-        <dl className="grid gap-1 text-[11px]">
-          {groups.map((g) => (
-            <div key={g.k} className="grid grid-cols-[6.5rem_1fr] gap-2">
-              <dt className="text-tv-ink-3">{ONTOLOGY_LABEL[g.k]}</dt>
-              <dd className="flex flex-wrap gap-1">
-                {g.items.map((i) => (
-                  <span
-                    key={i.label}
-                    title={i.source === 'citation' ? 'From a citation' : 'From your brief'}
-                    className={cn(
-                      'rounded-sm px-1.5 py-px',
-                      i.source === 'citation' ? 'bg-tv-blue-tint text-tv-blue' : 'bg-tv-panel text-tv-ink-2',
-                    )}
-                  >
-                    {i.label}
-                  </span>
-                ))}
-              </dd>
-            </div>
-          ))}
-        </dl>
-      ) : (
-        <p className="text-[11px] text-tv-ink-3">Competitors, switching costs and trust concerns named in the brief appear here. Shown for context; they do not change results.</p>
-      )}
-      {s.citations.length > 0 && (
-        <ol className="mt-2 grid max-h-36 gap-1 overflow-y-auto border-t border-tv-border pt-2 text-[11px]">
-          {s.citations.map((c, i) => (
-            <li key={c.url} className="grid grid-cols-[1.25rem_1fr] gap-1">
-              <span className="num text-tv-ink-3">[{i + 1}]</span>
-              <a href={c.url} target="_blank" rel="noopener noreferrer nofollow" className="truncate text-tv-blue hover:underline" title={c.snippet}>
-                {c.title}
-              </a>
-            </li>
-          ))}
-        </ol>
-      )}
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        disabled={!ready || !!s.busy}
-        onClick={() => void wb.fetchCitations()}
-        title={ready ? 'Search the public web with Firecrawl (server-side)' : 'Set FIRECRAWL_API_KEY on the server to enable'}
-        className="mt-2 h-7 w-full border-dashed border-tv-border text-[12px] text-tv-blue shadow-none"
-      >
-        {s.busy === 'research' ? <Loader2 className="animate-spin" /> : <Globe />}
-        {s.citations.length ? 'Refresh public citations' : 'Collect public citations'}
-      </Button>
+      <div className="flex gap-1.5">
+        <Input
+          id="websiteUrl"
+          value={url}
+          onChange={(e) => setUrl(e.target.value)}
+          placeholder="https://yourproduct.com"
+          inputMode="url"
+          className="h-8 border-tv-border text-[12px] shadow-none focus-visible:border-tv-blue focus-visible:ring-0"
+        />
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={!ready || !url.trim() || !!s.busy}
+          onClick={() => void wb.autofill(url.trim())}
+          title={ready ? 'Reads one page (1 Firecrawl credit, 1 model call). Only fills empty fields.' : 'Set FIRECRAWL_API_KEY and OPENAI_API_KEY on the server to enable'}
+          className="h-8 border-tv-border text-[12px] text-tv-blue shadow-none"
+        >
+          {s.busy === 'autofill' ? <Loader2 className="animate-spin" /> : 'Fill'}
+        </Button>
+      </div>
+      <p className="text-[11px] text-tv-ink-3">
+        {af
+          ? af.fields.length
+            ? `Filled ${af.fields.length} empty field${af.fields.length === 1 ? '' : 's'} from ${new URL(af.url).hostname}. Check them; nothing you typed was replaced.`
+            : 'Nothing new to fill: the page did not state anything for your empty fields.'
+          : 'Reads your own page and fills only fields that are empty. Only facts the page states are used.'}
+        {af?.injectionWarning && <span className="text-tv-down"> The page contained text that tried to instruct the AI; it was ignored, but check the fields.</span>}
+      </p>
     </section>
+  )
+}
+
+/** The founder's own pass marks, set before the test so the result can't move them. */
+function PassRuleField({ wb }: { wb: Workbench }) {
+  const { s, set } = wb
+  const r = s.result
+  const own = s.brief.passRule
+  const suggested = r ? plan(s.brief, { ...r }).test.model : undefined
+  const setRule = (goAt: number, stopBelow: number) => set('brief', { ...s.brief, passRule: { goAt, stopBelow } })
+  const invalid = own && !validPassRule(own)
+  return (
+    <section className="grid gap-1.5 rounded-md border border-tv-border bg-white p-2.5">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[12px] font-semibold text-tv-ink">Your pass rule</span>
+        {own && (
+          <button type="button" className="text-[11px] text-tv-blue hover:underline" onClick={() => set('brief', { ...s.brief, passRule: undefined })}>
+            Use suggestion
+          </button>
+        )}
+      </div>
+      <p className="text-[11px] text-tv-ink-3">
+        Decide before you test what counts as a pass. It is frozen when you publish, so the result can't move the bar.
+        {!own && suggested && ` Suggested from the model: go at ${suggested.goAt}, stop below ${suggested.stopBelow}.`}
+      </p>
+      <div className="flex items-end gap-2">
+        <NumberField label={`Go at (of ${PEOPLE})`} value={own?.goAt ?? suggested?.goAt ?? 8} min={1} max={PEOPLE} onChange={(v) => setRule(v, Math.min(v, own?.stopBelow ?? suggested?.stopBelow ?? 4))} />
+        <NumberField label="Stop below" value={own?.stopBelow ?? suggested?.stopBelow ?? 4} min={0} max={PEOPLE} onChange={(v) => setRule(Math.max(v, own?.goAt ?? suggested?.goAt ?? 8), v)} />
+        <span className="pb-1.5 text-[11px] text-tv-ink-3">{own ? 'Your marks' : 'Using the suggestion'}</span>
+      </div>
+      {invalid && <p className="text-[11px] text-tv-down">Stop must be at or below go.</p>}
+    </section>
+  )
+}
+
+/* ---------------------------------------------------------------- Assumptions */
+
+const SOURCE_TAG: Record<Provenance, string> = {
+  assumption: 'bg-[#F0F3FA] text-tv-ink-2',
+  input: 'bg-tv-blue-tint text-tv-blue',
+  ai: 'bg-[#EEF0FE] text-tv-indigo',
+  measured: 'bg-[#E6F4EA] text-tv-up',
+}
+
+export function AssumptionsTable({ config, compact = false }: { config: Parameters<typeof assumptionsFor>[0]; compact?: boolean }) {
+  const rows = assumptionsFor(config)
+  const groups = [...new Set(rows.map((r) => r.group))]
+  const count = (p: Provenance) => rows.filter((r) => r.source === p).length
+  return (
+    <div className="grid gap-2 text-[11px]">
+      <p className="text-tv-ink-2">
+        Every number the simulation uses and where it comes from:{' '}
+        {(['assumption', 'input', 'ai', 'measured'] as Provenance[])
+          .filter((p) => count(p))
+          .map((p) => `${count(p)} ${PROVENANCE_LABEL[p].toLowerCase()}`)
+          .join(', ')}
+        . Assumptions are hand-set to give plausible behaviour and have not been fitted to real launches.
+      </p>
+      {groups.map((g) => (
+        <table key={g} className="w-full" aria-label={g}>
+          <caption className="pb-0.5 text-left text-[11px] font-semibold text-tv-ink">{g}</caption>
+          <tbody>
+            {rows
+              .filter((r) => r.group === g)
+              .map((r) => (
+                <tr key={r.name} className="border-b border-[#F0F3FA] align-top">
+                  <td className="w-[34%] py-1 pr-2 text-tv-ink">{r.name}</td>
+                  <td className="num py-1 pr-2 text-tv-ink-2">
+                    {r.value}
+                    {!compact && <div className="font-sans text-[10px] text-tv-ink-3">{r.note}</div>}
+                  </td>
+                  <td className="w-[4.5rem] py-1 text-right">
+                    <span className={cn('rounded-sm px-1 py-px text-[10px] font-medium', SOURCE_TAG[r.source])}>{PROVENANCE_LABEL[r.source]}</span>
+                  </td>
+                </tr>
+              ))}
+          </tbody>
+        </table>
+      ))}
+    </div>
+  )
+}
+
+function Assumptions({ wb }: { wb: Workbench }) {
+  const r = wb.s.result
+  if (!r) return <Empty text="Run a simulation to see its assumptions." />
+  return (
+    <div className="min-h-0 flex-1 overflow-y-auto p-3">
+      <AssumptionsTable config={r.config} />
+    </div>
   )
 }
 
@@ -561,6 +704,9 @@ function Watchlist({ wb }: { wb: Workbench }) {
   if (!r) return <Empty text="Run a simulation to populate the watchlist." />
   const profiles = r.profiles.filter((p) => filter === 'all' || p.log.length > 0)
   const wom = new Set(r.events.map((e) => e.profileId))
+  // Call a segment the weakest only when its best seed is below every other segment's worst seed.
+  const sorted = [...r.cohorts].sort((a, b) => a.activeShare - b.activeShare)
+  const weakest = sorted.length > 1 && sorted[0].high !== undefined && sorted.slice(1).every((c) => sorted[0].high < c.low) ? sorted[0].segment : undefined
 
   return (
     <>
@@ -570,6 +716,7 @@ function Watchlist({ wb }: { wb: Workbench }) {
             <th className="px-3 py-1.5 text-left font-medium">Cohort</th>
             <th className="px-2 py-1.5 text-right font-medium">Profiles</th>
             <th className="px-2 py-1.5 text-right font-medium">D30 active</th>
+            <th className="px-2 py-1.5 text-right font-medium" title="Lowest and highest across seeds">Seed range</th>
             <th className="px-3 py-1.5 text-right font-medium">Δ</th>
           </tr>
         </thead>
@@ -578,14 +725,18 @@ function Watchlist({ wb }: { wb: Workbench }) {
             <tr key={c.segment} className="border-b border-[#F0F3FA] hover:bg-white">
               <td className="px-3 py-1.5 font-medium text-tv-ink">{c.segment}</td>
               <td className="num px-2 py-1.5 text-right text-tv-ink-2">{c.profiles}</td>
-              <td className="num px-2 py-1.5 text-right text-tv-ink">{pct(c.activeShare)}</td>
+              <td className="num px-2 py-1.5 text-right text-tv-ink">
+                {pct(c.activeShare)}
+                {weakest === c.segment && <span className="ml-1 font-sans text-[10px] text-tv-down">weakest</span>}
+              </td>
+              <td className="num px-2 py-1.5 text-right text-[11px] text-tv-ink-3">{c.low !== undefined ? `${pct(c.low, 0)}–${pct(c.high, 0)}` : '—'}</td>
               <td className={cn('num px-3 py-1.5 text-right font-medium', c.delta >= 0 ? 'text-tv-up' : 'text-tv-down')}>{signedPct(c.delta)}</td>
             </tr>
           ))}
         </tbody>
       </table>
       <div className="flex shrink-0 items-center justify-between border-b border-tv-border px-3 py-1.5">
-        <span className="text-[11px] font-semibold text-tv-ink">Profiles · seed 1</span>
+        <span className="text-[11px] font-semibold text-tv-ink">Profiles · seed 1{!weakest && r.cohorts.length > 1 ? ' · segment ranges overlap, so none is clearly weakest' : ''}</span>
         <Segmented
           label="Profile filter"
           value={filter}
@@ -778,6 +929,18 @@ function Guide({ wb }: { wb: Workbench }) {
               )}
             >
               <p className="whitespace-pre-wrap">{m.a}</p>
+              {m.refs && m.refs.length > 0 && (
+                <p className="mt-1.5 flex flex-wrap gap-1" aria-label="Run data cited">
+                  {m.refs.map((ref) => (
+                    <span key={`${ref.kind}:${ref.value}`} className="num rounded-sm bg-tv-panel px-1.5 py-0.5 text-[10px] text-tv-ink-2">
+                      {ref.kind === 'day' ? `Day ${ref.value}` : ref.value}
+                    </span>
+                  ))}
+                </p>
+              )}
+              {m.unmatched && m.unmatched.length > 0 && (
+                <p className="mt-1 text-[10px] text-tv-down">Not in this run’s data: {m.unmatched.join(', ')}. Check these numbers before using them.</p>
+              )}
               <p className="mt-1 text-[10px] text-tv-ink-3">
                 {m.source === 'ai' ? 'AI answer from this run’s data' : m.source === 'local' ? 'Exact lookup, no AI call' : 'Not answered'}
                 {m.stale && ' · from an earlier run, numbers may have changed'}

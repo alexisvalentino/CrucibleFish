@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { AI_CALL_CAP, GUIDE_LIMITS, MAX_ADJUSTED_TRANSITIONS, RATE_LIMITS, aiAssist, limitAdjust, audit, guide, research, researchQuery, resetRateLimits, status } from './handlers'
+import { AI_CALL_CAP, GUIDE_LIMITS, MAX_ADJUSTED_TRANSITIONS, RATE_LIMITS, aiAssist, evidence, limitAdjust, guide, resetRateLimits, status } from './handlers'
 import { handle, redact, safeEqual, type Deps } from './http'
 
 const brief = {
@@ -64,48 +64,6 @@ describe('api handlers', () => {
     expect((await noKey.json()).error).toMatch(/OPENAI_API_KEY/)
   })
 
-  it('research returns at most 20 de-duplicated, redacted citations', async () => {
-    const web = Array.from({ length: 30 }, (_, i) => ({ url: `https://s${i % 25}.com`, title: `T${i}`, description: 'call +1 (555) 123-4567' }))
-    web.push({ url: 'javascript:alert(1)', title: 'bad', description: '' })
-    const d = deps({ FIRECRAWL_API_KEY: 'fc-1' }, () => new Response(JSON.stringify({ success: true, data: { web } })))
-    const res = await handle((r) => research(r, d))(post('/api/research', { brief, limit: 20 }))
-    const out = await res.json()
-    expect(out.citations).toHaveLength(20)
-    expect(out.citations.every((c: { url: string }) => c.url.startsWith('https://'))).toBe(true)
-    expect(out.citations[0].snippet).toContain('[phone]')
-    expect(d.calls[0].url).toBe('https://api.firecrawl.dev/v2/search')
-    expect(JSON.parse(d.calls[0].body).query).not.toContain('ann@example.com')
-  })
-
-  it('audit fills missing checks and hides upstream error details', async () => {
-    const d = deps({ OPENAI_API_KEY: 'k' }, () => openaiReply({ checks: [{ id: 'overclaim_guard', pass: true, note: 'ok' }] }))
-    const body = {
-      brief,
-      verdict: { action: 'TEST FIRST', reason: 'wide band' },
-      final: { p10: 0.1, p50: 0.2, p90: 0.35 },
-      drivers: [{ label: 'Workaround Gap', impact: 0.1 }],
-      nextSteps: [{ test: 't', signal: 's', threshold: '≥ 10%' }],
-      hasPriors: false,
-      citationCount: 0,
-    }
-    const out = await (await handle((r) => audit(r, d))(post('/api/audit', body))).json()
-    expect(out.checks).toHaveLength(4)
-    expect(out.checks.find((c: { id: string }) => c.id === 'overclaim_guard').pass).toBe(true)
-    expect(out.checks.find((c: { id: string }) => c.id === 'input_coverage').pass).toBe(false)
-
-    // Contact details quoted in next steps or the reason are redacted too, not only the brief.
-    const leaky = { ...body, verdict: { action: 'TEST FIRST', reason: 'ask ann@example.com' }, nextSteps: [{ test: 'Call +65 9123 4567', signal: 's', threshold: 't' }] }
-    await handle((r) => audit(r, d))(post('/api/audit', leaky))
-    const sent = JSON.stringify((d.fetch as unknown as { mock: { calls: unknown[][] } }).mock.calls.at(-1))
-    expect(sent).not.toContain('ann@example.com')
-    expect(sent).not.toContain('9123 4567')
-
-    const fail = deps({ OPENAI_API_KEY: 'k' }, () => new Response('quota exceeded for key sk-abc', { status: 429 }))
-    const res = await handle((r) => audit(r, fail))(post('/api/audit', body))
-    expect(res.status).toBe(502)
-    expect(await res.text()).not.toContain('sk-abc')
-  })
-
   describe('run guide', () => {
     const context = { result: { day30ActivePct: { p50: 7 } }, brief: { ideaName: 'FixFinder', targetUsers: 'mail ann@example.com' } }
     const ask = (d: Deps, extra: Record<string, unknown> = {}, headers: Record<string, string> = {}) =>
@@ -116,7 +74,7 @@ describe('api handlers', () => {
       const d = deps({ OPENAI_API_KEY: 'k' }, () => openaiReply({ answer: 'Because P50 is 7%.', inScope: true }))
       const history = Array.from({ length: 10 }, (_, i) => ({ q: `q${i}`, a: 'x'.repeat(2000) }))
       const res = await ask(d, { history, asked: 3 })
-      expect(await res.json()).toEqual({ answer: 'Because P50 is 7%.', inScope: true, used: 4, cap: GUIDE_LIMITS.questionsPerIdea })
+      expect(await res.json()).toEqual({ answer: 'Because P50 is 7%.', inScope: true, refs: [], unmatched: [], used: 4, cap: GUIDE_LIMITS.questionsPerIdea })
       expect(d.calls).toHaveLength(1)
       const sent = JSON.parse(d.calls[0].body)
       expect(sent.max_tokens).toBe(GUIDE_LIMITS.maxOutputTokens)
@@ -154,6 +112,34 @@ describe('api handlers', () => {
       expect((await ask(d, {}, { 'x-forwarded-for': '198.51.100.1' })).status).toBe(200)
     })
 
+    it('keeps only cited run data that exists, and flags numbers the run does not have', async () => {
+      const ctx = {
+        daily: [{ day: 0 }, { day: 12 }, { day: 30 }],
+        segments: [{ segment: 'Budget' }],
+        drivers: [{ driver: 'Onboarding Friction' }],
+        inspectedSeed: { profileIds: 'P-001 to P-100' },
+        result: { day30ActivePct: { p50: 19 } },
+      }
+      const refs = [
+        { kind: 'day', value: '12' },
+        { kind: 'day', value: '45' },
+        { kind: 'segment', value: 'budget' },
+        { kind: 'segment', value: 'Enterprise' },
+        { kind: 'driver', value: 'Onboarding Friction' },
+        { kind: 'profile', value: 'P-14' },
+        { kind: 'profile', value: 'P-400' },
+      ]
+      const d = deps({ OPENAI_API_KEY: 'k' }, () => openaiReply({ answer: 'P50 is 19% by day 30, not 27.5%.', inScope: true, refs }))
+      const out = await (await ask(d, { context: ctx })).json()
+      expect(out.refs).toEqual([
+        { kind: 'day', value: '12' },
+        { kind: 'segment', value: 'budget' },
+        { kind: 'driver', value: 'Onboarding Friction' },
+        { kind: 'profile', value: 'P-014' },
+      ])
+      expect(out.unmatched).toEqual(['27.5'])
+    })
+
     it('passes through an off-topic refusal', async () => {
       const d = deps({ OPENAI_API_KEY: 'k' }, () => openaiReply({ answer: 'I only answer questions about this run.', inScope: false }))
       const out = await (await ask(d, { question: 'Write me a poem about cats' })).json()
@@ -161,38 +147,34 @@ describe('api handlers', () => {
     })
   })
 
-  it('adds the launch region to the search query, and treats a missing one as global', () => {
-    expect(researchQuery({ ...brief, region: 'Singapore' })).toContain('in Singapore')
-    expect(researchQuery(brief)).not.toMatch(/\bin (Global|undefined)\b/)
-    expect(researchQuery({ ...brief, region: '   ' })).not.toContain(' in ')
-  })
-
   it('accepts briefs with region and market inputs, and rejects bad market values', async () => {
     const d = deps({}, () => new Response())
     // A valid brief passes validation and then fails only on the missing key.
     const good = { ...brief, region: 'Singapore', market: { buyer: 'consumer', pricePerMonth: 15, frequency: 'monthly', trustRisk: true } }
-    await expect(research(post('/api/research', { brief: good }), d)).rejects.toThrow(/No API key/)
+    await expect(evidence(post('/api/evidence', { brief: good }), d)).rejects.toThrow(/No API key/)
     const bad = { ...brief, market: { buyer: 'aliens', pricePerMonth: -1, frequency: 'weekly', trustRisk: false } }
-    await expect(research(post('/api/research', { brief: bad }), d)).rejects.toThrow(/Invalid request/)
+    await expect(evidence(post('/api/evidence', { brief: bad }), d)).rejects.toThrow(/Invalid request/)
   })
 
   it('ignores a key sent by the client and uses only the server key', async () => {
     const d = deps({}, () => new Response('{}'))
-    const res = await handle((r) => research(r, d))(post('/api/research', { brief }, { 'x-provider-key': 'fc-attacker' }))
+    const res = await handle((r) => evidence(r, d))(post('/api/evidence', { brief }, { 'x-provider-key': 'fc-attacker' }))
     expect(res.status).toBe(400)
     expect(d.calls).toHaveLength(0)
   })
 
   it('rate-limits each paid endpoint per client address', async () => {
     resetRateLimits()
-    const d = deps({ FIRECRAWL_API_KEY: 'fc-1' }, () => new Response(JSON.stringify({ data: { web: [] } })))
+    const d = deps({ FIRECRAWL_API_KEY: 'fc-1', OPENAI_API_KEY: 'k' }, () => new Response(JSON.stringify({ data: { web: [] } })))
     const ip = { 'x-forwarded-for': '203.0.113.50' }
-    for (let i = 0; i < RATE_LIMITS.research; i++) expect((await handle((r) => research(r, d))(post('/api/research', { brief }, ip))).status).toBe(200)
-    const blocked = await handle((r) => research(r, d))(post('/api/research', { brief }, ip))
+    const call = (h: Record<string, string>) => handle((r) => evidence(r, d))(post('/api/evidence', { brief }, h))
+    for (let i = 0; i < RATE_LIMITS.evidence; i++) expect((await call(ip)).status).toBe(200)
+    const blocked = await call(ip)
     expect(blocked.status).toBe(429)
-    expect(d.calls).toHaveLength(RATE_LIMITS.research)
+    // Three searches per request, no model call when every search comes back empty.
+    expect(d.calls).toHaveLength(RATE_LIMITS.evidence * 3)
     // Limits are per endpoint and per address.
-    expect((await handle((r) => research(r, d))(post('/api/research', { brief }, { 'x-forwarded-for': '198.51.100.7' }))).status).toBe(200)
+    expect((await call({ 'x-forwarded-for': '198.51.100.7' })).status).toBe(200)
     resetRateLimits()
   })
 
@@ -203,9 +185,9 @@ describe('api handlers', () => {
   })
 
   it('enforces the optional shared API token', async () => {
-    const d = deps({ CRUCIBLE_API_TOKEN: 't0k', FIRECRAWL_API_KEY: 'fc' }, () => new Response(JSON.stringify({ data: { web: [] } })))
-    expect((await handle((r) => research(r, d))(post('/api/research', { brief }))).status).toBe(401)
-    expect((await handle((r) => research(r, d))(post('/api/research', { brief }, { authorization: 'Bearer t0k' }))).status).toBe(200)
+    const d = deps({ CRUCIBLE_API_TOKEN: 't0k', FIRECRAWL_API_KEY: 'fc', OPENAI_API_KEY: 'k' }, () => new Response(JSON.stringify({ data: { web: [] } })))
+    expect((await handle((r) => evidence(r, d))(post('/api/evidence', { brief }))).status).toBe(401)
+    expect((await handle((r) => evidence(r, d))(post('/api/evidence', { brief }, { authorization: 'Bearer t0k' }))).status).toBe(200)
   })
 
   it('redacts emails, phones and card-like numbers', () => {

@@ -2,7 +2,8 @@ import { nextSteps } from './next-steps'
 import { plan } from './advice'
 import { DEFAULT_MARKET } from './market'
 import { describeSuggestion } from './evidence'
-import type { Brief, Citation, EnsembleResult, MarketEvidence, OutcomeRecord } from './types'
+import { assumptionsFor } from './assumptions'
+import type { Brief, EnsembleResult, MarketEvidence, OutcomeRecord } from './types'
 
 const r1 = (v: number) => Math.round(v * 1000) / 10 // share -> percent with 1 decimal
 const n1 = (v: number) => Math.round(v * 10) / 10
@@ -12,7 +13,7 @@ const n1 = (v: number) => Math.round(v * 10) / 10
  * Kept small on purpose (about 4–7k characters) because it is sent with every question.
  * Per-profile logs are left out; profile questions are answered locally instead.
  */
-export function runContext(brief: Brief, r: EnsembleResult, citations: Citation[] = [], outcome?: OutcomeRecord, evidence?: MarketEvidence) {
+export function runContext(brief: Brief, r: EnsembleResult, outcomes: OutcomeRecord[] = [], evidence?: MarketEvidence) {
   const c = r.config
   const finalStates: Record<string, number> = {}
   for (const p of r.profiles) finalStates[p.final] = (finalStates[p.final] ?? 0) + 1
@@ -51,7 +52,7 @@ export function runContext(brief: Brief, r: EnsembleResult, citations: Citation[
     dailyColumns: 'p10/p50/p90 = active share %, reachedConvP50 = active among reached %, newActive/stopped = mean profiles per day',
     drivers: r.drivers.map((d) => ({ driver: d.label, contributionPts: n1(d.impact * 100), sensitivity: d.sensitivity })),
     driverNote: 'contributionPts = change in day-30 P50 when that driver is switched off. Positive helps adoption.',
-    segments: r.cohorts.map((s) => ({ segment: s.segment, profilesPerSeed: s.profiles, activePct: r1(s.activeShare), vsAllPts: n1(s.delta * 100) })),
+    segments: r.cohorts.map((s) => ({ segment: s.segment, profilesPerSeed: s.profiles, activePct: r1(s.activeShare), lowPct: r1(s.low), highPct: r1(s.high), changeSinceDay0Pts: n1(s.delta * 100) })),
     inspectedSeed: {
       finalStates,
       wordOfMouthMoves: r.events.filter((e) => e.kind === 'positive').length,
@@ -59,26 +60,34 @@ export function runContext(brief: Brief, r: EnsembleResult, citations: Citation[
       profileIds: r.profiles.length ? `P-001 to P-${String(r.profiles.length).padStart(3, '0')}` : 'none',
     },
     markers: r.markers,
-    branch: r.branch ? { ...r.branch, finalP50Pct: r1(r.branch.finalP50), deltaPts: n1(r.branch.delta * 100) } : undefined,
+    branch: r.branch
+      ? { label: r.branch.label, fromDay: r.branch.fromDay, finalP50Pct: r1(r.branch.finalP50), deltaPts: n1(r.branch.delta * 100), perSeedPts: { min: n1(r.branch.pairs.min * 100), max: n1(r.branch.pairs.max * 100), seeds: r.branch.pairs.n } }
+      : undefined,
     nextSteps: nextSteps(brief, r),
     plainPlan: (() => {
       const p = plan(brief, r)
       return { headline: p.headline, firstTest: `${p.test.days} days, ${p.test.people} people`, goAtOrAbove: p.test.goAt, stopBelow: p.test.stopBelow, priceNote: p.priceNote }
     })(),
-    citations: citations.slice(0, 8).map((x) => ({ title: x.title.slice(0, 120), snippet: x.snippet.slice(0, 160) })),
     marketEvidence: evidence?.facts.length
       ? {
           note: 'Quoted facts from public web pages. Only accepted ones changed the inputs above.',
           facts: evidence.facts.slice(0, 8).map((f) => ({
             claim: f.claim.slice(0, 160),
+            stance: f.stance ?? 'neutral',
             status: f.status,
             change: f.suggestion ? describeSuggestion(f.suggestion) : undefined,
           })),
         }
       : undefined,
-    outcome: outcome
-      ? { exposed: outcome.exposed, converted: outcome.converted, windowDays: outcome.windowDays, predictedPct: r1(outcome.predicted), brier: outcome.brier, insideBand: outcome.covered }
+    outcomes: outcomes.length
+      ? outcomes.slice(-6).map((o) => ({ exposed: o.exposed, converted: o.converted, windowDays: o.windowDays, quality: o.quality ?? 'measured', grade: o.grade, predictedPct: r1(o.predicted), brier: o.brier, insideBand: o.covered, statedPriceRange: o.priceSurvey }))
       : undefined,
+    // Where each number comes from. Almost all are hand-set assumptions.
+    assumptionCounts: (() => {
+      const a = assumptionsFor(r.config)
+      return { assumption: a.filter((x) => x.source === 'assumption').length, yourInput: a.filter((x) => x.source === 'input').length, ai: a.filter((x) => x.source === 'ai').length, measured: a.filter((x) => x.source === 'measured').length }
+    })(),
+    correction: r.config.correction,
   }
 }
 

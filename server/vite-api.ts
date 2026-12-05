@@ -20,10 +20,9 @@ export function devApi(env: Record<string, string>): Plugin {
         const routes: Record<string, (r: Request, d: ReturnType<typeof defaultDeps>) => Promise<Response>> = {
           status: h.status,
           'ai-assist': h.aiAssist,
-          research: h.research,
           evidence: h.evidence,
-          audit: h.audit,
           guide: h.guide,
+          autofill: ((await server.ssrLoadModule('/server/autofill.ts')) as typeof import('./autofill')).autofill,
         }
         const fn = routes[name]
         if (!fn) return next()
