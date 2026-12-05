@@ -37,9 +37,9 @@ It is a hypothesis and experiment tool, not a forecast. Simulated customers foll
 | **Causal drivers** | 5, 10 or 15 drivers (Overview, Insight, Precision). Each driver's contribution is shown as bars or as a graph, and has a sensitivity slider that re-runs the simulation locally. |
 | **Day-N branching** | Fork the run from any day with a market shock or a change, and compare the branch against the baseline. |
 | **Market inputs** | Who pays, price per month, what users pay today (optional), how often the problem comes up, and trust risk. These are the only brief inputs that change the simulation. |
-| **Price check** | Re-runs the setup at 7 monthly prices and shows paying customers and simulated revenue for each, with one click to use a price. Local, no AI calls. |
+| **Price check** | Re-runs the setup at 7 monthly prices plus your own and shows paying customers and simulated revenue for each, with one click to use a price. Local, no AI calls. |
 | **Market Ontology** | Competitors, switching costs, trigger events and trust concerns found in the brief and citations. Shown for context only. |
-| **Public citations** | Up to 20 dated web sources collected through Firecrawl. |
+| **Public citations** | Up to 8 dated web sources per search, collected through Firecrawl. The server allows up to 20. |
 | **Market evidence** | Quoted facts from three targeted web searches: what people pay, what they complain about and recent demand. Each fact can suggest a change to one of your inputs, which you accept or ignore. |
 | **Decisions audit** | A second model checks the report on four points without changing the recommendation. |
 | **Calibration ledger** | Log a real outcome against a saved prediction to get Brier score, log loss, band coverage, drift and abstention rate. |
@@ -79,7 +79,7 @@ Restart `npm run dev` after editing the file. The status endpoint (`/api/status`
 | `npm run dev` | Starts Vite on port 4740 and serves the `/api/*` endpoints from the same code Vercel deploys. |
 | `npm test` | Runs the engine and server tests. Providers are mocked, so no network or paid calls are made. |
 | `npm run check` | TypeScript type check. |
-| `npm run e2e` | Clicks through every flow in a real browser against the running dev server. Set `E2E_LIVE=0` to skip the three steps that call OpenAI and Firecrawl. |
+| `npm run e2e` | Clicks through every flow in a real browser against the running dev server. Set `E2E_LIVE=0` to skip the seven steps that call OpenAI and Firecrawl. |
 | `npm run build` | Type check and production build into `dist/`. |
 | `npm run preview` | Serves the production build. The API is not available in preview; use `npm run dev` or Vercel. |
 
@@ -122,7 +122,7 @@ Then answer the **Market inputs**. They are the only part of the brief that chan
 - **Your price / month** in USD. Use 0 for a free product. For a subscription this is the plan price. For pay-per-use, enter what a typical customer would spend in a month.
 - **They pay today / month** (optional): what target users spend now on the current workaround. Your price is judged against this figure. Leave it empty to use a typical price for the buyer type ($10 consumer, $50 small business, $500 enterprise, $20 developer).
 - **How often the problem comes up**: daily, weekly, monthly or rarely.
-- **Trust risk**: tick it if the product handles money, children, health, home access or personal data.
+- **Handles money, kids, health, home or personal data** (trust risk): tick it if the product handles any of these.
 
 **Not sure on price?** Press **Check 7 prices**. It re-runs the same setup at 7 prices, from a quarter to four times the reference price plus your own, and lists the share paying on day 30 and the simulated monthly revenue per 1,000 people for each. The highest revenue is highlighted, and **Use** sets that price. It takes under a second and makes no AI calls. The result depends on the model's hand-set price effect, so treat it as the starting point for a real price test.
 
@@ -153,7 +153,7 @@ Customer JSON is an array of rows like this. Only `status` is required:
 - **Lower left**: **Net flow** shows daily gains against losses with a 5-day average. **States** shows how all profiles split across the seven states each day.
 - **Lower right**: **Waterfall** shows each driver's contribution to day-30 active share, with a sensitivity slider. **Graph** shows Offer / Change → driver → awareness, trial, activation, paid and retention. Click a driver in the graph to adjust it.
 
-### 4. Use the chart tools (left toolbar)
+### 4. Use the chart tools (left toolbar, or above the chart on small screens)
 
 | Tool | How to use it |
 | --- | --- |
@@ -164,7 +164,7 @@ Customer JSON is an array of rows like this. Only `status` is required:
 | Ruler | Click two days to see the change in points, percent and days. |
 | Reset | Clears the zoom. |
 
-The **7D / 14D / 30D** buttons in the top bar set the visible window.
+The **7D / 14D / 30D** buttons set the visible window. They are in the top bar on screens 1280px and wider, and in the row above the chart on smaller screens.
 
 ### 5. Branch from a day
 
@@ -179,6 +179,24 @@ Open **Compare Branch** or use the Fork tool. Pick a shock preset (competitor pr
   - Without an AI key, or after the limit, it falls back to the fixed lookups (day, profile, segment, word of mouth, verdict).
 - **Market evidence** panel: **Find market evidence** runs three web searches and returns quoted facts. A fact with a suggestion has **Use** and **Ignore** buttons. Use changes the matching input and re-runs; Undo puts your value back. See [Market evidence](#market-evidence).
 - **Market ontology & citations** panel: **Collect public citations** searches the web through Firecrawl. Citations appear in the panel and the report as background. They do not change the numbers.
+
+![Market evidence panel with one fact in use](docs/market-evidence.png)
+
+### On phones and tablets
+
+The layout has three widths:
+
+| Screen width | Layout |
+| --- | --- |
+| 1280px and up (laptops, desktops) | Tool rail, charts and side panel side by side. Chart view controls sit in the top bar. |
+| 1024 to 1279px (iPad landscape, small laptops) | Same three columns. Chart view controls move to a row above the chart. |
+| Under 1024px (phones, iPad portrait) | Two tabs at the top: **Results** and **Idea, data & guide**. Results scrolls, with charts stacked and chart tools in a row above the chart. The Results tab shows the action and P50, so you can see the result while editing the brief. |
+
+On a phone the top bar keeps only the logo, the idea menu, New idea, Export PDF and Publish. The report fits the screen, and its tests table scrolls sideways.
+
+| Results | Idea, data & guide |
+| --- | --- |
+| ![Results on a phone](docs/mobile-results.png) | ![Idea and data on a phone](docs/mobile-panel.png) |
 
 ### Read the plan
 
@@ -261,7 +279,7 @@ The rules see a real gap against hiring cleaners, slowed by onboarding and the s
 
 ### In plain terms
 
-1. **You describe the idea.** The text fields and the region shape the wording of tests, the AI review, the citation search and the report. Only the four market inputs change the numbers, so two ideas with the same market inputs get the same result whatever they are called.
+1. **You describe the idea.** The text fields and the region shape the wording of tests, the AI review, the citation search and the report. Only the market inputs (who pays, your price, what they pay today, how often, trust risk) change the numbers, so two ideas with the same market inputs get the same result whatever they are called.
 2. **It creates 100 fictional customers** in four groups. Each customer gets five traits with some random variation: need, price sensitivity, trust needed, connectedness and engagement. At the start, 8% have heard of the idea. In Customer Data mode, your file sets the starting states instead.
 3. **It plays out 30 days.** Each day, each customer can make one move, such as from trying to using. The chance of each move starts from a base daily rate (for example, about 6% a day to hear about the idea) and is pushed up or down by the drivers, the market inputs, word of mouth from 6 contacts, AI adjustments in AI-Assisted mode, and a shock if you branch.
 4. **It repeats the 30 days** with 5 different sets of random draws and reports the middle result (P50) and the range most runs fell in (P10 to P90).
@@ -287,8 +305,10 @@ flowchart TB
         Status[GET /api/status]
         Assist[POST /api/ai-assist]
         Research[POST /api/research]
+        Evidence[POST /api/evidence]
+        Guide[POST /api/guide]
         Audit[POST /api/audit]
-        Guard[Zod validation, size cap, token check, PII redaction]
+        Guard[Zod validation, size cap, token check, rate limit, PII redaction]
     end
 
     OpenAI[(OpenAI Chat Completions)]
@@ -300,14 +320,17 @@ flowchart TB
     UI -- JSON file --> Privacy -- group counts only --> Hook
     Hook --> Onto -- display only --> UI
     Hook <--> Store
+    Hook -- availability --> Status
     Hook -- brief, aggregates --> Guard
-    Guard --> Status
     Guard --> Assist --> OpenAI
     Guard --> Research --> Firecrawl
+    Guard --> Evidence --> Firecrawl
+    Evidence --> OpenAI
+    Guard --> Guide --> OpenAI
     Guard --> Audit --> OpenAI
 ```
 
-The simulation never runs on the server. The server only proposes bounded inputs (AI segment adjustments), fetches citations and audits a finished report. API keys stay on the server.
+The simulation never runs on the server. The server proposes bounded inputs (AI segment adjustments), fetches citations, extracts quoted market evidence, answers Run Guide questions and audits a finished report. API keys stay on the server.
 
 ### One simulation run
 
@@ -374,7 +397,7 @@ Drivers are listed in order. Depth 5 uses the first 5, depth 10 the first 10 and
 | 4 | Social Contagion | 9 | Habit Formation | 14 | Referral Incentive |
 | 5 | Trust Blocker | 10 | Trigger Events | 15 | Segment Fit Gap |
 
-A driver's **contribution** is measured by turning that driver off, re-running, and taking the change in day-30 P50 active share. Interactions between drivers are not separated.
+A driver's **contribution** is measured by turning that driver off, re-running, and taking the change in mean day-30 active share across seeds. Interactions between drivers are not separated.
 
 **Market inputs** add fixed offsets, set in [src/engine/market.ts](src/engine/market.ts). Price is compared with what users pay today if you entered it, otherwise with a typical price for the buyer type ($10 consumer, $50 small business, $500 enterprise, $20 developer). Each doubling above that reference lowers the chance of paying and trying, and pricing below it helps a little. The price check in [src/engine/pricing.ts](src/engine/pricing.ts) re-runs the base simulation at each price and multiplies the paying share by the price. A free product can't convert to paying. A rarely needed product is slower to try and adopt and quicker to lapse. Trust risk slows trial. These offsets are hand-set assumptions, not fitted to data.
 
@@ -473,7 +496,7 @@ sequenceDiagram
 - **Suggestions need support in the quote itself.** A price change needs a number in the quote. Trust risk and frequency need words that say so, so "wastes hours" cannot set a frequency.
 - **Every change can be undone.** Undo puts back your own value. Two facts about the same input replace each other instead of stacking.
 - **Runs stay repeatable.** Facts are saved with a published run, and the report lists each accepted change with its quote and link. Re-running uses the saved inputs, not a new search.
-- **Cost.** 3 searches cost about 6 Firecrawl credits. **Read full pages** fetches the text of 2 pages per search, about 12 credits, and usually finds more facts. Either way, there is 1 model call per search. It's limited to 6 per address every 10 minutes.
+- **Cost.** 3 searches cost about 6 Firecrawl credits. **Read full pages** fetches the text of 2 pages per search, about 12 credits, and usually finds more facts. Either way, there is 1 model call per **Find market evidence** click. It's limited to 6 per address every 10 minutes.
 
 Most facts come back without a suggestion. Competitor names and market-size reports are background, and the model is told not to turn them into input changes.
 
@@ -522,9 +545,9 @@ flowchart LR
 - **Customer data stays in the browser.** Reduction happens client-side, and only group counts reach the simulation. Nothing from the file is sent to any server or AI provider.
 - **Keys stay on the server.** They are read from environment variables and never use the `VITE_` prefix, so they are not bundled into the client. The server never accepts a provider key from a request.
 - **Inputs are validated.** Every endpoint checks the request with Zod, rejects bodies over 64 KB and only accepts POST (`/api/status` uses GET).
-- **Text is redacted.** Emails, phone numbers and card-like numbers are replaced before any text goes to OpenAI or Firecrawl, and in returned citations.
+- **Text is redacted.** Emails, phone numbers and card-like numbers are replaced before any text goes to OpenAI or Firecrawl, including the audit payload and Run Guide questions, and in returned citations and evidence quotes.
 - **Provider errors are hidden.** Upstream error text can include request details, so the client only receives a generic message.
-- **Optional shared token.** When `CRUCIBLE_API_TOKEN` is set, every endpoint requires `Authorization: Bearer <token>`. The token is compared in constant time.
+- **Optional shared token.** When `CRUCIBLE_API_TOKEN` is set, every POST endpoint requires `Authorization: Bearer <token>`. `/api/status` stays open so the app can show what is available, and it reports `tokenRequired`. The token is compared in constant time.
 - **Per-address request limits.** Each endpoint that spends provider credit has its own limit per client address: 10 requests per 10 minutes for AI-Assisted runs, citations and the audit, 6 for market evidence, and 30 for Run Guide questions.
 - **Links are safe.** Citation links open with `rel="noopener noreferrer nofollow"`, and only `http(s)` URLs are kept.
 - **Security headers.** [vercel.json](vercel.json) sets a Content-Security-Policy that only allows scripts, workers, fonts and API calls from the app's own origin, and blocks framing. It also sets HSTS, `nosniff`, `X-Frame-Options: DENY`, a strict referrer policy and a Permissions-Policy that turns off camera, microphone, location and payment. [e2e/csp-check.mjs](e2e/csp-check.mjs) serves the production build with these headers and fails on any policy violation.
@@ -553,12 +576,12 @@ This table maps each requirement in the project specification (kept private, out
 | § | Requirement | Status | Notes |
 | --- | --- | --- | --- |
 | 2.1 | Brief with name, users, offer, workaround | ✅ | |
-| 2.1 | Website URL, notes, current offering, baseline metrics | 🟡 | Proposed change has a field. The others exist in the data model, but the form has no fields for them yet. |
+| 2.1 | Website URL, notes, current offering, baseline metrics | 🟡 | Proposed change has a field. Website URL, notes and current offering exist in the data model, but the form has no fields for them. Baseline metrics are not modelled. |
 | 2.1 | Workaround carried into suggested tests and AI context | ✅ | |
 | 2.2 | Free rule-based run, offline, zero AI calls | ✅ | |
 | 2.2 | AI-assisted run with a hard cap of 100 calls | ✅ | Uses 4 calls by default. |
 | 2.2 | User-supplied AI key, never saved | ⬜ | Removed for security: keys come only from server configuration. |
-| 2.2 | Show a call estimate before starting | 🟡 | The button tooltip and the line under it show the call count. There is no confirm step. |
+| 2.2 | Show a call estimate before starting | 🟡 | The button tooltip says it uses 4 calls. After a review, the line above the button shows the calls used. There is no confirm step. |
 | 2.2 | Customer-data run | ✅ | |
 | 2.2 | Depth tiers 5 / 10 / 15 | ✅ | |
 | 2.3 | Joint cohort frequencies with n ≥ 5 | 🟡 | Status × activity × feature-band cells with roll-up. |
@@ -566,7 +589,7 @@ This table maps each requirement in the project specification (kept private, out
 | 2.3 | Reconcile individual and aggregate results | ⬜ | |
 | 2.4 | Firecrawl citations, up to 20, dated | ✅ | |
 | 2.4 | App listings, Wikimedia page views, OpenAI search | ⬜ | Firecrawl only. |
-| 2.4 | Typed Market Ontology governing all run modes | 🟡 | Built as display-only keyword rules. It no longer changes results because keywords could push them the wrong way. The four market inputs change results instead. |
+| 2.4 | Typed Market Ontology governing all run modes | 🟡 | Built as display-only keyword rules. It no longer changes results because keywords could push them the wrong way. The market inputs change results instead. |
 | 2.4 | Word-of-mouth from adopters and churners | ✅ | Positive and friction signals, with a W marker at the peak. |
 | 2.5 | Causal driver graph with sensitivity sliders | ✅ | Sliders re-run locally with no API calls. |
 | 2.5 | Fork from Day X with a shock, compared to baseline | ✅ | Four presets. |
@@ -585,7 +608,7 @@ This table maps each requirement in the project specification (kept private, out
 | 3.1 | Node server `app/server.mjs` with SSE, runs saved to `data/runs/` | 🟡 | Built differently, for Vercel. The simulation runs in a Web Worker and posts progress messages, `/api/*` are serverless functions, and runs are saved in localStorage behind a `RunStore` interface ready for Supabase. |
 | 3.1 | Local chart bundle, no CDN | ✅ | Recharts, plus a custom SVG for the driver graph. Fonts are bundled. |
 | 3.1 | `npm test` with mocked providers, `npm run check` | ✅ | 65 unit tests, a 30-step browser test (`npm run e2e`), an 8-step market evidence browser test and a security-header check on the production build (`node e2e/csp-check.mjs`). `check` is a TypeScript type check. |
-| 3.2 | Zod checks and regex redaction | ✅ | Presidio and Playwright are not used. |
+| 3.2 | Zod checks and regex redaction | ✅ | Presidio is not used. Playwright drives the browser tests only. |
 | 3.2 | Job queue for ensembles and AI batches | 🟡 | The Web Worker runs ensembles. AI calls run one after another inside one request. |
 | 3.2 | Seeded random numbers and P10 / P50 / P90 | ✅ | |
 | 3.3 | Customer row and saved run record formats | ✅ | Types in [src/engine/types.ts](src/engine/types.ts). |
@@ -600,6 +623,7 @@ This table maps each requirement in the project specification (kept private, out
 | 4.5 | Cohort state-flow chart | ✅ | Stacked area (the States view). |
 | 4.5 | Driver graph and waterfall | ✅ | |
 | 4.5 | Radial gauges for cohort sync and Brier | ⬜ | Shown as numbers instead. |
+| — | Works on phones, tablets and desktops | ✅ | Checked at 12 sizes from 375px to 2560px wide with `node e2e/responsive.mjs`. See [On phones and tablets](#on-phones-and-tablets). |
 
 ---
 
@@ -619,6 +643,7 @@ src/
   engine/                Simulation and model logic (no UI)
     simulate.ts          Ensemble runner, transitions, word-of-mouth, recommendation
     drivers.ts           The 15 drivers and their effects
+    market.ts            Market inputs and their effect on transitions
     ontology.ts          Market Ontology from brief and citations
     evidence.ts          Accept, ignore and undo market facts
     privacy.ts           Customer JSON reduction and k-anonymity roll-up
@@ -635,6 +660,9 @@ src/
   components/
     charts/              Adoption chart, net flow, states, driver graph
     side-panel.tsx       Idea & Data, Cohort Watchlist, Run Guide tabs
+    driver-impact.tsx    Driver waterfall with sensitivity sliders
+    segmented.tsx        Segmented button group
+    logo.tsx             Logo
     evidence-panel.tsx   Market evidence panel
     report-view.tsx      Founder report, citations, audit
     plan-card.tsx        Plain-language plan, shared by the Run Guide tab and the report
@@ -644,6 +672,11 @@ src/
   lib/api.ts             Browser client for /api/*
   lib/run-store.ts       Saved-run storage (localStorage, Supabase-ready)
   App.tsx                Workbench layout and tools
+e2e/
+  flows.mjs              Full browser click-through (`npm run e2e`)
+  evidence.mjs           Market evidence browser test with a fixed response
+  responsive.mjs         Screenshots and layout checks at 12 screen sizes
+  csp-check.mjs          Security headers on the production build
 vercel.json              Build, SPA rewrite, security headers
 .env.example             Environment variable template
 ```
@@ -656,24 +689,24 @@ All variables are server-side only. Set them in `.env.local` or `.env` locally, 
 
 | Variable | Required for | Default |
 | --- | --- | --- |
-| `OPENAI_API_KEY` | AI-Assisted mode and the decisions audit | — |
-| `OPENAI_MODEL` | Model for AI-Assisted mode | `gpt-4.1-mini` |
+| `OPENAI_API_KEY` | AI-Assisted mode, Run Guide answers, market evidence and the decisions audit | — |
+| `OPENAI_MODEL` | Model for every OpenAI call (the audit uses `OPENAI_AUDIT_MODEL` if set) | `gpt-4.1-mini` |
 | `OPENAI_AUDIT_MODEL` | Model for the audit | `OPENAI_MODEL`, then `gpt-4.1-mini` |
 | `FIRECRAWL_API_KEY` | Public citations and market evidence (which also needs `OPENAI_API_KEY`) | — |
-| `CRUCIBLE_API_TOKEN` | Requiring a bearer token on `/api/*` | Not set, so no token is required |
+| `CRUCIBLE_API_TOKEN` | Requiring a bearer token on the POST `/api/*` routes (`/api/status` stays open) | Not set, so no token is required |
 
 ### API reference
 
 | Route | Method | Body | Returns |
 | --- | --- | --- | --- |
-| `/api/status` | GET | — | `{ ai, firecrawl, tokenRequired, aiCallCap }` |
+| `/api/status` | GET | — | `{ ai, firecrawl, tokenRequired, aiCallCap, guideCap }` |
 | `/api/ai-assist` | POST | `{ brief, depth, maxCalls?, citations? }` | `{ segmentAdjust, rationale, calls, cap }` |
 | `/api/research` | POST | `{ brief, limit? }` | `{ query, citations }` |
 | `/api/evidence` | POST | `{ brief, readPages? }` | `{ searchedAt, queries, readPages, facts, dropped }` |
 | `/api/audit` | POST | `{ brief, verdict, final, drivers, nextSteps, hasPriors, citationCount }` | `{ checkedAt, model, checks }` |
 | `/api/guide` | POST | `{ question, history, asked, context }` | `{ answer, inScope, used, cap }` |
 
-Errors return `{ error }` with status 400 (invalid input or missing key), 401 (bad token), 405, 413 (body too large) or 502 (upstream failure).
+Errors return `{ error }` with status 400 (invalid input or missing key), 401 (bad token), 405, 413 (body or Run Guide context too large), 429 (rate limit or Run Guide limit reached) or 502 (upstream failure).
 
 ### Run Guide limits
 
@@ -705,6 +738,7 @@ npm run e2e        # in another
 - **Engine tests** ([src/engine/engine.test.ts](src/engine/engine.test.ts), [src/engine/ontology.test.ts](src/engine/ontology.test.ts), [src/engine/market.test.ts](src/engine/market.test.ts), [src/engine/pricing.test.ts](src/engine/pricing.test.ts), [src/engine/advice.test.ts](src/engine/advice.test.ts), [src/engine/evidence.test.ts](src/engine/evidence.test.ts)): reproducible runs, percentile order, branching, recommendation rules, privacy reduction, calibration maths, ontology extraction, accepting, replacing and undoing market evidence, market inputs moving results the right way, the current-spend reference and the price check, trend fit, Run Guide lookups, the Run Guide context size, next steps, and the plan (wording for every verdict and driver, and go / stop counts that use the same number Log outcome scores against).
 - **Server tests** ([server/handlers.test.ts](server/handlers.test.ts), [server/evidence.test.ts](server/evidence.test.ts)): the call cap and value clamping, PII redaction before sending, missing keys, citation limits and filtering, audit gap-filling, hidden provider errors, the token check (including the constant-time compare), ignoring client-sent provider keys, per-endpoint rate limits, the launch region in the search query, market evidence (the three queries, the exact-quote check, clamped suggestions, both keys required, page reading only on request, redaction), and every Run Guide limit (per-idea cap, rate limit, question and context size, history trimming, output ceiling, off-topic refusal). `fetch` is mocked, so nothing touches the network.
 - **Browser test** ([e2e/flows.mjs](e2e/flows.mjs)): enters the HomeSwarm robot-dispatch idea for San Francisco, then clicks through every flow: runs, renaming, market inputs, the price check, empty region, sliders, chart views, tools, branching, the watchlist, the Run Guide (a free profile lookup, a live question, a follow-up, an off-topic refusal and stale marking), customer JSON upload, citations, live market evidence, the AI review, publishing, checking that logging after a re-run still scores the published prediction, logging an outcome, reloading after a refresh, the report with its plan, and the audit. It also fails on any browser console error. It uses the Chromium that Playwright caches, or `CHROME_PATH`. Screenshots go to `.shots/e2e/`.
+- **Screen size check** ([e2e/responsive.mjs](e2e/responsive.mjs)): opens the app at 12 sizes, from a 375px phone to a 2560px desktop, including iPad mini, Air and Pro in both orientations. At each size it reports anything that sticks out past the screen edge and counts buttons smaller than 24px. It prints a table and does not fail the run. Under 1024px it also opens the side panel and the Run Guide. On a phone, iPad mini portrait and a small laptop it also opens the publish dialog and the report. Screenshots go to `.shots/responsive/`. Run it with `node e2e/responsive.mjs`.
 - **Market evidence browser test** ([e2e/evidence.mjs](e2e/evidence.mjs)): uses a fixed evidence response so it is repeatable. Checks that facts change nothing until Use, Use sets the visible input and re-runs, Undo restores the original result exactly, Ignore changes nothing, and a published run keeps the evidence and lists the change in the report. Run it with `node e2e/evidence.mjs`.
 
 ---
@@ -730,7 +764,7 @@ sessionStorage.setItem('cruciblefish.apiToken', '<your token>')
 - **The P10 to P90 band only shows random variation.** It does not include uncertainty about the hand-set rates themselves, so it looks more certain than it is.
 - **Price is monthly only.** Per-job or one-off pricing has to be entered as a typical monthly spend.
 - **The price check finds the best price under the model's own price rule.** That rule is hand-set, so the curve's shape is an assumption. Use it to choose which prices to test, not to set the final price.
-- **Region doesn't change the numbers.** It only affects the citation search, the AI review and the report, because there is no regional data behind the rates.
+- **Region doesn't change the numbers.** It only affects the citation and market evidence searches, the AI review, the Run Guide and the report, because there is no regional data behind the rates.
 - **Driver contributions don't separate interactions.** Each driver is switched off on its own.
 - **Saved runs live in one browser.** Clearing site data deletes them, and they don't sync between devices. The `RunStore` interface is ready for a Supabase version.
 - **Some spec items are not built yet**: source reconciliation, Wikimedia and app-listing sources, subgroup error, radial gauges, form fields for website URL, notes and current offering, and a token entry field. See the status tables above.

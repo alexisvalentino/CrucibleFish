@@ -52,23 +52,24 @@ export function ReportView({
   const usedFacts = evidence?.facts.filter((f) => f.status === 'accepted' && f.suggestion) ?? []
   return (
     <div className="h-full overflow-y-auto bg-tv-panel print:bg-white">
-      <div className="no-print sticky top-0 z-10 flex h-12 items-center gap-2 border-b border-tv-border bg-white px-4">
-        <Button variant="ghost" size="sm" onClick={onBack} className="text-tv-ink-2">
-          <ArrowLeft /> Workbench
+      <div className="no-print sticky top-0 z-10 flex h-12 items-center gap-2 border-b border-tv-border bg-white px-2 sm:px-4">
+        <Button variant="ghost" size="sm" onClick={onBack} className="text-tv-ink-2" aria-label="Back to workbench">
+          <ArrowLeft /> <span className="hidden sm:inline">Workbench</span>
         </Button>
-        <span className="text-[13px] font-semibold text-tv-ink">Decision report · {brief.ideaName || 'Untitled idea'}</span>
-        <div className="ml-auto flex gap-2">
-          <Button variant="outline" size="sm" className="border-tv-border shadow-none" onClick={() => window.print()}>
-            <Printer /> Export PDF
+        <span className="min-w-0 truncate text-[13px] font-semibold text-tv-ink">Decision report · {brief.ideaName || 'Untitled idea'}</span>
+        <div className="ml-auto flex shrink-0 gap-2">
+          <Button variant="outline" size="sm" className="border-tv-border shadow-none" onClick={() => window.print()} aria-label="Export PDF">
+            <Printer /> <span className="hidden sm:inline">Export PDF</span>
           </Button>
           <Button size="sm" className="bg-tv-blue hover:bg-tv-blue-hover" onClick={onLogOutcome}>
-            Log real outcome
+            <span className="sm:hidden">Log outcome</span>
+            <span className="hidden sm:inline">Log real outcome</span>
           </Button>
         </div>
       </div>
 
-      <article className="mx-auto grid max-w-5xl gap-4 p-6 print:max-w-none print:p-0">
-        <header className="rounded-md border border-tv-blue bg-white p-5">
+      <article className="mx-auto grid max-w-5xl grid-cols-[minmax(0,1fr)] gap-4 p-3 sm:p-6 print:max-w-none print:p-0">
+        <header className="rounded-md border border-tv-blue bg-white p-4 sm:p-5">
           <p className="text-[12px] text-tv-ink-3">
             {brief.ideaName} · {brief.targetUsers} · {brief.region?.trim() || 'Global'}
           </p>
@@ -92,7 +93,8 @@ export function ReportView({
 
         <section className="rounded-md border border-tv-border bg-white">
           <h2 className="border-b border-tv-border px-4 py-2.5 text-[13px] font-semibold text-tv-ink">More tests to try</h2>
-          <table className="w-full text-left text-[12px]">
+          <div className="overflow-x-auto">
+          <table className="w-full min-w-[520px] text-left text-[12px] print:min-w-0">
             <thead className="text-[11px] text-tv-ink-3">
               <tr className="border-b border-tv-border">
                 <th className="px-4 py-2 font-medium">Test</th>
@@ -111,9 +113,10 @@ export function ReportView({
               ))}
             </tbody>
           </table>
+          </div>
         </section>
 
-        <div className="grid gap-4 md:grid-cols-[1.3fr_1fr] print:grid-cols-[1.3fr_1fr]">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-4 md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] print:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
           <section className="rounded-md border border-tv-border bg-white">
             <h2 className="border-b border-tv-border px-4 py-2.5 text-[13px] font-semibold text-tv-ink">30-day simulated adoption</h2>
             <div className="h-64 p-2">
@@ -128,7 +131,7 @@ export function ReportView({
           </section>
         </div>
 
-        <div className="grid gap-4 md:grid-cols-2 print:grid-cols-2">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-4 md:grid-cols-2 print:grid-cols-2">
           <section className="rounded-md border border-tv-border bg-white p-4">
             <h2 className="text-[13px] font-semibold text-tv-ink">Evidence & limitations</h2>
             <ul className="mt-2 list-disc space-y-1.5 pl-4 text-[12px] leading-relaxed text-tv-ink-2">

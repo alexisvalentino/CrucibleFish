@@ -234,7 +234,6 @@ export async function collectEvidence(body: z.infer<typeof EvidenceReq>, deps: D
     const src = byId.get(f.sourceId)
     // Keep only facts whose quote really is in the cited source.
     if (!src || !f.claim.trim() || !quoteFound(f.quote, src.text)) {
-      if (deps.env.CRUCIBLE_DEBUG_EVIDENCE) console.warn('[evidence] dropped', f.sourceId, JSON.stringify(f.quote.slice(0, 160)))
       dropped++
       continue
     }

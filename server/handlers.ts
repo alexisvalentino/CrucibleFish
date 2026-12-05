@@ -243,7 +243,8 @@ export async function audit(req: Request, deps: Deps) {
       'recommendation_fit (does the action follow from P10/P50/P90 and drivers?), input_coverage (does the report use the brief, workaround and any customer data?), ' +
       'next_step_clarity (are tests concrete with a signal and threshold?), overclaim_guard (does it avoid presenting simulation as proof of real demand?). ' +
       'Each note is one sentence. Do not rewrite the recommendation.',
-    user: JSON.stringify({ ...body, brief: redactBrief(body.brief) }),
+    // Next steps and the verdict reason quote the brief, so redact the whole payload, not just the brief.
+    user: redact(JSON.stringify({ ...body, brief: redactBrief(body.brief) })),
   })
   const byId = new Map((out.checks ?? []).map((c) => [c.id, c]))
   const checks = CHECK_IDS.map((id) => {

@@ -46,6 +46,8 @@ export default function App() {
   const [tool, setTool] = useState<ChartTool>('crosshair')
   const [zoom, setZoom] = useState<[number, number]>()
   const [forkDay, setForkDay] = useState<number>()
+  /** Below 1024px only one of results or the side panel shows at a time. */
+  const [pane, setPane] = useState<'results' | 'panel'>('results')
 
   const r = s.result
   const active = s.savedRuns.find((x) => x.id === s.activeRunId)
@@ -71,6 +73,62 @@ export default function App() {
   }
 
   const ticker = (name: string) => (name.trim() || 'UNTITLED').toUpperCase().replace(/\s+/g, '')
+
+  // Chart view controls: in the header on wide screens, above the chart on narrower ones.
+  const viewControls = (
+    <>
+      {[7, 14, 30].map((w) => (
+        <button
+          key={w}
+          type="button"
+          onClick={() => {
+            setWindow(w)
+            setZoom(undefined)
+          }}
+          aria-pressed={window === w}
+          className={cn('num h-7 min-w-8 shrink-0 rounded px-2 text-[12px] font-medium', window === w ? 'bg-tv-blue-tint text-tv-blue' : 'text-tv-ink-2 hover:bg-tv-panel')}
+        >
+          {w}D
+        </button>
+      ))}
+      <Divider />
+      <ToggleChip on={showBands} onClick={() => setShowBands((v) => !v)}>
+        Spline + Bands
+      </ToggleChip>
+      <ToggleChip
+        on={tab === 'watch'}
+        onClick={() => {
+          setTab('watch')
+          setPane('panel')
+        }}
+      >
+        Causal Overlay
+      </ToggleChip>
+      <ToggleChip on={showBranch && !!s.shock} onClick={() => (s.shock ? setShowBranch((v) => !v) : setBranchOpen(true))}>
+        Compare Branch
+      </ToggleChip>
+    </>
+  )
+
+  const tools = (side: 'right' | 'bottom') => (
+    <>
+      <Tool side={side} icon={Crosshair} label="Crosshair inspect · drag to zoom" active={tool === 'crosshair'} onClick={() => setTool('crosshair')} />
+      <Tool side={side} icon={TrendingUp} label="Trendline / regression fit" active={tool === 'trend'} onClick={() => setTool('trend')} />
+      <Tool side={side} icon={GitBranch} label="Day-N shock fork · click a day" active={tool === 'fork'} onClick={() => setTool('fork')} />
+      <Tool side={side} icon={Network} label="Causal driver graph" active={rightPane === 'dag'} onClick={() => setRightPane((p) => (p === 'dag' ? 'bars' : 'dag'))} />
+      <Tool side={side} icon={Ruler} label="Ruler · click two days to measure Δ" active={tool === 'ruler'} onClick={() => setTool('ruler')} />
+      <div className={side === 'right' ? 'my-1 h-px w-6 bg-tv-border' : 'mx-0.5 h-5 w-px bg-tv-border'} />
+      <Tool
+        side={side}
+        icon={Maximize}
+        label="Reset zoom"
+        onClick={() => {
+          setZoom(undefined)
+          setTool('crosshair')
+        }}
+      />
+    </>
+  )
 
   if (view === 'report' && r) {
     return (
@@ -100,21 +158,22 @@ export default function App() {
 
   return (
     <TooltipProvider delayDuration={300}>
-      <div className="grid h-full min-h-[640px] grid-rows-[48px_1fr] bg-white text-tv-ink">
+      <div className="grid h-full grid-rows-[48px_auto_minmax(0,1fr)] bg-white text-tv-ink lg:min-h-[600px] lg:grid-rows-[48px_minmax(0,1fr)]">
         {/* ------------------------------------------------------------ Top bar */}
-        <header className="flex items-center gap-1 border-b border-tv-border px-2">
+        <header className="flex min-w-0 items-center gap-1 border-b border-tv-border px-2">
           <Logo />
           <Divider />
           <div className="relative">
             <button
               type="button"
               onClick={() => setIdeasOpen((o) => !o)}
-              className="flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded px-2 text-[13px] font-semibold hover:bg-tv-panel"
+              className="flex h-8 min-w-0 items-center gap-1.5 whitespace-nowrap rounded px-2 text-[13px] font-semibold hover:bg-tv-panel"
               aria-expanded={ideasOpen}
+              aria-label={`Saved runs for ${s.brief.ideaName || 'untitled idea'}`}
             >
-              <span className="num">{ticker(s.brief.ideaName)}</span>
-              <span className="text-tv-ink-3">•</span>
-              <span className="text-[12px] font-medium text-tv-ink-2">{s.shock ? 'BRANCH' : '30D COHORT'}</span>
+              <span className="num max-w-[9rem] truncate sm:max-w-[14rem]">{ticker(s.brief.ideaName)}</span>
+              <span className="hidden text-tv-ink-3 sm:inline">•</span>
+              <span className="hidden text-[12px] font-medium text-tv-ink-2 sm:inline">{s.shock ? 'BRANCH' : '30D COHORT'}</span>
               <ChevronDown className="size-3.5 text-tv-ink-3" />
             </button>
             {ideasOpen && (
@@ -140,40 +199,17 @@ export default function App() {
               wb.newIdea()
               setTab('idea')
             }}
+            aria-label="New idea"
             className="flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded px-2 text-[12px] text-tv-ink-2 hover:bg-tv-panel hover:text-tv-ink"
           >
-            <Plus className="size-3.5" /> New idea
+            <Plus className="size-3.5" /> <span className="hidden md:inline">New idea</span>
           </button>
-          <Divider />
-          {[7, 14, 30].map((w) => (
-            <button
-              key={w}
-              type="button"
-              onClick={() => {
-                setWindow(w)
-                setZoom(undefined)
-              }}
-              aria-pressed={window === w}
-              className={cn(
-                'num h-7 shrink-0 rounded px-2 text-[12px] font-medium',
-                window === w ? 'bg-tv-blue-tint text-tv-blue' : 'text-tv-ink-2 hover:bg-tv-panel',
-              )}
-            >
-              {w}D
-            </button>
-          ))}
-          <Divider />
-          <ToggleChip on={showBands} onClick={() => setShowBands((v) => !v)}>
-            Spline + Bands
-          </ToggleChip>
-          <ToggleChip on={tab === 'watch'} onClick={() => setTab('watch')}>
-            Causal Overlay
-          </ToggleChip>
-          <ToggleChip on={showBranch && !!s.shock} onClick={() => (s.shock ? setShowBranch((v) => !v) : setBranchOpen(true))}>
-            Compare Branch
-          </ToggleChip>
+          <div className="hidden items-center gap-1 xl:flex">
+            <Divider />
+            {viewControls}
+          </div>
 
-          <div className="ml-auto flex items-center gap-2">
+          <div className="ml-auto flex shrink-0 items-center gap-2">
             <span className="hidden whitespace-nowrap rounded border border-tv-border px-2 py-1 text-[11px] text-tv-ink-2 min-[1600px]:inline">
               Research workbench • <span className="num">{s.profiles}</span> profiles × <span className="num">30D</span> • Scenario test only
             </span>
@@ -183,44 +219,74 @@ export default function App() {
               className="h-8 border-tv-border text-[12px] shadow-none"
               disabled={!r}
               onClick={() => setView('report')}
+              aria-label="Export PDF"
+              title="Open the printable report"
             >
-              <FileDown /> Export PDF
+              <FileDown /> <span className="hidden md:inline">Export PDF</span>
             </Button>
-            <Button size="sm" className="h-8 bg-tv-blue text-[12px] hover:bg-tv-blue-hover" disabled={!r} onClick={openOutcome}>
-              {s.activeRunId ? 'Log outcome' : 'Publish / Log outcome'}
+            <Button
+              size="sm"
+              className="h-8 bg-tv-blue text-[12px] hover:bg-tv-blue-hover"
+              disabled={!r}
+              onClick={openOutcome}
+              aria-label={s.activeRunId ? 'Log outcome' : 'Publish / Log outcome'}
+            >
+              {s.activeRunId ? 'Log outcome' : <><span className="md:hidden">Publish</span><span className="hidden md:inline">Publish / Log outcome</span></>}
             </Button>
           </div>
         </header>
 
-        <div className="grid min-h-0 grid-cols-[48px_minmax(0,1fr)_minmax(340px,32%)]">
+        {/* ------------------------------------------- Pane switch, under 1024px */}
+        <div role="tablist" aria-label="Workbench view" className="flex border-b border-tv-border bg-white lg:hidden">
+          {(
+            [
+              ['results', 'Results'],
+              ['panel', 'Idea, data & guide'],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={pane === id}
+              onClick={() => setPane(id)}
+              className={cn(
+                'flex h-10 flex-1 items-center justify-center gap-1.5 border-b-2 text-[13px] font-medium',
+                pane === id ? 'border-tv-blue text-tv-ink' : 'border-transparent text-tv-ink-3',
+              )}
+            >
+              {label}
+              {id === 'results' && r && (
+                <span className="num rounded-sm bg-tv-blue-tint px-1.5 text-[11px] text-tv-blue">
+                  {r.verdict.action} · {pct(r.final.p50)}
+                </span>
+              )}
+            </button>
+          ))}
+        </div>
+
+        <div className="grid min-h-0 grid-cols-[minmax(0,1fr)] lg:grid-cols-[48px_minmax(0,1fr)_minmax(320px,36%)] xl:grid-cols-[48px_minmax(0,1fr)_minmax(340px,32%)]">
           {/* ------------------------------------------------------- Tool rail */}
-          <nav aria-label="Chart tools" className="flex flex-col items-center gap-1 border-r border-tv-border py-2">
-            <Tool icon={Crosshair} label="Crosshair inspect · drag to zoom" active={tool === 'crosshair'} onClick={() => setTool('crosshair')} />
-            <Tool icon={TrendingUp} label="Trendline / regression fit" active={tool === 'trend'} onClick={() => setTool('trend')} />
-            <Tool icon={GitBranch} label="Day-N shock fork · click a day" active={tool === 'fork'} onClick={() => setTool('fork')} />
-            <Tool
-              icon={Network}
-              label="Causal driver graph"
-              active={rightPane === 'dag'}
-              onClick={() => setRightPane((p) => (p === 'dag' ? 'bars' : 'dag'))}
-            />
-            <Tool icon={Ruler} label="Ruler · click two days to measure Δ" active={tool === 'ruler'} onClick={() => setTool('ruler')} />
-            <div className="my-1 h-px w-6 bg-tv-border" />
-            <Tool
-              icon={Maximize}
-              label="Reset zoom"
-              onClick={() => {
-                setZoom(undefined)
-                setTool('crosshair')
-              }}
-            />
+          <nav aria-label="Chart tools" className="hidden flex-col items-center gap-1 border-r border-tv-border py-2 lg:flex">
+            {tools('right')}
           </nav>
 
           {/* ------------------------------------------------------- Center */}
-          <main className="grid min-h-0 grid-rows-[auto_minmax(0,6fr)_minmax(0,4fr)]">
+          <main
+            className={cn(
+              // Hidden elements take no grid track, so xl (no toolbar row) needs one row fewer.
+              'min-h-0 flex-col overflow-y-auto [&>*]:shrink-0 lg:grid lg:[&>*]:shrink lg:grid-rows-[auto_auto_minmax(0,6fr)_minmax(0,4fr)] lg:overflow-visible xl:grid-rows-[auto_minmax(0,6fr)_minmax(0,4fr)]',
+              pane === 'results' ? 'flex' : 'hidden',
+            )}
+          >
             <Readout wb={wb} />
-            <section aria-label="Adoption chart" className="relative min-h-0 border-b border-tv-border">
-              <div className="pointer-events-none absolute left-3 top-2 z-10 flex items-center gap-3 text-[11px] text-tv-ink-2">
+            {/* Chart controls move here from the header below 1280px; tools join them below 1024px. */}
+            <div role="toolbar" aria-label="Chart view" className="flex flex-wrap items-center gap-1 border-b border-tv-border px-2 py-1 xl:hidden">
+              {viewControls}
+              <div className="ml-auto flex items-center gap-0.5 lg:hidden">{tools('bottom')}</div>
+            </div>
+            <section aria-label="Adoption chart" className="relative h-[min(52vh,440px)] min-h-[260px] shrink-0 border-b border-tv-border lg:h-auto lg:min-h-0">
+              <div className="pointer-events-none absolute left-3 top-2 z-10 flex flex-wrap items-center gap-x-3 text-[11px] text-tv-ink-2">
                 <span className="font-semibold text-tv-ink">Active share (using + paying)</span>
                 <Legend color="bg-tv-blue" label="P50" />
                 {showBands && <Legend color="bg-tv-blue/20" label="P10–P90" box />}
@@ -248,8 +314,8 @@ export default function App() {
                 <EmptyChart running={s.running} />
               )}
             </section>
-            <div className="grid min-h-0 grid-cols-2">
-              <section aria-label="Cohort flow" className="flex min-h-0 flex-col border-r border-tv-border">
+            <div className="grid shrink-0 grid-cols-1 md:grid-cols-2 lg:min-h-0">
+              <section aria-label="Cohort flow" className="flex h-[300px] min-h-0 flex-col border-b border-tv-border md:border-r md:border-b-0 lg:h-auto">
                 <PaneTitle
                   title={leftPane === 'flow' ? 'Cohort transition volume & net flow' : 'Cohort state flow'}
                   meta={leftPane === 'flow' ? 'mean per day · 5D MA' : 'share of profiles'}
@@ -264,7 +330,7 @@ export default function App() {
                   {r && (leftPane === 'flow' ? <FlowHistogram result={r} window={window} /> : <StateFlow result={r} window={window} />)}
                 </div>
               </section>
-              <section aria-label="Driver impact" className="flex min-h-0 flex-col">
+              <section aria-label="Driver impact" className="flex h-[420px] min-h-0 flex-col lg:h-auto">
                 <PaneTitle
                   title={rightPane === 'bars' ? `Causal driver impact (${s.depth} drivers)` : `Causal driver graph (${s.depth} drivers)`}
                   meta={DEPTH_LABEL[s.depth]}
@@ -296,7 +362,7 @@ export default function App() {
           </main>
 
           {/* ------------------------------------------------------- Right panel */}
-          <aside className="min-h-0 border-l border-tv-border bg-tv-panel">
+          <aside className={cn('min-h-0 border-tv-border bg-tv-panel lg:block lg:border-l', pane === 'panel' ? 'block' : 'hidden')}>
             <SidePanel wb={wb} tab={tab} onTab={setTab} />
           </aside>
         </div>
@@ -389,7 +455,7 @@ function PaneTitle({
   onView?: (v: string) => void
 }) {
   return (
-    <div className="flex h-7 shrink-0 items-center gap-2 px-3 text-[11px]">
+    <div className="flex h-8 shrink-0 items-center gap-2 px-3 text-[11px] lg:h-7">
       <span className="truncate font-semibold text-tv-ink">{title}</span>
       {meta && <span className="shrink-0 text-tv-ink-3">{meta}</span>}
       {views && (
@@ -400,7 +466,7 @@ function PaneTitle({
               type="button"
               aria-pressed={view === v.id}
               onClick={() => onView?.(v.id)}
-              className={cn('rounded px-1.5 py-0.5 font-medium', view === v.id ? 'bg-tv-blue-tint text-tv-blue' : 'text-tv-ink-3 hover:text-tv-ink')}
+              className={cn('rounded px-1.5 py-1 font-medium lg:py-0.5 lg:pointer-coarse:py-1', view === v.id ? 'bg-tv-blue-tint text-tv-blue' : 'text-tv-ink-3 hover:text-tv-ink')}
             >
               {v.label}
             </button>
@@ -441,7 +507,7 @@ function ToggleChip({ on, onClick, children }: { on: boolean; onClick: () => voi
   )
 }
 
-function Tool({ icon: Icon, label, active, onClick }: { icon: typeof Crosshair; label: string; active?: boolean; onClick?: () => void }) {
+function Tool({ icon: Icon, label, active, onClick, side = 'right' }: { icon: typeof Crosshair; label: string; active?: boolean; onClick?: () => void; side?: 'right' | 'bottom' }) {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
@@ -458,7 +524,7 @@ function Tool({ icon: Icon, label, active, onClick }: { icon: typeof Crosshair; 
           <Icon className="size-[18px]" strokeWidth={1.6} />
         </button>
       </TooltipTrigger>
-      <TooltipContent side="right">{label}</TooltipContent>
+      <TooltipContent side={side}>{label}</TooltipContent>
     </Tooltip>
   )
 }

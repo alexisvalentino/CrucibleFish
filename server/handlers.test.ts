@@ -85,6 +85,13 @@ describe('api handlers', () => {
     expect(out.checks.find((c: { id: string }) => c.id === 'overclaim_guard').pass).toBe(true)
     expect(out.checks.find((c: { id: string }) => c.id === 'input_coverage').pass).toBe(false)
 
+    // Contact details quoted in next steps or the reason are redacted too, not only the brief.
+    const leaky = { ...body, verdict: { action: 'TEST FIRST', reason: 'ask ann@example.com' }, nextSteps: [{ test: 'Call +65 9123 4567', signal: 's', threshold: 't' }] }
+    await handle((r) => audit(r, d))(post('/api/audit', leaky))
+    const sent = JSON.stringify((d.fetch as unknown as { mock: { calls: unknown[][] } }).mock.calls.at(-1))
+    expect(sent).not.toContain('ann@example.com')
+    expect(sent).not.toContain('9123 4567')
+
     const fail = deps({ OPENAI_API_KEY: 'k' }, () => new Response('quota exceeded for key sk-abc', { status: 429 }))
     const res = await handle((r) => audit(r, fail))(post('/api/audit', body))
     expect(res.status).toBe(502)

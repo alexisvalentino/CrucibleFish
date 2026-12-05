@@ -6,7 +6,7 @@ export function Logo() {
         <path d="M3 21 H21" stroke="#131722" strokeWidth="1.6" strokeLinecap="round" />
         <circle cx="21" cy="4" r="2" fill="#2962FF" />
       </svg>
-      <span className="text-[14px] font-semibold tracking-[-0.02em] text-tv-ink">CrucibleFish</span>
+      <span className="hidden text-[14px] font-semibold tracking-[-0.02em] text-tv-ink sm:inline">CrucibleFish</span>
     </span>
   )
 }

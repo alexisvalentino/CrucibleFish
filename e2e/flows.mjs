@@ -1,7 +1,7 @@
 // End-to-end click-through of every user flow against the running dev server.
 // Usage: npm run e2e            (dev server must be running on :4740)
 //        E2E_URL=http://... npm run e2e
-//        E2E_LIVE=0 npm run e2e   skip the three flows that call OpenAI / Firecrawl
+//        E2E_LIVE=0 npm run e2e   skip the seven steps that call OpenAI / Firecrawl
 import { chromium } from 'playwright-core'
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -340,7 +340,7 @@ await step('Logging after a re-run scores the published prediction, not the new 
   await page.getByRole('button', { name: 'Publish / Log outcome' }).waitFor({ timeout: 30_000 })
   await page.getByText(/Running \d+%/).waitFor({ state: 'detached', timeout: 30_000 }).catch(() => {})
   // Reload the published run from the idea menu, then log against it.
-  await page.getByRole('button', { name: NAME_RE }).first().click()
+  await page.getByRole('button', { name: /^Saved runs for / }).click()
   await page.getByRole('button', { name: NAME_RE }).last().click()
   await page.getByRole('button', { name: 'Log outcome', exact: true }).waitFor({ timeout: 10_000 })
   const after = (await page.evaluate(() => JSON.parse(localStorage.getItem('cruciblefish.runs.v1') ?? '[]')))
@@ -374,7 +374,7 @@ await step('Log a real outcome and see it scored', async () => {
 await step('Saved run reloads from the idea menu after a page refresh', async () => {
   await page.reload()
   await page.getByText(/^ACTION: /).first().waitFor({ timeout: 30_000 })
-  await page.getByRole('button', { name: /HOMESWARM|FIXFINDER/ }).first().click()
+  await page.getByRole('button', { name: /^Saved runs for / }).click()
   await page.getByRole('button', { name: NAME_RE }).last().click()
   assert((await page.locator('#ideaName').inputValue()) === IDEA.ideaName, 'saved brief not restored')
   assert((await page.locator('#region').inputValue()) === IDEA.region, 'saved region not restored')
