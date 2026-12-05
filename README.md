@@ -119,11 +119,33 @@ Each theory below is a bet about where useful signal comes from. Most were wrong
 
 **Bet:** a fixed, fast rule engine gives repeatable numbers, a bounded AI review adds what the rules can't read in the brief's wording, and logged real tests show whether either is any good.
 
-**Result so far:** the AI review ranks five hand-written ideas in the right order after one round of fixes (see [Experiment 1](#experiment-1-does-the-ai-review-tell-good-ideas-from-bad)). The rule engine alone does no better than chance on the 10-company backtest (see [Experiment 2](#experiment-2-backtest-on-10-southeast-asian-launches)). The scoring loop works end to end, but no real founder outcomes have been logged yet.
+**Result so far:** the AI review ranks five hand-written ideas in the right order after one round of fixes (see [Experiment 2](#experiment-2-does-the-ai-review-tell-good-ideas-from-bad)). The rule engine alone does no better than chance on the 10-company backtest (see [Experiment 3](#experiment-3-backtest-on-10-southeast-asian-launches)). Before either, the first V4 engine barely read the brief at all, which [Experiment 1](#experiment-1-does-the-idea-even-matter) found and fixed. The scoring loop works end to end, but no real founder outcomes have been logged yet.
 
 ## 5. Experiments and results
 
-### Experiment 1: Does the AI review tell good ideas from bad?
+### Experiment 1: Does the idea even matter?
+
+The first V4 engine had the screens of a causal simulator, so we checked whether the brief changed the answer. We ran the sample idea, an absurd idea and two renames (Free Rules, depth 10, 5 seeds, 100 profiles).
+
+| Input | P50 before | Recommendation before | P50 after the fixes | Recommendation after |
+| --- | --- | --- | --- | --- |
+| PawsMatch, a pet-care app: consumer, $20/month, weekly, trust risk | 26.0% | PROTOTYPE | 18.0% | WAIT BEFORE PIVOT |
+| A $400/month fax repair plan for teenagers who don't own fax machines | 25.0% | TEST FIRST | 4.0% | TRIM |
+| PawsMatch renamed "PawsMatch2" | 29.0% | PROTOTYPE | same as PawsMatch | same as PawsMatch |
+| PawsMatch renamed "Pawsmatch" | 24.0% | WAIT BEFORE PIVOT | same as PawsMatch | same as PawsMatch |
+
+**What was wrong:**
+
+- **The idea hardly mattered.** The fax idea scored within 1 point of PawsMatch. Adoption came from fixed rates and four generic segments that were the same for every idea.
+- **The name changed the answer.** The idea name was part of the random seed, so changing one letter moved P50 by up to 5 points and could flip the recommendation. Across 10 seeds, the same inputs gave a P50 anywhere from 21% to 30%.
+- **The ontology pushed the wrong way.** Writing "safe, trusted, insured" raised the weight of the Trust Blocker driver, so describing how you handle trust lowered adoption.
+- **The comparison with reality was unfair.** The prediction counted all simulated profiles, including those who never heard of the idea, while a real test counts conversions among the people you exposed.
+
+**What we changed:** every idea now runs on the same fixed seed, so renaming has no effect. A **Market inputs** box (who pays, price, how often the problem comes up, trust risk, and later what they pay today) now drives the numbers, and the text fields don't. The ontology became display-only and was later removed. Predictions are compared as conversions among people reached. Low results now give TRIM, where 4% used to count as "still climbing". After these fixes, PawsMatch and the fax idea are 14 points apart.
+
+**What it tells us:** a simulator can look causal and still ignore its input. Test it with an absurd input and a rename before trusting any number from it.
+
+### Experiment 2: Does the AI review tell good ideas from bad?
 
 We ran five ideas, from strong to unsafe, twice each: once on the baseline rules alone, and once with the AI review (4 calls each on gpt-4.1-mini, 5 seeds × 100 profiles). A working review should raise the strong idea and lower the bad ones. The numbers are P50 active share at day 30.
 
@@ -170,7 +192,7 @@ The ranking is now right, and the review corrects the rules where they are wrong
 
 To repeat it, start `npm run dev` with `OPENAI_API_KEY` set, then run `npm run calibrate:ai`. It uses 40 OpenAI calls and saves the rationales to `.shots/ai-calibration.json`.
 
-### Experiment 2: Backtest on 10 Southeast Asian launches
+### Experiment 3: Backtest on 10 Southeast Asian launches
 
 We re-ran V3's 10 cases on V4's baseline rules, using a harness that fixes V3's scoring flaw. Five apps later scaled or were acquired and five shut down. The prediction inputs were coded from pre-launch facts with fixed rules, before the outcome file was opened. Predictions are frozen to [backtest/results/predictions.json](<backtest/results/predictions.json>), and only then scored against [backtest/outcomes.json](<backtest/outcomes.json>). Details are in [backtest/README.md](<backtest/README.md>).
 
@@ -185,7 +207,7 @@ We re-ran V3's 10 cases on V4's baseline rules, using a harness that fixes V3's 
 
 **What it tells us:** don't treat the verdict as a prediction of success. Its job is to pick which test to run. The harness costs nothing to run (`npm run backtest`), so it is ready for 30 or more cases.
 
-### Experiment 3: Is a difference real or noise?
+### Experiment 4: Is a difference real or noise?
 
 Every comparison in V4 runs on the same seeds: a branch against the original, the AI against the baseline, one segment against another. We compare each pair seed by seed and label the result:
 
@@ -195,7 +217,7 @@ Every comparison in V4 runs on the same seeds: a branch against the original, th
 
 In the HomeSwarm run, a competitor price cut from day 12 ends **2.0 points lower** at the median. The seeds disagree on direction, so the report labels it "seeds disagree" instead of presenting −2.0 as an effect. Before this change, V4 showed the bare −2.0. This is a rule of thumb, not a significance test. Its job is to stop small gaps from reading as findings.
 
-### Experiment 4: Does the scoring loop work end to end?
+### Experiment 5: Does the scoring loop work end to end?
 
 The browser test ([e2e/flows.mjs](<e2e/flows.mjs>)) plays a founder through the whole loop on HomeSwarm. It writes the brief, runs it, publishes (which freezes the pass rule), logs 9 of 120 households converting by day 14 with a five-person price survey, and opens the report. The test checks that:
 
@@ -208,9 +230,11 @@ The browser test ([e2e/flows.mjs](<e2e/flows.mjs>)) plays a founder through the 
 | Decision | Why | Evidence |
 | --- | --- | --- |
 | **Rules set the numbers; AI can only adjust them** | AI-written customers reflected the model, not the idea. | Theory 1 audit (6 of 7 runs at 42–49% Day-14 activity) |
-| **The AI may change at most 3 transitions per segment, and the baseline is always shown beside it** | Unbounded nudges inflated every idea by 16 to 26 points. | Experiment 1, round 1 |
-| **AI-Assisted is the default when a key is set** | The baseline reads only 5 market inputs. The bounded review reads the wording and ranked the 5 test ideas correctly. | Experiment 1, round 2 |
-| **Same-seed comparisons labelled "no real change" or "seeds disagree"** | A 1 to 2 point gap is often noise, and "AI +X pts" now appears on every run. | Experiment 3 |
+| **The AI may change at most 3 transitions per segment, and the baseline is always shown beside it** | Unbounded nudges inflated every idea by 16 to 26 points. | Experiment 2, round 1 |
+| **AI-Assisted is the default when a key is set** | The baseline reads only 5 market inputs. The bounded review reads the wording and ranked the 5 test ideas correctly. | Experiment 2, round 2 |
+| **Market inputs drive the numbers, the text fields don't, and every idea uses the same fixed seed** | The absurd fax idea scored like a real one, and renaming an idea moved P50 by up to 5 points. | Experiment 1 |
+| **Predictions are compared as conversions among people reached** | A real test counts conversions among the people exposed, not across a whole simulated market. | Experiment 1 |
+| **Same-seed comparisons labelled "no real change" or "seeds disagree"** | A 1 to 2 point gap is often noise, and "AI +X pts" now appears on every run. | Experiment 4 |
 | **The founder sets the pass rule, and publishing freezes it** | Previously the model set its own bar from its P50. | V3's pre-run decision field; [advice.ts](<src/engine/advice.ts>) |
 | **Outcomes are graded GO / FIX / STOP** | A grade in the founder's terms is easier to act on than a Brier score. Brier is kept for calibration. | — |
 | **Measured or estimated outcomes** | Guesses shouldn't move the calibration. Estimated results are shown but not scored. | — |
@@ -222,6 +246,8 @@ The browser test ([e2e/flows.mjs](<e2e/flows.mjs>)) plays a founder through the 
 | **Web safety for market evidence** | Fetched pages are untrusted input. Restricted sites (Google, YouTube, Reddit, G2, Capterra and others) are skipped, off-topic results dropped, pages that look like prompt injection withheld, page text wrapped, and every provider call has a timeout and a size cap. | V3's exclusion list |
 | **Removed:** market ontology, separate citations button, trendline and ruler tools, the decisions audit | The ontology was display-only keyword matching. Citations duplicated market evidence. The drawing tools are trader tools. The audit was an AI checking an AI report. | Review of V4 |
 | **Kept: the causal driver graph** | It was cut once for repeating the waterfall's numbers, then restored. It shows something the waterfall can't: which customer step (awareness, trial, activation, paid, retention) each driver acts on. | Founder feedback |
+| **Keys stay on the server, and a public deployment needs a token** | A security audit found no leaked secrets in any commit and 0 `npm audit` issues. The one real gap was that anyone with the URL could spend the OpenAI and Firecrawl credit. Fixes: per-address rate limits, a constant-time token check, client-sent provider keys ignored, a Content-Security-Policy, and a token field in the UI. | Security audit, see [Privacy and safety](#privacy-and-safety) |
+| **Market evidence changes inputs only when you click Use** | Web facts are untrusted and often off-topic. Each one quotes its source, and the founder decides whether it moves a number. | Market evidence review |
 | **Hidden under Advanced:** depth, seeds, profiles, customer data | Most users can't choose these well, and the defaults are fine. | Review of V4 |
 | **Not carried over:** archetype mix, local names and cities, uncited base-rate bands, agent memory, the full event log, the evidence gate, Wayback fallback, more data sources, file-based spending caps | Each either produced unsupported numbers, never affected a result, or can't work on Vercel. | Review of V1 to V3 |
 
