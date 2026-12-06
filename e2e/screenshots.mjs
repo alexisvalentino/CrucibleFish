@@ -2,7 +2,7 @@
 // Usage: node e2e/screenshots.mjs   (dev server must be running on :4740)
 // AI and web calls are mocked, so the images are the same on every run.
 import { chromium } from 'playwright-core'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 const URL_ = process.env.E2E_URL ?? 'http://localhost:4740'
@@ -30,6 +30,10 @@ const EVIDENCE = {
   ],
 }
 
+// A real gpt-6-luna audit of this exact HomeSwarm run, saved once so the screenshot shows real output.
+// Regenerate it if the example run changes.
+const AUDIT = JSON.parse(readFileSync(new URL('./fixtures/homeswarm-audit.json', import.meta.url), 'utf8'))
+
 const browser = await chromium.launch({ executablePath: exe, headless: true })
 const errors = []
 async function open(viewport, opts = {}) {
@@ -39,6 +43,7 @@ async function open(viewport, opts = {}) {
   await page.route('**/api/status', (r) => r.fulfill({ json: { ai: true, firecrawl: true, tokenRequired: false, aiCallCap: 100, guideCap: 20 } }))
   await page.route('**/api/evidence', (r) => r.fulfill({ json: EVIDENCE }))
   // An AI review with no adjustments: the page opens AI-assisted, then the shots switch to Baseline.
+  await page.route('**/api/audit', (r) => r.fulfill({ json: AUDIT }))
   await page.route('**/api/ai-assist', (r) => r.fulfill({ json: { segmentAdjust: {}, rationale: {}, calls: 4, cap: 100 } }))
   await page.goto(URL_)
   await page.getByText(/^ACTION: /).first().waitFor({ timeout: 30_000 })
@@ -111,6 +116,13 @@ await page.waitForTimeout(800)
 await page.getByRole('tab', { name: 'Run Guide' }).click()
 await scrollPanelTo(page, page.getByText(/^Your next step/).first())
 await shot(page, 'plan')
+
+// AI audit, captured as the card alone.
+await page.getByRole('button', { name: 'Audit this run' }).click()
+const audit = page.getByRole('region', { name: 'AI audit' })
+await audit.getByText('Overall').waitFor()
+await scrollPanelTo(page, audit)
+await shot(page, 'audit', { clip: await audit.boundingBox().then((b) => ({ x: b.x - 8, y: Math.max(0, b.y - 8), width: b.width + 16, height: Math.min(b.height + 16, 1000 - Math.max(0, b.y - 8)) })) })
 
 // Report
 await page.getByRole('button', { name: 'Export PDF' }).click()

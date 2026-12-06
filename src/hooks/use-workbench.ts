@@ -4,14 +4,14 @@ import type { ReduceReport } from '@/engine/privacy'
 import type { Brief, Correction, SegmentAdjust, DepthTier, EnsembleResult, MarketEvidence, OutcomeRecord, RunConfig, RunMode, SavedRun } from '@/engine/types'
 import { acceptFact, acceptedFacts, rejectFact, resetFact, type EvidenceInputs } from '@/engine/evidence'
 import type { WorkerRequest, WorkerResponse } from '@/engine/worker'
-import { BASE_SEED, DEFAULT_MARKET, withPricing, type MarketInputs } from '@/engine/market'
+import { BASE_SEED, DEFAULT_MARKET, simMarket, withPricing, type MarketInputs } from '@/engine/market'
 import { candidatePrices, priceSweep, type PriceRow } from '@/engine/pricing'
 import { passRuleFor } from '@/engine/advice'
 import { correctionFactor, gradeOutcome, outcomesOf } from '@/engine/calibration'
 import { fitCorrection } from '@/engine/correction'
 import { isLocalQuestion, runContext } from '@/engine/run-context'
 import { askRunGuide } from '@/engine/run-guide'
-import { api, type ApiStatus, type GuideAnswer, type Suggestion } from '@/lib/api'
+import { api, type ApiStatus, type Audit, type GuideAnswer } from '@/lib/api'
 import { backupOf, mergeRuns, newRunId, parseBackup, runStore } from '@/lib/run-store'
 
 export const SAMPLE_BRIEF: Brief = {
@@ -62,8 +62,8 @@ export interface WorkbenchState {
   priceCheck?: { rows: PriceRow[]; market: MarketInputs; profiles: number; seeds: number }
   /** Fields filled from the founder's website, so the form can say where they came from. */
   autofilled?: { url: string; fields: string[]; injectionWarning: boolean }
-  /** AI next actions for one result. `forRun` ties them to it, so a new run hides them. */
-  suggestions?: { items: Suggestion[]; dropped: number; forRun: EnsembleResult }
+  /** The AI audit for one result. `forRun` ties it to that result, so a new run hides it. */
+  audit?: Audit & { forRun: EnsembleResult }
 }
 
 export interface GuideTurn {
@@ -79,7 +79,7 @@ export interface GuideTurn {
   stale?: boolean
 }
 
-type Busy = 'ai' | 'evidence' | 'guide' | 'autofill' | 'suggest'
+type Busy = 'ai' | 'evidence' | 'guide' | 'autofill' | 'audit'
 
 /** The simulation config for the current workbench state. */
 function configFrom(cur: WorkbenchState): RunConfig {
@@ -95,7 +95,7 @@ function configFrom(cur: WorkbenchState): RunConfig {
     baseSeed: BASE_SEED,
     sensitivity: cur.sensitivity,
     priors: cur.mode === 'customer_data' ? cur.grounding?.priors : undefined,
-    market: cur.brief.market ?? DEFAULT_MARKET,
+    market: simMarket(cur.brief.market ?? DEFAULT_MARKET),
     correction: cur.correction,
   }
 }
@@ -188,7 +188,7 @@ export function useWorkbench() {
    */
   const checkPrices = useCallback(() => {
     const cur = stateRef.current
-    const m = cur.brief.market ?? DEFAULT_MARKET
+    const m = simMarket(cur.brief.market ?? DEFAULT_MARKET)
     const config = configFrom(cur)
     const rows = priceSweep(config, candidatePrices(m))
     setS((p) => ({ ...p, priceCheck: { rows, market: m, profiles: config.profiles, seeds: config.seeds } }))
@@ -509,16 +509,16 @@ export function useWorkbench() {
     }
   }, [])
 
-  /** One AI call that suggests next actions from this run's numbers. Advice only; the simulation is unchanged. */
-  const fetchSuggestions = useCallback(async () => {
+  /** One AI call that writes up this run: summary, blind spots, checks, next actions. Advice only; the simulation is unchanged. */
+  const fetchAudit = useCallback(async () => {
     const cur = stateRef.current
     const r = cur.result
     if (!r || cur.busy || !cur.apiStatus?.ai) return
-    setS((p) => ({ ...p, busy: 'suggest', apiError: undefined }))
+    setS((p) => ({ ...p, busy: 'audit', apiError: undefined }))
     try {
       const rec = cur.savedRuns.find((x) => x.id === cur.activeRunId)
-      const out = await api.suggest(runContext(cur.brief, r, rec ? outcomesOf(rec) : [], cur.evidence))
-      setS((p) => ({ ...p, suggestions: { items: out.suggestions, dropped: out.dropped, forRun: r } }))
+      const out = await api.audit(runContext(cur.brief, r, rec ? outcomesOf(rec) : [], cur.evidence, cur.aiReview?.rationale))
+      setS((p) => ({ ...p, audit: { ...out, forRun: r } }))
     } catch (e) {
       setS((p) => ({ ...p, apiError: e instanceof Error ? e.message : String(e) }))
     } finally {
@@ -539,7 +539,7 @@ export function useWorkbench() {
 
   return {
     s, inputsChanged, aiReviewNeeded, runAll, runBaseline, set, run, setSensitivity, resetSensitivity, save, load, newIdea, loadExample, logOutcome, removeOutcome, applyCorrection,
-    exportBackup, importBackup, fetchAiReview, fetchEvidence, autofill, decideFact, refreshStatus, askGuide, fetchSuggestions, checkPrices,
+    exportBackup, importBackup, fetchAiReview, fetchEvidence, autofill, decideFact, refreshStatus, askGuide, fetchAudit, checkPrices,
   }
 }
 

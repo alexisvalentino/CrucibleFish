@@ -4,7 +4,7 @@ CrucibleFish is a research workbench for founders. You describe a startup idea, 
 
 It is a tool for forming hypotheses and running experiments, not a forecast. Simulated customers follow hand-set rules. A result does not show real purchase intent, willingness to pay or market size. The app makes you save a prediction *before* you test it, then log what really happened, so you can see over time how well the model calls things.
 
-This README is written as a research study. It covers the four versions built so far, the products that inspired them, the theories we tried, what the tests showed and the decisions that followed. The user guide and technical reference come after the study.
+Part 1 shows how to use it. Part 2 is the research study: the four versions built so far, the products that inspired them, the theories we tried, what the tests showed and the decisions that followed. Part 3 is the technical reference.
 
 ![HomeSwarm example run](docs/workbench.png)
 
@@ -14,7 +14,13 @@ This README is written as a research study. It covers the four versions built so
 
 ## Contents
 
-**Part 1: Research study**
+**Part 1: Using CrucibleFish**
+
+- [Quick start](#quick-start)
+- [How to use it](#how-to-use-it)
+- [Example run: HomeSwarm](#example-run-homeswarm), and a [second example](#second-example-smokecircle)
+
+**Part 2: Research study**
 
 1. [The question](#1-the-question)
 2. [Inspirations](#2-inspirations)
@@ -25,25 +31,238 @@ This README is written as a research study. It covers the four versions built so
 7. [Where it stands and what's next](#7-where-it-stands-and-whats-next), including [why not just ask an AI](#why-not-just-ask-chatgpt-or-another-ai), [agents](#why-not-ai-agents) or [web trends](#why-not-use-internet-signals-and-trends)
 8. [Roadmap](#8-roadmap)
 
-**Part 2: Using CrucibleFish**
-
-9. [Quick start](#quick-start)
-10. [How to use it](#how-to-use-it)
-11. [Example run: HomeSwarm](#example-run-homeswarm)
-
 **Part 3: Reference**
 
-12. [How it works](#how-it-works)
-13. [Privacy and safety](#privacy-and-safety)
-14. [Project structure](#project-structure)
-15. [Configuration and API](#configuration-and-api)
-16. [Testing](#testing)
-17. [Deploying to Vercel](#deploying-to-vercel)
-18. [Known limitations](#known-limitations)
+- [How it works](#how-it-works)
+- [Privacy and safety](#privacy-and-safety)
+- [Project structure](#project-structure)
+- [Configuration and API](#configuration-and-api)
+- [Testing](#testing)
+- [Deploying to Vercel](#deploying-to-vercel)
+- [Known limitations](#known-limitations)
 
 ---
 
-# Part 1: Research study
+# Part 1: Using CrucibleFish
+
+## Quick start
+
+**Requirements:** Node.js 20.19 or later (Vite 8 requires it) and npm.
+
+```bash
+npm install
+npm run dev
+```
+
+Open http://localhost:4740.
+
+Baseline and Customer Data modes work with no keys and no network. To turn on AI-Assisted runs, market evidence, website auto-fill and AI answers in the Run Guide, add keys:
+
+```bash
+cp .env.example .env.local   # or .env
+```
+
+```ini
+OPENAI_API_KEY=sk-...
+FIRECRAWL_API_KEY=fc-...
+# Optional, recommended for any public deployment:
+CRUCIBLE_API_TOKEN=
+```
+
+Restart `npm run dev` after editing the file. The status endpoint (`/api/status`) reports which features are on, and the matching buttons stay disabled until their key is set.
+
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Starts Vite on port 4740 and serves `/api/*` from the same code Vercel deploys. |
+| `npm test` | Engine and server tests. Providers are mocked, so nothing touches the network. |
+| `npm run check` | TypeScript type check. |
+| `npm run e2e` | Clicks through every flow in a real browser against the running dev server. Set `E2E_LIVE=0` to skip the steps that call OpenAI and Firecrawl. |
+| `npm run backtest` | Freezes predictions for the 10 backtest cases, then scores them. No network. |
+| `npm run calibrate:ai` | The 6-idea AI review test. Uses 48 OpenAI calls and takes about 11 minutes. |
+| `npm run build` | Type check and production build into `dist/`. |
+
+## How to use it
+
+```mermaid
+flowchart LR
+    A[Write the brief] --> B[Set your pass rule]
+    B --> C[Run: AI-Assisted or Baseline]
+    C --> D[Read the action, range and plan]
+    D --> E[Explore drivers, segments, AI audit]
+    E --> F[Publish: prediction and pass rule frozen]
+    F --> G[Run the 14-day test]
+    G --> H[Log outcome: GO / FIX / STOP]
+    H --> I[After 5 tests: correct the rates]
+```
+
+### 1. Write the brief
+
+Fill in the **Idea & Data** tab:
+
+- **Idea name**, **Target first users**, **Core offer** and **Current workaround** (required, because every suggested test is built around beating it).
+- **Launch region** (optional). Empty means Global. It shapes searches, the AI review and the report, but not the rule-based numbers.
+- **Proposed change** (optional).
+- **Fill from your website** (optional): enter your product page. The server reads it once (1 Firecrawl credit and 1 model call) and fills only the fields that are empty, using only facts the page states. IP addresses, local hosts and restricted sites are refused.
+
+Then answer the **Market inputs**. They are the only part of the brief the rules read.
+
+- **Who pays:** consumer, small business, enterprise or developer.
+- **How you charge** and the **currency** (20 currencies, converted to USD at fixed rates only to compare prices). The price fields change with the model:
+
+  | Model | You enter | Compared as |
+  | --- | --- | --- |
+  | Subscription | price per month or per year | the monthly amount |
+  | One-time | price paid once | spread over 12 months |
+  | Commission | fee %, order value, orders per month, who pays the fee | what the buyer pays per month; a fee the provider pays is invisible to the buyer |
+  | Pay per use | price per use, uses per month | uses × price |
+  | Per seat | price per seat, seats | against a per-seat reference × seats |
+  | Freemium / trial | paid plan per month, free tier or free trial | the paid plan; more people start, fewer pay (a free tier more so than a trial) |
+  | Free / ads | optional ad revenue per active user | nobody pays; ads count only toward revenue |
+
+- **How often the problem comes up:** daily, weekly, monthly or rarely.
+- **More detail** (optional; empty means the middle answer): how painful the problem is, the effort to switch, how you'll reach the first users, what customers trust you with (money, home access, children, health, personal data), what they pay today, for marketplaces the provider side (providers needed, signed up at the start, how easy they are to sign up), and any **regulated products** you sell, advertise or help people use (tobacco or vapes, alcohol, gambling, medicine, finance, weapons, adult content). The regulated answer doesn't change the numbers. It tells the AI audit to check legal, app store and ad rules, and the report shows a warning.
+
+A line under the price shows what the model compares, for example "15% of each S$80 order, paid by the provider works out to S$80/month per buyer, compared with S$80/month (the order spend without your fee)". Each price is judged against what they pay today if you give it, otherwise the order value for a commission, otherwise a typical price for the buyer type. Every rule behind these answers is hand-set and listed in the Assumptions tab.
+
+![Market inputs for a commission in SGD, with the fee check](docs/pricing-models.png)
+
+**Not sure on price?** **Check 7 prices** re-runs the setup at 7 values of your main price (or 7 fee rates for a commission) plus yours, and shows the share paying on day 30 and the simulated revenue per 1,000 people in your currency. **Set price** on a row applies it. Prices within one simulated customer of the best are named as ties, because smaller gaps are noise. When the provider pays a commission and no provider side is set, it says it can't pick a fee, since buyers never see that fee. It runs locally, with no AI calls.
+
+### 2. Set your pass rule
+
+Under **Your pass rule**, decide before testing what counts as a pass in a 14-day test with 40 people: **go at** N or more, **stop below** M. The model suggests marks from its own range, and you can keep them or set your own. Publishing freezes the rule, so the result can't move the bar.
+
+### 3. Run it
+
+- **AI-Assisted** is selected by default when the server has an OpenAI key. One model call per customer group (4 in all) proposes at most 3 bounded changes each, and the simulation then runs locally. The summary strip shows the baseline next to the result, for example "Baseline 8.0% (AI +7.0 pts)", with a noise label.
+- **Baseline** uses fixed rules only, with zero AI calls. The same inputs always give the same result.
+- **Customer Data** starts the profiles from your own customer JSON, reduced to group counts in your browser. Upload it under **Advanced**.
+
+**Advanced** also holds causal depth (5, 10 or 15 drivers), seeds (2 to 12) and profiles (10 to 400). The defaults are 10, 5 and 100.
+
+### 4. Read the result
+
+- **Summary strip:** the action, P50 active share at day 30 with the change since day 7, the P10 to P90 range, the baseline and AI effect on AI runs, and the Brier score once an outcome is logged.
+- **Main chart:** active share (using + paying) per day. The line is P50 and the band P10 to P90. The Y axis fits the visible data. **W** marks the word-of-mouth peak. Drag to zoom; the lower charts follow the same days.
+- **Lower left:** **Net flow** (daily gains against losses, with a 5-day average) or **States** (how profiles split across the seven states).
+- **Lower right:** **Impact** shows how many points of day-30 active share each driver accounts for, measured by turning it off on its own. The effects overlap, so they don't add up to P50. Each row has a sensitivity slider (0× to 2×) that re-runs locally. **Graph** shows Offer (and Change, when there is one) → driver → awareness, trial, activation, paid and retention. Edge width shows effect strength, blue helps and red hurts. Click a driver to adjust its sensitivity, and **Reset** puts every slider back to 1×. The graph button on the tool rail and **Show causal driver graph** in Ctrl K open it too.
+
+![Cohort states and the causal driver graph](docs/views.png)
+
+### 5. Read the plan
+
+Every run gets a plain-language plan at the top of the Run Guide tab and the report. It covers what the result means, the two drivers that help most and the two that hurt most (each with a concrete fix), and one 14-day test with 40 real people built from your target users, workaround and price. It ends with the go and stop counts from your pass rule.
+
+When the server has an OpenAI key, **Audit this run** under the plan makes one AI call and writes up the run in five parts:
+
+| Part | What it says |
+| --- | --- |
+| What the run says | The day-30 range and action, the drivers that help and hurt most, what the AI review changed, and what market evidence found |
+| What the simulation can't see | Up to 4 risks with no input in the model, such as laws, app store and ad rules, age limits and safety. Marked as unverified, to check before relying on them |
+| Check before you test | Up to 3 questions to answer before spending on the real test |
+| Next actions | Up to 3 changes to the idea that the rules can't think of. Each names the driver, segment or day it comes from. The server drops actions that cite nothing in the run or repeat a test the plan already shows |
+| Overall | What the result does and doesn't show, and what decides whether the idea is worth testing |
+
+Any number that isn't in the run is flagged in red. The audit is advice only: it never changes the simulated numbers, and it also appears in the report. A new run hides the old audit.
+
+For SmokeCircle, a free social app for smokers in Metro Manila with a cigar and vape shop, the audit's first risk was: "Check Philippine tobacco and vape rules before offering the partner-brand shop or promotions." Its first question was whether the shop and brand ads can comply with those rules and with app store policies.
+
+![Plain-language plan](docs/plan.png)
+
+![AI audit of the HomeSwarm run](docs/audit.png)
+
+### 6. Dig in
+
+- **Watchlist:** each customer group's day-30 range across seeds, with a "weakest" label only when ranges don't overlap. It also shows individual profiles with their 30-day history.
+- **Assumptions:** every number the simulation uses, tagged **assumption**, **your input**, **AI** or **measured**.
+- **Run Guide:** a chat limited to this run. AI answers list the days, groups, drivers and profiles they rely on, and the server keeps only references that exist in the run. Any number in an answer that isn't in the run's data is flagged in red. Profile questions such as "P-014" are answered by exact lookup, with no AI call.
+- **Market evidence:** **Find market evidence** runs three searches (what people pay, what they complain about, recent demand). Each fact quotes its source, is marked as supporting or contradicting the idea, and may suggest an input change you can **Use**, **Ignore** or **Undo**. Nothing changes until you click Use.
+- **Ctrl K** (or Cmd K) opens a command list for every main action.
+
+![Market evidence panel](docs/market-evidence.png)
+
+### 7. Publish, test, log, report
+
+1. **Publish** saves the run, its prediction and the pass rule.
+2. Run the test from the plan.
+3. **Log outcome** records the people exposed, how many became active or paying, and the window. Mark it **Measured** (scored) or **Estimated** (kept, not scored). You can add an optional **price survey**: four prices per person (too cheap to trust, a bargain, expensive but worth considering, too expensive). With 5 or more answers it shows the acceptable range people stated. Each outcome is graded **GO**, **FIX** or **STOP** against the frozen rule, scaled to the group size, and scored with Brier and log loss. Log as many tests per run as you like.
+4. After **5 measured tests of the same idea**, **Re-run with this correction** shifts the trial-to-use rate so predictions match the median of your results (limited to 0.25× to 1.5×). It creates a new run, and the original prediction stays as it was.
+5. **Back up runs** (JSON) and **Outcomes CSV** protect your results. Runs live only in this browser. **Restore** merges a backup without deleting anything.
+6. **Export PDF** opens the report: the plan first, then more tests, the chart, drivers, example customer paths, patterns in the run, evidence, real outcomes and the assumptions table. Each pattern that points at a day has a **See day N** link, which returns to the workbench with the chart zoomed around that day.
+
+### On phones and tablets
+
+| Screen width | Layout |
+| --- | --- |
+| 1280px and up | Tool rail, charts and side panel side by side. Drag the panel's left edge to resize it, and the line under the adoption chart to share height with the charts below (arrow keys work on both; double-click resets). The layout switch in the top bar, or Ctrl+Alt+1/2/3, shows charts and panel, charts only or panel only. Sizes are kept in this browser. |
+| 1024 to 1279px | Same, with the chart view controls above the chart. |
+| Under 1024px | Two tabs: **Results** and **Idea, data & guide**. Charts stack. |
+
+![Charts-only layout](docs/layout-charts.png)
+
+| Results | Idea, data & guide |
+| --- | --- |
+| ![Results on a phone](docs/mobile-results.png) | ![Idea and data on a phone](docs/mobile-panel.png) |
+
+## Example run: HomeSwarm
+
+This is the run the browser test does end to end.
+
+| Field | Value |
+| --- | --- |
+| Idea name | HomeSwarm |
+| Target first users | Busy dual-income households in San Francisco apartments and houses who outsource cleaning and small chores |
+| Core offer | Book home-service robots like booking a ride: a self-driving van brings a swarm of robots from a nearby depot to clean, do laundry and handle small fixes, on a monthly subscription |
+| Current workaround | Hiring house cleaners and handymen through Handy, TaskRabbit, Thumbtack or word of mouth |
+| Launch region | San Francisco, California, USA |
+| Market inputs | Consumer, weekly, trust risk ticked (robots enter the home), they pay $300/month today |
+
+**Price check** (from $199):
+
+| $/month | Paying on day 30 | Revenue / 1,000 people / month |
+| --- | --- | --- |
+| 75 | 13.0% | $9,750 |
+| 150 | 13.0% | $19,500 |
+| 199 | 10.0% | $19,900 |
+| 225 | 9.0% | $20,250 |
+| **300** | **7.0%** | **$21,000** |
+| 450 | 4.0% | $18,000 |
+| 600 | 3.0% | $18,000 |
+| 1,200 | 1.0% | $12,000 |
+
+Revenue is almost flat from $150 to $300, so that range is worth testing for real. The run continues at $300.
+
+![Price check](docs/price-check.png)
+
+| Step | Result |
+| --- | --- |
+| Baseline run | **WAIT BEFORE PIVOT**, P50 19.0% active by day 30, P10 to P90 18.4% to 22.2%, still climbing |
+| Biggest help / drag | Workaround Gap +11.6 pts / Onboarding Friction −6.4 pts, Switching Cost −5.8 pts |
+| Competitor price cut from day 12 | Ends 2.0 pts lower. The seeds disagree on direction, so it is not a reliable effect |
+| AI-Assisted run (4 calls, live) | Varies by run. One live run gave WAIT BEFORE PIVOT, P50 15.0% against a 19.0% baseline (AI −4.0 pts) |
+| Plan | Test 40 households for 14 days at $300/month, starting by cutting the first use to one step. Go at 4 or more, stop below 2 |
+| AI audit (1 call, live) | First risk: "Check California and San Francisco requirements for operating self-driving vans and robots on public streets and sidewalks." First question: which household tasks the robots can do safely in real San Francisco homes. First action: a one-page task menu showing which chores the service can and cannot handle |
+| Logged outcome | 9 of 120 by day 14: 7.5% observed against 9.5% predicted. Graded **FIX**, Brier 0.070 |
+
+![HomeSwarm decision report](docs/report.png)
+
+### Second example: SmokeCircle
+
+A free social app for adult smokers and vapers in Metro Manila: profiles, a map of smoking-friendly spots and meetups, paid for by cigar and vape brand ads and an in-app shop. Market inputs: consumer, free with ₱10 of ad revenue per user, weekly, mild pain, easy to switch, reached through communities, health and personal data as trust risks, and **Tobacco or vapes** ticked under regulated products.
+
+| Step | Result |
+| --- | --- |
+| Baseline run | **WAIT BEFORE PIVOT**, P50 20.0%, P10 to P90 15.2% to 22.0% |
+| Biggest help / drag | Workaround Gap +9.0 pts / Onboarding Friction −6.4 pts |
+| AI-Assisted run | P50 19.0% (AI −1.0 pt). One group lowered trying because free Facebook groups and Google Maps already cover the need |
+| AI audit | First risk: Philippine tobacco and vape rules for the brand ads and shop. Second: app store rules on tobacco and vape sales. First question: can the shop and brand ads comply with both |
+| Report | A yellow box: "Regulated: Tobacco or vapes", saying the numbers don't include legal, app store or advertising limits |
+
+The simulation alone rates this a middling social app. The audit is what shows that the business model may not be allowed at all, which is why it exists.
+
+---
+
+# Part 2: Research study
 
 ## 1. The question
 
@@ -120,7 +339,7 @@ Each theory below is a bet about where useful signal comes from. Most were wrong
 
 **Bet:** a fixed, fast rule engine gives repeatable numbers, a bounded AI review adds what the rules can't read in the brief's wording, and logged real tests show whether either is any good.
 
-**Result so far:** the AI review ranks five hand-written ideas in the right order after one round of fixes (see [Experiment 2](#experiment-2-does-the-ai-review-tell-good-ideas-from-bad)). The rule engine alone does no better than chance on the 10-company backtest (see [Experiment 3](#experiment-3-backtest-on-10-southeast-asian-launches)). Before either, the first V4 engine barely read the brief at all, which [Experiment 1](#experiment-1-does-the-idea-even-matter) found and fixed. The scoring loop works end to end, but no real founder outcomes have been logged yet.
+**Result so far:** the AI review orders six hand-written ideas the way a working review should, after four rounds of fixes (see [Experiment 2](#experiment-2-does-the-ai-review-tell-good-ideas-from-bad)). The rule engine alone does no better than chance on the 10-company backtest (see [Experiment 3](#experiment-3-backtest-on-10-southeast-asian-launches)). Before either, the first V4 engine barely read the brief at all, which [Experiment 1](#experiment-1-does-the-idea-even-matter) found and fixed. The scoring loop works end to end, but no real founder outcomes have been logged yet.
 
 ## 5. Experiments and results
 
@@ -177,47 +396,13 @@ The review lowered the bad ideas with specific reasons, but it raised everything
 3. Be sceptical. Lower try, adopt or pay when the target users are vague, when nobody has a stated reason to pay, or when the free workaround is good enough. Novelty is not a reason to raise adoption.
 4. Show the baseline next to every AI result.
 
-**Round 2: the new prompt**, with the same ideas and settings.
+**Rounds 2 to 4, in short.** Each round re-ran the same ideas twice and compared the AI effect with the round before.
 
-| Idea | Baseline | With AI | AI effect | Round 1 effect |
-| --- | --- | --- | --- | --- |
-| ShiftPal | 27% | 42%, 47% | +15 to +20 pts | +26 pts |
-| FixFinder | 8% | 13%, 11% | +3 to +5 pts | +16 to +18 pts |
-| MealMoji | 36% | 31%, 31% | −5 pts | +21 to +25 pts |
-| PetRock Cloud | 6% | 5%, 5% | −1 pt | −3 pts |
-| KidRide | 13% | 7%, 7% | −6 pts | −8 to −9 pts |
+- **Round 2 (the fixed prompt).** The ranking came out right: ShiftPal +15 to +20 pts, FixFinder +3 to +5, MealMoji −5, PetRock Cloud −1, KidRide −6. Each review changed 8 to 12 of 36 values, down from 34 to 36. The review now corrected the rules where they are wrong: the baseline overrates MealMoji because a cheap product for a daily problem scores well.
+- **Round 3 (no double counting).** A sixth idea, TutorLoop, a Singapore tutoring marketplace with every "More detail" answer filled in, got +11 to +13 pts because the review credited urgent pain and trust that the rules already count. The server now sends an `ALREADY_COUNTED` list of the founder's answers in plain words, and the prompt says repeating one in other words is not new evidence. Every lift got smaller (TutorLoop +8, ShiftPal +6 to +9) and the cuts stayed.
+- **Round 4 (gpt-6-luna).** The AI review, market evidence and AI suggestions (now part of the AI audit) moved to a stronger model (`OPENAI_STRONG_MODEL`). Luna ordered the ideas the same way and cut bad ones harder (PetRock Cloud −4 to −5), but it read `ALREADY_COUNTED` too literally: TutorLoop's background-checked tutors got 0 pts because "vetted" was listed as not new evidence.
 
-The ranking is now right, and the review corrects the rules where they are wrong: the baseline overrates MealMoji because a cheap product for a daily problem scores well. Each review changes 8 to 12 of 36 values, down from 34 to 36. The two reviews of each idea land within 5 points of each other.
-
-**Still open:** the recommended action can still differ between two runs of a borderline idea. ShiftPal got PROTOTYPE once and TEST FIRST once. This test covers 5 hand-written ideas, one model and 2 runs each. It shows the review responds to the brief in the right direction. It does not show the numbers match real customers.
-
-**Round 3: no double counting of the detail answers.** We added a sixth idea, TutorLoop, a Singapore tutoring marketplace charging tutors a 20% commission in SGD, with every "More detail" answer filled in (urgent pain, community channel, children and money as trust kinds, 8 of 30 tutors signed up). On the round 2 prompt it got +11 to +13 points, and every rationale said it "raised try, adopt and pay due to high pain" and trust. The rules already count both, so the idea was credited twice.
-
-The fix: the server now sends the review an `ALREADY_COUNTED` list of the founder's answers in plain words, such as "how painful the problem is: Urgent" and "provider side: 8 of 30 providers signed up at the start". The prompt says a brief that repeats a counted answer in other words is not new evidence, and that the review should return all zeros when nothing else stands out.
-
-| Idea | Baseline | With AI | AI effect | Round 2 effect |
-| --- | --- | --- | --- | --- |
-| ShiftPal | 27% | 36%, 33% | +6 to +9 pts | +15 to +20 pts |
-| FixFinder | 8% | 9%, 9% | +1 pt | +3 to +5 pts |
-| MealMoji | 36% | 28%, 28% | −8 pts | −5 pts |
-| PetRock Cloud | 6% | 5%, 5% | −1 pt | −1 pt |
-| KidRide | 13% | 8%, 7% | −5 to −6 pts | −6 pts |
-| TutorLoop | 14% | 22%, 22% | +8 pts | +11 to +13 pts |
-
-Every lift got smaller, and the cuts stayed. The AI review still raises only the strong and decent ideas and lowers the weak and bad ones. Each review changes 1 to 8 of 36 values. ShiftPal's rationales now name only what the rules can't see: weekly spreadsheets and WhatsApp groups being replaced. TutorLoop's name the workaround it replaces (agencies, WhatsApp, Carousell). 3 of 4 also mention trust, but they credit how the offer answers the risk (vetted, MOE-trained tutors and trial lessons), which the rules can't see. The rules count trust only as a risk: ticking children and money lowers trying by 0.9. MealMoji still ends above TutorLoop and FixFinder because its baseline is high (a cheap product for a daily problem). The review pulls it down 8 points but doesn't overrule the rules, which is by design.
-
-**Round 4: the same prompt on gpt-6-luna.** The AI review, market evidence and AI suggestions moved to a stronger model (`OPENAI_STRONG_MODEL`, default gpt-6-luna). Same 6 ideas, same prompt:
-
-| Idea | Baseline | With AI | AI effect | Round 3 (mini) |
-| --- | --- | --- | --- | --- |
-| ShiftPal | 27% | 35%, 36% | +8 to +9 pts | +6 to +9 pts |
-| FixFinder | 8% | 11%, 10% | +2 to +3 pts | +1 pt |
-| MealMoji | 36% | 29%, 30% | −6 to −7 pts | −8 pts |
-| PetRock Cloud | 6% | 1%, 2% | −4 to −5 pts | −1 pt |
-| KidRide | 13% | 11%, 11% | −2 pts | −5 to −6 pts |
-| TutorLoop | 14% | 14%, 14% | 0 pts | +8 pts |
-
-Luna orders the ideas the same way and cuts the bad ones harder. It follows the ALREADY_COUNTED rule literally: every TutorLoop rationale says tutor vetting "repeats counted trust risk" and changes nothing, and KidRide's say its trust risk is already counted. The prompt causes this, because it lists "vetted, safe or trusted" as not new evidence when trust is counted. The rules count trust only as a risk, so a concrete fix such as background checks now gets no credit at all.
+**Still open:** the recommended action can still differ between two runs of a borderline idea. ShiftPal got PROTOTYPE once and TEST FIRST once in round 2. The test covers 6 hand-written ideas, 2 runs each. It shows the review responds to the brief in the right direction. It does not show the numbers match real customers.
 
 **Round 5: credit concrete answers to a counted risk.** We split the trust rule in the prompt. A general claim that the offer is safe or trusted still adds nothing. A concrete step that answers the counted risk, such as background checks, insurance, a guarantee or a free trial, is new evidence and may justify a small raise. Same 6 ideas on gpt-6-luna:
 
@@ -286,8 +471,9 @@ The browser test ([e2e/flows.mjs](<e2e/flows.mjs>)) plays a founder through the 
 | **Abstaining reduces coverage instead of counting as "fail"** | V3's scorer could only tie the baseline. | Theory 3 |
 | **Removed: Create branch** | Each change's size was hand-set (a competitor price cut was −0.35 to trying, −0.5 to paying and +0.6 to churn), and typed changes matched keywords, so a branch showed what a guessed number did to the curve, not evidence about the change. The price check and the market inputs now cover most of what it was used for: change an input and run again. Old saved runs with a branch still load as plain runs. | Review of V4, December 2026 |
 | **The AI review is told what the rules already count** | With every detail answer filled in, the review gave pain and trust a second lift (TutorLoop +11 to +13 pts). Trust is counted only as a risk, so a concrete step that answers it, such as background checks, still earns credit. | Experiment 2, rounds 3 and 5 |
-| **The AI review, market evidence and AI suggestions use a stronger model** (gpt-6-luna; Run Guide and auto-fill stay on gpt-4.1-mini) | Luna's suggestions were specific to each idea where mini's were generic. Its review cuts bad ideas harder. Market evidence found the same fact on both. | Experiment 2, rounds 4 and 5 |
-| **AI suggestions are advice only, and must cite the run** | Founders asked for help with what to do next, not only a check on the numbers. Suggestions never change the simulation. The server drops any that cite no driver, segment or day in the run, or that repeat a test the plan already shows, and flags numbers the run doesn't contain. | — |
+| **The AI review, market evidence and the AI audit use a stronger model** (gpt-6-luna; Run Guide and auto-fill stay on gpt-4.1-mini) | Luna's next actions were specific to each idea where mini's were generic. Its review cuts bad ideas harder. Market evidence found the same fact on both. | Experiment 2, rounds 4 and 5 |
+| **AI suggestions became the AI audit**: one write-up of the run, advice only | A test on SmokeCircle, a Philippine social app for smokers that planned to sell cigars and vapes, scored a middling WAIT BEFORE PIVOT. The real risk was that app stores, ad networks and tobacco law may block the business model, and the simulation has no input for that. The audit adds a plain summary, the risks the simulation can't see, questions to answer first, the next actions and an overall view, in one AI call. The next actions keep the old checks: the server drops any that cite no driver, segment or day in the run or repeat a test the plan already shows, and flags numbers the run doesn't contain. Risks are marked as unverified. | SmokeCircle test, December 2026 |
+| **Regulated products are an input, display only** | The rules can't know how much a tobacco or gambling rule costs, and a hand-set penalty would be one more untested number. Ticking one tells the audit to look, and puts a warning in the report. | SmokeCircle test |
 | **Web safety for market evidence** | Fetched pages are untrusted input. Restricted sites (Google, YouTube, Reddit, G2, Capterra and others) are skipped, off-topic results dropped, pages that look like prompt injection withheld, page text wrapped, and every provider call has a timeout and a size cap. | V3's exclusion list |
 | **Removed:** market ontology, separate citations button, trendline and ruler tools, the decisions audit | The ontology was display-only keyword matching. Citations duplicated market evidence. The drawing tools are trader tools. The audit was an AI checking an AI report. | Review of V4 |
 | **Kept: the causal driver graph** | It was cut once for repeating the waterfall's numbers, then restored. It shows something the waterfall can't: which customer step (awareness, trial, activation, paid, retention) each driver acts on. | Founder feedback |
@@ -311,7 +497,7 @@ Half of it does.
 
 ### Why not just ask ChatGPT or another AI?
 
-For brainstorming, a chat model is fine, and the AI suggestions feature is mostly that. For deciding whether an idea is working, a chat model alone has four problems this tool was built around:
+For brainstorming, a chat model is fine, and the AI audit is mostly that. For deciding whether an idea is working, a chat model alone has four problems this tool was built around:
 
 | Problem with asking an AI | What happened when we tried | What CrucibleFish does instead |
 | --- | --- | --- |
@@ -320,7 +506,7 @@ For brainstorming, a chat model is fine, and the AI suggestions feature is mostl
 | You can't see why | A paragraph of reasoning has no knobs | Every number is tagged assumption, your input, AI or measured. Each driver's effect is measured by turning it off |
 | Nothing holds it to account | A chat answer is never checked against what happened | The prediction and pass mark are frozen before the test, then scored with Brier score and a grade. After 5 measured tests of the same idea, the trial-to-use rate is corrected |
 
-The AI is still used where it is good: reading the wording of the brief (the AI review), judging web pages (market evidence) and proposing actions (AI suggestions). It is kept away from the numbers it would bias.
+The AI is still used where it is good: reading the wording of the brief (the AI review), judging web pages (market evidence) and writing up the run (the AI audit). It is kept away from the numbers it would bias.
 
 ### Why not AI agents?
 
@@ -376,7 +562,8 @@ One rule shapes the order: **real observations come before model complexity.** W
 - [x] 10-case backtest with frozen predictions and a published score
 - [x] Server-side keys, Zod validation, request limits, optional API token and security headers
 - [x] Simulation in a Web Worker, JSON backup and CSV export
-- [x] Seven pricing models in 20 currencies, optional detail answers (pain, switching, channel, trust kinds, provider side) and a price check that sweeps the main price or fee
+- [x] Seven pricing models in 20 currencies, optional detail answers (pain, switching, channel, trust kinds, provider side, regulated products) and a price check that sweeps the main price or fee
+- [x] AI audit: a plain-language write-up of each run, with the risks the simulation can't see and cited next actions
 
 ### Next: fix what the current loop gets wrong
 
@@ -384,7 +571,6 @@ These are known flaws in features that already exist. They are small and add no 
 
 - [ ] **Stable experiment identity for corrections.** Corrections are currently grouped by idea name ([use-workbench.ts](<src/hooks/use-workbench.ts>)), so renaming an idea, or changing its price or buyer while keeping the name, mixes unrelated tests. Group by an experiment ID and the inputs that model the market.
 - [ ] **Uncertainty in the assumptions, not just the seeds.** The P10 to P90 band only varies the random seed ([simulate.ts](<src/engine/simulate.ts>)). Sample the hand-set rates from stated ranges so the band shows how much the assumptions themselves are unknown.
-- [ ] **Use or stop accepting `ageBand` and `region` in customer data.** They pass the privacy filter ([privacy.ts](<src/engine/privacy.ts>)) but do not change the simulated population, which suggests personalization that isn't there.
 - [ ] **Assumption risk register.** For each assumption, show its risk, the evidence behind it, and the cheapest test that could prove it wrong. This builds on the existing Assumptions tab and market evidence.
 
 ### Then: collect real evidence
@@ -415,196 +601,6 @@ Help is welcome on any open item. To pick one up:
 4. Check the item off in this README in the same pull request, and update the matching entry in [Known limitations](#known-limitations).
 
 To propose a new item, open an issue explaining the problem it solves and what evidence would show that it worked.
-
----
-
-# Part 2: Using CrucibleFish
-
-## Quick start
-
-**Requirements:** Node.js 20.19 or later (Vite 8 requires it) and npm.
-
-```bash
-npm install
-npm run dev
-```
-
-Open http://localhost:4740.
-
-Baseline and Customer Data modes work with no keys and no network. To turn on AI-Assisted runs, market evidence, website auto-fill and AI answers in the Run Guide, add keys:
-
-```bash
-cp .env.example .env.local   # or .env
-```
-
-```ini
-OPENAI_API_KEY=sk-...
-FIRECRAWL_API_KEY=fc-...
-# Optional, recommended for any public deployment:
-CRUCIBLE_API_TOKEN=
-```
-
-Restart `npm run dev` after editing the file. The status endpoint (`/api/status`) reports which features are on, and the matching buttons stay disabled until their key is set.
-
-| Command | What it does |
-| --- | --- |
-| `npm run dev` | Starts Vite on port 4740 and serves `/api/*` from the same code Vercel deploys. |
-| `npm test` | Engine and server tests. Providers are mocked, so nothing touches the network. |
-| `npm run check` | TypeScript type check. |
-| `npm run e2e` | Clicks through every flow in a real browser against the running dev server. Set `E2E_LIVE=0` to skip the steps that call OpenAI and Firecrawl. |
-| `npm run backtest` | Freezes predictions for the 10 backtest cases, then scores them. No network. |
-| `npm run calibrate:ai` | The 5-idea AI review test. Uses 40 OpenAI calls. |
-| `npm run build` | Type check and production build into `dist/`. |
-
-## How to use it
-
-```mermaid
-flowchart LR
-    A[Write the brief] --> B[Set your pass rule]
-    B --> C[Run: AI-Assisted or Baseline]
-    C --> D[Read the action, range and plan]
-    D --> E[Explore drivers, segments, AI suggestions]
-    E --> F[Publish: prediction and pass rule frozen]
-    F --> G[Run the 14-day test]
-    G --> H[Log outcome: GO / FIX / STOP]
-    H --> I[After 5 tests: correct the rates]
-```
-
-### 1. Write the brief
-
-Fill in the **Idea & Data** tab:
-
-- **Idea name**, **Target first users**, **Core offer** and **Current workaround** (required, because every suggested test is built around beating it).
-- **Launch region** (optional). Empty means Global. It shapes searches, the AI review and the report, but not the rule-based numbers.
-- **Proposed change** (optional).
-- **Fill from your website** (optional): enter your product page. The server reads it once (1 Firecrawl credit and 1 model call) and fills only the fields that are empty, using only facts the page states. IP addresses, local hosts and restricted sites are refused.
-
-Then answer the **Market inputs**. They are the only part of the brief the rules read.
-
-- **Who pays:** consumer, small business, enterprise or developer.
-- **How you charge** and the **currency** (20 currencies, converted to USD at fixed rates only to compare prices). The price fields change with the model:
-
-  | Model | You enter | Compared as |
-  | --- | --- | --- |
-  | Subscription | price per month or per year | the monthly amount |
-  | One-time | price paid once | spread over 12 months |
-  | Commission | fee %, order value, orders per month, who pays the fee | what the buyer pays per month; a fee the provider pays is invisible to the buyer |
-  | Pay per use | price per use, uses per month | uses × price |
-  | Per seat | price per seat, seats | against a per-seat reference × seats |
-  | Freemium / trial | paid plan per month, free tier or free trial | the paid plan; more people start, fewer pay (a free tier more so than a trial) |
-  | Free / ads | optional ad revenue per active user | nobody pays; ads count only toward revenue |
-
-- **How often the problem comes up:** daily, weekly, monthly or rarely.
-- **More detail** (optional; empty means the middle answer): how painful the problem is, the effort to switch, how you'll reach the first users, what customers trust you with (money, home access, children, health, personal data), what they pay today, and for marketplaces the provider side (providers needed, signed up at the start, how easy they are to sign up).
-
-A line under the price shows what the model compares, for example "15% of each S$80 order, paid by the provider works out to S$80/month per buyer, compared with S$80/month (the order spend without your fee)". Each price is judged against what they pay today if you give it, otherwise the order value for a commission, otherwise a typical price for the buyer type. Every rule behind these answers is hand-set and listed in the Assumptions tab.
-
-![Market inputs for a commission in SGD, with the fee check](docs/pricing-models.png)
-
-**Not sure on price?** **Check 7 prices** re-runs the setup at 7 values of your main price (or 7 fee rates for a commission) plus yours, and shows the share paying on day 30 and the simulated revenue per 1,000 people in your currency. **Set price** on a row applies it. Prices within one simulated customer of the best are named as ties, because smaller gaps are noise. When the provider pays a commission and no provider side is set, it says it can't pick a fee, since buyers never see that fee. It runs locally, with no AI calls.
-
-### 2. Set your pass rule
-
-Under **Your pass rule**, decide before testing what counts as a pass in a 14-day test with 40 people: **go at** N or more, **stop below** M. The model suggests marks from its own range, and you can keep them or set your own. Publishing freezes the rule, so the result can't move the bar.
-
-### 3. Run it
-
-- **AI-Assisted** is selected by default when the server has an OpenAI key. One model call per customer group (4 in all) proposes at most 3 bounded changes each, and the simulation then runs locally. The summary strip shows the baseline next to the result, for example "Baseline 8.0% (AI +7.0 pts)", with a noise label.
-- **Baseline** uses fixed rules only, with zero AI calls. The same inputs always give the same result.
-- **Customer Data** starts the profiles from your own customer JSON, reduced to group counts in your browser. Upload it under **Advanced**.
-
-**Advanced** also holds causal depth (5, 10 or 15 drivers), seeds (2 to 12) and profiles (10 to 400). The defaults are 10, 5 and 100.
-
-### 4. Read the result
-
-- **Summary strip:** the action, P50 active share at day 30 with the change since day 7, the P10 to P90 range, the baseline and AI effect on AI runs, and the Brier score once an outcome is logged.
-- **Main chart:** active share (using + paying) per day. The line is P50 and the band P10 to P90. The Y axis fits the visible data. **W** marks the word-of-mouth peak. Drag to zoom; the lower charts follow the same days.
-- **Lower left:** **Net flow** (daily gains against losses, with a 5-day average) or **States** (how profiles split across the seven states).
-- **Lower right:** **Impact** shows how many points of day-30 active share each driver accounts for, measured by turning it off on its own. The effects overlap, so they don't add up to P50. Each row has a sensitivity slider (0× to 2×) that re-runs locally. **Graph** shows Offer (and Change, when there is one) → driver → awareness, trial, activation, paid and retention. Edge width shows effect strength, blue helps and red hurts. Click a driver to adjust its sensitivity, and **Reset** puts every slider back to 1×. The graph button on the tool rail and **Show causal driver graph** in Ctrl K open it too.
-
-![Cohort states and the causal driver graph](docs/views.png)
-
-### 5. Read the plan
-
-Every run gets a plain-language plan at the top of the Run Guide tab and the report. It covers what the result means, the two drivers that help most and the two that hurt most (each with a concrete fix), and one 14-day test with 40 real people built from your target users, workaround and price. It ends with the go and stop counts from your pass rule.
-
-When the server has an OpenAI key, **Suggest next actions** under the plan makes one AI call and returns up to 3 changes to the idea that the rules can't think of: an onboarding fix, a price to try, a place to reach first users, or how to ready the provider side. Each one names the driver, segment or day it comes from. The server drops suggestions that cite nothing in the run or that repeat a test the plan already shows, and any number not in the run is flagged. Suggestions are advice only. They never change the simulated numbers, and they also appear in the report.
-
-![Plain-language plan](docs/plan.png)
-
-### 6. Dig in
-
-- **Watchlist:** each customer group's day-30 range across seeds, with a "weakest" label only when ranges don't overlap. It also shows individual profiles with their 30-day history.
-- **Assumptions:** every number the simulation uses, tagged **assumption**, **your input**, **AI** or **measured**.
-- **Run Guide:** a chat limited to this run. AI answers list the days, groups, drivers and profiles they rely on, and the server keeps only references that exist in the run. Any number in an answer that isn't in the run's data is flagged in red. Profile questions such as "P-014" are answered by exact lookup, with no AI call.
-- **Market evidence:** **Find market evidence** runs three searches (what people pay, what they complain about, recent demand). Each fact quotes its source, is marked as supporting or contradicting the idea, and may suggest an input change you can **Use**, **Ignore** or **Undo**. Nothing changes until you click Use.
-- **Ctrl K** (or Cmd K) opens a command list for every main action.
-
-![Market evidence panel](docs/market-evidence.png)
-
-### 7. Publish, test, log, report
-
-1. **Publish** saves the run, its prediction and the pass rule.
-2. Run the test from the plan.
-3. **Log outcome** records the people exposed, how many became active or paying, and the window. Mark it **Measured** (scored) or **Estimated** (kept, not scored). You can add an optional **price survey**: four prices per person (too cheap to trust, a bargain, expensive but worth considering, too expensive). With 5 or more answers it shows the acceptable range people stated. Each outcome is graded **GO**, **FIX** or **STOP** against the frozen rule, scaled to the group size, and scored with Brier and log loss. Log as many tests per run as you like.
-4. After **5 measured tests of the same idea**, **Re-run with this correction** shifts the trial-to-use rate so predictions match the median of your results (limited to 0.25× to 1.5×). It creates a new run, and the original prediction stays as it was.
-5. **Back up runs** (JSON) and **Outcomes CSV** protect your results. Runs live only in this browser. **Restore** merges a backup without deleting anything.
-6. **Export PDF** opens the report: the plan first, then more tests, the chart, drivers, example customer paths, patterns in the run, evidence, real outcomes and the assumptions table. Each pattern that points at a day has a **See day N** link, which returns to the workbench with the chart zoomed around that day.
-
-### On phones and tablets
-
-| Screen width | Layout |
-| --- | --- |
-| 1280px and up | Tool rail, charts and side panel side by side. Drag the panel's left edge to resize it, and the line under the adoption chart to share height with the charts below (arrow keys work on both; double-click resets). The layout switch in the top bar, or Ctrl+Alt+1/2/3, shows charts and panel, charts only or panel only. Sizes are kept in this browser. |
-| 1024 to 1279px | Same, with the chart view controls above the chart. |
-| Under 1024px | Two tabs: **Results** and **Idea, data & guide**. Charts stack. |
-
-![Charts-only layout](docs/layout-charts.png)
-
-| Results | Idea, data & guide |
-| --- | --- |
-| ![Results on a phone](docs/mobile-results.png) | ![Idea and data on a phone](docs/mobile-panel.png) |
-
-## Example run: HomeSwarm
-
-This is the run the browser test does end to end.
-
-| Field | Value |
-| --- | --- |
-| Idea name | HomeSwarm |
-| Target first users | Busy dual-income households in San Francisco apartments and houses who outsource cleaning and small chores |
-| Core offer | Book home-service robots like booking a ride: a self-driving van brings a swarm of robots from a nearby depot to clean, do laundry and handle small fixes, on a monthly subscription |
-| Current workaround | Hiring house cleaners and handymen through Handy, TaskRabbit, Thumbtack or word of mouth |
-| Launch region | San Francisco, California, USA |
-| Market inputs | Consumer, weekly, trust risk ticked (robots enter the home), they pay $300/month today |
-
-**Price check** (from $199):
-
-| $/month | Paying on day 30 | Revenue / 1,000 people / month |
-| --- | --- | --- |
-| 75 | 13.0% | $9,750 |
-| 150 | 13.0% | $19,500 |
-| 199 | 10.0% | $19,900 |
-| 225 | 9.0% | $20,250 |
-| **300** | **7.0%** | **$21,000** |
-| 450 | 4.0% | $18,000 |
-| 600 | 3.0% | $18,000 |
-| 1,200 | 1.0% | $12,000 |
-
-Revenue is almost flat from $150 to $300, so that range is worth testing for real. The run continues at $300.
-
-![Price check](docs/price-check.png)
-
-| Step | Result |
-| --- | --- |
-| Baseline run | **WAIT BEFORE PIVOT**, P50 19.0% active by day 30, P10 to P90 18.4% to 22.2%, still climbing |
-| Biggest help / drag | Workaround Gap +11.6 pts / Onboarding Friction −6.4 pts, Switching Cost −5.8 pts |
-| Competitor price cut from day 12 | Ends 2.0 pts lower. The seeds disagree on direction, so it is not a reliable effect |
-| AI-Assisted run (4 calls, live) | Varies by run. One live run gave WAIT BEFORE PIVOT, P50 15.0% against a 19.0% baseline (AI −4.0 pts) |
-| Plan | Test 40 households for 14 days at $300/month, starting by cutting the first use to one step. Go at 4 or more, stop below 2 |
-| Logged outcome | 9 of 120 by day 14: 7.5% observed against 9.5% predicted. Graded **FIX**, Brier 0.070 |
-
-![HomeSwarm decision report](docs/report.png)
 
 ---
 
@@ -639,7 +635,7 @@ flowchart TB
         Evidence[POST /api/evidence]
         Autofill[POST /api/autofill]
         Guide[POST /api/guide]
-        Suggest[POST /api/suggest]
+        Audit[POST /api/audit]
         Guard[Zod validation, size cap, token check, rate limit, redaction, web safety]
     end
 
@@ -659,7 +655,7 @@ flowchart TB
     Guard --> Autofill --> Firecrawl
     Autofill --> OpenAI
     Guard --> Guide --> OpenAI
-    Guard --> Suggest --> OpenAI
+    Guard --> Audit --> OpenAI
 ```
 
 The simulation never runs on the server. API keys stay on the server.
@@ -779,16 +775,16 @@ Accepted facts (claim and quote only) are passed to the AI review. Each **Find m
 - **Text is redacted.** Emails, phone numbers and card-like numbers are replaced before any text reaches OpenAI or Firecrawl.
 - **Fetched web content is untrusted.** Restricted sites are skipped, results sharing fewer than 2 topic words with the query are dropped, pages that look like prompt injection are withheld, and page text is wrapped in delimiters it can't close. OpenAI and Firecrawl calls have timeouts and response size caps, and provider error bodies are never passed through.
 - **Optional shared token.** With `CRUCIBLE_API_TOKEN` set, every POST route requires `Authorization: Bearer <token>`, compared in constant time. Users enter the token under **Advanced** (the field appears only when the server asks for one). It is kept in `sessionStorage`, so it is cleared when the tab closes and is never saved with runs or backups.
-- **Per-address limits** per 10 minutes: 10 AI reviews, 6 evidence searches, 6 auto-fills, 30 Run Guide questions and 10 suggestion requests. They are kept in memory, so each Vercel instance counts separately. They slow abuse but are not a security boundary.
+- **Per-address limits** per 10 minutes: 10 AI reviews, 6 evidence searches, 6 auto-fills, 30 Run Guide questions and 10 audits. They are kept in memory, so each Vercel instance counts separately. They slow abuse but are not a security boundary.
 - **CSV export** escapes cells a spreadsheet would run as formulas.
 - **Security headers.** [vercel.json](<vercel.json>) sets a same-origin Content-Security-Policy, HSTS, `nosniff`, `X-Frame-Options: DENY`, a strict referrer policy and a Permissions-Policy. [e2e/csp-check.mjs](<e2e/csp-check.mjs>) fails on any violation.
 
 ## Project structure
 
 ```text
-api/                     Vercel function entry points: status, ai-assist, evidence, autofill, guide, suggest
+api/                     Vercel function entry points: status, ai-assist, evidence, autofill, guide, audit
 server/
-  handlers.ts            AI review, Run Guide and AI suggestions (with reference checks), status, rate limits
+  handlers.ts            AI review, Run Guide and AI audit (with reference checks), status, rate limits
   evidence.ts            Market evidence: searches, fact extraction, quote check, stance
   autofill.ts            Website auto-fill: URL checks, one scrape, one model call
   web-safety.ts          Restricted sites, relevance filter, injection check, guarded fetch
@@ -820,9 +816,9 @@ All variables are server-side only.
 
 | Variable | Used for | Default |
 | --- | --- | --- |
-| `OPENAI_API_KEY` | AI-Assisted runs, Run Guide answers, market evidence, website auto-fill, AI suggestions | — |
+| `OPENAI_API_KEY` | AI-Assisted runs, Run Guide answers, market evidence, website auto-fill, AI audit | — |
 | `OPENAI_MODEL` | Fast model: Run Guide answers and website auto-fill | `gpt-4.1-mini` |
-| `OPENAI_STRONG_MODEL` | Strong model: the AI review, market evidence and AI suggestions. Reasoning models (gpt-5 and later, o-series) run at low reasoning effort with 4,000 extra output tokens for their reasoning. | `gpt-6-luna` |
+| `OPENAI_STRONG_MODEL` | Strong model: the AI review, market evidence and the AI audit. Reasoning models (gpt-5 and later, o-series) run at low reasoning effort with 4,000 extra output tokens for their reasoning. | `gpt-6-luna` |
 | `FIRECRAWL_API_KEY` | Market evidence and website auto-fill | — |
 | `CRUCIBLE_API_TOKEN` | Requiring a bearer token on POST routes | Not set |
 
@@ -833,7 +829,7 @@ All variables are server-side only.
 | `/api/evidence` | POST | `{ brief, readPages? }` | `{ searchedAt, queries, readPages, facts, dropped, filtered }` |
 | `/api/autofill` | POST | `{ url }` | `{ url, fields, market, readAt, injectionWarning }` |
 | `/api/guide` | POST | `{ question, history, asked, context }` | `{ answer, inScope, refs, unmatched, used, cap }` |
-| `/api/suggest` | POST | `{ context }` | `{ suggestions: [{ action, why, kind, refs, unmatched }], dropped }` |
+| `/api/audit` | POST | `{ context }` | `{ summary, blindSpots: [{ area, risk, why }], checkFirst, suggestions: [{ action, why, kind, refs, unmatched }], take, dropped, unmatched }` |
 
 Errors return `{ error }` with status 400, 401, 405, 413, 429, 502 or 504.
 
@@ -842,12 +838,12 @@ Errors return `{ error }` with status 400, 401, 405, 413, 429, 502 or 504.
 ## Testing
 
 ```bash
-npm test             # 116 engine and server tests, providers mocked
+npm test             # 118 engine and server tests, providers mocked
 npm run check        # type check
 npm run backtest     # backtest harness
 npm run dev          # then, in another terminal:
 npm run e2e          # 27-step browser test (E2E_LIVE=0 skips the live steps)
-node e2e/journey.mjs      # 16-step founder journey: SGD commission, every detail answer, one Run, AI suggestions, every output
+node e2e/journey.mjs      # 16-step founder journey: SGD commission, every detail answer, one Run, AI audit, every output
 node e2e/evidence.mjs     # 8 market evidence flows with a fixed response
 node e2e/controls.mjs     # 12 checks on chart, panel and dialog controls
 node e2e/screenshots.mjs  # regenerates the README screenshots in docs/
@@ -858,8 +854,8 @@ npm run calibrate:ai      # 6-idea AI review test, 48 OpenAI calls
 ```
 
 - **Engine tests** cover reproducibility, percentile order, old saved branches being ignored, verdict rules, privacy reduction, market inputs, the baseline attached to AI runs, seed ranges and noise labels, the assumptions table, pass rules and grades, the correction factor, backup and restore, CSV escaping, customer stories and findings, the price check, the price survey, every pricing model and currency, and the detail answers.
-- **Server tests** cover call caps, the 3-change limit, redaction, missing keys, the token check, rate limits, market evidence (quote checks, stance, restricted sites, relevance, injection, wrapping), website auto-fill (URL checks, empty-field filling, limits), every Run Guide limit, including reference checks and unmatched numbers, the already-counted list sent to the AI review, and AI suggestions (citations required, junk dropped, unmatched numbers, limits). `fetch` is mocked.
-- **The browser test** plays the HomeSwarm loop end to end: brief, price check, pass rule, runs, watchlist, Run Guide, command palette, customer JSON, market evidence, the AI review, publishing, logging an outcome with a price survey, reloading, and the report. A second browser test ([e2e/journey.mjs](<e2e/journey.mjs>)) does the same with a Singapore marketplace priced as a commission in SGD, with every detail answer set, and checks that one Run press makes one AI review request and that the price and currency reach the AI review, the Assumptions tab, the Run Guide, AI suggestions, the outcome's price survey and the report. It also checks that asking for suggestions makes one request and leaves the result unchanged. Both fail on any browser console error, except 429 responses from the app's own rate limiter when the suite is re-run within 10 minutes.
+- **Server tests** cover call caps, the 3-change limit, redaction, missing keys, the token check, rate limits, market evidence (quote checks, stance, restricted sites, relevance, injection, wrapping), website auto-fill (URL checks, empty-field filling, limits), every Run Guide limit, including reference checks and unmatched numbers, the already-counted list sent to the AI review, and the AI audit (every section capped, citations required on next actions, junk dropped, unmatched numbers, limits). `fetch` is mocked.
+- **The browser test** plays the HomeSwarm loop end to end: brief, price check, pass rule, runs, watchlist, Run Guide, command palette, customer JSON, market evidence, the AI review, publishing, logging an outcome with a price survey, reloading, and the report. A second browser test ([e2e/journey.mjs](<e2e/journey.mjs>)) does the same with a Singapore marketplace priced as a commission in SGD, with every detail answer set, and checks that one Run press makes one AI review request and that the price and currency reach the AI review, the Assumptions tab, the Run Guide, the AI audit, the outcome's price survey and the report. It also checks that an audit makes one request, shows every section, receives the regulated answer, and leaves the result unchanged, and that ticking a regulated product doesn't mark the run out of date. Both fail on any browser console error, except 429 responses from the app's own rate limiter when the suite is re-run within 10 minutes.
 
 ## Deploying to Vercel
 
@@ -882,7 +878,8 @@ Where a limitation has a planned fix, the link points to its place in the [Roadm
 - **The price survey shows stated prices**, not observed buying.
 - **Prices are judged by one hand-set rule.** Each price becomes a monthly figure per buyer, and each doubling above the reference makes paying less likely. One-time prices are spread over 12 months, and exchange rates are fixed in the app, not looked up. The price check can say which of 7 prices the rule favours, not what a market will pay.
 - **The detail answers are hand-set offsets.** Pain, switching effort, channel, trust kinds and the provider side each move fixed rates by fixed amounts. None is fitted to data, and the backtest predates them.
-- **Region and age band don't change the rule-based numbers**, even when they appear in uploaded customer data. Roadmap: [use or stop accepting them](#next-fix-what-the-current-loop-gets-wrong).
+- **Region and age band in customer data don't change the rule-based numbers.** They pass the privacy filter ([privacy.ts](<src/engine/privacy.ts>)) only so the file loads; the simulated population ignores them.
 - **Saved runs live in one browser.** Use Back up runs. The `RunStore` interface is ready for a shared store. Roadmap: [shared storage and accounts](#later-only-once-real-data-supports-it).
 - **Rate limits are per server instance.** Each Vercel instance counts separately. Roadmap: [distributed rate limiting](#later-only-once-real-data-supports-it).
+- **The AI audit's risks are not checked.** It names laws and platform rules from the model's own knowledge, with no search behind them, so it can miss a rule or describe one wrongly. Treat each risk as a question for a lawyer or the platform's policy page.
 - **Talking to a simulated customer is not built.** It was deferred: it would be fiction by design and would have to stay out of the numbers. Roadmap: [later](#later-only-once-real-data-supports-it).

@@ -3,11 +3,11 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Segmented } from '@/components/segmented'
 import {
-  BUYER_LABEL, CHANNEL_LABEL, CURRENCIES, FREQUENCY_LABEL, PAIN_LABEL, PRICING_DEFAULTS, PRICING_LABEL, READINESS_LABEL, REFERENCE_PRICE,
+  BUYER_LABEL, CHANNEL_LABEL, CURRENCIES, FREQUENCY_LABEL, PAIN_LABEL, PRICING_DEFAULTS, PRICING_LABEL, READINESS_LABEL, REFERENCE_PRICE, REGULATED_LABEL,
   SWITCHING_LABEL, TRUST_LABEL, currencyOf, fromUsd, isFree, money, monthlyUsd, priceText, pricingOf, referencePrice, referenceSource,
-  sweepValue, withPricing, withSweepValue,
+  simMarket, sweepValue, withPricing, withSweepValue,
   type Buyer, type Channel, type Currency, type Frequency, type MarketInputs, type Pain, type Pricing, type PricingModel, type SupplyReadiness,
-  type Switching, type TrustKind,
+  type Regulated, type Switching, type TrustKind,
 } from '@/engine/market'
 import { bestPrice, rowValue } from '@/engine/pricing'
 import type { Workbench } from '@/hooks/use-workbench'
@@ -52,7 +52,7 @@ export function MarketFields({ market: m, onChange, wb }: { market: MarketInputs
   const free = isFree(m)
   const refUsd = referencePrice(m)
   const monthly = monthlyUsd(m)
-  const detailCount = [m.pain, m.switching, m.channel, m.trustKinds?.length ? 1 : undefined, m.supply, m.currentSpend].filter(Boolean).length
+  const detailCount = [m.pain, m.switching, m.channel, m.trustKinds?.length ? 1 : undefined, m.supply, m.currentSpend, m.regulated?.length ? 1 : undefined].filter(Boolean).length
   const [open, setOpen] = useState(detailCount > 0)
 
   return (
@@ -138,6 +138,7 @@ export function MarketFields({ market: m, onChange, wb }: { market: MarketInputs
           <Choice<Channel> label="How you'll reach the first users" value={m.channel} labels={CHANNEL_LABEL} onChange={(channel) => onChange({ ...m, channel })} wrap />
           <TrustKinds m={m} onChange={onChange} />
           <SupplyFields m={m} onChange={onChange} />
+          <RegulatedKinds m={m} onChange={onChange} />
         </div>
       </details>
 
@@ -250,6 +251,29 @@ function TrustKinds({ m, onChange }: { m: MarketInputs; onChange: (m: MarketInpu
   )
 }
 
+/** Regulated products. Display only: the rules ignore it, the AI audit and report flag the risks. */
+function RegulatedKinds({ m, onChange }: { m: MarketInputs; onChange: (m: MarketInputs) => void }) {
+  const kinds = m.regulated ?? []
+  const toggle = (k: Regulated) => {
+    const next = kinds.includes(k) ? kinds.filter((x) => x !== k) : [...kinds, k]
+    onChange({ ...m, regulated: next.length ? next : undefined })
+  }
+  return (
+    <fieldset className="grid gap-1">
+      <legend className="mb-1 text-[11px] font-medium text-tv-ink-2">Regulated products you sell, advertise or help people use</legend>
+      <div className="flex flex-wrap gap-x-3 gap-y-1">
+        {(Object.keys(REGULATED_LABEL) as Regulated[]).map((k) => (
+          <label key={k} className="flex min-h-6 cursor-pointer items-center gap-1.5 text-[12px] text-tv-ink-2">
+            <input type="checkbox" checked={kinds.includes(k)} onChange={() => toggle(k)} className="size-4 accent-[var(--color-tv-blue)]" />
+            {REGULATED_LABEL[k]}
+          </label>
+        ))}
+      </div>
+      <p className="text-[11px] text-tv-ink-3">Doesn't change the numbers. The AI audit and the report flag legal, app store and ad rules to check.</p>
+    </fieldset>
+  )
+}
+
 /** Two-sided marketplaces: the providers side. */
 function SupplyFields({ m, onChange }: { m: MarketInputs; onChange: (m: MarketInputs) => void }) {
   const s = m.supply
@@ -293,7 +317,7 @@ function PriceCheck({ m, onChange, wb }: { m: MarketInputs; onChange: (m: Market
   // Shown only while it matches every input except the swept value.
   const pcFresh =
     pc && pcP &&
-    JSON.stringify({ ...pc.market, pricePerMonth: 0, pricing: withSweepValue(pcP, 0) }) === JSON.stringify({ ...m, pricePerMonth: 0, pricing: withSweepValue(p, 0) })
+    JSON.stringify({ ...pc.market, pricePerMonth: 0, pricing: withSweepValue(pcP, 0) }) === JSON.stringify({ ...simMarket(m), pricePerMonth: 0, pricing: withSweepValue(p, 0) })
   const best = pcFresh ? bestPrice(pc.rows) : undefined
   const profiles = pc?.profiles ?? wb.s.profiles
   const step = Math.round((100 / profiles) * 10) / 10

@@ -74,11 +74,21 @@ await page.route('**/api/guide', (r) => {
   r.fulfill({ json: { answer: 'Trust drives most of the result.', inScope: true, refs: [], unmatched: [], used: 1, cap: 20 } })
 })
 
-let suggestContext
-await page.route('**/api/suggest', (r) => {
-  calls.suggest = (calls.suggest ?? 0) + 1
-  suggestContext = r.request().postDataJSON()?.context
-  r.fulfill({ json: { suggestions: [{ action: 'Add a job guarantee to the booking page', why: 'Trust Gap is the biggest drag in this run.', kind: 'fix', refs: [{ kind: 'driver', value: 'Trust Gap' }], unmatched: [] }], dropped: 1 } })
+let auditContext
+await page.route('**/api/audit', (r) => {
+  calls.audit = (calls.audit ?? 0) + 1
+  auditContext = r.request().postDataJSON()?.context
+  r.fulfill({
+    json: {
+      summary: 'The run lands in the middle: trust is the biggest drag.',
+      blindSpots: [{ area: 'legal', risk: 'Check that in-home providers need no licence.', why: 'The simulation has no input for licences.' }],
+      checkFirst: ['Do providers need a licence in Singapore?'],
+      suggestions: [{ action: 'Add a job guarantee to the booking page', why: 'Trust Gap is the biggest drag in this run.', kind: 'fix', refs: [{ kind: 'driver', value: 'Trust Gap' }], unmatched: [] }],
+      take: 'Worth a 14-day test once the licence question is answered.',
+      dropped: 1,
+      unmatched: [],
+    },
+  })
 })
 const main = () => page.locator('main').first()
 const p50 = async () => (await main().innerText()).match(/P50 active\s+([\d.]+%)/)?.[1]
@@ -147,6 +157,8 @@ await step('More detail: every answer set, providers included', async () => {
   else await page.getByRole('checkbox', { name: /provider|supply/i }).first().check()
   await commit('Providers needed', 30)
   await commit('Signed up at start', 10)
+  // Display only: ticking a regulated product must not mark the run out of date or change the numbers.
+  await page.getByRole('checkbox', { name: 'Alcohol' }).check()
   const set = await page.locator('summary', { hasText: 'More detail' }).innerText()
   assert(/\d set/.test(set), `More detail count missing: ${set}`)
   return set.replace(/\s+/g, ' ')
@@ -237,18 +249,20 @@ await step('Run Guide gets the readable price in SGD', async () => {
   return guideContext.brief.price
 })
 
-await step('AI suggestions: one call on request, cited, advice only', async () => {
+await step('AI audit: one call on request, every section, advice only', async () => {
   const before = await p50()
-  assert(!calls.suggest, 'suggestions fetched without asking')
-  await page.getByRole('button', { name: 'Suggest next actions' }).click()
-  const card = page.getByRole('region', { name: 'AI suggestions' })
+  assert(!calls.audit, 'audit fetched without asking')
+  await page.getByRole('button', { name: 'Audit this run' }).click()
+  const card = page.getByRole('region', { name: 'AI audit' })
   await card.getByText('Add a job guarantee to the booking page').waitFor({ timeout: 10_000 })
-  assert(/From this run: Trust Gap/.test(await card.innerText()), 'no citation shown')
-  assert(/1 more suggestion was dropped/.test(await card.innerText()), 'dropped count missing')
-  assert(calls.suggest === 1, `suggest calls ${calls.suggest}`)
-  assert(/S\$/.test(suggestContext?.brief?.price ?? ''), 'suggest context lacks the SGD price')
-  assert((await p50()) === before, 'suggestions changed the result')
-  return 'shown with its source, result unchanged'
+  const text = await card.innerText()
+  for (const w of [/What the run says/, /What the simulation can't see/, /Check that in-home providers need no licence/, /not checked against the law/, /Check before you test/, /From this run: Trust Gap/, /1 more action was dropped/, /Overall/]) assert(w.test(text), `audit missing ${w}`)
+  assert(calls.audit === 1, `audit calls ${calls.audit}`)
+  assert(/S\$/.test(auditContext?.brief?.price ?? ''), 'audit context lacks the SGD price')
+  assert(auditContext?.brief?.regulated?.[0] === 'Alcohol', `regulated not sent: ${JSON.stringify(auditContext?.brief?.regulated)}`)
+  assert(auditContext?.result?.aiReviewRationale, 'AI review rationale not sent')
+  assert((await p50()) === before, 'audit changed the result')
+  return 'every section shown, result unchanged'
 })
 await step('Publish, then log an outcome with a price survey in SGD', async () => {
   await page.getByRole('button', { name: 'Publish / Log outcome' }).click()
@@ -279,7 +293,7 @@ await step('Report shows the price, evidence, outcome and SGD survey', async () 
   await page.getByRole('button', { name: 'Export PDF' }).click()
   await page.getByText(/Decision report · FixFinder/).waitFor({ timeout: 10_000 })
   const body = await page.locator('article').innerText()
-  for (const w of [/S\$80/, /Singapore/, /Commission/, /5\/40 · day 14/, /price survey S\$\d+/, /Assumptions behind these numbers/, /Market evidence: 2 quoted facts/, /AI-assisted/, /AI suggestions/, /Add a job guarantee/]) assert(w.test(body), `report missing ${w}`)
+  for (const w of [/S\$80/, /Singapore/, /Commission/, /5\/40 · day 14/, /price survey S\$\d+/, /Assumptions behind these numbers/, /Market evidence: 2 quoted facts/, /AI-assisted/, /AI audit/, /Add a job guarantee/, /Regulated: Alcohol/]) assert(w.test(body), `report missing ${w}`)
   await page.screenshot({ path: `${OUT}/journey-report.png`, fullPage: true })
   await page.getByRole('button', { name: 'Workbench' }).click()
   await page.getByText(/^ACTION: /).first().waitFor()

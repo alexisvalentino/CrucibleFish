@@ -22,7 +22,7 @@ export function devApi(env: Record<string, string>): Plugin {
           'ai-assist': h.aiAssist,
           evidence: h.evidence,
           guide: h.guide,
-          suggest: h.suggest,
+          audit: h.audit,
           autofill: ((await server.ssrLoadModule('/server/autofill.ts')) as typeof import('./autofill')).autofill,
         }
         const fn = routes[name]

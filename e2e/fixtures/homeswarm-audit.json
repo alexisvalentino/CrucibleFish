@@ -1,0 +1,74 @@
+{
+  "summary": "Day-30 active share has a P50 of 19%, with a range of 18.4% to 22.2%. The recommendation is WAIT BEFORE PIVOT: adoption is still climbing at the end of the window. Workaround Gap helps most (+11.6 pts); Onboarding Friction hurts most (-6.4 pts). The run found no market evidence; it reflects simulated profiles, not real demand.",
+  "blindSpots": [
+    {
+      "area": "legal",
+      "risk": "Check California and San Francisco requirements for operating self-driving vans and robots on public streets and sidewalks.",
+      "why": "Vehicle and sidewalk-robot rules may limit where, when, or how the delivery system can operate."
+    },
+    {
+      "area": "safety",
+      "risk": "Check what safety, insurance, and liability obligations would apply when robots enter homes and do cleaning or small repairs.",
+      "why": "The simulation does not test injury, property damage, or whether the robots can safely handle different homes and tasks."
+    },
+    {
+      "area": "other",
+      "risk": "Confirm that the service can reliably access homes, including buildings with controlled entry, stairs, pets, or residents who are away.",
+      "why": "A missed entry or unsafe handoff could undermine the weekly service even if the booking experience is attractive."
+    }
+  ],
+  "checkFirst": [
+    "Which specific household tasks can the robots complete safely and reliably in real San Francisco homes, and which homes are out of scope?",
+    "Will households trust unattended robots in their homes, and what access, monitoring, and incident-response arrangements would they require?",
+    "At $300/month, what service frequency and task mix would make the subscription worthwhile compared with their current options?"
+  ],
+  "suggestions": [
+    {
+      "action": "Build a one-page task menu that shows which chores the service can and cannot handle, with a sample weekly visit.",
+      "why": "This makes the broad promise concrete for Core Urban households and can reveal whether a clear, limited scope is more appealing than a swarm of general-purpose robots.",
+      "kind": "evidence",
+      "refs": [
+        {
+          "kind": "segment",
+          "value": "Core Urban"
+        },
+        {
+          "kind": "driver",
+          "value": "Core Value"
+        }
+      ],
+      "unmatched": []
+    },
+    {
+      "action": "Draft a home-entry and privacy protocol covering arrival alerts, in-home monitoring, robot storage, and incident handling.",
+      "why": "The offer asks customers to admit robots into their homes. Clear safeguards may address a distinct trust concern before investing in a full service.",
+      "kind": "fix",
+      "refs": [
+        {
+          "kind": "driver",
+          "value": "Trust Blocker"
+        }
+      ],
+      "unmatched": []
+    },
+    {
+      "action": "Create a simple building-access checklist for apartments, including entry systems, elevator access, and safe robot storage.",
+      "why": "Apartment access can block the van-to-home handoff. A checklist can quickly show which buildings the initial service could support.",
+      "kind": "fix",
+      "refs": [
+        {
+          "kind": "segment",
+          "value": "Core Urban"
+        },
+        {
+          "kind": "driver",
+          "value": "Onboarding Friction"
+        }
+      ],
+      "unmatched": []
+    }
+  ],
+  "take": "This run says the offer is plausible under its hand-set rules and that simulated adoption is still rising; it does not establish real demand or show that the service can operate safely and reliably. Whether it is worth testing depends on proving a useful, feasible task mix and earning trust for home access.",
+  "dropped": 0,
+  "unmatched": []
+}

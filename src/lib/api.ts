@@ -29,6 +29,26 @@ export interface Suggestion {
   unmatched: string[]
 }
 
+/** A risk the simulation can't see, such as a law or app store rule. Unverified: something to check. */
+export interface BlindSpot {
+  area: 'legal' | 'platform' | 'advertising' | 'safety' | 'market' | 'other'
+  risk: string
+  why: string
+}
+
+/** The AI audit of one run: a plain write-up plus checked next actions. Advice only. */
+export interface Audit {
+  summary: string
+  blindSpots: BlindSpot[]
+  checkFirst: string[]
+  suggestions: Suggestion[]
+  take: string
+  /** Suggestions dropped for citing nothing in the run. */
+  dropped: number
+  /** Numbers in the summary or take that the run doesn't contain. */
+  unmatched: string[]
+}
+
 const TOKEN_KEY = 'cruciblefish.apiToken'
 export const getApiToken = () => sessionStorage.getItem(TOKEN_KEY) ?? ''
 export const setApiToken = (t: string) => (t ? sessionStorage.setItem(TOKEN_KEY, t) : sessionStorage.removeItem(TOKEN_KEY))
@@ -74,5 +94,5 @@ export const api = {
   autofill: (url: string) => call<AutofillResult>('/api/autofill', { url }),
   guide: (question: string, history: Array<{ q: string; a: string }>, asked: number, context: unknown) =>
     call<GuideAnswer>('/api/guide', { question, history, asked, context }),
-  suggest: (context: unknown) => call<{ suggestions: Suggestion[]; dropped: number }>('/api/suggest', { context }),
+  audit: (context: unknown) => call<Audit>('/api/audit', { context }),
 }

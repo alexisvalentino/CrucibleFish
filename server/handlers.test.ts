@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { AI_CALL_CAP, GUIDE_LIMITS, MAX_ADJUSTED_TRANSITIONS, RATE_LIMITS, SUGGEST_LIMITS, aiAssist, alreadyCounted, checkSuggestions, evidence, limitAdjust, guide, resetRateLimits, status, suggest } from './handlers'
+import { AI_CALL_CAP, GUIDE_LIMITS, MAX_ADJUSTED_TRANSITIONS, RATE_LIMITS, AUDIT_LIMITS, aiAssist, alreadyCounted, audit, checkAudit, checkSuggestions, evidence, limitAdjust, guide, resetRateLimits, status } from './handlers'
 import { handle, redact, safeEqual, type Deps } from './http'
 import { DEFAULT_MODELS, REASONING_TOKEN_ALLOWANCE, isReasoningModel, modelFor } from './openai'
 
@@ -102,60 +102,95 @@ describe('api handlers', () => {
     })
   })
 
-  describe('ai suggestions', () => {
+  describe('ai audit', () => {
     const context = {
+      brief: { ideaName: 'SmokeCircle', regulated: ['Tobacco or vapes'] },
       daily: [{ day: 0 }, { day: 12 }, { day: 30 }],
       segments: [{ segment: 'Budget' }, { segment: 'Power User' }],
       drivers: [{ driver: 'Trust Gap', contributionPts: -4.2 }],
       result: { day30ActivePct: { p50: 14 } },
+      nextSteps: [{ test: 'Switch interview: ask 10 people what would make them stop' }],
     }
-    const ask = (d: Deps, headers: Record<string, string> = {}) => handle((r) => suggest(r, d))(post('/api/suggest', { context }, headers))
+    const reply = (over: Record<string, unknown> = {}) => ({
+      summary: 'Day-30 P50 is 14%. Trust Gap costs -4.2 pts. It reaches 3000 people.',
+      blindSpots: [
+        { area: 'platform', risk: 'App stores may reject tobacco sales.', why: 'The simulation has no input for store rules.' },
+        { area: 'nonsense', risk: 'Unknown area falls back.', why: '' },
+        { area: 'legal', risk: '', why: 'Empty risks are dropped.' },
+      ],
+      checkFirst: ['Can brands legally advertise here?', '', 'Will the app pass store review?'],
+      suggestions: [
+        { action: 'Add tutor reviews to the booking page', why: 'Trust Gap costs -4.2 pts.', kind: 'fix', refs: [{ kind: 'driver', value: 'Trust Gap' }] },
+        { action: 'Post in 3 parent groups', why: 'Could reach 5000 parents.', kind: 'reach', refs: [{ kind: 'segment', value: 'Budget' }] },
+        { action: 'Go viral on TikTok', why: 'Everyone loves it.', kind: 'reach', refs: [{ kind: 'segment', value: 'Teens' }] },
+        { action: 'Run switch interviews with 10 smokers', why: 'x', kind: 'test', refs: [{ kind: 'day', value: '12' }] },
+        { action: 'Raise the price', why: 'x', kind: 'nonsense', refs: [{ kind: 'day', value: '12' }] },
+      ],
+      take: 'Usage looks fine; the business model is the risk.',
+      ...over,
+    })
+    const ask = (d: Deps, headers: Record<string, string> = {}) => handle((r) => audit(r, d))(post('/api/audit', { context }, headers))
 
-    it('keeps only suggestions that cite this run, and flags numbers the run does not have', async () => {
-      const d = deps({ OPENAI_API_KEY: 'k' }, () =>
-        openaiReply({
-          suggestions: [
-            { action: 'Add tutor reviews to the booking page', why: 'Trust Gap costs -4.2 pts.', kind: 'fix', refs: [{ kind: 'driver', value: 'Trust Gap' }] },
-            { action: 'Post in 3 parent groups', why: 'Could reach 5000 parents.', kind: 'reach', refs: [{ kind: 'segment', value: 'Budget' }] },
-            { action: 'Go viral on TikTok', why: 'Everyone loves it.', kind: 'reach', refs: [{ kind: 'segment', value: 'Teens' }] },
-            { action: 'Raise the price', why: 'x', kind: 'nonsense', refs: [{ kind: 'day', value: '12' }] },
-          ],
-        }),
-      )
+    it('returns every section, keeps only cited actions and flags numbers the run does not have', async () => {
+      const d = deps({ OPENAI_API_KEY: 'k' }, () => openaiReply(reply()))
       const res = await ask(d)
       const out = await res.json()
       expect(res.status).toBe(200)
       expect(d.calls).toHaveLength(1)
+      expect(out.summary).toMatch(/^Day-30 P50 is 14%/)
+      expect(out.unmatched).toEqual(['3000'])
+      expect(out.blindSpots).toEqual([
+        { area: 'platform', risk: 'App stores may reject tobacco sales.', why: 'The simulation has no input for store rules.' },
+        { area: 'other', risk: 'Unknown area falls back.', why: '' },
+      ])
+      expect(out.checkFirst).toEqual(['Can brands legally advertise here?', 'Will the app pass store review?'])
+      // Uncited (Teens) and repeated (switch interviews) actions are dropped; at most 3 are kept.
       expect(out.suggestions.map((x: { action: string }) => x.action)).toEqual(['Add tutor reviews to the booking page', 'Post in 3 parent groups', 'Raise the price'])
-      expect(out.dropped).toBe(1) // the one citing a segment the run doesn't have
-      expect(out.suggestions[0].unmatched).toEqual([])
+      expect(out.dropped).toBe(2)
       expect(out.suggestions[1].unmatched).toEqual(['5000'])
       expect(out.suggestions[2].kind).toBe('test') // unknown kinds fall back
+      expect(out.take).toMatch(/business model/)
       const sent = JSON.parse(d.calls[0].body)
       expect(sent.model).toBe(DEFAULT_MODELS.strong)
+      expect(sent.messages[0].content).toContain('Tobacco or vapes')
+      expect(sent.messages[0].content).toContain('never quote section numbers')
       // Reasoning models need room for hidden reasoning on top of the answer, and reject temperature.
-      expect(sent.max_completion_tokens).toBe(SUGGEST_LIMITS.maxOutputTokens + REASONING_TOKEN_ALLOWANCE)
+      expect(sent.max_completion_tokens).toBe(AUDIT_LIMITS.maxOutputTokens + REASONING_TOKEN_ALLOWANCE)
       expect(sent.reasoning_effort).toBe('low')
       expect(sent.temperature).toBeUndefined()
-      expect(sent.max_tokens).toBeUndefined()
     })
 
-    it('needs a key, rejects oversized context and is rate limited per address', async () => {
+    it('caps every section', async () => {
+      const long = 'x'.repeat(5000)
+      const d = deps({ OPENAI_API_KEY: 'k' }, () =>
+        openaiReply(reply({ summary: long, take: long, checkFirst: Array(9).fill(long), blindSpots: Array(9).fill({ area: 'legal', risk: long, why: long }) })),
+      )
+      const out = await (await ask(d)).json()
+      expect(out.summary).toHaveLength(AUDIT_LIMITS.summaryChars)
+      expect(out.take).toHaveLength(AUDIT_LIMITS.takeChars)
+      expect(out.checkFirst).toHaveLength(AUDIT_LIMITS.checks)
+      expect(out.checkFirst[0]).toHaveLength(AUDIT_LIMITS.checkChars)
+      expect(out.blindSpots).toHaveLength(AUDIT_LIMITS.blindSpots)
+      expect(out.blindSpots[0].risk).toHaveLength(AUDIT_LIMITS.blindSpotChars)
+    })
+
+    it('needs a key, rejects oversized context, an empty audit, and is rate limited per address', async () => {
       expect((await ask(deps({}, () => new Response()))).status).toBe(400)
-      const big = deps({ OPENAI_API_KEY: 'k' }, () => openaiReply({ suggestions: [] }))
-      const tooBig = await handle((r) => suggest(r, big))(post('/api/suggest', { context: { blob: 'x'.repeat(GUIDE_LIMITS.contextChars) } }))
+      const ok = deps({ OPENAI_API_KEY: 'k' }, () => openaiReply(reply()))
+      const tooBig = await handle((r) => audit(r, ok))(post('/api/audit', { context: { blob: 'x'.repeat(GUIDE_LIMITS.contextChars) } }))
       expect(tooBig.status).toBe(413)
+      expect((await ask(deps({ OPENAI_API_KEY: 'k' }, () => openaiReply(reply({ summary: '  ' }))))).status).toBe(502)
+      resetRateLimits()
       const ip = { 'x-forwarded-for': '203.0.113.20' }
-      for (let i = 0; i < RATE_LIMITS.suggest; i++) expect((await ask(big, ip)).status).toBe(200)
-      expect((await ask(big, ip)).status).toBe(429)
+      for (let i = 0; i < RATE_LIMITS.audit; i++) expect((await ask(ok, ip)).status).toBe(200)
+      expect((await ask(ok, ip)).status).toBe(429)
     })
 
-    it('drops everything when the model returns junk', () => {
-      expect(checkSuggestions('nope', context, '').kept).toEqual([])
+    it('treats junk as an empty audit', () => {
+      expect(checkAudit('nope', context, '')).toMatchObject({ summary: '', blindSpots: [], checkFirst: [], suggestions: [], take: '' })
       expect(checkSuggestions([{ action: '', refs: [{ kind: 'driver', value: 'Trust Gap' }] }], context, '').kept).toEqual([])
     })
   })
-
   describe('run guide', () => {
     const context = { result: { day30ActivePct: { p50: 7 } }, brief: { ideaName: 'FixFinder', targetUsers: 'mail ann@example.com' } }
     const ask = (d: Deps, extra: Record<string, unknown> = {}, headers: Record<string, string> = {}) =>

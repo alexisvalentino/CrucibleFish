@@ -165,7 +165,7 @@ export default function App() {
             setZoom([Math.max(0, d - 4), Math.min(30, d + 4)])
           }}
           evidence={s.evidence}
-          suggestions={s.suggestions?.forRun === r ? s.suggestions : undefined}
+          audit={s.audit?.forRun === r ? s.audit : undefined}
         />
         {outcomeOpen && (
           <OutcomeDialog open={outcomeOpen} onOpenChange={setOutcomeOpen} wb={wb} />

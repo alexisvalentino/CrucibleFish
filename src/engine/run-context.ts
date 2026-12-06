@@ -1,6 +1,6 @@
 import { nextSteps } from './next-steps'
 import { plan } from './advice'
-import { DEFAULT_MARKET, PRICING_LABEL, currencyOf, fromUsd, isFree, money, monthlyUsd, priceText, pricingOf, referencePrice, referenceSource, type MarketInputs } from './market'
+import { DEFAULT_MARKET, PRICING_LABEL, REGULATED_LABEL, currencyOf, fromUsd, isFree, money, monthlyUsd, priceText, pricingOf, referencePrice, referenceSource, type MarketInputs } from './market'
 
 /** "Commission: 15% of each S$80 order ≈ S$12/month per buyer, vs S$80/month (the order spend without your fee)". */
 function priceSummary(m: MarketInputs): string {
@@ -21,7 +21,7 @@ const n1 = (v: number) => Math.round(v * 10) / 10
  * Kept small on purpose (about 4–7k characters) because it is sent with every question.
  * Per-profile logs are left out; profile questions are answered locally instead.
  */
-export function runContext(brief: Brief, r: EnsembleResult, outcomes: OutcomeRecord[] = [], evidence?: MarketEvidence) {
+export function runContext(brief: Brief, r: EnsembleResult, outcomes: OutcomeRecord[] = [], evidence?: MarketEvidence, aiRationale?: Record<string, string>) {
   const c = r.config
   const finalStates: Record<string, number> = {}
   for (const p of r.profiles) finalStates[p.final] = (finalStates[p.final] ?? 0) + 1
@@ -37,6 +37,8 @@ export function runContext(brief: Brief, r: EnsembleResult, outcomes: OutcomeRec
       marketInputs: brief.market ?? DEFAULT_MARKET,
       // Readable price so answers quote it in the founder's model and currency, not the USD summary field.
       price: priceSummary(brief.market ?? DEFAULT_MARKET),
+      // Display only: the rules ignore it. Named so the audit can flag legal and platform risks.
+      regulated: brief.market?.regulated?.length ? brief.market.regulated.map((k) => REGULATED_LABEL[k]) : undefined,
     },
     settings: { mode: c.mode, depth: c.depth, seeds: c.seeds, profiles: c.profiles, days: c.days, customerDataUsed: c.hasPriors },
     result: {
@@ -49,6 +51,8 @@ export function runContext(brief: Brief, r: EnsembleResult, outcomes: OutcomeRec
       baselineWithoutAi: r.baseline
         ? { p50Pct: r1(r.baseline.p50), p10Pct: r1(r.baseline.p10), p90Pct: r1(r.baseline.p90), recommendation: r.baseline.action, aiAddsPts: n1((r.final.p50 - r.baseline.p50) * 100) }
         : undefined,
+      // Why the AI review changed each segment, in its own words. Only on AI-Assisted runs.
+      aiReviewRationale: r.baseline && aiRationale ? Object.fromEntries(Object.entries(aiRationale).map(([k, v]) => [k, v.slice(0, 300)])) : undefined,
     },
     daily: r.series.map((d) => ({
       day: d.day,

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { defaultSensitivity } from './drivers'
 import {
   BASE_SEED, DEFAULT_MARKET, buyerMonthly, isFree, marketOffsets, monthlyUsd, priceText, referencePrice, revenuePerBuyer, stepSupply,
-  supplyCoverage, supplyOffsets, trustOffsets, withPricing, type MarketInputs,
+  simMarket, supplyCoverage, supplyOffsets, trustOffsets, withPricing, type MarketInputs,
 } from './market'
 import { candidatePrices, priceSweep } from './pricing'
 import { assumptionsFor } from './assumptions'
@@ -22,6 +22,14 @@ const cfg = (market: MarketInputs): RunConfig => ({
 })
 const run = (m: MarketInputs) => runEnsemble(cfg(m))
 const p50 = (m: MarketInputs) => run(m).final.p50
+
+describe('regulated products', () => {
+  it('are display only: the same run with or without them', () => {
+    const m = { ...DEFAULT_MARKET, pricePerMonth: 15 }
+    expect(run({ ...m, regulated: ['tobacco', 'alcohol'] }).final).toEqual(run(m).final)
+    expect(simMarket({ ...m, regulated: ['tobacco'] })).toEqual(m)
+  })
+})
 
 describe('pricing models', () => {
   it('a monthly USD subscription gives exactly the same run as a saved run from before pricing models', () => {

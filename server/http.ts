@@ -113,6 +113,7 @@ export const BriefSchema = z.object({
       switching: z.enum(['easy', 'some', 'hard']).optional(),
       channel: z.enum(['unsure', 'warm', 'community', 'paid', 'sales']).optional(),
       trustKinds: z.array(z.enum(['money', 'home', 'children', 'health', 'data'])).max(5).optional(),
+      regulated: z.array(z.enum(['tobacco', 'alcohol', 'gambling', 'medicine', 'finance', 'weapons', 'adult'])).max(7).optional(),
       supply: z
         .object({
           needed: z.number().int().min(1).max(100_000),

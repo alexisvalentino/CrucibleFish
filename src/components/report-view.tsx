@@ -8,11 +8,11 @@ import { nextSteps } from '@/engine/next-steps'
 import { plan } from '@/engine/advice'
 import { correctionLabel } from '@/engine/correction'
 import { PlanBody } from '@/components/plan-card'
-import { SuggestionList } from '@/components/ai-suggestions'
-import type { Suggestion } from '@/lib/api'
+import { AuditBody } from '@/components/ai-audit'
+import type { Audit } from '@/lib/api'
 import { describeSuggestion } from '@/engine/evidence'
 import { isMeasured } from '@/engine/calibration'
-import { surveyMoney } from '@/engine/market'
+import { REGULATED_LABEL, surveyMoney } from '@/engine/market'
 import { signalOf } from '@/engine/simulate'
 import { customerStories, findings } from '@/engine/stories'
 import type { Brief, EnsembleResult, EvidenceFact, MarketEvidence, OutcomeRecord, PassRule, SeedRange } from '@/engine/types'
@@ -36,10 +36,10 @@ export function ReportView({
   onLogOutcome,
   onSeeDay,
   evidence,
-  suggestions,
+  audit,
 }: {
-  /** AI next actions for this result, if the founder asked for them. */
-  suggestions?: { items: Suggestion[]; dropped: number }
+  /** The AI audit of this result, if the founder asked for one. */
+  audit?: Audit
   brief: Brief
   result: EnsembleResult
   outcomes?: OutcomeRecord[]
@@ -53,6 +53,7 @@ export function ReportView({
   const steps = nextSteps(brief, result)
   const p = plan(brief, result)
   const c = result.config
+  const regulated = (brief.market?.regulated ?? []).map((k) => REGULATED_LABEL[k])
   const usedFacts = evidence?.facts.filter((f) => f.status === 'accepted' && f.suggestion) ?? []
   const stories = customerStories(result)
   const found = findings(result)
@@ -102,11 +103,20 @@ export function ReportView({
           <PlanBody plan={p} />
         </section>
 
-        {suggestions && (
-          <section aria-label="AI suggestions" className="rounded-md border border-tv-border bg-white p-4">
-            <h2 className="text-[13px] font-semibold text-tv-ink">AI suggestions</h2>
-            <p className="mb-2 mt-0.5 text-[11px] text-tv-ink-3">From AI, based on this run's numbers. Advice only; they did not change the simulation.</p>
-            <SuggestionList items={suggestions.items} dropped={suggestions.dropped} />
+        {regulated.length > 0 && (
+          <section aria-label="Regulated products" className="rounded-md border border-[#F0C36D] bg-[#FFF9EE] p-4">
+            <h2 className="text-[13px] font-semibold text-tv-ink">Regulated: {regulated.join(', ')}</h2>
+            <p className="mt-0.5 text-[12px] text-tv-ink-2">
+              The simulation ignores this answer, so the numbers above don't include legal, app store or advertising limits. Check the rules for {brief.region?.trim() || 'each market'} before you run the test.
+            </p>
+          </section>
+        )}
+
+        {audit && (
+          <section aria-label="AI audit" className="rounded-md border border-tv-border bg-white p-4">
+            <h2 className="text-[13px] font-semibold text-tv-ink">AI audit</h2>
+            <p className="mb-2 mt-0.5 text-[11px] text-tv-ink-3">From AI, based on this run. Advice only; it did not change the simulation.</p>
+            <AuditBody audit={audit} big />
           </section>
         )}
 

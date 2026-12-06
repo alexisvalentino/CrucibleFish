@@ -14,7 +14,7 @@ import { DEFAULT_MARKET } from '@/engine/market'
 import { MarketFields } from '@/components/market-fields'
 import { DAYS, PEOPLE, plan, validPassRule } from '@/engine/advice'
 import { PlanBody } from '@/components/plan-card'
-import { AiSuggestions } from '@/components/ai-suggestions'
+import { AiAudit } from '@/components/ai-audit'
 import { EvidencePanel } from '@/components/evidence-panel'
 import type { Brief, DepthTier, ProfileRecord, RunMode, State } from '@/engine/types'
 import { AI_MAX_PROFILES, GUIDE_QUESTION_CHARS, type Workbench } from '@/hooks/use-workbench'
@@ -895,8 +895,8 @@ function Guide({ wb }: { wb: Workbench }) {
   if (!r) return <Empty text="Run a simulation, then ask anything about it." />
 
   const pl = plan(s.brief, r)
-  // Suggestions belong to one result; a new run hides the old ones.
-  const sug = s.suggestions?.forRun === r ? s.suggestions : undefined
+  // The audit belongs to one result; a new run hides the old one.
+  const aud = s.audit?.forRun === r ? s.audit : undefined
   const worst = [...r.drivers].sort((a, b) => a.impact - b.impact)[0]
   // Same test as the Watchlist, so the two tabs never disagree about the weakest segment.
   const lowSeg = weakestSegment(r)
@@ -928,15 +928,8 @@ function Guide({ wb }: { wb: Workbench }) {
             <PlanBody plan={pl} compact />
           </div>
         </details>
-        <AiSuggestions
-          aiOn={aiOn}
-          busy={s.busy === 'suggest'}
-          disabled={!!s.busy || wb.inputsChanged}
-          items={sug?.items}
-          dropped={sug?.dropped}
-          onAsk={() => void wb.fetchSuggestions()}
-        />
-        {wb.inputsChanged && aiOn && <p className="-mt-2 text-[11px] text-tv-ink-3">Run again to get suggestions for the current inputs.</p>}
+        <AiAudit aiOn={aiOn} busy={s.busy === 'audit'} disabled={!!s.busy || wb.inputsChanged} audit={aud} onAsk={() => void wb.fetchAudit()} />
+        {wb.inputsChanged && aiOn && <p className="-mt-2 text-[11px] text-tv-ink-3">Run again to audit the current inputs.</p>}
         <div aria-live="polite" className="space-y-3">
         {s.guideThread.length === 0 && (
           <div className="grid gap-2">

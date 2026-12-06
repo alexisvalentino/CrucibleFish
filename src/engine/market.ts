@@ -10,6 +10,8 @@ export type Switching = 'easy' | 'some' | 'hard'
 export type Channel = 'unsure' | 'warm' | 'community' | 'paid' | 'sales'
 export type TrustKind = 'money' | 'home' | 'children' | 'health' | 'data'
 export type SupplyReadiness = 'keen' | 'some' | 'hard'
+/** Products with legal, app store or advertising rules. Display only: never changes the numbers. */
+export type Regulated = 'tobacco' | 'alcohol' | 'gambling' | 'medicine' | 'finance' | 'weapons' | 'adult'
 
 export interface Pricing {
   model: PricingModel
@@ -75,6 +77,11 @@ export interface MarketInputs {
   trustKinds?: TrustKind[]
   /** Set only for two-sided marketplaces. */
   supply?: Supply
+  /**
+   * Regulated products the idea sells, advertises or helps people use. Display only: the rules ignore it.
+   * The AI audit and the report use it to flag legal and platform risks the simulation can't see.
+   */
+  regulated?: Regulated[]
 }
 
 /* ------------------------------------------------------------------ Currency */
@@ -440,4 +447,12 @@ export const PAIN_LABEL: Record<Pain, string> = { low: 'Mild', medium: 'Real', h
 export const SWITCHING_LABEL: Record<Switching, string> = { easy: 'Easy', some: 'Some effort', hard: 'Hard' }
 export const CHANNEL_LABEL: Record<Channel, string> = { unsure: 'Not sure', warm: 'Own network', community: 'Communities', paid: 'Paid ads', sales: 'Direct sales' }
 export const TRUST_LABEL: Record<TrustKind, string> = { money: 'Money', home: 'Home access', children: 'Children', health: 'Health', data: 'Personal data' }
+/** The market inputs the simulation reads. `regulated` is display only, so changing it never marks a run or price check out of date. */
+export function simMarket(m: MarketInputs): MarketInputs {
+  if (!m.regulated) return m
+  const { regulated: _r, ...rest } = m
+  return rest
+}
+
+export const REGULATED_LABEL: Record<Regulated, string> = { tobacco: 'Tobacco or vapes', alcohol: 'Alcohol', gambling: 'Gambling', medicine: 'Medicine or supplements', finance: 'Loans, investing or crypto', weapons: 'Weapons', adult: 'Adult content' }
 export const READINESS_LABEL: Record<SupplyReadiness, string> = { keen: 'Easy to sign up', some: 'Some effort', hard: 'Hard to sign up' }
