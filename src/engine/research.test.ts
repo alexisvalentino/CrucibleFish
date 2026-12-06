@@ -5,7 +5,6 @@ import { MIN_TESTS_FOR_CORRECTION, correctionFactor, csvCell, gradeOutcome, ledg
 import { correctionLabel, fitCorrection, predictedAt } from './correction'
 import { defaultSensitivity } from './drivers'
 import { DEFAULT_MARKET } from './market'
-import { customShock, isEmptyShock } from './shocks'
 import { runEnsemble, seedRange, signalOf } from './simulate'
 import { customerStories, findings } from './stories'
 import type { OutcomeRecord, RunConfig, SavedRun } from './types'
@@ -41,31 +40,11 @@ const outcome = (k: number, n: number, predicted: number, extra: Partial<Outcome
 })
 const saved = (id: string, outcomes: OutcomeRecord[], name = 'Idea'): SavedRun => ({ id, createdAt: '2026-12-05T00:00:00Z', brief: { ...brief, ideaName: name }, result: r, outcomes })
 
-describe('honest custom branches', () => {
-  it('has no effect when no rule matches, and names the rules that do', () => {
-    const none = customShock('add dark mode', 10)
-    expect(isEmptyShock(none)).toBe(true)
-    const hit = customShock('20% discount for annual plans', 10)
-    expect(hit.adjust.pay).toBeGreaterThan(0)
-    expect(hit.rules?.[0]).toMatch(/price/)
-    expect(Object.keys(hit.adjust)).not.toContain('try') // no hidden +0.2 on every change
-  })
-
-  it('can limit a change to some days and one segment', () => {
-    const shock = { id: 'x', label: 'x', fromDay: 5, adjust: { aware: -3 } }
-    const all = runEnsemble(cfg({ shock })).branch!
-    const short = runEnsemble(cfg({ shock: { ...shock, days: 3 } })).branch!
-    const oneSeg = runEnsemble(cfg({ shock: { ...shock, segment: 'Power User' } })).branch!
-    expect(Math.abs(short.delta)).toBeLessThan(Math.abs(all.delta))
-    expect(Math.abs(oneSeg.delta)).toBeLessThan(Math.abs(all.delta))
-  })
-})
-
 describe('noise labels', () => {
-  it('reports per-seed pairs for branches and calls tiny or split moves noise', () => {
-    const b = runEnsemble(cfg({ shock: { id: 'cac', label: 'CAC', fromDay: 5, adjust: { aware: -1.5 } } })).branch!
-    expect(b.pairs.n).toBe(5)
-    expect(signalOf(b.pairs)).toBe('consistent')
+  it('reports per-seed pairs for the AI effect and calls tiny or split moves noise', () => {
+    const b = runEnsemble(cfg({ mode: 'ai', segmentAdjust: { 'Core Urban': { aware: -1 }, 'Power User': { aware: -1 }, Budget: { aware: -1 }, 'Late Majority': { aware: -1 } } })).baseline!
+    expect(b.pairs!.n).toBe(5)
+    expect(signalOf(b.pairs!)).toBe('consistent')
     expect(signalOf(seedRange([0.001, -0.002, 0.003]))).toBe('noise')
     expect(signalOf(seedRange([0.05, -0.02, 0.04]))).toBe('mixed')
   })
@@ -140,13 +119,6 @@ describe('outcomes and ledger', () => {
     expect(correctionLabel({ ...fit, factor: 0.84, reached: 0.68 })).toBe('× 0.84 (run moved × 0.68)')
   })
 
-  it('keeps the full custom branch text so reopening matches the same rules', () => {
-    const text = 'we will run a big marketing push across many cities and then add a price discount'
-    const s = customShock(text, 12)
-    expect(s.label.length).toBeLessThanOrEqual(48)
-    expect(s.text).toBe(text)
-    expect(customShock(s.text!, 12).adjust).toEqual(s.adjust)
-  })
 
   it('exports CSV with formula cells neutralised', () => {
     expect(csvCell('=HYPERLINK("x")')).toBe(`"'=HYPERLINK(""x"")"`)

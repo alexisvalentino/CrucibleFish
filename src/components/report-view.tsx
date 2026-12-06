@@ -8,8 +8,11 @@ import { nextSteps } from '@/engine/next-steps'
 import { plan } from '@/engine/advice'
 import { correctionLabel } from '@/engine/correction'
 import { PlanBody } from '@/components/plan-card'
+import { SuggestionList } from '@/components/ai-suggestions'
+import type { Suggestion } from '@/lib/api'
 import { describeSuggestion } from '@/engine/evidence'
 import { isMeasured } from '@/engine/calibration'
+import { surveyMoney } from '@/engine/market'
 import { signalOf } from '@/engine/simulate'
 import { customerStories, findings } from '@/engine/stories'
 import type { Brief, EnsembleResult, EvidenceFact, MarketEvidence, OutcomeRecord, PassRule, SeedRange } from '@/engine/types'
@@ -33,7 +36,10 @@ export function ReportView({
   onLogOutcome,
   onSeeDay,
   evidence,
+  suggestions,
 }: {
+  /** AI next actions for this result, if the founder asked for them. */
+  suggestions?: { items: Suggestion[]; dropped: number }
   brief: Brief
   result: EnsembleResult
   outcomes?: OutcomeRecord[]
@@ -88,7 +94,6 @@ export function ReportView({
             <Metric k="Mode" v={MODE_LABEL[c.mode]} />
             <Metric k="Depth" v={`${c.depth} (${DEPTH_LABEL[c.depth]})`} />
             <Metric k="Seeds × profiles" v={`${c.seeds} × ${c.profiles}`} />
-            {result.branch && <Metric k={`Branch D${result.branch.fromDay}`} v={`${signedPts(result.branch.delta)}${noise(result.branch.pairs)}`} />}
             {c.correction && <Metric k="Corrected from tests" v={`${correctionLabel(c.correction)} · ${c.correction.tests} tests`} />}
           </dl>
         </header>
@@ -96,6 +101,14 @@ export function ReportView({
         <section className="rounded-md border border-tv-border bg-white p-4">
           <PlanBody plan={p} />
         </section>
+
+        {suggestions && (
+          <section aria-label="AI suggestions" className="rounded-md border border-tv-border bg-white p-4">
+            <h2 className="text-[13px] font-semibold text-tv-ink">AI suggestions</h2>
+            <p className="mb-2 mt-0.5 text-[11px] text-tv-ink-3">From AI, based on this run's numbers. Advice only; they did not change the simulation.</p>
+            <SuggestionList items={suggestions.items} dropped={suggestions.dropped} />
+          </section>
+        )}
 
         <section className="rounded-md border border-tv-border bg-white">
           <h2 className="border-b border-tv-border px-4 py-2.5 text-[13px] font-semibold text-tv-ink">More tests to try</h2>
@@ -126,7 +139,7 @@ export function ReportView({
           <section className="rounded-md border border-tv-border bg-white">
             <h2 className="border-b border-tv-border px-4 py-2.5 text-[13px] font-semibold text-tv-ink">30-day simulated adoption</h2>
             <div className="h-64 p-2">
-              <AdoptionChart result={result} window={30} showBands showBranch />
+              <AdoptionChart result={result} window={30} showBands />
             </div>
           </section>
           <section className="flex flex-col rounded-md border border-tv-border bg-white">
@@ -266,7 +279,7 @@ export function ReportView({
                       <td className="py-1">
                         {o.converted}/{o.exposed} · day {o.windowDays}
                         {!isMeasured(o) && ' · estimated'}
-                        {o.priceSurvey && ` · price survey $${o.priceSurvey.lower}–${o.priceSurvey.upper} (${o.priceSurvey.responses} people)`}
+                        {o.priceSurvey && ` · price survey ${surveyMoney(o.priceSurvey.lower, o.priceSurvey.currency)}–${surveyMoney(o.priceSurvey.upper, o.priceSurvey.currency)} (${o.priceSurvey.responses} people)`}
                       </td>
                       <td className="text-right">
                         {pct(o.converted / o.exposed)}

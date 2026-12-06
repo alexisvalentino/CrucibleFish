@@ -15,7 +15,8 @@ export function Segmented<T extends string | number>({
   className?: string
 }) {
   return (
-    <div role="radiogroup" aria-label={label} className={cn('inline-flex rounded-md bg-[#F0F3FA] p-0.5', className)}>
+    // flex-wrap: in a narrow panel long option rows wrap to a second line instead of spilling out.
+    <div role="radiogroup" aria-label={label} className={cn('inline-flex max-w-full flex-wrap rounded-md bg-[#F0F3FA] p-0.5', className)}>
       {options.map((o) => {
         const on = o.value === value
         return (

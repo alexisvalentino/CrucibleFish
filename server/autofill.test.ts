@@ -40,7 +40,7 @@ const run = (d: Deps, body: unknown, ip?: string) => handle((req) => autofill(re
 describe('website auto-fill', () => {
   beforeEach(() => resetAutofillLimits())
 
-  it('rejects private, IP, local and restricted URLs without any fetch', async () => {
+  it('rejects private, IP, local and non-http URLs without any fetch', async () => {
     const bad = [
       'not a url',
       'ftp://example.com',
@@ -58,14 +58,6 @@ describe('website auto-fill', () => {
       'http://[::1]/',
       'http://[fd00::1]/',
       'https://user:pw@example.com/',
-      'https://www.google.com/search?q=x',
-      'https://play.google.com/store/apps',
-      'https://youtube.com/watch',
-      'https://old.reddit.com/r/x',
-      'https://www.g2.com/products/x',
-      'https://capterra.com/p/1',
-      'https://getapp.com/x',
-      'https://www.softwareadvice.com/x',
     ]
     for (const url of bad) {
       const { d, f } = deps()
@@ -76,6 +68,22 @@ describe('website auto-fill', () => {
     }
     expect(checkUrl('https://fixfinder.sg/pricing').hostname).toBe('fixfinder.sg')
     expect(checkUrl('https://notgoogle.com').hostname).toBe('notgoogle.com')
+  })
+
+  it('reads Google, YouTube, Reddit and review-site pages (allowed by the owner)', async () => {
+    for (const url of [
+      'https://play.google.com/store/apps/details?id=x',
+      'https://youtube.com/watch?v=x',
+      'https://old.reddit.com/r/x',
+      'https://www.g2.com/products/x',
+      'https://capterra.com/p/1',
+    ]) {
+      resetAutofillLimits()
+      const { d, calls } = deps()
+      const res = await run(d, { url })
+      expect(res.status, url).toBe(200)
+      expect(calls[0].body.url).toBe(new URL(url).href)
+    }
   })
 
   it('needs both keys before any fetch, and enforces the shared token', async () => {

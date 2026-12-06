@@ -1,6 +1,14 @@
 import { nextSteps } from './next-steps'
 import { plan } from './advice'
-import { DEFAULT_MARKET } from './market'
+import { DEFAULT_MARKET, PRICING_LABEL, currencyOf, fromUsd, isFree, money, monthlyUsd, priceText, pricingOf, referencePrice, referenceSource, type MarketInputs } from './market'
+
+/** "Commission: 15% of each S$80 order ≈ S$12/month per buyer, vs S$80/month (the order spend without your fee)". */
+function priceSummary(m: MarketInputs): string {
+  const p = pricingOf(m)
+  if (isFree(m)) return `${PRICING_LABEL[p.model]}: free, nobody pays`
+  const c = currencyOf(m)
+  return `${PRICING_LABEL[p.model]}: ${priceText(m)} ≈ ${money(fromUsd(monthlyUsd(m), c), c)}/month per buyer, compared with ${money(fromUsd(referencePrice(m), c), c)}/month (${referenceSource(m)})`
+}
 import { describeSuggestion } from './evidence'
 import { assumptionsFor } from './assumptions'
 import type { Brief, EnsembleResult, MarketEvidence, OutcomeRecord } from './types'
@@ -27,6 +35,8 @@ export function runContext(brief: Brief, r: EnsembleResult, outcomes: OutcomeRec
       launchRegion: brief.region?.trim() || 'Global',
       proposedChange: brief.proposedChange || undefined,
       marketInputs: brief.market ?? DEFAULT_MARKET,
+      // Readable price so answers quote it in the founder's model and currency, not the USD summary field.
+      price: priceSummary(brief.market ?? DEFAULT_MARKET),
     },
     settings: { mode: c.mode, depth: c.depth, seeds: c.seeds, profiles: c.profiles, days: c.days, customerDataUsed: c.hasPriors },
     result: {
@@ -60,9 +70,6 @@ export function runContext(brief: Brief, r: EnsembleResult, outcomes: OutcomeRec
       profileIds: r.profiles.length ? `P-001 to P-${String(r.profiles.length).padStart(3, '0')}` : 'none',
     },
     markers: r.markers,
-    branch: r.branch
-      ? { label: r.branch.label, fromDay: r.branch.fromDay, finalP50Pct: r1(r.branch.finalP50), deltaPts: n1(r.branch.delta * 100), perSeedPts: { min: n1(r.branch.pairs.min * 100), max: n1(r.branch.pairs.max * 100), seeds: r.branch.pairs.n } }
-      : undefined,
     nextSteps: nextSteps(brief, r),
     plainPlan: (() => {
       const p = plan(brief, r)

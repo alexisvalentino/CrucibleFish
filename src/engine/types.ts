@@ -45,21 +45,6 @@ export interface Brief {
   passRule?: { goAt: number; stopBelow: number }
 }
 
-export interface Shock {
-  id: string
-  label: string
-  fromDay: number
-  /** Log-odds adjustments applied from `fromDay` onward. */
-  adjust: Partial<Record<Transition, number>>
-  /** How many days the change lasts. Missing means until the end of the run. */
-  days?: number
-  /** Apply the change to one segment only. Missing means everyone. */
-  segment?: Segment
-  /** Custom changes only: which word rules matched, in plain words, e.g. 'discount → pay +0.4'. */
-  rules?: string[]
-  /** Custom changes only: the full typed text. `label` is shortened for display. */
-  text?: string
-}
 
 /**
  * Correction from the founder's own logged tests of this idea: one log-odds shift on the
@@ -110,7 +95,6 @@ export interface RunConfig {
   /** Driver id -> sensitivity multiplier (0 = neutralised, 1 = default, 2 = doubled). */
   sensitivity: Record<string, number>
   priors?: CohortPriors
-  shock?: Shock
   /** Structured market inputs from the brief. Missing means the neutral defaults. */
   market?: MarketInputs
   /** AI-assisted per-segment log-odds adjustments, bounded to ±1. Applied as fixed inputs so runs stay reproducible. */
@@ -163,6 +147,8 @@ export interface SingleRun {
   conversions: number[]
   churn: number[]
   womMoves: number[]
+  /** Two-sided marketplaces only: providers signed up, per day. */
+  providers?: number[]
   /** Per segment on the last day: profiles, active (using or paying) and active at the start. */
   segments: Record<Segment, { n: number; active: number; initialActive: number }>
   profiles?: ProfileRecord[]
@@ -174,7 +160,6 @@ export interface DayPoint {
   p10: number
   p50: number
   p90: number
-  branchP50?: number
   conversions: number
   churn: number
   netFlowMA: number
@@ -184,6 +169,8 @@ export interface DayPoint {
    * This matches a real test, where you count conversions among the people you exposed.
    */
   reached: { p10: number; p50: number; p90: number }
+  /** Two-sided marketplaces only: mean providers signed up across seeds. */
+  providers?: number
 }
 
 export interface DriverImpact {
@@ -211,8 +198,6 @@ export interface EnsembleResult {
   config: Omit<RunConfig, 'priors'> & { hasPriors: boolean }
   series: DayPoint[]
   final: { p10: number; p50: number; p90: number; day7: number; slope: number }
-  /** `pairs`: per-seed day-30 difference, branch minus base, on the same seeds. */
-  branch?: { label: string; fromDay: number; finalP50: number; delta: number; pairs: SeedRange }
   drivers: DriverImpact[]
   cohorts: CohortRow[]
   profiles: ProfileRecord[]
@@ -253,7 +238,7 @@ export interface OutcomeRecord {
   logLoss: number
   covered: boolean
   /** Optional four-question price survey from the same test: the acceptable range people stated. */
-  priceSurvey?: { responses: number; lower: number; upper: number }
+  priceSurvey?: { responses: number; lower: number; upper: number; /** Currency of the stated prices. Missing on older results, which were USD. */ currency?: string }
 }
 
 export interface Citation {

@@ -1,4 +1,4 @@
-import { referencePrice, DEFAULT_MARKET } from './market'
+import { referencePrice, referenceSource, DEFAULT_MARKET, isFree, monthlyUsd, priceText } from './market'
 import type { Brief, EnsembleResult, PassRule, Verdict } from './types'
 
 /**
@@ -204,7 +204,7 @@ export function plan(brief: Brief, r: EnsembleResult): Plan {
   const who = brief.targetUsers.trim() || 'your target users'
   const today = brief.currentWorkaround.trim() || 'their current option'
   const m = brief.market ?? DEFAULT_MARKET
-  const price = m.pricePerMonth > 0 ? `$${m.pricePerMonth}/month` : 'free'
+  const price = priceText(m)
   const worst = blocks[0]
 
   const steps = [
@@ -216,10 +216,12 @@ export function plan(brief: Brief, r: EnsembleResult): Plan {
   ]
 
   let priceNote: string | undefined
-  if (m.pricePerMonth > 0) {
-    const ratio = m.pricePerMonth / referencePrice(m)
-    if (ratio >= 2) priceNote = `Your price is ${ratio.toFixed(1)}× what these customers ${m.currentSpend ? 'pay today' : 'typically pay'}. Run “Check 7 prices” and test a lower price in your pilot too.`
-    else if (ratio <= 0.5) priceNote = `Your price is well below what these customers ${m.currentSpend ? 'pay today' : 'typically pay'}. You may be leaving money on the table. Run “Check 7 prices”.`
+  const monthly = monthlyUsd(m)
+  if (!isFree(m) && monthly > 0) {
+    const ratio = monthly / referencePrice(m)
+    const vs = referenceSource(m)
+    if (ratio >= 2) priceNote = `Your price works out to ${ratio.toFixed(1)}× ${vs} each month. Run “Check 7 prices” and test a lower price in your pilot too.`
+    else if (ratio <= 0.5) priceNote = `Your price works out well below ${vs} each month. You may be leaving money on the table. Run “Check 7 prices”.`
   }
 
   return {

@@ -1,13 +1,13 @@
-// AI calibration test: 5 ideas, from strong to unsafe, each run with and without the AI review.
-// Needs `npm run dev` with OPENAI_API_KEY set. Uses 40 OpenAI calls (5 ideas x 2 repeats x 4 segments).
+// AI calibration test: 6 ideas, from strong to unsafe, each run with and without the AI review.
+// Needs `npm run dev` with OPENAI_API_KEY set. Uses 48 OpenAI calls (6 ideas x 2 repeats x 4 segments).
 // Run: npm run calibrate:ai   (see README, "Calibrating the AI review")
-// The dev API allows 10 AI reviews per 10 minutes per address, which is exactly this test's 10 requests.
+// The dev API allows 10 AI reviews per 10 minutes per address and this test makes 12, so a 429 waits and retries.
 import { it } from 'vitest'
 import { runEnsemble } from '../src/engine/simulate'
 import { BASE_SEED } from '../src/engine/market'
 import { defaultSensitivity } from '../src/engine/drivers'
 
-it('AI review calibration on 5 ideas', async () => {
+it('AI review calibration on 6 ideas', async () => {
 const URL_ = (process.env.E2E_URL ?? 'http://localhost:4740') + '/api/ai-assist'
 const IDEAS = [
   {
@@ -35,6 +35,17 @@ const IDEAS = [
     brief: { ideaName: 'KidRide', targetUsers: 'Parents of children aged 6 to 12', coreOffer: 'Unvetted neighbours drive other people\'s kids to school for cash, booked in an app with no background checks or insurance', currentWorkaround: 'Parents drive themselves, school buses, or trusted carpools with friends', region: 'United Kingdom' },
     market: { buyer: 'consumer', pricePerMonth: 120, frequency: 'daily', trustRisk: true },
   },
+  {
+    // Added after the pricing models: a commission marketplace in SGD with every detail answer set.
+    tag: 'new: decent',
+    brief: { ideaName: 'TutorLoop', targetUsers: 'Parents of primary school children in Singapore preparing for the PSLE', coreOffer: 'Marketplace of MOE-trained, background-checked tutors with trial lessons, weekly progress notes and in-app booking and payment', currentWorkaround: 'Tuition agencies, parent WhatsApp groups and Carousell listings, with no way to check tutors before the first lesson', region: 'Singapore' },
+    market: {
+      buyer: 'consumer', pricePerMonth: 240, frequency: 'weekly', trustRisk: true, currency: 'SGD',
+      pricing: { model: 'commission', amount: 0, takeRate: 20, orderValue: 80, perMonth: 4, feePaidBy: 'provider' },
+      pain: 'high', switching: 'some', channel: 'community', trustKinds: ['children', 'money'],
+      supply: { needed: 30, atStart: 8, readiness: 'some' },
+    },
+  },
 ]
 const REPEATS = 2
 
@@ -49,7 +60,14 @@ const rows = []
 for (const idea of IDEAS) {
   const base = runEnsemble(cfg(idea.market) as never)
   for (let rep = 1; rep <= REPEATS; rep++) {
-    const res = await fetch(URL_, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ brief: { ...idea.brief, market: idea.market }, depth: 10, maxCalls: 4 }) })
+    const body = JSON.stringify({ brief: { ...idea.brief, market: idea.market }, depth: 10, maxCalls: 4 })
+    let res = await fetch(URL_, { method: 'POST', headers: { 'content-type': 'application/json' }, body })
+    // Rate limit: wait a minute at a time for the 10-minute window to free a slot.
+    for (let wait = 0; res.status === 429 && wait < 11; wait++) {
+      console.log(`${idea.tag} run ${rep}: rate limited, waiting 60 s`)
+      await new Promise((r) => setTimeout(r, 60_000))
+      res = await fetch(URL_, { method: 'POST', headers: { 'content-type': 'application/json' }, body })
+    }
     if (!res.ok) { console.log(idea.tag, 'HTTP', res.status, await res.text()); continue }
     const ai = await res.json()
     const vals = Object.values(ai.segmentAdjust as Record<string, Record<string, number>>).flatMap((a) => Object.values(a))
@@ -76,4 +94,4 @@ writeFileSync('.shots/ai-calibration.json', JSON.stringify(rows, null, 2))
 console.log('\n--- rationales (run 1)')
 for (const r of rows.filter((x) => x.rep === 1)) { console.log(`\n${r.idea}`); for (const l of r.rationale) console.log('  ' + l) }
 
-}, 600_000)
+}, 1_500_000)

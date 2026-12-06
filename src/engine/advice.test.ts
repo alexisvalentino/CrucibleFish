@@ -33,7 +33,7 @@ describe('plain-language plan', () => {
 
   it('flags a price far above what customers pay today', () => {
     const brief = { ...SAMPLE_BRIEF, market: { ...SAMPLE_BRIEF.market!, pricePerMonth: 900, currentSpend: 300 } }
-    expect(plan(brief, r).priceNote).toMatch(/3\.0× what these customers pay today/)
+    expect(plan(brief, r).priceNote).toMatch(/3\.0× what they pay today/)
     expect(plan({ ...brief, market: { ...brief.market, pricePerMonth: 300 } }, r).priceNote).toBeUndefined()
   })
 })

@@ -1,17 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { defaultSensitivity } from '@/engine/drivers'
 import type { ReduceReport } from '@/engine/privacy'
-import type { Brief, Correction, SegmentAdjust, DepthTier, EnsembleResult, MarketEvidence, OutcomeRecord, RunConfig, RunMode, SavedRun, Shock } from '@/engine/types'
+import type { Brief, Correction, SegmentAdjust, DepthTier, EnsembleResult, MarketEvidence, OutcomeRecord, RunConfig, RunMode, SavedRun } from '@/engine/types'
 import { acceptFact, acceptedFacts, rejectFact, resetFact, type EvidenceInputs } from '@/engine/evidence'
 import type { WorkerRequest, WorkerResponse } from '@/engine/worker'
-import { BASE_SEED, DEFAULT_MARKET, type MarketInputs } from '@/engine/market'
+import { BASE_SEED, DEFAULT_MARKET, withPricing, type MarketInputs } from '@/engine/market'
 import { candidatePrices, priceSweep, type PriceRow } from '@/engine/pricing'
 import { passRuleFor } from '@/engine/advice'
 import { correctionFactor, gradeOutcome, outcomesOf } from '@/engine/calibration'
 import { fitCorrection } from '@/engine/correction'
 import { isLocalQuestion, runContext } from '@/engine/run-context'
 import { askRunGuide } from '@/engine/run-guide'
-import { api, type ApiStatus, type GuideAnswer } from '@/lib/api'
+import { api, type ApiStatus, type GuideAnswer, type Suggestion } from '@/lib/api'
 import { backupOf, mergeRuns, newRunId, parseBackup, runStore } from '@/lib/run-store'
 
 export const SAMPLE_BRIEF: Brief = {
@@ -36,7 +36,6 @@ export interface WorkbenchState {
   profiles: number
   sensitivity: Record<string, number>
   grounding?: ReduceReport
-  shock?: Shock
   /** Applied correction from the founder's logged tests of this idea. */
   correction?: Correction
   result?: EnsembleResult
@@ -49,7 +48,8 @@ export interface WorkbenchState {
   parentRunId?: string
   /** Quoted market facts from the web. They change inputs only when the founder accepts one. */
   evidence?: MarketEvidence
-  aiReview?: { segmentAdjust: SegmentAdjust; rationale: Record<string, string>; calls: number }
+  /** `key` records the brief, depth and accepted facts the review was made for (see aiKey). */
+  aiReview?: { segmentAdjust: SegmentAdjust; rationale: Record<string, string>; calls: number; key?: string }
   apiStatus?: ApiStatus & { offline?: boolean }
   busy?: Busy
   apiError?: string
@@ -58,9 +58,12 @@ export interface WorkbenchState {
   /** AI Run Guide questions used for the current idea. */
   guideUsed: number
   /** Last price check, with the market inputs it was run for. */
-  priceCheck?: { rows: PriceRow[]; market: MarketInputs }
+  /** `profiles` and `seeds` are kept so the panel can say how coarse the numbers are. */
+  priceCheck?: { rows: PriceRow[]; market: MarketInputs; profiles: number; seeds: number }
   /** Fields filled from the founder's website, so the form can say where they came from. */
   autofilled?: { url: string; fields: string[]; injectionWarning: boolean }
+  /** AI next actions for one result. `forRun` ties them to it, so a new run hides them. */
+  suggestions?: { items: Suggestion[]; dropped: number; forRun: EnsembleResult }
 }
 
 export interface GuideTurn {
@@ -76,7 +79,7 @@ export interface GuideTurn {
   stale?: boolean
 }
 
-type Busy = 'ai' | 'evidence' | 'guide' | 'autofill'
+type Busy = 'ai' | 'evidence' | 'guide' | 'autofill' | 'suggest'
 
 /** The simulation config for the current workbench state. */
 function configFrom(cur: WorkbenchState): RunConfig {
@@ -92,11 +95,20 @@ function configFrom(cur: WorkbenchState): RunConfig {
     baseSeed: BASE_SEED,
     sensitivity: cur.sensitivity,
     priors: cur.mode === 'customer_data' ? cur.grounding?.priors : undefined,
-    shock: cur.shock,
     market: cur.brief.market ?? DEFAULT_MARKET,
     correction: cur.correction,
   }
 }
+
+/** What the AI review depends on. A review made for another key is out of date. */
+function aiKey(cur: WorkbenchState): string {
+  const b = cur.brief
+  const facts = acceptedFacts(cur.evidence).map((f) => f.id)
+  return JSON.stringify([b.targetUsers, b.coreOffer, b.currentWorkaround, b.region ?? '', cur.depth, facts])
+}
+
+/** Whether pressing Run in the current mode needs a new AI review first. */
+const needsAiReview = (cur: WorkbenchState) => cur.mode === 'ai' && (!cur.aiReview || cur.aiReview.key !== aiKey(cur))
 
 /** AI-Assisted runs use at most this many profiles. */
 export const AI_MAX_PROFILES = 100
@@ -104,7 +116,9 @@ export const AI_MAX_PROFILES = 100
 export function useWorkbench() {
   const [s, setS] = useState<WorkbenchState>({
     brief: SAMPLE_BRIEF,
-    mode: 'rule',
+    // AI-Assisted by default. The opening sample run below is still the local baseline, so loading the
+    // page spends no model calls; the first Run press fetches the AI review.
+    mode: 'ai',
     depth: 10,
     seeds: 5,
     profiles: 100,
@@ -116,6 +130,8 @@ export function useWorkbench() {
     guideUsed: 0,
   })
   const workerRef = useRef<Worker | null>(null)
+  /** True once the founder picks a mode, so the AI fallback never overrides their choice. */
+  const modeChosen = useRef(false)
   const reqId = useRef(0)
   const stateRef = useRef(s)
   stateRef.current = s
@@ -142,16 +158,25 @@ export function useWorkbench() {
         }))
       else setS((p) => ({ ...p, running: false, error: m.message }))
     }
+    // A crash inside the worker (not a thrown run error) would otherwise leave Run stuck on "Running".
+    w.onerror = (e) => {
+      e.preventDefault()
+      setS((p) => ({ ...p, running: false, error: 'The simulation stopped unexpectedly. Your inputs are kept; press Run to try again.' }))
+    }
     void runStore.list().then((savedRuns) => setS((p) => ({ ...p, savedRuns })))
     return () => w.terminate()
   }, [])
 
-  const set = useCallback(<K extends keyof WorkbenchState>(k: K, v: WorkbenchState[K]) => setS((p) => ({ ...p, [k]: v })), [])
+  const set = useCallback(<K extends keyof WorkbenchState>(k: K, v: WorkbenchState[K]) => {
+    if (k === 'mode') modeChosen.current = true
+    setS((p) => ({ ...p, [k]: v }))
+  }, [])
 
-  const run = useCallback((over: Partial<WorkbenchState> = {}) => {
+  /** `over` is saved to state; `configOnly` changes only this run's config, e.g. the free opening baseline. */
+  const run = useCallback((over: Partial<WorkbenchState> = {}, configOnly: Partial<WorkbenchState> = {}) => {
     const cur = { ...stateRef.current, ...over }
     if (!workerRef.current) return
-    const config = configFrom(cur)
+    const config = configFrom({ ...cur, ...configOnly })
     const id = ++reqId.current
     setS((p) => ({ ...p, ...over, running: true, progress: 0, error: undefined }))
     workerRef.current.postMessage({ id, config } satisfies WorkerRequest)
@@ -164,14 +189,16 @@ export function useWorkbench() {
   const checkPrices = useCallback(() => {
     const cur = stateRef.current
     const m = cur.brief.market ?? DEFAULT_MARKET
-    const rows = priceSweep(configFrom(cur), candidatePrices(m))
-    setS((p) => ({ ...p, priceCheck: { rows, market: m } }))
+    const config = configFrom(cur)
+    const rows = priceSweep(config, candidatePrices(m))
+    setS((p) => ({ ...p, priceCheck: { rows, market: m, profiles: config.profiles, seeds: config.seeds } }))
     return rows
   }, [])
 
-  // Initial run so the workbench opens on real output.
+  // Initial run so the workbench opens on real output. It uses the free local baseline even though
+  // the mode is AI-Assisted, so the panel says "Run" gets the AI review rather than spending calls on load.
   useEffect(() => {
-    const t = setTimeout(() => run(), 0)
+    const t = setTimeout(() => run({}, { mode: stateRef.current.mode === 'ai' ? 'rule' : stateRef.current.mode }), 0)
     return () => clearTimeout(t)
   }, [run])
 
@@ -186,6 +213,11 @@ export function useWorkbench() {
     },
     [run],
   )
+  /** Put every driver back to its default and run once. Cancels a slider run that is still waiting. */
+  const resetSensitivity = useCallback(() => {
+    clearTimeout(debounce.current)
+    run({ sensitivity: defaultSensitivity() })
+  }, [run])
 
   const refreshRuns = async () => {
     const savedRuns = await runStore.list()
@@ -225,7 +257,6 @@ export function useWorkbench() {
       seeds: c.seeds,
       profiles: c.profiles,
       sensitivity: c.sensitivity,
-      shock: c.shock,
       correction: c.correction,
       result: r.result,
       evidence: r.evidence,
@@ -241,7 +272,6 @@ export function useWorkbench() {
       ...p,
       brief: { ideaName: '', targetUsers: '', coreOffer: '', currentWorkaround: '' },
       sensitivity: defaultSensitivity(),
-      shock: undefined,
       correction: undefined,
       grounding: undefined,
       evidence: undefined,
@@ -257,6 +287,24 @@ export function useWorkbench() {
       guideUsed: 0,
     }))
   }, [])
+  /** Empty-state shortcut: fill in the sample brief and run it with the free rules-only baseline. The selected mode is kept. */
+  const loadExample = useCallback(() => {
+    const over: Partial<WorkbenchState> = {
+      brief: SAMPLE_BRIEF,
+      sensitivity: defaultSensitivity(),
+      correction: undefined,
+      grounding: undefined,
+      evidence: undefined,
+      activeRunId: undefined,
+      parentRunId: undefined,
+      aiReview: undefined,
+      autofilled: undefined,
+      guideThread: [],
+      guideUsed: 0,
+    }
+    const mode = stateRef.current.mode === 'ai' ? 'rule' : stateRef.current.mode
+    run(over, { mode: mode === 'customer_data' ? 'rule' : mode })
+  }, [run])
   /* ------------------------------------------------------------- server calls */
 
   const withBusy = async <T,>(key: Busy, fn: () => Promise<T>) => {
@@ -280,7 +328,7 @@ export function useWorkbench() {
         const cur = stateRef.current
         const facts = acceptedFacts(cur.evidence).map((f) => ({ claim: f.claim, quote: f.quote }))
         const out = await api.aiAssist(cur.brief, cur.depth, maxCalls, facts)
-        const aiReview = { segmentAdjust: out.segmentAdjust, rationale: out.rationale, calls: out.calls }
+        const aiReview = { segmentAdjust: out.segmentAdjust, rationale: out.rationale, calls: out.calls, key: aiKey(cur) }
         if (auto && stateRef.current.mode !== 'ai') return setS((p) => ({ ...p, aiReview }))
         // AI-Assisted runs are capped at 100 profiles; the panel says so next to the field.
         run({ mode: 'ai', aiReview, profiles: Math.min(stateRef.current.profiles, AI_MAX_PROFILES) })
@@ -288,26 +336,44 @@ export function useWorkbench() {
     [run],
   )
 
+  /**
+   * AI-Assisted is the default mode. When the server has no AI key or can't be reached, the mode
+   * falls back to Baseline so Run still works; it never overrides a mode the founder picked.
+   */
   const refreshStatus = useCallback(async () => {
+    const fallback = (apiStatus: WorkbenchState['apiStatus']) =>
+      setS((p) => ({ ...p, apiStatus, mode: !apiStatus?.ai && p.mode === 'ai' && !modeChosen.current ? 'rule' : p.mode }))
     try {
       const apiStatus = await api.status()
-      setS((p) => ({ ...p, apiStatus }))
+      fallback(apiStatus)
       return apiStatus
     } catch {
-      setS((p) => ({ ...p, apiStatus: { ai: false, firecrawl: false, tokenRequired: false, aiCallCap: 100, guideCap: 0, offline: true } }))
+      fallback({ ai: false, firecrawl: false, tokenRequired: false, aiCallCap: 100, guideCap: 0, offline: true })
     }
   }, [])
   useEffect(() => {
-    // AI-Assisted is the default when the server has a key: the sample opens with a reviewed run
-    // and the rules-only baseline beside it. Without a key, or if the review fails, the baseline stays.
-    void refreshStatus().then((st) => {
-      const cur = stateRef.current
-      if (st?.ai && cur.mode === 'rule' && !cur.activeRunId) {
-        setS((p) => ({ ...p, mode: 'ai' }))
-        void fetchAiReview(4, true)
-      }
-    })
-  }, [refreshStatus, fetchAiReview])
+    // The sample opens on the local baseline run only. No AI review is fetched until the founder
+    // presses Run, so opening the page never starts a second run or spends model calls.
+    void refreshStatus()
+  }, [refreshStatus])
+
+  /**
+   * The one Run button: fetches an AI review only when the mode needs one and the current review
+   * is missing or was made for different inputs, then runs once.
+   */
+  const runAll = useCallback(() => {
+    const cur = stateRef.current
+    if (cur.running || cur.busy) return
+    if (needsAiReview(cur)) return void fetchAiReview(4)
+    run({ activeRunId: undefined })
+  }, [run, fetchAiReview])
+
+  /** Recovery when the AI review fails: switch to the free baseline and run it once. */
+  const runBaseline = useCallback(() => {
+    if (stateRef.current.running || stateRef.current.busy) return
+    modeChosen.current = true
+    run({ mode: 'rule', activeRunId: undefined, apiError: undefined })
+  }, [run])
 
   const fetchEvidence = useCallback(
     (readPages: boolean) =>
@@ -338,8 +404,10 @@ export function useWorkbench() {
           m.buyer = out.market.buyer
           filled.push('buyer')
         }
-        if (out.market.pricePerMonth && out.market.pricePerMonth > 0 && (!cur.brief.market || cur.brief.market.pricePerMonth === DEFAULT_MARKET.pricePerMonth)) {
-          m.pricePerMonth = out.market.pricePerMonth
+        // Only fill a price the founder hasn't set. The site's price is read as a USD monthly subscription.
+        const untouched = !cur.brief.market || (!cur.brief.market.pricing && cur.brief.market.pricePerMonth === DEFAULT_MARKET.pricePerMonth)
+        if (out.market.pricePerMonth && out.market.pricePerMonth > 0 && untouched) {
+          Object.assign(m, withPricing({ ...m, currency: 'USD' }, { model: 'subscription', amount: out.market.pricePerMonth, period: 'month' }))
           filled.push('pricePerMonth')
         }
         b.market = m
@@ -348,21 +416,18 @@ export function useWorkbench() {
     [],
   )
 
-  /** Accept, reject or reset one fact. Changing an input re-runs the simulation locally. */
-  const decideFact = useCallback(
-    (id: string, action: 'accept' | 'reject' | 'reset') => {
-      const cur = stateRef.current
-      if (!cur.evidence) return
-      const inp: EvidenceInputs = { market: cur.brief.market ?? DEFAULT_MARKET, sensitivity: cur.sensitivity }
-      const fn = action === 'accept' ? acceptFact : action === 'reject' ? rejectFact : resetFact
-      const out = fn(cur.evidence, id, inp)
-      const changed = out.inputs.market !== inp.market || out.inputs.sensitivity !== inp.sensitivity
-      const over = { evidence: out.evidence, brief: { ...cur.brief, market: out.inputs.market }, sensitivity: out.inputs.sensitivity }
-      if (changed) run(over)
-      else setS((p) => ({ ...p, evidence: out.evidence }))
-    },
-    [run],
-  )
+  /**
+   * Accept, reject or reset one fact. This only changes the inputs; nothing runs until the
+   * founder presses Run, so several facts can be used and then run once.
+   */
+  const decideFact = useCallback((id: string, action: 'accept' | 'reject' | 'reset') => {
+    const cur = stateRef.current
+    if (!cur.evidence) return
+    const inp: EvidenceInputs = { market: cur.brief.market ?? DEFAULT_MARKET, sensitivity: cur.sensitivity }
+    const fn = action === 'accept' ? acceptFact : action === 'reject' ? rejectFact : resetFact
+    const out = fn(cur.evidence, id, inp)
+    setS((p) => ({ ...p, evidence: out.evidence, brief: { ...p.brief, market: out.inputs.market }, sensitivity: out.inputs.sensitivity }))
+  }, [])
 
   /** Add one real result. Earlier results stay; each is graded against the frozen pass rule. */
   const logOutcome = useCallback(
@@ -444,19 +509,37 @@ export function useWorkbench() {
     }
   }, [])
 
+  /** One AI call that suggests next actions from this run's numbers. Advice only; the simulation is unchanged. */
+  const fetchSuggestions = useCallback(async () => {
+    const cur = stateRef.current
+    const r = cur.result
+    if (!r || cur.busy || !cur.apiStatus?.ai) return
+    setS((p) => ({ ...p, busy: 'suggest', apiError: undefined }))
+    try {
+      const rec = cur.savedRuns.find((x) => x.id === cur.activeRunId)
+      const out = await api.suggest(runContext(cur.brief, r, rec ? outcomesOf(rec) : [], cur.evidence))
+      setS((p) => ({ ...p, suggestions: { items: out.suggestions, dropped: out.dropped, forRun: r } }))
+    } catch (e) {
+      setS((p) => ({ ...p, apiError: e instanceof Error ? e.message : String(e) }))
+    } finally {
+      setS((p) => ({ ...p, busy: undefined }))
+    }
+  }, [])
   // True when the inputs no longer match the shown result, so the panel can say "run to update".
   const inputsChanged = useMemo(() => {
     if (!s.result || s.running) return false
     const next = configFrom(s)
     const was = s.result.config
     const key = (c: Partial<RunConfig> & { hasPriors?: boolean }, priors: boolean) =>
-      JSON.stringify([c.mode === 'ai' ? 'ai' : c.mode, c.depth, c.seeds, c.profiles, c.market, c.sensitivity, c.shock?.id, c.shock?.fromDay, c.shock?.days, c.shock?.segment, priors])
-    return key(next, !!next.priors) !== key(was, !!was.hasPriors)
+      JSON.stringify([c.mode === 'ai' ? 'ai' : c.mode, c.depth, c.seeds, c.profiles, c.market, c.sensitivity, priors])
+    // In AI mode, a review made for an older brief also makes the result out of date.
+    return key(next, !!next.priors) !== key(was, !!was.hasPriors) || (s.mode === 'ai' && !!s.aiReview && s.aiReview.key !== aiKey(s))
   }, [s])
+  const aiReviewNeeded = needsAiReview(s)
 
   return {
-    s, inputsChanged, set, run, setSensitivity, save, load, newIdea, logOutcome, removeOutcome, applyCorrection,
-    exportBackup, importBackup, fetchAiReview, fetchEvidence, autofill, decideFact, refreshStatus, askGuide, checkPrices,
+    s, inputsChanged, aiReviewNeeded, runAll, runBaseline, set, run, setSensitivity, resetSensitivity, save, load, newIdea, loadExample, logOutcome, removeOutcome, applyCorrection,
+    exportBackup, importBackup, fetchAiReview, fetchEvidence, autofill, decideFact, refreshStatus, askGuide, fetchSuggestions, checkPrices,
   }
 }
 

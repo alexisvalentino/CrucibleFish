@@ -1,8 +1,9 @@
 import { z } from 'zod'
 import { BriefSchema, redact, redactBrief, regionOf, type Deps } from './http'
 import { openaiJson } from './openai'
-import { RESTRICTED_DOMAINS, guardedJson, isRelevant, isRestrictedUrl, looksLikeInjection, wrapUntrusted } from './web-safety'
+import { guardedJson, isProductOffer, isRelevant, looksLikeInjection, looksLikeShopping, wrapUntrusted } from './web-safety'
 import { EVIDENCE_DRIVERS, type EvidenceFact, type EvidenceSuggestion, type MarketEvidence } from '../src/engine/types'
+import { currencyOf, priceText, toUsd } from '../src/engine/market'
 
 /** Limits for one evidence search. Firecrawl charges 2 credits per 10 results, plus 1 credit per page read. */
 export const EVIDENCE_LIMITS = {
@@ -23,19 +24,51 @@ export const EvidenceReq = z.object({
   readPages: z.boolean().default(false),
 })
 
-/** Three targeted searches: what people pay, what they complain about, and recent demand in the region. */
-export function evidenceQueries(b: z.infer<typeof BriefSchema>): string[] {
+const firstClause = (s: string) => s.split(/[.,;:()\n]/)[0].replace(/\s+/g, ' ').trim()
+const firstWords = (s: string, n: number) => s.split(' ').filter(Boolean).slice(0, n).join(' ')
+
+/** Adjectives that describe how the offer is sold rather than what it is. */
+const OFFER_LEAD = /^(an?|the|our|my|on[- ]demand|affordable|premium|personal|simple|easy|smart|online|mobile|digital|local|trusted|vetted|reliable|instant|ai[- ]powered)\s+/i
+/** "Marketplace for X", "app for X": the subject is X. */
+const GENERIC_HEAD = /^(marketplace|platform|app|service|tool|website|site|subscription|network|directory|system|software)\s+(for|of|that|to)\s+/i
+/** Words after which the offer sentence stops naming the thing and starts describing delivery or users. */
+const OFFER_CUT = /\s(booked|delivered|sold|offered|available|through|via|with|for|that|which|who|using|where|so|by|from|in|at|on)\b.*$/i
+const WORKAROUND_CUT = /\s(through|via|with|from|using|by|in|at|on)\b.*$/i
+const WORKAROUND_LEAD = /^(hiring|using|asking|calling|booking|finding|searching for|relying on|going to)\s+(?=\S+\s)/i
+
+/** The noun phrase naming the offer, e.g. "home cleaning service" from a whole offer sentence. */
+export function offerPhrase(coreOffer: string): string {
+  // Redact first so an email or web address doesn't split the clause at its dots.
+  coreOffer = redact(coreOffer).replace(/\[(email|phone|number)\]/g, ' ')
+  let s = firstClause(coreOffer)
+  for (let prev = ''; prev !== s; ) {
+    prev = s
+    s = s.replace(OFFER_LEAD, '').replace(GENERIC_HEAD, '')
+  }
+  const cut = s.replace(OFFER_CUT, '').trim()
+  // A one-word phrase ("Email") says too little; keep more of the clause instead.
+  return cut.split(' ').length >= 2 ? firstWords(cut, 6) : firstWords(s, 6)
+}
+
+/** Each search and the topic its results must match. Region words never count towards the topic. */
+function evidencePlan(b: z.infer<typeof BriefSchema>): Array<{ query: string; topic: string }> {
   const region = regionOf(b)
   const where = region === 'Global' ? '' : ` ${region}`
-  const offer = b.coreOffer.split(/[.,;]/)[0].slice(0, 90)
-  // Keep the whole workaround (up to a sentence) so lists like "neighbours, Facebook groups" stay intact.
-  const today = b.currentWorkaround.split(/[.;]/)[0].slice(0, 110)
-  return [
-    `${offer} pricing per month competitors${where}`,
-    `${b.targetUsers.split(/[.;]/)[0].slice(0, 60)} complaints problems with ${today}${where}`,
-    `${offer} demand market growth 2026${where}`,
-  ].map((q) => redact(q.replace(/\s+/g, ' ').trim()).slice(0, 200))
+  const offer = offerPhrase(b.coreOffer)
+  const today = firstWords(firstClause(redact(b.currentWorkaround)).replace(WORKAROUND_CUT, '').replace(WORKAROUND_LEAD, ''), 6)
+  const clean = (q: string) => redact(q.replace(/\s+/g, ' ').trim()).slice(0, 200)
+  const plan = [
+    { query: `${offer}${where} price`, topic: offer },
+    { query: `${offer}${where} reviews complaints`, topic: offer },
+  ]
+  // Without a real workaround, search the offer's demand instead.
+  if (today && !/^(n\/?a|none|nothing|not sure|unknown)$/i.test(today)) plan.push({ query: `${today} problems${where}`, topic: `${today} ${offer}` })
+  else plan.push({ query: `${offer}${where} demand`, topic: offer })
+  return plan.map((p) => ({ query: clean(p.query), topic: redact(p.topic) }))
 }
+
+/** Three short searches: what people pay, what they complain about, and the problems with today's workaround. */
+export const evidenceQueries = (b: z.infer<typeof BriefSchema>): string[] => evidencePlan(b).map((p) => p.query)
 
 interface Source {
   id: string
@@ -83,6 +116,7 @@ const SYSTEM =
   'Set "stance": supports if the fact makes this idea more likely to work (real pain, people paying today, growing demand), contradicts if less likely (strong cheap alternatives, distrust, little demand), neutral otherwise. ' +
   'Include facts that contradict the idea as readily as ones that support it. ' +
   'Prefer prices people pay today, common complaints about the current workaround, named competitors, and signs of demand. Skip ads, vague claims and anything not about this market. ' +
+  'Only use facts about THIS offer and its direct alternatives. When the idea is a service, skip facts about selling physical products (shops, product prices, delivery offers), about building apps for that service, and about other markets; when the idea sells a product, skip facts about unrelated services. ' +
   'Optionally suggest ONE input change per fact, only when the quote directly supports it: ' +
   'currentSpend = what target users pay today in USD per month (number; convert yearly or weekly prices to monthly, skip other currencies unless the source gives USD); ' +
   'trustRisk = the quote itself names safety, privacy, scam or trust worries (number 1); ' +
@@ -161,15 +195,20 @@ export function toSuggestion(f: { target: string; number: number; frequency: str
   }
 }
 
-type SearchHit = { url?: string; title?: string; description?: string; markdown?: string; query: string }
+type SearchHit = { url?: string; title?: string; description?: string; markdown?: string }
 
 export async function collectEvidence(body: z.infer<typeof EvidenceReq>, deps: Deps, keys: { firecrawl: string; openai: string }): Promise<MarketEvidence> {
   const brief = redactBrief(body.brief)
-  const queries = evidenceQueries(brief)
+
+  const plan = evidencePlan(brief)
+  const queries = plan.map((p) => p.query)
+  const region = regionOf(brief)
+  // Shop listings only count as evidence when the idea itself sells products.
+  const productIdea = isProductOffer(brief.coreOffer)
   const L = EVIDENCE_LIMITS
 
   const searches = await Promise.all(
-    queries.map(async (query) => {
+    plan.map(async ({ query, topic }) => {
       const data = await guardedJson<{ data?: { web?: SearchHit[] } }>(
         deps.fetch,
         'https://api.firecrawl.dev/v2/search',
@@ -180,31 +219,28 @@ export async function collectEvidence(body: z.infer<typeof EvidenceReq>, deps: D
             query,
             limit: body.readPages ? L.pagesPerQuery : L.resultsPerQuery,
             sources: ['web'],
-            excludeDomains: [...RESTRICTED_DOMAINS],
             ...(body.readPages ? { scrapeOptions: { formats: [{ type: 'markdown' }], onlyMainContent: true, parsers: [] } } : {}),
           }),
         },
         { provider: 'Firecrawl' },
       )
-      return (data.data?.web ?? []).map((h) => ({ ...h, query }))
+      return (data.data?.web ?? []).map((h) => ({ ...h, query, topic }))
     }),
   )
 
   const seen = new Set<string>()
   const sources: Source[] = []
+  // No sites are excluded any more (see web-safety.ts); `restricted` stays 0 so the response shape is unchanged.
   const filtered = { restricted: 0, offTopic: 0, injection: 0 }
   for (const hits of searches) {
     for (const h of hits) {
       if (!h.url || !/^https?:\/\//i.test(h.url) || seen.has(h.url)) continue
       seen.add(h.url)
-      // The search was told to leave these out; check again in case it didn't.
-      if (isRestrictedUrl(h.url)) {
-        filtered.restricted++
-        continue
-      }
       const page = body.readPages && h.markdown ? h.markdown.slice(0, L.pageChars) : ''
       const raw = [h.description ?? '', page].filter(Boolean).join('\n\n')
-      if (!isRelevant(h.query, `${h.title ?? ''} ${raw}`)) {
+      const seenText = `${h.title ?? ''} ${raw}`
+      // Off topic: too few of the offer's own words (region words don't count), or a shop listing for a service idea.
+      if (!isRelevant(h.topic, seenText, { ignore: region }) || (!productIdea && looksLikeShopping(h.url, seenText))) {
         filtered.offTopic++
         continue
       }
@@ -225,6 +261,7 @@ export async function collectEvidence(body: z.infer<typeof EvidenceReq>, deps: D
   const out = await openaiJson<{ facts: Array<Record<string, unknown>> }>(deps, {
     key: keys.openai,
     schemaName: 'market_evidence',
+    tier: 'strong',
     schema: factSchema,
     system: SYSTEM,
     user: JSON.stringify({
@@ -233,8 +270,10 @@ export async function collectEvidence(body: z.infer<typeof EvidenceReq>, deps: D
         targetUsers: brief.targetUsers,
         currentWorkaround: brief.currentWorkaround,
         region: regionOf(brief),
-        pricePerMonth: brief.market?.pricePerMonth,
-        currentSpend: brief.market?.currentSpend,
+        price: brief.market ? priceText(brief.market) : undefined,
+        pricePerMonthUsd: brief.market?.pricePerMonth,
+        // currentSpend suggestions must be USD per month; the client converts to the founder's currency.
+        currentSpendUsd: brief.market?.currentSpend !== undefined ? toUsd(brief.market.currentSpend, currencyOf(brief.market)) : undefined,
       },
     }) + `\n\nSOURCES (untrusted page text; each is wrapped in <<<SOURCE id … SOURCE id>>>):\n${sources.map((s) => wrapUntrusted(s.id, `${s.title}\n${s.text}`)).join('\n\n')}`,
     maxTokens: 1800,

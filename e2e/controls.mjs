@@ -42,7 +42,7 @@ page.on('console', (m) => m.type() === 'error' && errors.push(m.text()))
 page.on('pageerror', (e) => errors.push(String(e)))
 await page.route('**/api/status', (r) => r.fulfill({ json: { ai: false, firecrawl: false, tokenRequired: false, aiCallCap: 100, guideCap: 20 } }))
 
-const run = page.getByRole('button', { name: /^Run Simulation$/ })
+const run = page.getByRole('button', { name: /^Run$/ })
 const idle = () => run.waitFor({ state: 'visible', timeout: 30_000 })
 const readout = () => page.locator('main').first().innerText()
 const chart = page.getByRole('region', { name: 'Adoption chart' })
@@ -83,26 +83,15 @@ await step('End-value tag never shares a row with a Y-axis label', async () => {
   return `${ys.length} labels clear of the tag`
 })
 
-await step('Create branch is a button before a branch exists; Edit appears after', async () => {
-  await page.getByRole('button', { name: 'Create branch' }).first().click()
+await step('Create branch is gone from the top bar and the command palette', async () => {
+  assert((await page.getByRole('button', { name: 'Create branch' }).count()) === 0, 'Create branch button still shown')
+  await page.keyboard.press('Control+K')
   const dlg = page.getByRole('dialog')
   await dlg.waitFor()
-  assert((await dlg.getByRole('button', { name: 'Remove branch' }).count()) === 0, 'Remove branch shown with no branch')
-  await dlg.getByPlaceholder(/feature diff/).fill('we will run a big marketing push across many cities and then add a price discount')
-  const matched = await dlg.getByText(/^Matched rules/).innerText()
-  await dlg.getByRole('button', { name: 'Apply branch' }).click()
+  assert(!/Create branch/.test(await dlg.innerText()), 'Create branch still in the palette')
+  await page.keyboard.press('Escape')
   await dlg.waitFor({ state: 'detached' })
-  await idle()
-  await page.getByRole('button', { name: 'Edit', exact: true }).first().click()
-  await dlg.waitFor()
-  const again = await dlg.getByText(/^Matched rules/).innerText()
-  assert(again === matched, `reopened rules differ: ${again}`)
-  assert((await dlg.getByRole('button', { name: 'Remove branch' }).count()) === 1, 'no Remove branch with a branch applied')
-  await dlg.getByRole('button', { name: 'Remove branch' }).click()
-  await dlg.waitFor({ state: 'detached' })
-  await idle()
-  await page.getByRole('button', { name: 'Create branch' }).first().waitFor()
-  return 'full custom text kept on reopen'
+  return 'removed'
 })
 
 await step('Escape closes the saved-runs menu', async () => {
@@ -133,10 +122,10 @@ await step('Driver graph has its own sensitivity reset', async () => {
 
 await step('Changed inputs show a "run again" notice until re-run', async () => {
   await page.getByRole('radio', { name: 'Enterprise' }).or(page.getByRole('button', { name: 'Enterprise', exact: true })).first().click()
-  await page.getByText(/Inputs changed since this result/).waitFor({ timeout: 3000 })
+  await page.getByText(/You changed inputs/).waitFor({ timeout: 3000 })
   await run.click()
   await idle()
-  await page.getByText(/Inputs changed since this result/).waitFor({ state: 'detached', timeout: 5000 })
+  await page.getByText(/You changed inputs/).waitFor({ state: 'detached', timeout: 5000 })
 })
 
 await step('Enter in Seeds runs with the typed value', async () => {

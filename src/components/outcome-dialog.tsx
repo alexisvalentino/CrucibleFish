@@ -7,6 +7,7 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Segmented } from '@/components/segmented'
 import { passRuleFor } from '@/engine/advice'
+import { DEFAULT_MARKET, currencyOf, isFree, money, priceText, surveyMoney } from '@/engine/market'
 import { MIN_PRICE_ANSWERS, parsePriceAnswers, priceSurvey } from '@/engine/price-survey'
 import { MIN_TESTS_FOR_CORRECTION, brierScore, correctionFactor, covered, gradeOutcome, ledgerCsv, ledgerOf, logLoss, outcomesOf, testsForIdea } from '@/engine/calibration'
 import type { OutcomeRecord } from '@/engine/types'
@@ -30,7 +31,10 @@ export function OutcomeDialog({ open, onOpenChange, wb }: { open: boolean; onOpe
   const result = s.result
   const active = s.savedRuns.find((r) => r.id === s.activeRunId)
   const rule = active?.passRule ?? (result ? passRuleFor(s.brief, result) : undefined)
-  const [f, setF] = useState({ cohort: '', offer: '', price: '', exposed: '', converted: '', windowDays: String(rule?.days ?? 14) })
+  const market = s.brief.market ?? DEFAULT_MARKET
+  const cur = currencyOf(market)
+  // The price you tested usually matches the run's price, so start from it.
+  const [f, setF] = useState({ cohort: '', offer: '', price: isFree(market) ? '' : priceText(market), exposed: '', converted: '', windowDays: String(rule?.days ?? 14) })
   const [survey, setSurvey] = useState('')
   const surveyRange = survey.trim() ? priceSurvey(survey) : undefined
   const surveyCount = survey.trim() ? parsePriceAnswers(survey) : undefined
@@ -75,7 +79,7 @@ export function OutcomeDialog({ open, onOpenChange, wb }: { open: boolean; onOpe
       brier: brierScore(predicted, k, n),
       logLoss: logLoss(predicted, k, n),
       covered: covered(k / n, pt.p10, pt.p90),
-      ...(surveyRange ? { priceSurvey: { responses: surveyRange.responses, lower: surveyRange.lower, upper: surveyRange.upper } } : {}),
+      ...(surveyRange ? { priceSurvey: { responses: surveyRange.responses, lower: surveyRange.lower, upper: surveyRange.upper, currency: cur } } : {}),
     })
     const surveyDropped = !!survey.trim() && !surveyRange
     setSurvey('')
@@ -158,7 +162,7 @@ export function OutcomeDialog({ open, onOpenChange, wb }: { open: boolean; onOpe
           <details className="rounded-md border border-tv-border px-3 py-2 text-[12px]">
             <summary className="cursor-pointer font-medium text-tv-ink-2">Price survey (optional)</summary>
             <p className="mt-1.5 text-[11px] text-tv-ink-3">
-              Ask each person four monthly prices for this offer: too cheap to trust, a bargain, expensive but worth considering, and too expensive to consider. Paste one person per line, for example{' '}
+              Ask each person four monthly prices in {cur} for this offer: too cheap to trust, a bargain, expensive but worth considering, and too expensive to consider. Paste one person per line, for example{' '}
               <span className="num">5 12 25 40</span>.
             </p>
             <Textarea
@@ -174,7 +178,7 @@ export function OutcomeDialog({ open, onOpenChange, wb }: { open: boolean; onOpe
                   <>
                     Acceptable range{' '}
                     <span className="num font-semibold text-tv-ink">
-                      ${surveyRange.lower} – ${surveyRange.upper}
+                      {money(surveyRange.lower, cur)} – {money(surveyRange.upper, cur)}
                     </span>{' '}
                     from {surveyRange.responses} answers{surveyRange.skipped ? `, ${surveyRange.skipped} skipped` : ''}. People stated these prices; they did not pay them. Test prices inside the range.
                   </>
@@ -199,7 +203,7 @@ export function OutcomeDialog({ open, onOpenChange, wb }: { open: boolean; onOpe
                     <span className="text-tv-ink-3">day {o.windowDays}</span>
                     <span className="num text-tv-ink-2">vs {pct(o.predicted)} predicted</span>
                     {o.grade && o.quality !== 'estimated' && <span className={cn('font-semibold', GRADE_CLS[o.grade])}>{o.grade}</span>}
-                    {o.priceSurvey && <span className="num text-tv-ink-3" title="Price survey range">${o.priceSurvey.lower}–{o.priceSurvey.upper}</span>}
+                    {o.priceSurvey && <span className="num text-tv-ink-3" title="Price survey range">{surveyMoney(o.priceSurvey.lower, o.priceSurvey.currency)}–{surveyMoney(o.priceSurvey.upper, o.priceSurvey.currency)}</span>}
                     <span className="text-tv-ink-3">{o.quality === 'estimated' ? 'estimated' : o.covered ? 'inside band' : 'outside band'}</span>
                     {/* Two clicks: the first arms the button, so a stray click can't delete a real result. */}
                     <button

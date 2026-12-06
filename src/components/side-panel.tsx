@@ -10,10 +10,11 @@ import { DEPTH_LABEL } from '@/engine/drivers'
 import { GroundingError, reduceCustomerJson } from '@/engine/privacy'
 import { askRunGuide } from '@/engine/run-guide'
 import { assumptionsFor, PROVENANCE_LABEL, type Provenance } from '@/engine/assumptions'
-import { BUYER_LABEL, DEFAULT_MARKET, FREQUENCY_LABEL, REFERENCE_PRICE, referencePrice, type Buyer, type Frequency, type MarketInputs } from '@/engine/market'
-import { bestPrice } from '@/engine/pricing'
-import { PEOPLE, plan, validPassRule } from '@/engine/advice'
+import { DEFAULT_MARKET } from '@/engine/market'
+import { MarketFields } from '@/components/market-fields'
+import { DAYS, PEOPLE, plan, validPassRule } from '@/engine/advice'
 import { PlanBody } from '@/components/plan-card'
+import { AiSuggestions } from '@/components/ai-suggestions'
 import { EvidencePanel } from '@/components/evidence-panel'
 import type { Brief, DepthTier, ProfileRecord, RunMode, State } from '@/engine/types'
 import { AI_MAX_PROFILES, GUIDE_QUESTION_CHARS, type Workbench } from '@/hooks/use-workbench'
@@ -65,6 +66,9 @@ function Field({
   placeholder,
   multiline,
   hint,
+  required,
+  maxLength,
+  showErrors,
 }: {
   id: keyof Brief
   label: string
@@ -73,28 +77,85 @@ function Field({
   placeholder?: string
   multiline?: boolean
   hint?: string
+  required?: boolean
+  /** Matches the server's limit, so the browser never sends text the server would reject. */
+  maxLength?: number
+  /** Set after a Run press with missing fields, so every empty required field shows its message. */
+  showErrors?: boolean
 }) {
-  const cls = 'border-tv-border bg-white text-[13px] shadow-none focus-visible:ring-0 focus-visible:border-tv-blue'
+  // Only flag a required field after the founder has left it, so a fresh form isn't all red.
+  const [touched, setTouched] = useState(false)
+  const invalid = !!required && (touched || !!showErrors) && !value.trim()
+  const cls = cn('border-tv-border bg-white text-[13px] shadow-none focus-visible:ring-0 focus-visible:border-tv-blue', invalid && 'border-tv-down')
+  const common = {
+    id,
+    value,
+    maxLength,
+    placeholder,
+    required,
+    'aria-required': required || undefined,
+    'aria-invalid': invalid || undefined,
+    'aria-describedby': invalid ? `${id}-error` : undefined,
+    onBlur: () => setTouched(true),
+  }
   return (
     <div className="grid gap-1">
       <Label htmlFor={id} className="text-[11px] font-medium text-tv-ink-2">
         {label}
+        {required ? <span className="ml-0.5 text-tv-down" aria-hidden="true">*</span> : <span className="ml-1 font-normal text-tv-ink-3">optional</span>}
       </Label>
       {multiline ? (
-        <Textarea id={id} value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} rows={2} className={cn(cls, 'min-h-0 resize-none')} />
+        <Textarea {...common} onChange={(e) => onChange(e.target.value)} rows={2} className={cn(cls, 'min-h-0 resize-none')} />
       ) : (
-        <Input id={id} value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} className={cn(cls, 'h-8')} />
+        <Input {...common} onChange={(e) => onChange(e.target.value)} className={cn(cls, 'h-8')} />
+      )}
+      {invalid && (
+        <p id={`${id}-error`} className="text-[11px] text-tv-down">
+          {label} is required.
+        </p>
       )}
       {hint && <p className="text-[11px] text-tv-ink-3">{hint}</p>}
     </div>
   )
 }
 
+/** One numbered step of the brief. Optional steps say so in the title row. */
+function Step({ n, title, hint, optional, children }: { n: number; title: string; hint?: string; optional?: boolean; children: React.ReactNode }) {
+  return (
+    <section className="grid gap-2.5" aria-label={title}>
+      <div className="flex items-start gap-2">
+        <span className="num mt-px grid size-5 shrink-0 place-items-center rounded-full bg-tv-blue-tint text-[11px] font-semibold text-tv-blue">{n}</span>
+        <div className="min-w-0">
+          <h3 className="text-[13px] font-semibold text-tv-ink">
+            {title}
+            {optional && <span className="ml-1.5 text-[11px] font-normal text-tv-ink-3">optional</span>}
+          </h3>
+          {hint && <p className="text-[11px] leading-snug text-tv-ink-3">{hint}</p>}
+        </div>
+      </div>
+      <div className="grid gap-2.5 pl-7 [&>*]:min-w-0">{children}</div>
+    </section>
+  )
+}
+
+/**
+ * Idea & Data, filled in top to bottom: describe the idea, set the market inputs, optionally check
+ * the market and set the pass mark, then press the one Run button at the bottom. Nothing here runs
+ * the simulation on its own; the button says when the shown result is out of date.
+ */
 function IdeaTab({ wb }: { wb: Workbench }) {
-  const { s, set, run } = wb
+  const { s, set } = wb
   const b = s.brief
   const upd = (k: keyof Brief) => (v: string) => set('brief', { ...b, [k]: v })
-  const ready = b.ideaName.trim() && b.targetUsers.trim() && b.coreOffer.trim() && b.currentWorkaround.trim()
+  const missing = (
+    [
+      ['ideaName', 'idea name'],
+      ['targetUsers', 'first users'],
+      ['coreOffer', 'core offer'],
+      ['currentWorkaround', 'current workaround'],
+    ] as const
+  ).filter(([k]) => !b[k].trim())
+  const ready = missing.length === 0
   const groundingMissing = s.mode === 'customer_data' && !s.grounding
   const aiReady = !!s.apiStatus?.ai
   const aiCap = s.apiStatus?.aiCallCap ?? 100
@@ -104,154 +165,173 @@ function IdeaTab({ wb }: { wb: Workbench }) {
     if (s.mode === 'customer_data') setAdvOpen(true)
   }, [s.mode])
 
+  // Missing fields don't disable Run: pressing it shows which fields to fill.
+  const blocked = groundingMissing || s.running || !!s.busy
+  const [showMissing, setShowMissing] = useState(false)
+  // One button, one press: it fetches the AI review when needed and then runs.
+  const label = s.running ? `Running ${Math.round(s.progress * 100)}%` : s.busy === 'ai' ? 'Getting AI review…' : 'Run'
+  // The page opens on the free local baseline while AI-Assisted is selected.
+  const baselineOnly = !!s.result && s.mode === 'ai' && s.result.config.mode !== 'ai'
+
   return (
     <form
-      className="grid gap-4 p-3 [&>*]:min-w-0"
+      className="flex min-h-full flex-col"
+      noValidate
       onSubmit={(e) => {
         e.preventDefault()
-        if (ready && !groundingMissing) run({ activeRunId: undefined })
+        if (!ready) {
+          // Show every missing field and move focus to the first, instead of failing silently.
+          const form = e.currentTarget
+          setShowMissing(true)
+          form.querySelector<HTMLElement>(`#${missing[0][0]}`)?.focus()
+          return
+        }
+        if (!blocked) wb.runAll()
       }}
     >
-      <section className="grid gap-2.5">
-        <Field id="ideaName" label="Idea name" value={b.ideaName} onChange={upd('ideaName')} placeholder="FixFinder" />
-        <Field id="targetUsers" label="Target first users" value={b.targetUsers} onChange={upd('targetUsers')} placeholder="Who you will reach first" />
-        <Field id="coreOffer" label="Core offer" value={b.coreOffer} onChange={upd('coreOffer')} placeholder="What it does" multiline />
-        <Field
-          id="currentWorkaround"
-          label="Current workaround"
-          value={b.currentWorkaround}
-          onChange={upd('currentWorkaround')}
-          placeholder="How they solve it today"
-          hint="Carried into the suggested real-world tests."
-        />
-        <Field
-          id="region"
-          label="Launch region (optional)"
-          value={b.region ?? ''}
-          onChange={upd('region')}
-          placeholder="Global"
-          hint={b.region?.trim() ? `Starts in ${b.region.trim()}. Used in the citation search, AI review and report.` : 'Leave empty to treat the idea as global.'}
-        />
-        <Field id="proposedChange" label="Proposed change (optional)" value={b.proposedChange ?? ''} onChange={upd('proposedChange')} placeholder="Feature diff you are considering" />
-      </section>
-
-      <Autofill wb={wb} />
-
-      <MarketFields wb={wb} market={b.market ?? DEFAULT_MARKET} onChange={(market) => set('brief', { ...b, market })} />
-
-      <PassRuleField wb={wb} />
-      <EvidencePanel wb={wb} />
-
-      <section className="grid gap-2">
-        <div className="grid gap-1">
-          <span className="text-[11px] font-medium text-tv-ink-2">Run mode</span>
-          <Segmented<RunMode>
-            label="Run mode"
-            value={s.mode}
-            onChange={(v) => set('mode', v)}
-            className="w-full"
-            options={[
-              {
-                value: 'ai',
-                label: 'AI-Assisted',
-                disabled: !aiReady,
-                title: aiReady
-                  ? `A model reviews the assumptions for each segment (4 calls, cap ${aiCap}). The rules-only baseline is shown next to it.`
-                  : s.apiStatus?.offline
-                    ? 'API not reachable. Run `npm run dev` or deploy to Vercel.'
-                    : 'Set OPENAI_API_KEY on the server to enable.',
-              },
-              { value: 'rule', label: 'Baseline', title: 'Fixed rules only. Same inputs always give the same result. No AI calls.' },
-              { value: 'customer_data', label: 'Customer Data', title: 'Start from your own customers, reduced to grouped counts in this browser. Upload under Advanced.' },
-            ]}
-          />
-        </div>
-        <p className="text-[11px] text-tv-ink-3">
-          {s.mode === 'ai'
-            ? s.aiReview
-              ? `AI review applied (${s.aiReview.calls} calls). The baseline without it is shown in the readout.`
-              : 'Fetch an AI review first; until then the baseline applies.'
-            : s.mode === 'customer_data'
-              ? 'Starts from your customer data. Runs locally, no AI calls.'
-              : 'Baseline rules, runs locally, zero AI calls.'}
-        </p>
-        {s.mode === 'ai' ? (
-          <div className="grid grid-cols-[1fr_auto] gap-2">
-            <Button
-              type="button"
-              disabled={!ready || !!s.busy || s.running}
-              onClick={() => void wb.fetchAiReview(4)}
-              className="h-9 bg-tv-blue text-[13px] font-semibold hover:bg-tv-blue-hover"
-              title={`Uses one model call per segment (4 calls), under the ${aiCap}-call cap. AI-Assisted runs use at most ${AI_MAX_PROFILES} profiles.`}
-            >
-              {s.busy === 'ai' && <Loader2 className="animate-spin" />}
-              {s.aiReview ? 'Refresh AI review & run' : 'Fetch AI review & run'}
-            </Button>
-            <Button type="submit" variant="outline" disabled={!ready || s.running} className="h-9 border-tv-border text-[13px] shadow-none">
-              <Play className="fill-current" /> Re-run
-            </Button>
+      <div className="grid flex-1 gap-5 p-3 [&>*]:min-w-0">
+        <Step n={1} title="Describe the idea" hint="Used in the plan, the AI review and the market search. The wording does not change the baseline numbers.">
+          <Autofill wb={wb} />
+          <Field id="ideaName" label="Idea name" value={b.ideaName} onChange={upd('ideaName')} placeholder="FixFinder" required showErrors={showMissing} maxLength={120} />
+          <Field id="targetUsers" label="First users" value={b.targetUsers} onChange={upd('targetUsers')} placeholder="Who you will reach first" required showErrors={showMissing} maxLength={400} />
+          <Field id="coreOffer" label="Core offer" value={b.coreOffer} onChange={upd('coreOffer')} placeholder="What it does for them" multiline required showErrors={showMissing} maxLength={800} />
+          <Field id="currentWorkaround" label="Current workaround" value={b.currentWorkaround} onChange={upd('currentWorkaround')} placeholder="How they solve it today" required showErrors={showMissing} maxLength={400} />
+          <div className="grid grid-cols-2 gap-2">
+            <Field id="region" label="Launch region" value={b.region ?? ''} onChange={upd('region')} placeholder="Global" maxLength={120} />
+            <Field id="proposedChange" label="Change to test" value={b.proposedChange ?? ''} onChange={upd('proposedChange')} placeholder="What you might change" maxLength={400} />
           </div>
-        ) : (
-          <Button type="submit" disabled={!ready || groundingMissing || s.running} className="h-9 w-full bg-tv-blue text-[13px] font-semibold hover:bg-tv-blue-hover">
-            {s.running ? <Loader2 className="animate-spin" /> : <Play className="fill-current" />}
-            {s.running ? `Running ${Math.round(s.progress * 100)}%` : 'Run Simulation'}
-          </Button>
-        )}
-        {s.mode === 'ai' && s.aiReview && (
-          <details className="rounded-md border border-tv-border bg-white p-2 text-[11px] text-tv-ink-2">
-            <summary className="cursor-pointer font-medium text-tv-ink">AI segment rationale</summary>
-            <ul className="mt-1.5 grid gap-1">
-              {Object.entries(s.aiReview.rationale).map(([seg, why]) => (
-                <li key={seg}>
-                  <span className="font-semibold text-tv-ink">{seg}:</span> {why}
-                </li>
-              ))}
-            </ul>
-          </details>
-        )}
-        {wb.inputsChanged && ready && !groundingMissing && (
-          <p role="status" className="rounded-sm bg-[#FFF4E5] px-2 py-1 text-[11px] font-medium text-[#8A5300]">
-            Inputs changed since this result. Run again to update the numbers.
-          </p>
-        )}
-        {s.apiError && <p className="text-[11px] text-tv-down">{s.apiError}</p>}
-        {!ready && <p className="text-[11px] text-tv-down">Fill in the idea name, target users, core offer and current workaround.</p>}
-        {groundingMissing && <p className="text-[11px] text-tv-down">Customer Data mode needs a JSON file under Advanced.</p>}
-        {s.error && <p className="text-[11px] text-tv-down">{s.error}</p>}
-      </section>
+        </Step>
 
-      <details className="group rounded-md border border-tv-border bg-white" open={advOpen} onToggle={(e) => setAdvOpen(e.currentTarget.open)}>
-        <summary className="flex cursor-pointer items-center gap-1 px-2.5 py-2 text-[12px] font-semibold text-tv-ink">
-          <ChevronRight className="size-3.5 transition-transform group-open:rotate-90" /> Advanced
-          <span className="ml-auto text-[11px] font-normal text-tv-ink-3">
-            {DEPTH_LABEL[s.depth]} · {s.seeds} seeds · {s.profiles} profiles
-          </span>
-        </summary>
-        <div className="grid gap-3 border-t border-tv-border p-2.5">
-          <div className="flex items-end gap-2">
-            <div className="grid flex-1 gap-1">
-              <span className="text-[11px] font-medium text-tv-ink-2">Causal depth</span>
-              <Segmented<DepthTier>
-                label="Causal depth"
-                value={s.depth}
-                onChange={(v) => set('depth', v)}
-                className="w-full"
-                options={[5, 10, 15].map((d) => ({ value: d as DepthTier, label: `${d}`, title: DEPTH_LABEL[d as DepthTier] }))}
-              />
-            </div>
-            <NumberField label="Seeds" value={s.seeds} min={2} max={12} onChange={(v) => set('seeds', v)} />
-            <NumberField label="Profiles" value={s.profiles} min={10} max={400} step={10} onChange={(v) => set('profiles', v)} />
+        <Step n={2} title="Set the market inputs" hint="These change the simulation.">
+          <MarketFields wb={wb} market={b.market ?? DEFAULT_MARKET} onChange={(market) => set('brief', { ...b, market })} />
+        </Step>
+
+        <Step n={3} title="Check the market" optional hint="Search the web for prices, complaints and demand. A fact changes your inputs only when you click Use.">
+          <EvidencePanel wb={wb} />
+        </Step>
+
+        <Step n={4} title="Decide what counts as a pass" optional hint="Suggested marks are filled in already. Change them before you test, so the result can't move the bar.">
+          <PassRuleField wb={wb} />
+        </Step>
+
+        <Step n={5} title="Choose how to run">
+          <div className="grid gap-1">
+            <Segmented<RunMode>
+              label="Run mode"
+              value={s.mode}
+              onChange={(v) => set('mode', v)}
+              className="w-full"
+              options={[
+                { value: 'rule', label: 'Baseline', title: 'Fixed rules only. Same inputs always give the same result. No AI calls.' },
+                {
+                  value: 'ai',
+                  label: 'AI-Assisted',
+                  disabled: !aiReady,
+                  title: aiReady
+                    ? `A model reviews the assumptions for each segment (4 calls, cap ${aiCap}). The rules-only baseline is shown next to it.`
+                    : s.apiStatus?.offline
+                      ? 'API not reachable. Run `npm run dev` or deploy to Vercel.'
+                      : 'Set OPENAI_API_KEY on the server to enable.',
+                },
+                { value: 'customer_data', label: 'Customer Data', title: 'Start from your own customers, reduced to grouped counts in this browser. Upload under Advanced.' },
+              ]}
+            />
+            <p className="text-[11px] text-tv-ink-3">
+              {s.mode === 'ai'
+                ? wb.aiReviewNeeded
+                  ? `Run asks the AI to review each segment first (4 model calls, ${AI_MAX_PROFILES} profiles at most), then runs once.`
+                  : `Uses the AI review you already have (${s.aiReview?.calls ?? 0} calls). Change the idea text or used facts to get a new one.`
+                : s.mode === 'customer_data'
+                  ? 'Starts from your customer data. Runs in this browser, no AI calls.'
+                  : 'Fixed rules, runs in this browser, no AI calls.'}
+            </p>
           </div>
-          {s.mode === 'ai' && s.profiles > AI_MAX_PROFILES && (
-            <p className="text-[11px] text-[#8A5300]">AI-Assisted runs use at most {AI_MAX_PROFILES} profiles. Baseline and Customer Data runs use all {s.profiles}.</p>
+          {s.mode === 'ai' && s.aiReview && (
+            <details className="rounded-md border border-tv-border bg-white p-2 text-[11px] text-tv-ink-2">
+              <summary className="cursor-pointer font-medium text-tv-ink">AI segment rationale</summary>
+              <ul className="mt-1.5 grid gap-1">
+                {Object.entries(s.aiReview.rationale).map(([seg, why]) => (
+                  <li key={seg}>
+                    <span className="font-semibold text-tv-ink">{seg}:</span> {why}
+                  </li>
+                ))}
+              </ul>
+            </details>
           )}
-          <p className="text-[11px] text-tv-ink-3">
-            Depth sets how many drivers are shown and attributed; the others still run at their defaults. More seeds make ranges steadier. Changes apply on the next run.
+          <details className="group rounded-md border border-tv-border bg-white" open={advOpen} onToggle={(e) => setAdvOpen(e.currentTarget.open)}>
+            <summary className="flex cursor-pointer items-center gap-1 px-2.5 py-2 text-[12px] font-semibold text-tv-ink">
+              <ChevronRight className="size-3.5 transition-transform group-open:rotate-90" /> Advanced
+              <span className="ml-auto text-[11px] font-normal text-tv-ink-3">
+                {DEPTH_LABEL[s.depth]} · {s.seeds} seeds · {s.profiles} profiles
+              </span>
+            </summary>
+            <div className="grid gap-3 border-t border-tv-border p-2.5">
+              <div className="flex items-end gap-2">
+                <div className="grid flex-1 gap-1">
+                  <span className="text-[11px] font-medium text-tv-ink-2">Causal depth</span>
+                  <Segmented<DepthTier>
+                    label="Causal depth"
+                    value={s.depth}
+                    onChange={(v) => set('depth', v)}
+                    className="w-full"
+                    options={[5, 10, 15].map((d) => ({ value: d as DepthTier, label: `${d}`, title: DEPTH_LABEL[d as DepthTier] }))}
+                  />
+                </div>
+                <NumberField label="Seeds" value={s.seeds} min={2} max={12} onChange={(v) => set('seeds', v)} />
+                <NumberField label="Profiles" value={s.profiles} min={10} max={400} step={10} onChange={(v) => set('profiles', v)} />
+              </div>
+              {s.mode === 'ai' && s.profiles > AI_MAX_PROFILES && (
+                <p className="text-[11px] text-[#8A5300]">AI-Assisted runs use at most {AI_MAX_PROFILES} profiles. Baseline and Customer Data runs use all {s.profiles}.</p>
+              )}
+              <p className="text-[11px] text-tv-ink-3">Depth sets how many drivers are shown and attributed; the others still run at their defaults. More seeds make ranges steadier.</p>
+              <Grounding wb={wb} />
+              {s.apiStatus?.tokenRequired && <ApiTokenField onSaved={() => void wb.refreshStatus()} />}
+            </div>
+          </details>
+        </Step>
+      </div>
+
+      {/* The one Run button, always in view at the bottom of the panel. */}
+      <div className="sticky bottom-0 z-10 grid gap-1.5 border-t border-tv-border bg-white/95 p-3 backdrop-blur">
+        <p role="status" className={cn('text-[11px]', !ready || groundingMissing ? 'text-tv-down' : wb.inputsChanged ? 'font-medium text-[#8A5300]' : 'text-tv-ink-3')}>
+          {!ready
+            ? `Fill in the ${missing.map(([, l]) => l).join(', ')} to run.`
+            : groundingMissing
+              ? 'Customer Data mode needs a JSON file under Advanced.'
+              : s.running || s.busy === 'ai'
+                ? 'Working… the charts update when the run finishes.'
+                : !s.result
+                  ? 'Ready. Runs once with everything above.'
+                  : baselineOnly
+                    ? 'The charts show the rules-only baseline. Run adds the AI review (4 model calls).'
+                  : wb.inputsChanged
+                    ? 'You changed inputs. The charts show the previous run until you run again.'
+                    : 'The charts match these inputs.'}
+        </p>
+        <Button type="submit" disabled={blocked} className="h-9 w-full bg-tv-blue text-[13px] font-semibold hover:bg-tv-blue-hover">
+          {s.running || s.busy === 'ai' ? <Loader2 className="animate-spin" /> : <Play className="fill-current" />}
+          {label}
+        </Button>
+        {/* role="alert" so screen readers announce failures, not just sighted users. */}
+        {s.apiError && (
+          <p role="alert" className="text-[11px] text-tv-down">
+            {s.apiError}
+            {s.mode === 'ai' && /AI|OpenAI|model|limit|reach|offline|long/i.test(s.apiError) && (
+              <>
+                {' '}
+                <button type="button" className="font-medium underline" onClick={() => wb.runBaseline()}>
+                  Run the baseline instead
+                </button>
+              </>
+            )}
           </p>
-          <Grounding wb={wb} />
-          {s.apiStatus?.tokenRequired && <ApiTokenField onSaved={() => void wb.refreshStatus()} />}
-        </div>
-      </details>
+        )}
+        {s.error && (
+          <p role="alert" className="text-[11px] text-tv-down">
+            {s.error}
+          </p>
+        )}
+      </div>
     </form>
   )
 }
@@ -307,145 +387,6 @@ function ApiTokenField({ onSaved }: { onSaved: () => void }) {
   )
 }
 
-/** The only brief inputs that change the simulation. */
-function MarketFields({ market: m, onChange, wb }: { market: MarketInputs; onChange: (m: MarketInputs) => void; wb: Workbench }) {
-  const ref = referencePrice(m)
-  const pc = wb.s.priceCheck
-  // A price check is only shown while it still matches the inputs it was run for.
-  const pcFresh = pc && pc.market.buyer === m.buyer && pc.market.frequency === m.frequency && pc.market.trustRisk === m.trustRisk && (pc.market.currentSpend ?? 0) === (m.currentSpend ?? 0)
-  const best = pcFresh ? bestPrice(pc.rows) : undefined
-  return (
-    <section className="grid gap-2.5 rounded-md border border-tv-border bg-white p-2.5">
-      <div>
-        <span className="text-[12px] font-semibold text-tv-ink">Market inputs</span>
-        <p className="text-[11px] text-tv-ink-3">These answers change the simulation. The text fields above do not.</p>
-      </div>
-      <div className="grid gap-1">
-        <span className="text-[11px] font-medium text-tv-ink-2">Who pays</span>
-        <Segmented<Buyer>
-          label="Who pays"
-          value={m.buyer}
-          onChange={(buyer) => onChange({ ...m, buyer })}
-          className="w-full"
-          options={(Object.keys(BUYER_LABEL) as Buyer[]).map((v) => ({ value: v, label: BUYER_LABEL[v] }))}
-        />
-      </div>
-      <div className="grid gap-1">
-        <span className="text-[11px] font-medium text-tv-ink-2">How often the problem comes up</span>
-        <Segmented<Frequency>
-          label="How often the problem comes up"
-          value={m.frequency}
-          onChange={(frequency) => onChange({ ...m, frequency })}
-          className="w-full"
-          options={(Object.keys(FREQUENCY_LABEL) as Frequency[]).map((v) => ({ value: v, label: FREQUENCY_LABEL[v] }))}
-        />
-      </div>
-      <div className="grid grid-cols-2 gap-2">
-        <MoneyField label="Your price / month (USD)" value={m.pricePerMonth} onCommit={(pricePerMonth) => onChange({ ...m, pricePerMonth })} />
-        <MoneyField
-          label="They pay today / month (optional)"
-          value={m.currentSpend}
-          placeholder={`${REFERENCE_PRICE[m.buyer]} (typical)`}
-          onCommit={(v) => onChange({ ...m, currentSpend: v > 0 ? v : undefined })}
-        />
-      </div>
-      <label className="flex items-center gap-2 text-[12px] text-tv-ink-2">
-        <input type="checkbox" checked={m.trustRisk} onChange={(e) => onChange({ ...m, trustRisk: e.target.checked })} className="size-3.5 accent-[var(--color-tv-blue)]" />
-        Handles money, kids, health, home or personal data
-      </label>
-      <p className="text-[11px] text-tv-ink-3">
-        {m.pricePerMonth <= 0
-          ? 'Free: nobody can move to paying.'
-          : `Price is compared with $${ref}/month${m.currentSpend ? ', what they pay today' : `, a typical ${BUYER_LABEL[m.buyer].toLowerCase()} price`}.`}
-      </p>
-
-      <div className="grid gap-1.5 border-t border-tv-border pt-2">
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-[11px] font-medium text-tv-ink-2">Not sure on price?</span>
-          <Button type="button" variant="outline" size="sm" className="h-7 border-tv-border text-[12px] text-tv-blue shadow-none" onClick={() => wb.checkPrices()}>
-            {pcFresh ? 'Re-check prices' : 'Check 7 prices'}
-          </Button>
-        </div>
-        {pcFresh && best ? (
-          <>
-            <table className="num w-full text-[11px]" aria-label="Price check">
-              <thead className="text-tv-ink-3">
-                <tr>
-                  <th className="text-left font-medium">$/month</th>
-                  <th className="text-right font-medium">Paying D30</th>
-                  <th className="text-right font-medium">Revenue / 1k people</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {pc.rows.map((row) => {
-                  const isBest = row.pricePerMonth === best.pricePerMonth
-                  const isMine = row.pricePerMonth === m.pricePerMonth
-                  return (
-                    <tr key={row.pricePerMonth} className={cn(isBest && 'font-semibold text-tv-blue', !isBest && 'text-tv-ink-2')}>
-                      <td className="py-0.5">
-                        {row.pricePerMonth}
-                        {isMine && <span className="ml-1 font-sans text-[10px] text-tv-ink-3">yours</span>}
-                      </td>
-                      <td className="text-right">{(row.payingShare * 100).toFixed(1)}%</td>
-                      <td className="text-right">${Math.round(row.revenuePer1000).toLocaleString()}</td>
-                      <td className="w-12 text-right">
-                        {!isMine && (
-                          <button type="button" className="font-sans text-[10px] text-tv-blue hover:underline" onClick={() => onChange({ ...m, pricePerMonth: row.pricePerMonth })}>
-                            Use
-                          </button>
-                        )}
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-            <p className="text-[11px] text-tv-ink-3">
-              Highest simulated revenue at <span className="font-semibold text-tv-ink">${best.pricePerMonth}/month</span>. This comes from the model's
-              hand-set price effect, so treat it as a starting point for a real price test, not a finding.
-            </p>
-          </>
-        ) : (
-          <p className="text-[11px] text-tv-ink-3">Runs this setup at 7 monthly prices and compares paying customers and revenue. Runs locally, no AI calls.</p>
-        )}
-      </div>
-    </section>
-  )
-}
-
-function MoneyField({ label, value, placeholder, onCommit }: { label: string; value?: number; placeholder?: string; onCommit: (v: number) => void }) {
-  const [draft, setDraft] = useState<string | null>(null)
-  const commit = (raw: string) => {
-    setDraft(null)
-    if (raw.trim() === '') return onCommit(0)
-    const v = Number(raw)
-    if (Number.isFinite(v)) onCommit(Math.min(100_000, Math.max(0, Math.round(v * 100) / 100)))
-  }
-  return (
-    <label className="grid gap-1">
-      <span className="text-[11px] font-medium text-tv-ink-2">{label}</span>
-      <Input
-        type="number"
-        inputMode="decimal"
-        min={0}
-        step={1}
-        value={draft ?? (value || value === 0 ? value : '')}
-        placeholder={placeholder}
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={(e) => commit(e.target.value)}
-        onKeyDown={(e) => {
-          // Commit the value instead of submitting the form with the old one.
-          if (e.key === 'Enter') {
-            e.preventDefault()
-            e.currentTarget.blur()
-          }
-        }}
-        className="num h-[30px] border-tv-border px-2 text-[12px] shadow-none focus-visible:border-tv-blue focus-visible:ring-0"
-      />
-    </label>
-  )
-}
 function NumberField({ label, value, min, max, step = 1, onChange, suffix }: { label: string; value: number; min: number; max: number; step?: number; onChange: (v: number) => void; suffix?: string }) {
   const [draft, setDraft] = useState<string | null>(null)
   const commit = (raw: string) => {
@@ -527,34 +468,98 @@ function Autofill({ wb }: { wb: Workbench }) {
   )
 }
 
-/** The founder's own pass marks, set before the test so the result can't move them. */
+/**
+ * Ready-made pass marks. "Suggested" is the model's middle and low case, the same marks used when
+ * the founder sets nothing. "Strict" and "Lenient" move the bar up or down from there. Before the
+ * first run there is no model range, so fixed marks of 8 and 4 out of 40 stand in.
+ */
+function passPresets(band?: { p10: number; p50: number; p90: number }) {
+  const mid = band ? Math.max(1, Math.round(band.p50 * PEOPLE)) : 8
+  const low = band ? Math.max(1, Math.min(mid, Math.floor(band.p10 * PEOPLE))) : 4
+  const high = band ? Math.max(mid, Math.ceil(band.p90 * PEOPLE)) : 12
+  const clamp = (go: number, stop: number) => ({ goAt: Math.min(PEOPLE, Math.max(1, go)), stopBelow: Math.max(0, Math.min(stop, go)) })
+  return [
+    { id: 'suggested', label: 'Suggested', title: `Go at the model's middle case (${mid}), stop below its low case (${low}). Used when you set nothing.`, ...clamp(mid, low) },
+    { id: 'strict', label: 'Strict', title: `Go only at the model's high case (${high}), stop below its middle case (${mid}).`, ...clamp(high, mid) },
+    { id: 'lenient', label: 'Lenient', title: `Go at the low case (${low}), stop below half of it (${Math.floor(low / 2)}). For a very early, rough test.`, ...clamp(low, Math.floor(low / 2)) },
+  ]
+}
+
+/**
+ * The founder's own pass marks for the real test, set before testing so the result can't move them.
+ * Shows what the test is, what the model expects in people, and what each grade means.
+ */
 function PassRuleField({ wb }: { wb: Workbench }) {
   const { s, set } = wb
   const r = s.result
   const own = s.brief.passRule
-  const suggested = r ? plan(s.brief, { ...r }).test.model : undefined
-  const setRule = (goAt: number, stopBelow: number) => set('brief', { ...s.brief, passRule: { goAt, stopBelow } })
+  // The model's day-14 range among reached people, as counts out of the test group.
+  const day = r?.series[Math.min(DAYS, r.series.length - 1)]
+  const band = day ? (day.reached ?? day) : undefined
+  const expect = band && { lo: Math.floor(band.p10 * PEOPLE), mid: Math.round(band.p50 * PEOPLE), hi: Math.ceil(band.p90 * PEOPLE) }
+  const presets = passPresets(band)
+  const goAt = own?.goAt ?? presets[0].goAt
+  const stopBelow = own?.stopBelow ?? presets[0].stopBelow
+  // The preset these marks match, if any. With nothing set, the founder is on the suggested one.
+  const active = own ? presets.find((x) => x.goAt === own.goAt && x.stopBelow === own.stopBelow)?.id : 'suggested'
+  const setRule = (g: number, st: number) => set('brief', { ...s.brief, passRule: { goAt: g, stopBelow: st } })
   const invalid = own && !validPassRule(own)
   return (
-    <section className="grid gap-1.5 rounded-md border border-tv-border bg-white p-2.5">
+    <section className="grid gap-2 rounded-md border border-tv-border bg-white p-2.5">
       <div className="flex items-center justify-between gap-2">
         <span className="text-[12px] font-semibold text-tv-ink">Your pass rule</span>
-        {own && (
-          <button type="button" className="text-[11px] text-tv-blue hover:underline" onClick={() => set('brief', { ...s.brief, passRule: undefined })}>
-            Use suggestion
-          </button>
-        )}
+        <span className="text-[11px] text-tv-ink-3">{own ? 'Your marks' : 'Using the suggested marks'}</span>
       </div>
-      <p className="text-[11px] text-tv-ink-3">
-        Decide before you test what counts as a pass. It is frozen when you publish, so the result can't move the bar.
-        {!own && suggested && ` Suggested from the model: go at ${suggested.goAt}, stop below ${suggested.stopBelow}.`}
+      <p className="text-[11px] leading-snug text-tv-ink-2">
+        <span className="font-medium text-tv-ink">The test:</span> offer the idea to {PEOPLE} real people who match your first users. After {DAYS} days, count how many are still using it or paying.
       </p>
+      <p className="text-[11px] leading-snug text-tv-ink-2">
+        <span className="font-medium text-tv-ink">The model expects:</span>{' '}
+        {expect ? (
+          <>
+            about <span className="num font-semibold text-tv-ink">{expect.mid}</span> of {PEOPLE}, likely between <span className="num">{expect.lo}</span> and <span className="num">{expect.hi}</span>.
+            {wb.inputsChanged && <span className="text-[#8A5300]"> From the last run; run again to update.</span>}
+          </>
+        ) : (
+          <span className="text-tv-ink-3">run once to see the expected range.</span>
+        )}
+      </p>
+      <div className="grid gap-1">
+        <Segmented<string>
+          label="Pass rule preset"
+          value={active ?? 'custom'}
+          onChange={(id) => {
+            const x = presets.find((y) => y.id === id)
+            // Suggested is stored as "nothing set", so it keeps following the model after each run.
+            if (x) set('brief', { ...s.brief, passRule: x.id === 'suggested' ? undefined : { goAt: x.goAt, stopBelow: x.stopBelow } })
+          }}
+          className="w-full"
+          options={[
+            ...presets.map((x) => ({ value: x.id, label: x.label, title: x.title })),
+            { value: 'custom', label: 'Custom', title: 'Type your own marks below.', disabled: active !== undefined },
+          ]}
+        />
+        <p className="text-[11px] text-tv-ink-3">{presets.find((x) => x.id === active)?.title ?? 'Your own marks.'}</p>
+      </div>
       <div className="flex items-end gap-2">
-        <NumberField label="Go at" suffix={`of ${PEOPLE}`} value={own?.goAt ?? suggested?.goAt ?? 8} min={1} max={PEOPLE} onChange={(v) => setRule(v, Math.min(v, own?.stopBelow ?? suggested?.stopBelow ?? 4))} />
-        <NumberField label="Stop below" value={own?.stopBelow ?? suggested?.stopBelow ?? 4} min={0} max={PEOPLE} onChange={(v) => setRule(Math.max(v, own?.goAt ?? suggested?.goAt ?? 8), v)} />
-        <span className="pb-1.5 text-[11px] text-tv-ink-3">{own ? 'Your marks' : 'Using the suggestion'}</span>
+        <NumberField label="Go at" suffix={`of ${PEOPLE}`} value={goAt} min={1} max={PEOPLE} onChange={(v) => setRule(v, Math.min(v, stopBelow))} />
+        <NumberField label="Stop below" value={stopBelow} min={0} max={PEOPLE} onChange={(v) => setRule(Math.max(v, goAt), v)} />
       </div>
       {invalid && <p className="text-[11px] text-tv-down">Stop must be at or below go.</p>}
+      <ul className="grid gap-0.5 text-[11px] leading-snug text-tv-ink-2">
+        <li>
+          <span className="font-semibold text-tv-up">GO</span> · {goAt} or more: build the smallest real version and charge for it.
+        </li>
+        {goAt - 1 >= stopBelow && (
+          <li>
+            <span className="font-semibold text-[#8A5300]">FIX</span> · {stopBelow === goAt - 1 ? stopBelow : `${stopBelow} to ${goAt - 1}`}: fix the biggest blocker and test again.
+          </li>
+        )}
+        <li>
+          <span className="font-semibold text-tv-down">STOP</span> · fewer than {stopBelow}: change who it's for, the offer or the price first.
+        </li>
+      </ul>
+      <p className="text-[11px] text-tv-ink-3">Frozen when you publish. If you test more or fewer people, the marks scale to match.</p>
     </section>
   )
 }
@@ -890,6 +895,8 @@ function Guide({ wb }: { wb: Workbench }) {
   if (!r) return <Empty text="Run a simulation, then ask anything about it." />
 
   const pl = plan(s.brief, r)
+  // Suggestions belong to one result; a new run hides the old ones.
+  const sug = s.suggestions?.forRun === r ? s.suggestions : undefined
   const worst = [...r.drivers].sort((a, b) => a.impact - b.impact)[0]
   // Same test as the Watchlist, so the two tabs never disagree about the weakest segment.
   const lowSeg = weakestSegment(r)
@@ -921,6 +928,15 @@ function Guide({ wb }: { wb: Workbench }) {
             <PlanBody plan={pl} compact />
           </div>
         </details>
+        <AiSuggestions
+          aiOn={aiOn}
+          busy={s.busy === 'suggest'}
+          disabled={!!s.busy || wb.inputsChanged}
+          items={sug?.items}
+          dropped={sug?.dropped}
+          onAsk={() => void wb.fetchSuggestions()}
+        />
+        {wb.inputsChanged && aiOn && <p className="-mt-2 text-[11px] text-tv-ink-3">Run again to get suggestions for the current inputs.</p>}
         <div aria-live="polite" className="space-y-3">
         {s.guideThread.length === 0 && (
           <div className="grid gap-2">

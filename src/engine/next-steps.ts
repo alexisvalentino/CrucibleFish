@@ -32,12 +32,5 @@ export function nextSteps(brief: Brief, r: EnsembleResult): NextStep[] {
       threshold: `≥ ${Math.max(3, Math.round(Math.abs(worst.impact) * 100 * 0.5))} pts`,
     })
   }
-  if (r.branch) {
-    steps.push({
-      test: `Validate the branch “${r.branch.label}” with a small real cohort before rolling it out.`,
-      signal: 'Direction of change vs. control',
-      threshold: `${r.branch.delta >= 0 ? 'Lift' : 'Drop'} in the same direction as the simulated ${(r.branch.delta * 100).toFixed(1)} pts`,
-    })
-  }
   return steps
 }

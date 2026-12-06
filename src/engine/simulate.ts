@@ -1,6 +1,6 @@
 import { DRIVERS, driversForDepth } from './drivers'
 import { logit, mulberry32, quantile, sigmoid } from './rng'
-import { DEFAULT_MARKET, marketOffsets } from './market'
+import { DEFAULT_MARKET, marketOffsets, providerFee, stepSupply, supplyCoverage, supplyOffsets } from './market'
 import {
   SEGMENTS,
   STATES,
@@ -210,7 +210,13 @@ export function simulateOnce(config: RunConfig, seed: number, keepDetail = false
   const net = buildNetwork(n, rand)
 
   const sens = config.sensitivity
-  const mkt = marketOffsets(config.market ?? DEFAULT_MARKET)
+  const market = config.market ?? DEFAULT_MARKET
+  const mkt = marketOffsets(market)
+  // Two-sided marketplaces: providers signed up so far. Deterministic, so seeds stay comparable.
+  const supply = market.supply && market.supply.needed > 0 ? market.supply : undefined
+  const fee = providerFee(market)
+  let signedUp = supply ? Math.max(0, supply.atStart) : 0
+  const providers: number[] = supply ? [signedUp] : []
   const T = TRANSITIONS.length
   const staticLogit = new Float64Array(n * T)
   const womPos = new Float64Array(n)
@@ -242,13 +248,10 @@ export function simulateOnce(config: RunConfig, seed: number, keepDetail = false
     let conv = 0
     let ch = 0
     let wm = 0
-    const sh = config.shock
-    const shockOn = sh && day >= sh.fromDay && (sh.days === undefined || day < sh.fromDay + sh.days)
-    const shockAll = shockOn ? sh.adjust : undefined
+    const sup = supply ? supplyOffsets(supplyCoverage(supply, signedUp)) : undefined
 
     for (let i = 0; i < n; i++) {
-      const u = rand() // exactly one draw per profile per day: common random numbers across branches
-      const shock = shockAll && (!sh!.segment || profiles[i].segment === sh!.segment) ? shockAll : undefined
+      const u = rand() // exactly one draw per profile per day, so paired comparisons share their random numbers
       const from = STATES[state[i]]
       const options = OUT[from]
       if (!options) continue
@@ -269,7 +272,7 @@ export function simulateOnce(config: RunConfig, seed: number, keepDetail = false
         if (t === 'aware') x += WOM_WEIGHTS.aware * womPos[i] * posF
         if (t === 'try') x += WOM_WEIGHTS.tryPositive * womPos[i] * posF - WOM_WEIGHTS.tryFriction * womFric[i] * fricF
         if (t === 'lapse' || t === 'churn') x += WOM_WEIGHTS.lossFriction * womFric[i] * fricF
-        if (shock?.[t]) x += shock[t]!
+        if (sup?.[t]) x += sup[t]!
         acc += sigmoid(x) * 0.95
         if (u < acc) {
           const toIdx = STATES.indexOf(to)
@@ -297,6 +300,11 @@ export function simulateOnce(config: RunConfig, seed: number, keepDetail = false
     }
     state = next
     counts.push(tally(state))
+    if (supply) {
+      const c = counts[counts.length - 1]
+      signedUp = stepSupply(supply, signedUp, activeShare(c, n), fee)
+      providers.push(signedUp)
+    }
     conversions.push(conv)
     churn.push(ch)
     womMoves.push(wm)
@@ -311,6 +319,7 @@ export function simulateOnce(config: RunConfig, seed: number, keepDetail = false
     if (isActive(STATES.indexOf(initial[i]))) a.initialActive++
   })
   const run: SingleRun = { seed, counts, conversions, churn, womMoves, segments }
+  if (supply) run.providers = providers
   if (keepDetail) {
     run.profiles = profiles.map((p, i) => ({ ...p, initial: initial[i], final: STATES[state[i]], log: logs[i] }))
     run.events = events
@@ -362,14 +371,12 @@ export function runEnsemble(config: RunConfig, onProgress?: (done: number, total
   validateConfig(config)
   const n = config.profiles
   const drivers = driversForDepth(config.depth)
-  const total = 1 + (config.shock ? 1 : 0) + drivers.length
+  const total = 1 + drivers.length
   let done = 0
   const tick = () => onProgress?.(++done, total)
 
-  const baseRuns = runSeeds({ ...config, shock: undefined }, true)
+  const baseRuns = runSeeds(config, true)
   tick()
-  const branchRuns = config.shock ? runSeeds(config, false) : undefined
-  if (branchRuns) tick()
 
   const series: DayPoint[] = []
   let maPrev: number[] = []
@@ -388,12 +395,12 @@ export function runEnsemble(config: RunConfig, onProgress?: (done: number, total
       p10: quantile(shares, 0.1),
       p50: quantile(shares, 0.5),
       p90: quantile(shares, 0.9),
-      branchP50: branchRuns ? quantile(branchRuns.map((r) => activeShare(r.counts[d], n)), 0.5) : undefined,
       conversions: conv,
       churn: ch,
       netFlowMA: mean(maPrev),
       shares: stateShares,
       reached: { p10: quantile(reachedArr, 0.1), p50: quantile(reachedArr, 0.5), p90: quantile(reachedArr, 0.9) },
+      ...(baseRuns[0].providers ? { providers: mean(baseRuns.map((r) => r.providers![d])) } : {}),
     })
   }
 
@@ -404,7 +411,7 @@ export function runEnsemble(config: RunConfig, onProgress?: (done: number, total
 
   const baselineFinal = finalMean(baseRuns, n)
   const driverImpacts = drivers.map((d) => {
-    const neutral = runSeeds({ ...config, shock: undefined, sensitivity: { ...config.sensitivity, [d.id]: 0 } }, false)
+    const neutral = runSeeds({ ...config, sensitivity: { ...config.sensitivity, [d.id]: 0 } }, false)
     tick()
     return {
       id: d.id,
@@ -419,22 +426,10 @@ export function runEnsemble(config: RunConfig, onProgress?: (done: number, total
   const events = detail.events ?? []
 
   const markers: EnsembleResult['markers'] = []
-  if (config.shock) markers.push({ day: config.shock.fromDay, kind: 'S', label: config.shock.label })
   const womByDay = series.map((_, d) => baseRuns.reduce((a, r) => a + r.womMoves[d], 0))
   const peakDay = womByDay.indexOf(Math.max(...womByDay))
   if (peakDay > 0) markers.push({ day: peakDay, kind: 'W', label: 'Word-of-mouth peak' })
 
-  const finalShare = (r: SingleRun) => activeShare(r.counts[config.days], n)
-  const branch = config.shock && branchRuns
-    ? {
-        label: config.shock.label,
-        fromDay: config.shock.fromDay,
-        finalP50: last.branchP50!,
-        delta: last.branchP50! - last.p50,
-        // Same seeds on both sides, so each pair differs only by the change.
-        pairs: seedRange(branchRuns.map((b, i) => finalShare(b) - finalShare(baseRuns[i]))),
-      }
-    : undefined
 
   const final = { p10: last.p10, p50: last.p50, p90: last.p90, day7, slope }
   const baseline = hasAdjust(config.segmentAdjust) ? baselineOf(config, n, driverImpacts, baseRuns) : undefined
@@ -443,7 +438,6 @@ export function runEnsemble(config: RunConfig, onProgress?: (done: number, total
     config: { ...rest, hasPriors: Boolean(priors) },
     series,
     final,
-    branch,
     drivers: driverImpacts,
     cohorts: cohortRows(baseRuns),
     profiles,
@@ -458,7 +452,7 @@ const hasAdjust = (a: RunConfig['segmentAdjust']) => !!a && Object.values(a).som
 
 /** Same seeds and inputs without the AI adjustments. Uses the AI run's driver ranking for the verdict's "largest drag". */
 function baselineOf(config: RunConfig, n: number, drivers: EnsembleResult['drivers'], aiRuns: SingleRun[]): EnsembleResult['baseline'] {
-  const runs = runSeeds({ ...config, shock: undefined, segmentAdjust: undefined }, false)
+  const runs = runSeeds({ ...config, segmentAdjust: undefined }, false)
   const at = (d: number) => runs.map((r) => activeShare(r.counts[d], n))
   const end = at(config.days)
   const p50 = quantile(end, 0.5)

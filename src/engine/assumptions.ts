@@ -1,6 +1,12 @@
 import { DRIVERS } from './drivers'
 import { correctionLabel } from './correction'
-import { BUYER, BUYER_LABEL, FREE, FREQUENCY, FREQUENCY_LABEL, PRICE_RULE, REFERENCE_PRICE, TRUST_RISK, marketOffsets, type Buyer, type Frequency } from './market'
+import {
+  BUYER, BUYER_LABEL, CHANNEL, CHANNEL_LABEL, FREE, FREEMIUM, FREQUENCY, FREQUENCY_LABEL, MARKET_CAP, ONE_TIME_MONTHS, PAIN, PAIN_LABEL,
+  PRICE_RULE, PRICING_DEFAULTS, PRICING_LABEL, READINESS_LABEL, REFERENCE_PRICE, SEAT_REFERENCE, SUPPLY_RULE, SWITCHING, SWITCHING_LABEL,
+  TRUST_CAP, TRUST_KIND, TRUST_LABEL, TRUST_RISK, USD_PER_UNIT, currencyOf, isFree, marketOffsets, monthlyUsd, priceText, pricingOf,
+  referencePrice, referenceSource, trustOffsets,
+  type Buyer, type Channel, type Frequency, type Pain, type Switching, type TrustKind,
+} from './market'
 import { NEIGHBOURS, SEGMENT_MIX, TARGET, VERDICT_RULES, WOM_WEIGHTS } from './simulate'
 import { SEGMENTS, TRANSITIONS, type Correction, type RunConfig, type Transition } from './types'
 
@@ -35,6 +41,8 @@ const TRANSITION_LABEL: Record<Transition, string> = {
 }
 
 const pctDay = (p: number) => `${(p * 100).toFixed(1)}% / day`
+const round2 = (v: number) => Math.round(v * 100) / 100
+const SEAT_REFERENCE_TEXT = `seat reference ${Object.entries(SEAT_REFERENCE).map(([b, v]) => `${BUYER_LABEL[b as Buyer]} $${v}`).join(', ')}`
 const lo = (v: number) => `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(2)}`
 const offsets = (o: Partial<Record<Transition, number>>) =>
   Object.entries(o)
@@ -78,18 +86,25 @@ export function assumptionsFor(config: Omit<RunConfig, 'priors'> & { correction?
 
   const m = config.market
   if (m) {
-    const ref = m.currentSpend && m.currentSpend > 0 ? m.currentSpend : REFERENCE_PRICE[m.buyer]
-    out.push({ group: 'Market inputs', name: 'Who pays', value: `${BUYER_LABEL[m.buyer]}: ${offsets(BUYER[m.buyer as Buyer])}`, source: 'input', note: 'Your answer. The effect sizes are assumptions.' })
-    out.push({ group: 'Market inputs', name: 'How often', value: `${FREQUENCY_LABEL[m.frequency]}: ${offsets(FREQUENCY[m.frequency as Frequency])}`, source: 'input', note: 'Your answer. The effect sizes are assumptions.' })
+    const p = pricingOf(m)
+    const cur = currencyOf(m)
+    const yours = 'Your answer. The effect sizes are assumptions.'
+    out.push({ group: 'Market inputs', name: 'Who pays', value: `${BUYER_LABEL[m.buyer]}: ${offsets(BUYER[m.buyer as Buyer])}`, source: 'input', note: yours })
+    out.push({ group: 'Market inputs', name: 'How often', value: `${FREQUENCY_LABEL[m.frequency]}: ${offsets(FREQUENCY[m.frequency as Frequency])}`, source: 'input', note: yours })
     out.push({
       group: 'Market inputs',
       name: 'Price',
-      value: m.pricePerMonth > 0 ? `$${m.pricePerMonth}/month vs $${ref} reference` : 'Free',
+      value: isFree(m) ? `${PRICING_LABEL[p.model]}: free` : `${PRICING_LABEL[p.model]}, ${priceText(m)} ≈ $${round2(monthlyUsd(m))}/month vs $${round2(referencePrice(m))} reference`,
       source: 'input',
-      note: m.currentSpend ? 'Compared with what you said they pay today.' : `Compared with a typical ${BUYER_LABEL[m.buyer].toLowerCase()} price, which is an assumption.`,
+      note: `Your price, turned into a monthly US-dollar figure and compared with ${referenceSource(m)}${m.currentSpend ? '' : ', which is an assumption'}.`,
     })
-    out.push({ group: 'Market inputs', name: 'Trust risk', value: m.trustRisk ? offsets(TRUST_RISK) : 'off', source: 'input', note: 'Your answer. The effect sizes are assumptions.' })
-    out.push({ group: 'Market inputs', name: 'Combined market effect', value: offsets(marketOffsets(m)), source: 'input', note: 'Total log-odds change from the four answers above, capped at −4 to +1.5.' })
+    if (cur !== 'USD') out.push({ group: 'Market inputs', name: 'Currency', value: `${cur}: 1 ${cur} = $${USD_PER_UNIT[cur]}`, source: 'assumption', note: 'Fixed rate in the app, not looked up live. Only used to compare prices.' })
+    out.push({ group: 'Market inputs', name: 'Trust risk', value: m.trustKinds ? (m.trustKinds.length ? `${m.trustKinds.map((k) => TRUST_LABEL[k]).join(', ')}: ${offsets(trustOffsets(m))}` : 'none') : m.trustRisk ? offsets(TRUST_RISK) : 'off', source: 'input', note: yours })
+    if (m.pain) out.push({ group: 'Market inputs', name: 'How painful the problem is', value: `${PAIN_LABEL[m.pain]}: ${offsets(PAIN[m.pain])}`, source: 'input', note: yours })
+    if (m.switching) out.push({ group: 'Market inputs', name: 'Switching effort', value: `${SWITCHING_LABEL[m.switching]}: ${offsets(SWITCHING[m.switching])}`, source: 'input', note: yours })
+    if (m.channel) out.push({ group: 'Market inputs', name: 'How you reach people', value: `${CHANNEL_LABEL[m.channel]}: ${offsets(CHANNEL[m.channel])}`, source: 'input', note: yours })
+    if (m.supply) out.push({ group: 'Market inputs', name: 'Providers (supply side)', value: `${m.supply.atStart} of ${m.supply.needed} needed at the start, ${READINESS_LABEL[m.supply.readiness].toLowerCase()}`, source: 'input', note: 'Your answer. How providers join and leave is an assumption; see Market rules.' })
+    out.push({ group: 'Market inputs', name: 'Combined market effect', value: offsets(marketOffsets(m)), source: 'input', note: `Total log-odds change from the answers above, capped at ${MARKET_CAP.min} to +${MARKET_CAP.max}.` })
   }
   out.push({
     group: 'Market rules',
@@ -103,8 +118,39 @@ export function assumptionsFor(config: Omit<RunConfig, 'priors'> & { correction?
     name: 'Reference prices',
     value: Object.entries(REFERENCE_PRICE).map(([b, v]) => `${BUYER_LABEL[b as Buyer]} $${v}`).join(', '),
     source: 'assumption',
-    note: 'Used when you leave "They pay today" empty.',
+    note: 'Used when you leave "They pay today" empty. Per seat uses a per-seat price instead; commission compares with the order spend itself.',
   })
+  out.push({
+    group: 'Market rules',
+    name: 'Pricing models',
+    value: `one-time ÷ ${ONE_TIME_MONTHS} months; yearly ÷ 12; per use × uses a month; per seat × seats (${SEAT_REFERENCE_TEXT}); commission: buyer feels the fee only if they pay it`,
+    source: 'assumption',
+    note: `Every model becomes one monthly figure for the price effect. Free tier: ${offsets(FREEMIUM.tier)}. Free trial: ${offsets(FREEMIUM.trial)}. Empty fields use ${PRICING_DEFAULTS.takeRate}% take rate, ${PRICING_DEFAULTS.perMonth} use a month, ${PRICING_DEFAULTS.seats} seats.`,
+  })
+  out.push({
+    group: 'Market rules',
+    name: 'Trust risk by kind',
+    value: (Object.keys(TRUST_KIND) as TrustKind[]).map((k) => `${TRUST_LABEL[k]} ${offsets(TRUST_KIND[k])}`).join('; '),
+    source: 'assumption',
+    note: `Kinds add up, capped at try ${lo(TRUST_CAP.try)} and drop after trying +${TRUST_CAP.dropTrial}. With only the on/off answer: ${offsets(TRUST_RISK)}.`,
+  })
+  out.push({
+    group: 'Market rules',
+    name: 'Pain, switching, reach',
+    value: `pain ${(Object.keys(PAIN) as Pain[]).map((k) => `${PAIN_LABEL[k]} ${offsets(PAIN[k])}`).join(', ')}; switching ${(Object.keys(SWITCHING) as Switching[]).map((k) => `${SWITCHING_LABEL[k]} ${offsets(SWITCHING[k])}`).join(', ')}; reach ${(Object.keys(CHANNEL) as Channel[]).map((k) => `${CHANNEL_LABEL[k]} ${offsets(CHANNEL[k])}`).join(', ')}`,
+    source: 'assumption',
+    note: 'Left empty, each counts as the middle answer and changes nothing.',
+  })
+  if (m?.supply) {
+    const R = SUPPLY_RULE
+    out.push({
+      group: 'Market rules',
+      name: 'Supply side',
+      value: `join ${pctDay(R.join.keen)} / ${pctDay(R.join.some)} / ${pctDay(R.join.hard)} of a pool of ${R.poolPerNeeded}× needed; leave ${pctDay(R.leaveBase)}, +${pctDay(R.leaveThin)} while under ${R.thinDemand * 100}% of customers are active`,
+      source: 'assumption',
+      note: `More active customers bring providers in faster (×${1 + R.demandPull} at 100%). Each point of provider-paid commission above ${PRICING_DEFAULTS.takeRate}% cuts joining ${R.feePerPoint * 100}%. Below full coverage, customers start less (try ${R.tryWeight} × ln coverage) and drop more after trying.`,
+    })
+  }
 
   for (const d of DRIVERS.slice(0, config.depth)) {
     const s = config.sensitivity[d.id] ?? 1

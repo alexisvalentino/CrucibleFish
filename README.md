@@ -22,7 +22,7 @@ This README is written as a research study. It covers the four versions built so
 4. [Theories we tried](#4-theories-we-tried)
 5. [Experiments and results](#5-experiments-and-results)
 6. [Decisions](#6-decisions)
-7. [Where it stands and what's next](#7-where-it-stands-and-whats-next)
+7. [Where it stands and what's next](#7-where-it-stands-and-whats-next), including [why not just ask an AI](#why-not-just-ask-chatgpt-or-another-ai), [agents](#why-not-ai-agents) or [web trends](#why-not-use-internet-signals-and-trends)
 8. [Roadmap](#8-roadmap)
 
 **Part 2: Using CrucibleFish**
@@ -65,7 +65,7 @@ The project's name joins two ideas: a **crucible**, where an idea is put under p
 | --- | --- | --- | --- |
 | [MiroFish](https://github.com/666ghj/MiroFish) | "A simple and universal swarm intelligence engine." You upload seed material such as news or reports, it builds a digital world of AI agents with personalities and memory, and you get a report and can talk to the agents. | A crowd of individual profiles with a word-of-mouth network, a profile inspector, a report and a chat about the run. | AI agents deciding each step. V1 and V2 showed the output followed the model's habits, not the idea (see [Theory 1](#theory-1-ai-written-customers-v1)). |
 | [Aaru](https://aaru.com) | Behaviour simulation at population scale, built from demographic data. Its credibility comes from checking predictions against real results, such as elections and survey replications. | The habit of scoring predictions against reality: Brier score, band coverage, a calibration ledger and a backtest. | Population-scale claims. We have no population data, so the four customer groups are generic. |
-| [51Folds](https://51folds.ai) | Explainable causal models with visible assumptions, quantified uncertainty and "what if" analysis. | A causal driver graph with sliders, P10 to P90 ranges, branching from a day, fixed rules for the verdict, and an assumptions table showing where every number comes from. | A model built per question. Our 15 drivers and base rates are fixed in code. |
+| [51Folds](https://51folds.ai) | Explainable causal models with visible assumptions, quantified uncertainty and "what if" analysis. | A causal driver graph with sliders, P10 to P90 ranges, fixed rules for the verdict, and an assumptions table showing where every number comes from. | A model built per question. Our 15 drivers and base rates are fixed in code. |
 
 The closest match is 51Folds: fixed, inspectable reasoning with ranges. The "Fish" half is only partly met. The profiles and word of mouth are a real simulated crowd, but they follow rules and don't have personalities. We decided to own that ("a small, honest crowd you can check") instead of faking it.
 
@@ -191,7 +191,48 @@ The ranking is now right, and the review corrects the rules where they are wrong
 
 **Still open:** the recommended action can still differ between two runs of a borderline idea. ShiftPal got PROTOTYPE once and TEST FIRST once. This test covers 5 hand-written ideas, one model and 2 runs each. It shows the review responds to the brief in the right direction. It does not show the numbers match real customers.
 
-To repeat it, start `npm run dev` with `OPENAI_API_KEY` set, then run `npm run calibrate:ai`. It uses 40 OpenAI calls and saves the rationales to `.shots/ai-calibration.json`.
+**Round 3: no double counting of the detail answers.** We added a sixth idea, TutorLoop, a Singapore tutoring marketplace charging tutors a 20% commission in SGD, with every "More detail" answer filled in (urgent pain, community channel, children and money as trust kinds, 8 of 30 tutors signed up). On the round 2 prompt it got +11 to +13 points, and every rationale said it "raised try, adopt and pay due to high pain" and trust. The rules already count both, so the idea was credited twice.
+
+The fix: the server now sends the review an `ALREADY_COUNTED` list of the founder's answers in plain words, such as "how painful the problem is: Urgent" and "provider side: 8 of 30 providers signed up at the start". The prompt says a brief that repeats a counted answer in other words is not new evidence, and that the review should return all zeros when nothing else stands out.
+
+| Idea | Baseline | With AI | AI effect | Round 2 effect |
+| --- | --- | --- | --- | --- |
+| ShiftPal | 27% | 36%, 33% | +6 to +9 pts | +15 to +20 pts |
+| FixFinder | 8% | 9%, 9% | +1 pt | +3 to +5 pts |
+| MealMoji | 36% | 28%, 28% | −8 pts | −5 pts |
+| PetRock Cloud | 6% | 5%, 5% | −1 pt | −1 pt |
+| KidRide | 13% | 8%, 7% | −5 to −6 pts | −6 pts |
+| TutorLoop | 14% | 22%, 22% | +8 pts | +11 to +13 pts |
+
+Every lift got smaller, and the cuts stayed. The AI review still raises only the strong and decent ideas and lowers the weak and bad ones. Each review changes 1 to 8 of 36 values. ShiftPal's rationales now name only what the rules can't see: weekly spreadsheets and WhatsApp groups being replaced. TutorLoop's name the workaround it replaces (agencies, WhatsApp, Carousell). 3 of 4 also mention trust, but they credit how the offer answers the risk (vetted, MOE-trained tutors and trial lessons), which the rules can't see. The rules count trust only as a risk: ticking children and money lowers trying by 0.9. MealMoji still ends above TutorLoop and FixFinder because its baseline is high (a cheap product for a daily problem). The review pulls it down 8 points but doesn't overrule the rules, which is by design.
+
+**Round 4: the same prompt on gpt-6-luna.** The AI review, market evidence and AI suggestions moved to a stronger model (`OPENAI_STRONG_MODEL`, default gpt-6-luna). Same 6 ideas, same prompt:
+
+| Idea | Baseline | With AI | AI effect | Round 3 (mini) |
+| --- | --- | --- | --- | --- |
+| ShiftPal | 27% | 35%, 36% | +8 to +9 pts | +6 to +9 pts |
+| FixFinder | 8% | 11%, 10% | +2 to +3 pts | +1 pt |
+| MealMoji | 36% | 29%, 30% | −6 to −7 pts | −8 pts |
+| PetRock Cloud | 6% | 1%, 2% | −4 to −5 pts | −1 pt |
+| KidRide | 13% | 11%, 11% | −2 pts | −5 to −6 pts |
+| TutorLoop | 14% | 14%, 14% | 0 pts | +8 pts |
+
+Luna orders the ideas the same way and cuts the bad ones harder. It follows the ALREADY_COUNTED rule literally: every TutorLoop rationale says tutor vetting "repeats counted trust risk" and changes nothing, and KidRide's say its trust risk is already counted. The prompt causes this, because it lists "vetted, safe or trusted" as not new evidence when trust is counted. The rules count trust only as a risk, so a concrete fix such as background checks now gets no credit at all.
+
+**Round 5: credit concrete answers to a counted risk.** We split the trust rule in the prompt. A general claim that the offer is safe or trusted still adds nothing. A concrete step that answers the counted risk, such as background checks, insurance, a guarantee or a free trial, is new evidence and may justify a small raise. Same 6 ideas on gpt-6-luna:
+
+| Idea | Baseline | With AI | AI effect | Round 4 |
+| --- | --- | --- | --- | --- |
+| ShiftPal | 27% | 34%, 33% | +6 to +7 pts | +8 to +9 pts |
+| TutorLoop | 14% | 18%, 18% | +4 pts | 0 pts |
+| FixFinder | 8% | 10%, 10% | +2 pts | +2 to +3 pts |
+| KidRide | 13% | 13%, 13% | 0 pts | −2 pts |
+| PetRock Cloud | 6% | 2%, 2% | −4 pts | −4 to −5 pts |
+| MealMoji | 36% | 31%, 29% | −5 to −7 pts | −6 to −7 pts |
+
+All 4 TutorLoop rationales now raise trying for the background-checked, MOE-trained tutors and the trial lessons. KidRide, whose brief says it has no checks or insurance, gets no credit: 3 groups change nothing, and the fourth lowers trying and paying because school buses and carpools already exist. The AI effects now order the ideas strong, decent, decent, then bad, which is the order a working review should give. MealMoji's high baseline still keeps its total above the others, as in every round.
+
+To repeat it, start `npm run dev` with `OPENAI_API_KEY` set, then run `npm run calibrate:ai`. It uses 48 OpenAI calls (6 ideas, 2 runs, 4 segments), waits and retries when the dev server's rate limit is hit, takes about 11 minutes, and saves the rationales to `.shots/ai-calibration.json`.
 
 ### Experiment 3: Backtest on 10 Southeast Asian launches
 
@@ -204,19 +245,19 @@ We re-ran V3's 10 cases on V4's baseline rules, using a harness that fixes V3's 
 | Always predicting "positive" | 50% |
 | Positive case ranked above negative case (AUC) | 0.38 over 25 pairs (0.5 is chance) |
 
-**Reading:** on this set the baseline rules do no better than chance, and slightly worse than chance at ranking. That's expected. The rules read only five market inputs, and eight of the ten cases are free consumer apps, so the engine sees many of them as nearly the same idea. Ten cases are also too few: beating 50% at p < 0.05 needs about 9 of 10 committed calls right.
+**Reading:** on this set the baseline rules do no better than chance, and slightly worse than chance at ranking. That's expected. The cases were coded with only the five market inputs the rules had then (who pays, monthly price, frequency, trust risk, what they pay today), and eight of the ten cases are free consumer apps, so the engine sees many of them as nearly the same idea. Ten cases are also too few: beating 50% at p < 0.05 needs about 9 of 10 committed calls right.
 
 **What it tells us:** don't treat the verdict as a prediction of success. Its job is to pick which test to run. The harness costs nothing to run (`npm run backtest`), so it is ready for 30 or more cases.
 
 ### Experiment 4: Is a difference real or noise?
 
-Every comparison in V4 runs on the same seeds: a branch against the original, the AI against the baseline, one segment against another. We compare each pair seed by seed and label the result:
+Every comparison in V4 runs on the same seeds: the AI against the baseline, one segment against another (and, before it was removed, a branch against the original). We compare each pair seed by seed and label the result:
 
 - **Consistent:** every seed moved the same way, and the median move is at least 1 point.
 - **Seeds disagree:** some seeds moved up and some down.
 - **No real change:** the median move is under 1 point.
 
-In the HomeSwarm run, a competitor price cut from day 12 ends **2.0 points lower** at the median. The seeds disagree on direction, so the report labels it "seeds disagree" instead of presenting −2.0 as an effect. Before this change, V4 showed the bare −2.0. This is a rule of thumb, not a significance test. Its job is to stop small gaps from reading as findings.
+In the HomeSwarm run, a competitor price cut from day 12 (when branches existed) ended **2.0 points lower** at the median. The seeds disagreed on direction, so the report labelled it "seeds disagree" instead of presenting −2.0 as an effect. Before this change, V4 showed the bare −2.0. This is a rule of thumb, not a significance test. Its job is to stop small gaps from reading as findings.
 
 ### Experiment 5: Does the scoring loop work end to end?
 
@@ -232,7 +273,7 @@ The browser test ([e2e/flows.mjs](<e2e/flows.mjs>)) plays a founder through the 
 | --- | --- | --- |
 | **Rules set the numbers; AI can only adjust them** | AI-written customers reflected the model, not the idea. | Theory 1 audit (6 of 7 runs at 42–49% Day-14 activity) |
 | **The AI may change at most 3 transitions per segment, and the baseline is always shown beside it** | Unbounded nudges inflated every idea by 16 to 26 points. | Experiment 2, round 1 |
-| **AI-Assisted is the default when a key is set** | The baseline reads only 5 market inputs. The bounded review reads the wording and ranked the 5 test ideas correctly. | Experiment 2, round 2 |
+| **AI-Assisted is the default when a key is set** | The baseline reads only the market inputs, never the wording. The bounded review reads the wording and ranked the 5 test ideas correctly. | Experiment 2, round 2 |
 | **Market inputs drive the numbers, the text fields don't, and every idea uses the same fixed seed** | The absurd fax idea scored like a real one, and renaming an idea moved P50 by up to 5 points. | Experiment 1 |
 | **Predictions are compared as conversions among people reached** | A real test counts conversions among the people exposed, not across a whole simulated market. | Experiment 1 |
 | **Same-seed comparisons labelled "no real change" or "seeds disagree"** | A 1 to 2 point gap is often noise, and "AI +X pts" now appears on every run. | Experiment 4 |
@@ -243,7 +284,10 @@ The browser test ([e2e/flows.mjs](<e2e/flows.mjs>)) plays a founder through the 
 | **Rates are corrected only after 5 measured tests of the same idea** | One odd test shouldn't move the model. The correction uses the median observed / predicted ratio, limited to 0.25× to 1.5×, and is saved as a new run so the original prediction stays. | V3's feedback rule, which was never tested on real data |
 | **Every number carries its source** (assumption, your input, AI, measured) | Hidden assumptions are the main thing 51Folds gets right. Almost every row says "assumption", and showing that is the point. | V2's provenance tags |
 | **Abstaining reduces coverage instead of counting as "fail"** | V3's scorer could only tie the baseline. | Theory 3 |
-| **Custom branches no longer get a hidden lift** | Any unrecognised change, such as "add dark mode", used to get +0.2 adoption, so every idea looked like an improvement. Now the dialog shows which word rule matched, or says "Not modelled". | [shocks.ts](<src/engine/shocks.ts>) |
+| **Removed: Create branch** | Each change's size was hand-set (a competitor price cut was −0.35 to trying, −0.5 to paying and +0.6 to churn), and typed changes matched keywords, so a branch showed what a guessed number did to the curve, not evidence about the change. The price check and the market inputs now cover most of what it was used for: change an input and run again. Old saved runs with a branch still load as plain runs. | Review of V4, December 2026 |
+| **The AI review is told what the rules already count** | With every detail answer filled in, the review gave pain and trust a second lift (TutorLoop +11 to +13 pts). Trust is counted only as a risk, so a concrete step that answers it, such as background checks, still earns credit. | Experiment 2, rounds 3 and 5 |
+| **The AI review, market evidence and AI suggestions use a stronger model** (gpt-6-luna; Run Guide and auto-fill stay on gpt-4.1-mini) | Luna's suggestions were specific to each idea where mini's were generic. Its review cuts bad ideas harder. Market evidence found the same fact on both. | Experiment 2, rounds 4 and 5 |
+| **AI suggestions are advice only, and must cite the run** | Founders asked for help with what to do next, not only a check on the numbers. Suggestions never change the simulation. The server drops any that cite no driver, segment or day in the run, or that repeat a test the plan already shows, and flags numbers the run doesn't contain. | — |
 | **Web safety for market evidence** | Fetched pages are untrusted input. Restricted sites (Google, YouTube, Reddit, G2, Capterra and others) are skipped, off-topic results dropped, pages that look like prompt injection withheld, page text wrapped, and every provider call has a timeout and a size cap. | V3's exclusion list |
 | **Removed:** market ontology, separate citations button, trendline and ruler tools, the decisions audit | The ontology was display-only keyword matching. Citations duplicated market evidence. The drawing tools are trader tools. The audit was an AI checking an AI report. | Review of V4 |
 | **Kept: the causal driver graph** | It was cut once for repeating the waterfall's numbers, then restored. It shows something the waterfall can't: which customer step (awareness, trial, activation, paid, retention) each driver acts on. | Founder feedback |
@@ -257,6 +301,61 @@ The browser test ([e2e/flows.mjs](<e2e/flows.mjs>)) plays a founder through the 
 **Is it a good starting point?** Yes, for a founder deciding what to test next. The loop works: brief, range and action, a 14-day test with a frozen pass mark, a logged result, a grade. Few tools in this space close that loop.
 
 **Is it a forecast?** No. The backtest is at chance, the base rates are hand-set, and no real founder outcomes have been logged yet.
+
+### Does it live up to its name?
+
+Half of it does.
+
+- **Crucible (putting an idea under pressure): mostly yes.** The pressure comes from the loop, not the simulation. You set a pass mark, publishing freezes it, you run a real 14-day test, and the result is graded GO, FIX or STOP. A bad idea can't talk its way past a frozen number. The weak spot is that the pressure is only as real as the test: until a founder logs outcomes, the tool has never been proven wrong or right.
+- **Fish (a swarm of simulated customers): only partly.** There are 100 profiles with traits and word of mouth from 6 contacts, but they follow hand-set rules in 4 generic groups that are the same for every idea. They don't think, remember or talk. That's deliberate: V1's AI-written customers gave 42 to 49% activity whatever the idea ([Theory 1](#theory-1-ai-written-customers-v1)). A "swarm" in the MiroFish sense would look richer and tell you less.
+
+### Why not just ask ChatGPT or another AI?
+
+For brainstorming, a chat model is fine, and the AI suggestions feature is mostly that. For deciding whether an idea is working, a chat model alone has four problems this tool was built around:
+
+| Problem with asking an AI | What happened when we tried | What CrucibleFish does instead |
+| --- | --- | --- |
+| It agrees with whoever asks | In 6 of 7 V1 runs on very different ideas, AI-written customers landed at 42 to 49% Day-14 activity. The first AI review prompt raised every idea that wasn't obviously bad by 16 to 26 points ([Experiment 2](#experiment-2-does-the-ai-review-tell-good-ideas-from-bad)) | Rules set the numbers. The AI may change at most 3 transitions per group by at most ±1, and the rules-only baseline is always shown beside it |
+| The answer changes when you ask again | Free-text answers vary run to run, and a rename can shift tone | Same inputs, same seed, same result, every time. Renaming has no effect ([Experiment 1](#experiment-1-does-the-idea-even-matter)) |
+| You can't see why | A paragraph of reasoning has no knobs | Every number is tagged assumption, your input, AI or measured. Each driver's effect is measured by turning it off |
+| Nothing holds it to account | A chat answer is never checked against what happened | The prediction and pass mark are frozen before the test, then scored with Brier score and a grade. After 5 measured tests of the same idea, the trial-to-use rate is corrected |
+
+The AI is still used where it is good: reading the wording of the brief (the AI review), judging web pages (market evidence) and proposing actions (AI suggestions). It is kept away from the numbers it would bias.
+
+### Why not AI agents?
+
+An agent swarm, where each simulated customer is an AI deciding its own day, is the obvious upgrade. We built it in V2 and dropped it:
+
+- **Cost.** One run is 100 customers × 30 days × 5 seeds, so 15,000 model calls. The AI review here uses 4 per run, one per customer group. V2's agent mode never ran against a real provider for this reason ([Theory 2](#theory-2-ai-deciding-each-customers-day-v2)).
+- **Same bias, more of it.** Agents inherit the model's habits. More agents give a bigger sample of the model's opinion, not of your market.
+- **Harder to check.** A swarm result can't be traced back to an assumption you can change, so a wrong answer teaches you nothing.
+
+Agents are a good fit for one thing: talking to a simulated customer to rehearse an interview. That's on the [Roadmap](#later-only-once-real-data-supports-it), labelled as fiction and kept out of the numbers.
+
+### Why not use internet signals and trends?
+
+Web data is useful when it exists, and the tool reads it through **Find market evidence**. It can't be the main input, for three reasons we measured:
+
+- **New ideas leave few traces.** In V3's 10-company backtest, all 10 runs found too little evidence dated before launch to say anything ([Theory 3](#theory-3-evidence-grounded-personas-and-surveys-v3)). In December 2026, a TutorLoop search kept 1 usable fact; the relevance filter dropped the other 11 results as off-topic.
+- **Signals describe the market, not your offer.** Search volume and tuition price lists say parents spend on tuition. They don't say parents will switch to your app, at your fee, this month.
+- **Web text is untrusted.** Pages can be off-topic, out of date or written to manipulate a model. Every fact must quote its source, and nothing changes an input until the founder clicks Use.
+
+### So why validate with a simulator?
+
+You shouldn't, and the tool doesn't claim to. **The simulator does not validate an idea. The 14-day test does.** The backtest is at chance, so a PROTOTYPE verdict is not evidence that the idea works.
+
+What the simulator adds is everything around the test:
+
+1. **It makes your assumptions explicit.** Who pays, how much, how often, how much they trust you. Each one is a row you can see and argue with.
+2. **It shows which assumption matters most,** by turning each driver off. That tells you which test to run first.
+3. **It turns a hope into a bet.** You write down "go at 2 or more of 40, stop below 1" before you see any real data, so you can't move the bar afterwards.
+4. **It keeps score.** Every logged outcome is graded against the frozen prediction. After enough tests you'll know whether to trust the tool, which no chat answer or trend chart can tell you.
+
+### When not to use it
+
+- **You already have users or traffic.** Run the real experiment on them. The simulation adds little.
+- **You need market size or a revenue forecast.** This tool can't give either.
+- **You want to be told whether the idea is good.** The honest answer is "run the test", and the tool will say that every time.
 
 **What comes next** is tracked in the [Roadmap](#8-roadmap).
 
@@ -277,6 +376,7 @@ One rule shapes the order: **real observations come before model complexity.** W
 - [x] 10-case backtest with frozen predictions and a published score
 - [x] Server-side keys, Zod validation, request limits, optional API token and security headers
 - [x] Simulation in a Web Worker, JSON backup and CSV export
+- [x] Seven pricing models in 20 currencies, optional detail answers (pain, switching, channel, trust kinds, provider side) and a price check that sweeps the main price or fee
 
 ### Next: fix what the current loop gets wrong
 
@@ -363,7 +463,7 @@ flowchart LR
     A[Write the brief] --> B[Set your pass rule]
     B --> C[Run: AI-Assisted or Baseline]
     C --> D[Read the action, range and plan]
-    D --> E[Explore drivers, branches, segments]
+    D --> E[Explore drivers, segments, AI suggestions]
     E --> F[Publish: prediction and pass rule frozen]
     F --> G[Run the 14-day test]
     G --> H[Log outcome: GO / FIX / STOP]
@@ -379,9 +479,29 @@ Fill in the **Idea & Data** tab:
 - **Proposed change** (optional).
 - **Fill from your website** (optional): enter your product page. The server reads it once (1 Firecrawl credit and 1 model call) and fills only the fields that are empty, using only facts the page states. IP addresses, local hosts and restricted sites are refused.
 
-Then answer the **Market inputs**. They are the only part of the brief the rules read: who pays, your price per month, what they pay today (optional), how often the problem comes up, and whether it handles money, kids, health, home or personal data.
+Then answer the **Market inputs**. They are the only part of the brief the rules read.
 
-**Not sure on price?** **Check 7 prices** re-runs the setup at 7 prices plus yours, and shows the share paying on day 30 and the simulated revenue per 1,000 people. It runs locally, with no AI calls.
+- **Who pays:** consumer, small business, enterprise or developer.
+- **How you charge** and the **currency** (20 currencies, converted to USD at fixed rates only to compare prices). The price fields change with the model:
+
+  | Model | You enter | Compared as |
+  | --- | --- | --- |
+  | Subscription | price per month or per year | the monthly amount |
+  | One-time | price paid once | spread over 12 months |
+  | Commission | fee %, order value, orders per month, who pays the fee | what the buyer pays per month; a fee the provider pays is invisible to the buyer |
+  | Pay per use | price per use, uses per month | uses × price |
+  | Per seat | price per seat, seats | against a per-seat reference × seats |
+  | Freemium / trial | paid plan per month, free tier or free trial | the paid plan; more people start, fewer pay (a free tier more so than a trial) |
+  | Free / ads | optional ad revenue per active user | nobody pays; ads count only toward revenue |
+
+- **How often the problem comes up:** daily, weekly, monthly or rarely.
+- **More detail** (optional; empty means the middle answer): how painful the problem is, the effort to switch, how you'll reach the first users, what customers trust you with (money, home access, children, health, personal data), what they pay today, and for marketplaces the provider side (providers needed, signed up at the start, how easy they are to sign up).
+
+A line under the price shows what the model compares, for example "15% of each S$80 order, paid by the provider works out to S$80/month per buyer, compared with S$80/month (the order spend without your fee)". Each price is judged against what they pay today if you give it, otherwise the order value for a commission, otherwise a typical price for the buyer type. Every rule behind these answers is hand-set and listed in the Assumptions tab.
+
+![Market inputs for a commission in SGD, with the fee check](docs/pricing-models.png)
+
+**Not sure on price?** **Check 7 prices** re-runs the setup at 7 values of your main price (or 7 fee rates for a commission) plus yours, and shows the share paying on day 30 and the simulated revenue per 1,000 people in your currency. **Set price** on a row applies it. Prices within one simulated customer of the best are named as ties, because smaller gaps are noise. When the provider pays a commission and no provider side is set, it says it can't pick a fee, since buyers never see that fee. It runs locally, with no AI calls.
 
 ### 2. Set your pass rule
 
@@ -397,8 +517,8 @@ Under **Your pass rule**, decide before testing what counts as a pass in a 14-da
 
 ### 4. Read the result
 
-- **Summary strip:** the action, P50 active share at day 30 with the change since day 7, the P10 to P90 range, the baseline and AI effect on AI runs, any branch effect, and the Brier score once an outcome is logged.
-- **Main chart:** active share (using + paying) per day. The line is P50 and the band P10 to P90. The Y axis fits the visible data. **S** marks a shock day and **W** the word-of-mouth peak. Drag to zoom; the lower charts follow the same days.
+- **Summary strip:** the action, P50 active share at day 30 with the change since day 7, the P10 to P90 range, the baseline and AI effect on AI runs, and the Brier score once an outcome is logged.
+- **Main chart:** active share (using + paying) per day. The line is P50 and the band P10 to P90. The Y axis fits the visible data. **W** marks the word-of-mouth peak. Drag to zoom; the lower charts follow the same days.
 - **Lower left:** **Net flow** (daily gains against losses, with a 5-day average) or **States** (how profiles split across the seven states).
 - **Lower right:** **Impact** shows how many points of day-30 active share each driver accounts for, measured by turning it off on its own. The effects overlap, so they don't add up to P50. Each row has a sensitivity slider (0× to 2×) that re-runs locally. **Graph** shows Offer (and Change, when there is one) → driver → awareness, trial, activation, paid and retention. Edge width shows effect strength, blue helps and red hurts. Click a driver to adjust its sensitivity, and **Reset** puts every slider back to 1×. The graph button on the tool rail and **Show causal driver graph** in Ctrl K open it too.
 
@@ -408,11 +528,12 @@ Under **Your pass rule**, decide before testing what counts as a pass in a 14-da
 
 Every run gets a plain-language plan at the top of the Run Guide tab and the report. It covers what the result means, the two drivers that help most and the two that hurt most (each with a concrete fix), and one 14-day test with 40 real people built from your target users, workaround and price. It ends with the go and stop counts from your pass rule.
 
+When the server has an OpenAI key, **Suggest next actions** under the plan makes one AI call and returns up to 3 changes to the idea that the rules can't think of: an onboarding fix, a price to try, a place to reach first users, or how to ready the provider side. Each one names the driver, segment or day it comes from. The server drops suggestions that cite nothing in the run or that repeat a test the plan already shows, and any number not in the run is flagged. Suggestions are advice only. They never change the simulated numbers, and they also appear in the report.
+
 ![Plain-language plan](docs/plan.png)
 
 ### 6. Dig in
 
-- **Branch from a day** (the fork tool, or **Create branch** in the top bar): pick a shock preset or type a change, a start day, how long it lasts (7 days, 14 days or to day 30) and which customer group it applies to. Typed changes show which word rule matched, for example "price: pay +0.4", or say **Not modelled** when nothing matches. The result shows the per-seed range and a noise label. Once a branch exists, **Compare Branch** shows or hides it and **Edit** reopens it.
 - **Watchlist:** each customer group's day-30 range across seeds, with a "weakest" label only when ranges don't overlap. It also shows individual profiles with their 30-day history.
 - **Assumptions:** every number the simulation uses, tagged **assumption**, **your input**, **AI** or **measured**.
 - **Run Guide:** a chat limited to this run. AI answers list the days, groups, drivers and profiles they rely on, and the server keeps only references that exist in the run. Any number in an answer that isn't in the run's data is flagged in red. Profile questions such as "P-014" are answered by exact lookup, with no AI call.
@@ -434,9 +555,11 @@ Every run gets a plain-language plan at the top of the Run Guide tab and the rep
 
 | Screen width | Layout |
 | --- | --- |
-| 1280px and up | Tool rail, charts and side panel side by side. |
-| 1024 to 1279px | Same three columns. Chart view controls move above the chart. |
+| 1280px and up | Tool rail, charts and side panel side by side. Drag the panel's left edge to resize it, and the line under the adoption chart to share height with the charts below (arrow keys work on both; double-click resets). The layout switch in the top bar, or Ctrl+Alt+1/2/3, shows charts and panel, charts only or panel only. Sizes are kept in this browser. |
+| 1024 to 1279px | Same, with the chart view controls above the chart. |
 | Under 1024px | Two tabs: **Results** and **Idea, data & guide**. Charts stack. |
+
+![Charts-only layout](docs/layout-charts.png)
 
 | Results | Idea, data & guide |
 | --- | --- |
@@ -493,7 +616,7 @@ Revenue is almost flat from $150 to $300, so that range is worth testing for rea
 
 1. **You describe the idea.** Only the market inputs change the rule-based numbers, so two ideas with the same market inputs get the same baseline whatever they are called. The AI review is what reads the wording.
 2. **It creates 100 fictional customers** in four groups (Core Urban, Power User, Budget, Late Majority). Each gets five traits with random variation: need, price sensitivity, trust needed, connectedness and engagement. At the start, 8% have heard of the idea.
-3. **It plays out 30 days.** Each day, each customer can make one move. The chance of each move starts from a hand-set base rate and is pushed up or down by the drivers, the market inputs, word of mouth from 6 contacts, the AI review and any branch shock.
+3. **It plays out 30 days.** Each day, each customer can make one move. The chance of each move starts from a hand-set base rate and is pushed up or down by the drivers, the market inputs, word of mouth from 6 contacts and the AI review.
 4. **It repeats with 5 sets of random draws** and reports the middle result (P50) and the range (P10 to P90).
 5. **It explains the result** by switching each driver off in turn, picks one action using fixed rules, and builds the plan.
 6. **You check it against reality** with Publish and Log outcome.
@@ -516,6 +639,7 @@ flowchart TB
         Evidence[POST /api/evidence]
         Autofill[POST /api/autofill]
         Guide[POST /api/guide]
+        Suggest[POST /api/suggest]
         Guard[Zod validation, size cap, token check, rate limit, redaction, web safety]
     end
 
@@ -535,6 +659,7 @@ flowchart TB
     Guard --> Autofill --> Firecrawl
     Autofill --> OpenAI
     Guard --> Guide --> OpenAI
+    Guard --> Suggest --> OpenAI
 ```
 
 The simulation never runs on the server. API keys stay on the server.
@@ -546,10 +671,9 @@ Each profile's chance of making a move on a given day is a logistic function of:
 ```text
 base log-odds for the transition
 + sum of driver effects × driver sensitivity
-+ market offsets from who pays, price, frequency and trust risk
++ market offsets from who pays, price against its reference, frequency, trust, pain, switching effort, channel and provider coverage (capped per transition)
 + AI segment adjustment (AI-Assisted only, at most 3 per segment, each within ±1)
 + word-of-mouth signal from adopters and churners
-+ shock adjustment (branch only: from the fork day, for its duration, for its segment)
 + correction from measured tests (only after 5 of them)
 ```
 
@@ -655,16 +779,16 @@ Accepted facts (claim and quote only) are passed to the AI review. Each **Find m
 - **Text is redacted.** Emails, phone numbers and card-like numbers are replaced before any text reaches OpenAI or Firecrawl.
 - **Fetched web content is untrusted.** Restricted sites are skipped, results sharing fewer than 2 topic words with the query are dropped, pages that look like prompt injection are withheld, and page text is wrapped in delimiters it can't close. OpenAI and Firecrawl calls have timeouts and response size caps, and provider error bodies are never passed through.
 - **Optional shared token.** With `CRUCIBLE_API_TOKEN` set, every POST route requires `Authorization: Bearer <token>`, compared in constant time. Users enter the token under **Advanced** (the field appears only when the server asks for one). It is kept in `sessionStorage`, so it is cleared when the tab closes and is never saved with runs or backups.
-- **Per-address limits** per 10 minutes: 10 AI reviews, 6 evidence searches, 6 auto-fills and 30 Run Guide questions. They are kept in memory, so each Vercel instance counts separately. They slow abuse but are not a security boundary.
+- **Per-address limits** per 10 minutes: 10 AI reviews, 6 evidence searches, 6 auto-fills, 30 Run Guide questions and 10 suggestion requests. They are kept in memory, so each Vercel instance counts separately. They slow abuse but are not a security boundary.
 - **CSV export** escapes cells a spreadsheet would run as formulas.
 - **Security headers.** [vercel.json](<vercel.json>) sets a same-origin Content-Security-Policy, HSTS, `nosniff`, `X-Frame-Options: DENY`, a strict referrer policy and a Permissions-Policy. [e2e/csp-check.mjs](<e2e/csp-check.mjs>) fails on any violation.
 
 ## Project structure
 
 ```text
-api/                     Vercel function entry points: status, ai-assist, evidence, autofill, guide
+api/                     Vercel function entry points: status, ai-assist, evidence, autofill, guide, suggest
 server/
-  handlers.ts            AI review, Run Guide (with reference checks), status, rate limits
+  handlers.ts            AI review, Run Guide and AI suggestions (with reference checks), status, rate limits
   evidence.ts            Market evidence: searches, fact extraction, quote check, stance
   autofill.ts            Website auto-fill: URL checks, one scrape, one model call
   web-safety.ts          Restricted sites, relevance filter, injection check, guarded fetch
@@ -674,7 +798,6 @@ src/
   engine/
     simulate.ts          Ensemble runner, transitions, word of mouth, verdict, seed ranges, noise labels
     drivers.ts market.ts The 15 drivers; market inputs and their offsets
-    shocks.ts            Branch presets and word rules for typed changes
     assumptions.ts       Every number with its source
     advice.ts            Plain-language plan and the pass rule
     calibration.ts       Brier, log loss, grades, ledger, correction factor, CSV
@@ -697,8 +820,9 @@ All variables are server-side only.
 
 | Variable | Used for | Default |
 | --- | --- | --- |
-| `OPENAI_API_KEY` | AI-Assisted runs, Run Guide answers, market evidence, website auto-fill | — |
-| `OPENAI_MODEL` | Model for every OpenAI call | `gpt-4.1-mini` |
+| `OPENAI_API_KEY` | AI-Assisted runs, Run Guide answers, market evidence, website auto-fill, AI suggestions | — |
+| `OPENAI_MODEL` | Fast model: Run Guide answers and website auto-fill | `gpt-4.1-mini` |
+| `OPENAI_STRONG_MODEL` | Strong model: the AI review, market evidence and AI suggestions. Reasoning models (gpt-5 and later, o-series) run at low reasoning effort with 4,000 extra output tokens for their reasoning. | `gpt-6-luna` |
 | `FIRECRAWL_API_KEY` | Market evidence and website auto-fill | — |
 | `CRUCIBLE_API_TOKEN` | Requiring a bearer token on POST routes | Not set |
 
@@ -709,6 +833,7 @@ All variables are server-side only.
 | `/api/evidence` | POST | `{ brief, readPages? }` | `{ searchedAt, queries, readPages, facts, dropped, filtered }` |
 | `/api/autofill` | POST | `{ url }` | `{ url, fields, market, readAt, injectionWarning }` |
 | `/api/guide` | POST | `{ question, history, asked, context }` | `{ answer, inScope, refs, unmatched, used, cap }` |
+| `/api/suggest` | POST | `{ context }` | `{ suggestions: [{ action, why, kind, refs, unmatched }], dropped }` |
 
 Errors return `{ error }` with status 400, 401, 405, 413, 429, 502 or 504.
 
@@ -717,23 +842,24 @@ Errors return `{ error }` with status 400, 401, 405, 413, 429, 502 or 504.
 ## Testing
 
 ```bash
-npm test             # 91 engine and server tests, providers mocked
+npm test             # 116 engine and server tests, providers mocked
 npm run check        # type check
 npm run backtest     # backtest harness
 npm run dev          # then, in another terminal:
-npm run e2e          # 28-step browser test (E2E_LIVE=0 skips the live steps)
+npm run e2e          # 27-step browser test (E2E_LIVE=0 skips the live steps)
+node e2e/journey.mjs      # 16-step founder journey: SGD commission, every detail answer, one Run, AI suggestions, every output
 node e2e/evidence.mjs     # 8 market evidence flows with a fixed response
 node e2e/controls.mjs     # 12 checks on chart, panel and dialog controls
 node e2e/screenshots.mjs  # regenerates the README screenshots in docs/
 node e2e/token.mjs        # 4 API token flows with a routed server
 node e2e/responsive.mjs   # 12 screen sizes
 node e2e/csp-check.mjs    # security headers on the production build
-npm run calibrate:ai      # 5-idea AI review test, 40 OpenAI calls
+npm run calibrate:ai      # 6-idea AI review test, 48 OpenAI calls
 ```
 
-- **Engine tests** cover reproducibility, percentile order, branching (including duration, segment and matched rules), verdict rules, privacy reduction, market inputs, the baseline attached to AI runs, seed ranges and noise labels, the assumptions table, pass rules and grades, the correction factor, backup and restore, CSV escaping, customer stories and findings, the price check and the price survey.
-- **Server tests** cover call caps, the 3-change limit, redaction, missing keys, the token check, rate limits, market evidence (quote checks, stance, restricted sites, relevance, injection, wrapping), website auto-fill (URL checks, empty-field filling, limits), and every Run Guide limit, including reference checks and unmatched numbers. `fetch` is mocked.
-- **The browser test** plays the HomeSwarm loop end to end: brief, price check, pass rule, runs, branch, watchlist, Run Guide, command palette, customer JSON, market evidence, the AI review, publishing, logging an outcome with a price survey, reloading, and the report. It fails on any browser console error, except 429 responses from the app's own rate limiter when the suite is re-run within 10 minutes.
+- **Engine tests** cover reproducibility, percentile order, old saved branches being ignored, verdict rules, privacy reduction, market inputs, the baseline attached to AI runs, seed ranges and noise labels, the assumptions table, pass rules and grades, the correction factor, backup and restore, CSV escaping, customer stories and findings, the price check, the price survey, every pricing model and currency, and the detail answers.
+- **Server tests** cover call caps, the 3-change limit, redaction, missing keys, the token check, rate limits, market evidence (quote checks, stance, restricted sites, relevance, injection, wrapping), website auto-fill (URL checks, empty-field filling, limits), every Run Guide limit, including reference checks and unmatched numbers, the already-counted list sent to the AI review, and AI suggestions (citations required, junk dropped, unmatched numbers, limits). `fetch` is mocked.
+- **The browser test** plays the HomeSwarm loop end to end: brief, price check, pass rule, runs, watchlist, Run Guide, command palette, customer JSON, market evidence, the AI review, publishing, logging an outcome with a price survey, reloading, and the report. A second browser test ([e2e/journey.mjs](<e2e/journey.mjs>)) does the same with a Singapore marketplace priced as a commission in SGD, with every detail answer set, and checks that one Run press makes one AI review request and that the price and currency reach the AI review, the Assumptions tab, the Run Guide, AI suggestions, the outcome's price survey and the report. It also checks that asking for suggestions makes one request and leaves the result unchanged. Both fail on any browser console error, except 429 responses from the app's own rate limiter when the suite is re-run within 10 minutes.
 
 ## Deploying to Vercel
 
@@ -749,11 +875,13 @@ Where a limitation has a planned fix, the link points to its place in the [Roadm
 
 - **The model's values are assumptions.** Base rates, driver effects, market offsets and verdict thresholds are hand-set. The Assumptions tab shows this row by row. Roadmap: [collect real evidence](#then-collect-real-evidence).
 - **The baseline rules are at chance on the 10-case backtest** (3 of 6 calls, AUC 0.38). Use the verdict to choose a test, not to predict success. Roadmap: [grow the backtest and log real outcomes](#then-collect-real-evidence).
-- **The AI review is checked on 5 ideas only**, and the action can still flip on borderline ideas.
+- **The AI review is checked on 6 hand-written ideas only**, and the action can still flip on borderline ideas. It credits concrete answers to a counted risk, such as background checks, but whether a step is concrete enough is the model's judgement.
 - **The P10 to P90 band only shows random variation.** It leaves out uncertainty about the hand-set rates, so it looks more certain than it is. Roadmap: [uncertainty in the assumptions](#next-fix-what-the-current-loop-gets-wrong).
 - **The noise label is a rule of thumb** (seed agreement and a 1-point floor), not a significance test.
 - **The correction moves one rate** (trial to regular use) and needs 5 measured tests of the same idea. Tests are grouped by idea name, so a renamed or changed idea can mix unrelated tests. Roadmap: [stable experiment identity](#next-fix-what-the-current-loop-gets-wrong).
 - **The price survey shows stated prices**, not observed buying.
+- **Prices are judged by one hand-set rule.** Each price becomes a monthly figure per buyer, and each doubling above the reference makes paying less likely. One-time prices are spread over 12 months, and exchange rates are fixed in the app, not looked up. The price check can say which of 7 prices the rule favours, not what a market will pay.
+- **The detail answers are hand-set offsets.** Pain, switching effort, channel, trust kinds and the provider side each move fixed rates by fixed amounts. None is fitted to data, and the backtest predates them.
 - **Region and age band don't change the rule-based numbers**, even when they appear in uploaded customer data. Roadmap: [use or stop accepting them](#next-fix-what-the-current-loop-gets-wrong).
 - **Saved runs live in one browser.** Use Back up runs. The `RunStore` interface is ready for a shared store. Roadmap: [shared storage and accounts](#later-only-once-real-data-supports-it).
 - **Rate limits are per server instance.** Each Vercel instance counts separately. Roadmap: [distributed rate limiting](#later-only-once-real-data-supports-it).

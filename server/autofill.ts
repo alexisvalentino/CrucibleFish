@@ -1,7 +1,6 @@
 import { z } from 'zod'
 import { HttpError, json, readBody, redact, type Deps } from './http'
 import { openaiJson } from './openai'
-import { RESTRICTED_DOMAINS } from './web-safety'
 
 /** Limits for one website auto-fill. One Firecrawl scrape (1 credit) and one small model call. */
 export const AUTOFILL_LIMITS = {
@@ -17,8 +16,6 @@ export const AUTOFILL_LIMITS = {
 } as const
 
 export const AutofillReq = z.object({ url: z.string().trim().min(1).max(300) })
-
-export { RESTRICTED_DOMAINS }
 
 const IPV4 = /^\d{1,3}(\.\d{1,3}){3}$/
 
@@ -37,8 +34,7 @@ export function checkUrl(input: string): URL {
   if (host.startsWith('[') || host.includes(':') || IPV4.test(host)) throw new HttpError(400, 'Use a public domain name, not an IP address.')
   if (!host.includes('.') || host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || host.endsWith('.internal'))
     throw new HttpError(400, 'Use a public website address, not a local or internal one.')
-  if (RESTRICTED_DOMAINS.some((d) => host === d || host.endsWith(`.${d}`)))
-    throw new HttpError(400, `${host} restricts automated access in its terms, so it cannot be read. Use your own product page.`)
+  // Google, YouTube, Reddit and review sites are allowed by the owner's decision (see web-safety.ts).
   return u
 }
 

@@ -20,19 +20,40 @@ export interface GuideAnswer {
   cap: number
 }
 
+/** One AI next action, with the run data it cites. Advice only: it never changes the simulation. */
+export interface Suggestion {
+  action: string
+  why: string
+  kind: 'test' | 'fix' | 'price' | 'reach' | 'evidence'
+  refs: Array<{ kind: 'day' | 'segment' | 'driver' | 'profile'; value: string }>
+  unmatched: string[]
+}
+
 const TOKEN_KEY = 'cruciblefish.apiToken'
 export const getApiToken = () => sessionStorage.getItem(TOKEN_KEY) ?? ''
 export const setApiToken = (t: string) => (t ? sessionStorage.setItem(TOKEN_KEY, t) : sessionStorage.removeItem(TOKEN_KEY))
 
+/** Longest the browser waits for one API call. The server's own provider timeouts are shorter. */
+const CLIENT_TIMEOUT_MS = 120_000
+
 async function call<T>(path: string, body?: unknown): Promise<T> {
   const token = getApiToken()
-  const res = await fetch(path, {
-    method: body === undefined ? 'GET' : 'POST',
-    headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  })
+  let res: Response
+  try {
+    res = await fetch(path, {
+      method: body === undefined ? 'GET' : 'POST',
+      headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: AbortSignal.timeout(CLIENT_TIMEOUT_MS),
+    })
+  } catch (e) {
+    // fetch rejects only for network failures and timeouts; say which, and that nothing was lost.
+    if (e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError')) throw new Error('The server took too long to answer. Your inputs are kept; try again.')
+    throw new Error(navigator.onLine === false ? 'You are offline. Your inputs are kept; reconnect and try again.' : 'Could not reach the server. Your inputs are kept; try again.')
+  }
   const data = (await res.json().catch(() => ({}))) as T & { error?: string }
   if (res.status === 401) throw new Error('This server needs an API access token. Enter it under Advanced.')
+  if (res.status === 429) throw new Error(data.error ?? 'Too many requests. Wait a few minutes and try again.')
   if (!res.ok) throw new Error(data.error ?? `Request failed (${res.status}).`)
   return data
 }
@@ -53,4 +74,5 @@ export const api = {
   autofill: (url: string) => call<AutofillResult>('/api/autofill', { url }),
   guide: (question: string, history: Array<{ q: string; a: string }>, asked: number, context: unknown) =>
     call<GuideAnswer>('/api/guide', { question, history, asked, context }),
+  suggest: (context: unknown) => call<{ suggestions: Suggestion[]; dropped: number }>('/api/suggest', { context }),
 }

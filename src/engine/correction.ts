@@ -9,7 +9,7 @@ const median = (xs: number[]) => {
 
 const runsAt = (config: RunConfig, day: number) => {
   const d = Math.max(1, Math.min(config.days, day))
-  return Array.from({ length: config.seeds }, (_, i) => reachedConversion(simulateOnce({ ...config, shock: undefined }, seedFor(config.baseSeed, i)).counts[d]))
+  return Array.from({ length: config.seeds }, (_, i) => reachedConversion(simulateOnce(config, seedFor(config.baseSeed, i)).counts[d]))
 }
 
 /** Median conversion among reached profiles on `day`, the number Log outcome scores against. */

@@ -59,7 +59,8 @@ await page.route('**/api/evidence', async (r) => {
 
 const p50 = async () => (await page.locator('main').first().innerText()).match(/P50 active\s+([\d.]+%)/)?.[1]
 const idle = () => page.getByText(/Running \d+%/).waitFor({ state: 'detached', timeout: 30_000 }).catch(() => {})
-const spend = () => page.getByLabel('They pay today / month (optional)')
+const spend = () => page.getByLabel('They pay today / month (USD, optional)')
+const openDetail = () => page.locator('details', { has: page.locator('summary', { hasText: 'More detail' }) }).evaluate((d) => { d.open = true })
 const panel = () => page.getByRole('region', { name: 'Market evidence' })
 
 await page.goto(URL_)
@@ -77,22 +78,27 @@ await step('Find market evidence shows quoted facts and changes nothing yet', as
   assert(/“cost \$45 per month on average”/.test(text), 'quote not shown')
   assert(/0 of 3 used/.test(text), 'counter wrong')
   assert(/Background only/.test(text), 'fact without suggestion not labelled')
+  await openDetail()
   assert((await spend().inputValue()) === '', 'input changed before accepting')
   assert((await p50()) === base, 'result changed before accepting')
   return `P50 ${base}, ${evidenceCalls} call`
 })
 
-await step('Use sets the visible input and re-runs', async () => {
+await step('Use sets the visible input; Run updates the result', async () => {
   await page.getByRole('button', { name: 'Use: Set "what they pay today" to $45/month' }).click()
+  assert((await p50()) === base, 'Use started a run')
+  await page.getByRole('button', { name: /^Run$/ }).click()
   await idle()
+  await openDetail()
   assert((await spend().inputValue()) === '45', `spend is ${await spend().inputValue()}`)
   assert(/1 of 3 used/.test(await panel().innerText()), 'counter not updated')
-  assert(/Price is compared with \$45\/month, what they pay today/.test(await page.locator('form').first().innerText()), 'price reference not updated')
+  assert(/compared with \$45\/month \(what they pay today\)/.test(await page.getByTestId('price-summary').innerText()), 'price reference not updated')
   return `P50 ${base} -> ${await p50()}`
 })
 
 await step('Driver suggestion moves the slider value', async () => {
   await page.getByRole('button', { name: 'Use: Raise Competitor Pressure to 1.4×' }).click()
+  await page.getByRole('button', { name: /^Run$/ }).click()
   await idle()
   assert(/2 of 3 used/.test(await panel().innerText()), 'counter not updated')
   return `P50 now ${await p50()}`
@@ -102,7 +108,9 @@ await step('Undo restores the founder values and the original result', async () 
   await page.getByRole('button', { name: 'Undo: Raise Competitor Pressure to 1.4×' }).click()
   await idle()
   await page.getByRole('button', { name: 'Undo: Set "what they pay today" to $45/month' }).click()
+  await page.getByRole('button', { name: /^Run$/ }).click()
   await idle()
+  await openDetail()
   assert((await spend().inputValue()) === '', 'spend not restored')
   assert((await p50()) === base, `P50 ${await p50()} != ${base}`)
   assert(/0 of 3 used/.test(await panel().innerText()), 'counter not reset')
@@ -111,12 +119,14 @@ await step('Undo restores the founder values and the original result', async () 
 await step('Ignore marks a fact without changing inputs', async () => {
   await page.getByRole('button', { name: 'Ignore' }).first().click()
   assert(/Ignored/.test(await panel().innerText()), 'not marked ignored')
+  await openDetail()
   assert((await spend().inputValue()) === '', 'input changed')
   await page.getByRole('button', { name: 'Undo ignore' }).click()
 })
 
 await step('Published run keeps the evidence and the report lists the change', async () => {
   await page.getByRole('button', { name: 'Use: Set "what they pay today" to $45/month' }).click()
+  await page.getByRole('button', { name: /^Run$/ }).click()
   await idle()
   await page.getByRole('button', { name: 'Publish / Log outcome' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).locator('visible=true').last().click()

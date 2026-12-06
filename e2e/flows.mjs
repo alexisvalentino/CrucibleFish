@@ -62,9 +62,9 @@ if (!LIVE) await page.route('**/api/status', (r) => r.fulfill({ json: { ai: fals
 const readout = () => page.locator('main').first().innerText()
 const actionText = async () => (await page.getByText(/^ACTION: /).first().innerText()).replace('ACTION: ', '')
 const p50Text = async () => (await readout()).match(/P50 active\s+([\d.]+%)/)?.[1]
-const waitIdle = () => page.getByRole('button', { name: /^Run Simulation$/ }).waitFor({ state: 'visible', timeout: 30_000 })
+const waitIdle = () => page.getByRole('button', { name: /^Run$/ }).waitFor({ state: 'visible', timeout: 30_000 })
 const runSim = async () => {
-  await page.getByRole('button', { name: /^Run Simulation$/ }).click()
+  await page.getByRole('button', { name: /^Run$/ }).click()
   await page.getByText(/Running \d+%/).waitFor({ state: 'detached', timeout: 30_000 }).catch(() => {})
   await waitIdle()
 }
@@ -93,22 +93,23 @@ await step('Enter the marketplace idea and region', async () => {
     await f.fill(v)
     assert((await f.inputValue()) === v, `${id} did not keep its value`)
   }
-  assert(await page.getByText('Starts in San Francisco, California, USA.').isVisible(), 'region hint did not update')
+  assert((await page.locator('#region').inputValue()) === 'San Francisco, California, USA', 'region did not stick')
 })
 
 await step('Set market inputs: consumer, weekly, $199/month, pays $300 today, trust risk', async () => {
   await page.getByRole('radiogroup', { name: 'Who pays' }).getByRole('radio', { name: 'Consumer' }).click()
   await page.getByRole('radiogroup', { name: 'How often the problem comes up' }).getByRole('radio', { name: 'Weekly' }).click()
-  const price = page.getByLabel('Your price / month (USD)')
+  const price = page.getByLabel('Price (USD)', { exact: true })
   await price.fill('199')
   await price.blur()
-  const spend = page.getByLabel('They pay today / month (optional)')
+  await page.locator('details', { has: page.locator('summary', { hasText: 'More detail' }) }).evaluate((d) => { d.open = true })
+  const spend = page.getByLabel('They pay today / month (USD, optional)')
   await spend.fill('300')
   await spend.blur()
-  const trust = page.getByRole('checkbox', { name: /Handles money/ })
+  const trust = page.getByRole('checkbox', { name: 'Home access' })
   if (!(await trust.isChecked())) await trust.check()
   assert((await price.inputValue()) === '199', 'price did not stick')
-  assert(await page.getByText('Price is compared with $300/month, what they pay today.').isVisible(), 'current spend not used as reference')
+  assert(/compared with \$300\/month \(what they pay today\)/.test(await page.getByTestId('price-summary').innerText()), 'current spend not used as reference')
 })
 
 let chosenPrice
@@ -118,20 +119,20 @@ await step('Price check: compare 7 prices and use the best one', async () => {
   await table.waitFor({ timeout: 10_000 })
   const rows = await table.locator('tbody tr').count()
   assert(rows >= 7, `expected 7+ prices, got ${rows}`)
-  const best = await page.getByText(/Highest simulated revenue at/).innerText()
-  chosenPrice = best.match(/\$(\d+)\/month/)?.[1]
+  const best = await page.getByText(/^Highest simulated revenue:/).innerText()
+  chosenPrice = best.match(/\$([\d.]+)/)?.[1]
   assert(chosenPrice, 'no best price shown')
   await page.screenshot({ path: `${OUT}/05-price-check.png` })
   if (chosenPrice !== '199') {
     await table
       .locator('tbody tr')
       .filter({ has: page.locator('td:first-child', { hasText: new RegExp(`^${chosenPrice}$`) }) })
-      .getByRole('button', { name: 'Use' })
+      .getByRole('button', { name: /^Set my price to/ })
       .click()
   }
-  assert((await page.getByLabel('Your price / month (USD)').inputValue()) === chosenPrice, 'best price not applied')
+  assert((await page.getByLabel('Price (USD)', { exact: true }).inputValue()) === chosenPrice, 'best price not applied')
   const summary = await table.locator('tbody tr').allInnerTexts()
-  return `best $${chosenPrice}/mo · ` + summary.map((r) => r.replace(/\s+/g, ' ').replace(/ Use$| yours/, '').trim()).join(' | ')
+  return `best $${chosenPrice}/mo · ` + summary.map((r) => r.replace(/\s+/g, ' ').replace(/ Set price$| yours/, '').trim()).join(' | ')
 })
 
 let baseP50
@@ -154,7 +155,7 @@ await step('Renaming the idea does not change the result', async () => {
 })
 
 await step('Market inputs change the result (a 5× price lowers it)', async () => {
-  const price = page.getByLabel('Your price / month (USD)')
+  const price = page.getByLabel('Price (USD)', { exact: true })
   const high = String(Number(chosenPrice) * 5)
   await price.fill(high)
   await price.blur()
@@ -169,8 +170,9 @@ await step('Market inputs change the result (a 5× price lowers it)', async () =
 
 await step('Empty region falls back to Global', async () => {
   await page.locator('#region').fill('')
-  assert(await page.getByText('Leave empty to treat the idea as global.').isVisible(), 'no global hint')
+  const ph = await page.locator('#region').getAttribute('placeholder')
   await page.locator('#region').fill(IDEA.region)
+  assert(ph === 'Global', 'no Global placeholder')
 })
 
 await step('Sensitivity slider re-runs locally', async () => {
@@ -216,17 +218,6 @@ await step('Command palette opens with Ctrl+K and runs a command', async () => {
   assert(n >= 9, `only ${n} assumption tags`)
   await page.getByRole('tab', { name: 'Idea & Data' }).click()
   return `assumptions tab shows ${n} hand-set numbers`
-})
-await step('Branch from day 12 with a shock', async () => {
-  await page.getByRole('button', { name: 'Create branch' }).first().click()
-  const dlg = page.getByRole('dialog')
-  await dlg.waitFor()
-  await dlg.getByRole('button', { name: /Competitor/ }).click()
-  await dlg.getByRole('button', { name: 'Apply branch' }).click()
-  await dlg.waitFor({ state: 'detached' })
-  await waitIdle()
-  await page.getByText(/Branch D\d+/).first().waitFor({ timeout: 10_000 })
-  return 'branch line shown'
 })
 
 await step('Watchlist shows segment ranges', async () => {
@@ -331,8 +322,8 @@ if (LIVE) {
 
   await step('AI-Assisted run (OpenAI, live, 4 calls)', async () => {
     await page.getByRole('radiogroup', { name: 'Run mode' }).getByRole('radio', { name: /AI-Assisted/ }).click()
-    await page.getByRole('button', { name: /AI review & run/ }).click()
-    await page.getByText(/AI review applied \(\d+ calls\)/).waitFor({ timeout: 90_000 })
+    await page.getByRole('button', { name: 'Run', exact: true }).click()
+    await page.getByText(/Uses the AI review you already have \(\d+ calls\)/).waitFor({ timeout: 90_000 })
     await waitIdle().catch(() => {})
     await page.getByText(/^ACTION: /).first().waitFor()
     const base = (await readout()).match(/Baseline\s+([\d.]+%)\s*\(AI ([+−-][\d.]+ pts)\)/)

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { AI_CALL_CAP, GUIDE_LIMITS, MAX_ADJUSTED_TRANSITIONS, RATE_LIMITS, aiAssist, evidence, limitAdjust, guide, resetRateLimits, status } from './handlers'
+import { AI_CALL_CAP, GUIDE_LIMITS, MAX_ADJUSTED_TRANSITIONS, RATE_LIMITS, SUGGEST_LIMITS, aiAssist, alreadyCounted, checkSuggestions, evidence, limitAdjust, guide, resetRateLimits, status, suggest } from './handlers'
 import { handle, redact, safeEqual, type Deps } from './http'
+import { DEFAULT_MODELS, REASONING_TOKEN_ALLOWANCE, isReasoningModel, modelFor } from './openai'
 
 const brief = {
   ideaName: 'FixFinder',
@@ -62,6 +63,97 @@ describe('api handlers', () => {
     const noKey = await handle((r) => aiAssist(r, d))(post('/api/ai-assist', { brief, depth: 10 }))
     expect(noKey.status).toBe(400)
     expect((await noKey.json()).error).toMatch(/OPENAI_API_KEY/)
+  })
+
+  it('ai-assist tells the model which market answers the rules already count', async () => {
+    const market = {
+      buyer: 'consumer', pricePerMonth: 240, frequency: 'weekly', trustRisk: true, currency: 'SGD', pain: 'high', switching: 'some', channel: 'community',
+      trustKinds: ['children', 'money'], supply: { needed: 30, atStart: 8, readiness: 'some' },
+      pricing: { model: 'commission', amount: 0, takeRate: 20, orderValue: 80, perMonth: 4, feePaidBy: 'provider' },
+    }
+    const d = deps({ OPENAI_API_KEY: 'k' }, () => openaiReply({ adjust: {}, rationale: 'r' }))
+    await handle((r) => aiAssist(r, d))(post('/api/ai-assist', { brief: { ...brief, market }, depth: 10, maxCalls: 1 }))
+    const user = JSON.parse(JSON.parse(d.calls[0].body).messages.at(-1).content)
+    const counted = user.ALREADY_COUNTED.join(' | ')
+    for (const s of [/painful the problem is: Urgent/, /children/i, /Communities/, /8 of 30 providers/, /20% of each/]) expect(counted).toMatch(s)
+    expect(alreadyCounted(undefined)).toEqual([])
+    // A plain old market (no detail answers) lists only the basics.
+    expect(alreadyCounted({ buyer: 'smb', pricePerMonth: 40, frequency: 'weekly', trustRisk: false } as never)).toHaveLength(3)
+  })
+
+  describe('model tiers', () => {
+    it('uses the strong model for the AI review and suggestions, the fast one for Run Guide, and lets env override both', async () => {
+      const model = async (env: Record<string, string>, call: (d: Deps) => Promise<Response>) => {
+        const d = deps({ OPENAI_API_KEY: 'k', ...env }, () => openaiReply({ adjust: {}, rationale: 'r', answer: 'x', inScope: true, suggestions: [] }))
+        await call(d)
+        return JSON.parse(d.calls[0].body)
+      }
+      const review = (d: Deps) => handle((r) => aiAssist(r, d))(post('/api/ai-assist', { brief, depth: 10, maxCalls: 1 }))
+      const ask = (d: Deps) => handle((r) => guide(r, d))(post('/api/guide', { question: 'Why?', asked: 0, context: {} }))
+      expect((await model({}, review)).model).toBe('gpt-6-luna')
+      const g = await model({}, ask)
+      expect(g.model).toBe('gpt-4.1-mini')
+      expect(g.temperature).toBe(0.2)
+      expect(g.max_tokens).toBe(GUIDE_LIMITS.maxOutputTokens)
+      expect((await model({ OPENAI_STRONG_MODEL: 'gpt-4.1' }, review)).model).toBe('gpt-4.1')
+      expect((await model({ OPENAI_MODEL: 'gpt-5.4-mini' }, ask)).max_completion_tokens).toBe(GUIDE_LIMITS.maxOutputTokens + REASONING_TOKEN_ALLOWANCE)
+      expect(modelFor({ env: { OPENAI_STRONG_MODEL: '  ' } } as never, 'strong')).toBe(DEFAULT_MODELS.strong)
+      for (const [m, r] of [['gpt-6-luna', true], ['gpt-5.4-mini', true], ['o3', true], ['gpt-4.1-mini', false], ['gpt-4o', false]] as const) expect(isReasoningModel(m)).toBe(r)
+    })
+  })
+
+  describe('ai suggestions', () => {
+    const context = {
+      daily: [{ day: 0 }, { day: 12 }, { day: 30 }],
+      segments: [{ segment: 'Budget' }, { segment: 'Power User' }],
+      drivers: [{ driver: 'Trust Gap', contributionPts: -4.2 }],
+      result: { day30ActivePct: { p50: 14 } },
+    }
+    const ask = (d: Deps, headers: Record<string, string> = {}) => handle((r) => suggest(r, d))(post('/api/suggest', { context }, headers))
+
+    it('keeps only suggestions that cite this run, and flags numbers the run does not have', async () => {
+      const d = deps({ OPENAI_API_KEY: 'k' }, () =>
+        openaiReply({
+          suggestions: [
+            { action: 'Add tutor reviews to the booking page', why: 'Trust Gap costs -4.2 pts.', kind: 'fix', refs: [{ kind: 'driver', value: 'Trust Gap' }] },
+            { action: 'Post in 3 parent groups', why: 'Could reach 5000 parents.', kind: 'reach', refs: [{ kind: 'segment', value: 'Budget' }] },
+            { action: 'Go viral on TikTok', why: 'Everyone loves it.', kind: 'reach', refs: [{ kind: 'segment', value: 'Teens' }] },
+            { action: 'Raise the price', why: 'x', kind: 'nonsense', refs: [{ kind: 'day', value: '12' }] },
+          ],
+        }),
+      )
+      const res = await ask(d)
+      const out = await res.json()
+      expect(res.status).toBe(200)
+      expect(d.calls).toHaveLength(1)
+      expect(out.suggestions.map((x: { action: string }) => x.action)).toEqual(['Add tutor reviews to the booking page', 'Post in 3 parent groups', 'Raise the price'])
+      expect(out.dropped).toBe(1) // the one citing a segment the run doesn't have
+      expect(out.suggestions[0].unmatched).toEqual([])
+      expect(out.suggestions[1].unmatched).toEqual(['5000'])
+      expect(out.suggestions[2].kind).toBe('test') // unknown kinds fall back
+      const sent = JSON.parse(d.calls[0].body)
+      expect(sent.model).toBe(DEFAULT_MODELS.strong)
+      // Reasoning models need room for hidden reasoning on top of the answer, and reject temperature.
+      expect(sent.max_completion_tokens).toBe(SUGGEST_LIMITS.maxOutputTokens + REASONING_TOKEN_ALLOWANCE)
+      expect(sent.reasoning_effort).toBe('low')
+      expect(sent.temperature).toBeUndefined()
+      expect(sent.max_tokens).toBeUndefined()
+    })
+
+    it('needs a key, rejects oversized context and is rate limited per address', async () => {
+      expect((await ask(deps({}, () => new Response()))).status).toBe(400)
+      const big = deps({ OPENAI_API_KEY: 'k' }, () => openaiReply({ suggestions: [] }))
+      const tooBig = await handle((r) => suggest(r, big))(post('/api/suggest', { context: { blob: 'x'.repeat(GUIDE_LIMITS.contextChars) } }))
+      expect(tooBig.status).toBe(413)
+      const ip = { 'x-forwarded-for': '203.0.113.20' }
+      for (let i = 0; i < RATE_LIMITS.suggest; i++) expect((await ask(big, ip)).status).toBe(200)
+      expect((await ask(big, ip)).status).toBe(429)
+    })
+
+    it('drops everything when the model returns junk', () => {
+      expect(checkSuggestions('nope', context, '').kept).toEqual([])
+      expect(checkSuggestions([{ action: '', refs: [{ kind: 'driver', value: 'Trust Gap' }] }], context, '').kept).toEqual([])
+    })
   })
 
   describe('run guide', () => {
@@ -154,6 +246,38 @@ describe('api handlers', () => {
     await expect(evidence(post('/api/evidence', { brief: good }), d)).rejects.toThrow(/No API key/)
     const bad = { ...brief, market: { buyer: 'aliens', pricePerMonth: -1, frequency: 'weekly', trustRisk: false } }
     await expect(evidence(post('/api/evidence', { brief: bad }), d)).rejects.toThrow(/Invalid request/)
+  })
+
+  it('rejects blank required fields but accepts empty optional ones', async () => {
+    const d = deps({}, () => new Response())
+    for (const k of ['ideaName', 'targetUsers', 'coreOffer', 'currentWorkaround']) {
+      const res = await handle((r) => evidence(r, d))(post('/api/evidence', { brief: { ...brief, [k]: '   ' } }))
+      expect(res.status).toBe(400)
+      expect((await res.json()).error).toMatch(new RegExp(`${k} is required`))
+    }
+    // Optional fields may be empty or missing; the request then fails only on the missing key.
+    const optional = { ...brief, region: '', proposedChange: '', notes: '', websiteUrl: '' }
+    await expect(evidence(post('/api/evidence', { brief: optional }), d)).rejects.toThrow(/No API key/)
+  })
+
+  it('accepts every pricing model and the new market inputs, and rejects out-of-range values', async () => {
+    const d = deps({}, () => new Response())
+    const market = {
+      buyer: 'consumer', pricePerMonth: 12, frequency: 'monthly', trustRisk: true, currency: 'SGD', pain: 'high', switching: 'hard', channel: 'community',
+      trustKinds: ['home', 'money'], supply: { needed: 20, atStart: 5, readiness: 'some' },
+      pricing: { model: 'commission', amount: 0, takeRate: 15, orderValue: 80, perMonth: 1, feePaidBy: 'provider' },
+    }
+    await expect(evidence(post('/api/evidence', { brief: { ...brief, market } }), d)).rejects.toThrow(/No API key/)
+    for (const bad of [
+      { ...market, pricing: { ...market.pricing, takeRate: 150 } },
+      { ...market, pricing: { ...market.pricing, model: 'barter' } },
+      { ...market, currency: 'XYZ' },
+      { ...market, trustKinds: ['aliens'] },
+      { ...market, supply: { needed: 0, atStart: 0, readiness: 'some' } },
+      { ...market, pain: 'extreme' },
+    ]) {
+      await expect(evidence(post('/api/evidence', { brief: { ...brief, market: bad } }), d)).rejects.toThrow(/Invalid request/)
+    }
   })
 
   it('ignores a key sent by the client and uses only the server key', async () => {

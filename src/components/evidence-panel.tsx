@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Check, Loader2, RotateCcw, Search, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { alreadySet, describeSuggestion } from '@/engine/evidence'
+import { alreadySet, describeSuggestionFor } from '@/engine/evidence'
 import { DEFAULT_MARKET } from '@/engine/market'
 import type { EvidenceFact } from '@/engine/types'
 import type { Workbench } from '@/hooks/use-workbench'
@@ -28,7 +28,7 @@ export function EvidencePanel({ wb }: { wb: Workbench }) {
   const accepted = ev?.facts.filter((f) => f.status === 'accepted').length ?? 0
   const fl = ev?.filtered
   const leftOut = fl
-    ? [fl.offTopic && `${fl.offTopic} off-topic`, fl.restricted && `${fl.restricted} from restricted sites`, fl.injection && `${fl.injection} with instructions aimed at the AI`].filter(Boolean).join(', ')
+    ? [fl.offTopic && `${fl.offTopic} off-topic or shop pages`, fl.injection && `${fl.injection} with instructions aimed at the AI`].filter(Boolean).join(', ')
     : ''
 
   return (
@@ -45,7 +45,7 @@ export function EvidencePanel({ wb }: { wb: Workbench }) {
         )}
       </div>
       <p className="text-[11px] leading-snug text-tv-ink-3">
-        Searches the web for what people pay, what they complain about and recent demand, including facts against the idea. Each fact quotes its source. A fact changes your inputs only when you click Use. Google, YouTube, Reddit and review sites are left out.
+        Searches the whole web, including Google, YouTube, Reddit and review sites; some of these sites' terms limit automated access. Shop listings and off-topic pages are left out. Each fact quotes its source, including facts against the idea. Use changes one input; press Run when you're done.
       </p>
 
       {ev && ev.facts.length === 0 && (
@@ -83,7 +83,7 @@ export function EvidencePanel({ wb }: { wb: Workbench }) {
                   <div className="mt-1.5 grid gap-1">
                     <p className="text-tv-ink">
                       <span className="text-tv-ink-3">Suggests: </span>
-                      {describeSuggestion(f.suggestion)}
+                      {describeSuggestionFor(f.suggestion, inputs)}
                       {f.suggestion.note && <span className="text-tv-ink-3"> · {f.suggestion.note}</span>}
                     </p>
                     <div className="flex gap-1.5">
@@ -95,8 +95,8 @@ export function EvidencePanel({ wb }: { wb: Workbench }) {
                             disabled={s.running || noop}
                             onClick={() => wb.decideFact(f.id, 'accept')}
                             className="h-6 bg-tv-blue px-2 text-[11px] hover:bg-tv-blue-hover"
-                            aria-label={`Use: ${describeSuggestion(f.suggestion)}`}
-                            title={noop ? 'Your input already has this value' : 'Change the input and re-run'}
+                            aria-label={`Use: ${describeSuggestionFor(f.suggestion, inputs)}`}
+                            title={noop ? 'Your input already has this value' : 'Changes the input. Press Run to update the charts.'}
                           >
                             <Check /> {noop ? 'Already set' : 'Use'}
                           </Button>
@@ -117,7 +117,7 @@ export function EvidencePanel({ wb }: { wb: Workbench }) {
                             disabled={s.running}
                             onClick={() => wb.decideFact(f.id, 'reset')}
                             className="h-6 px-2 text-[11px] text-tv-ink-2"
-                            aria-label={f.status === 'accepted' ? `Undo: ${describeSuggestion(f.suggestion)}` : 'Undo ignore'}
+                            aria-label={f.status === 'accepted' ? `Undo: ${describeSuggestionFor(f.suggestion, inputs)}` : 'Undo ignore'}
                           >
                             <RotateCcw /> Undo
                           </Button>
@@ -134,8 +134,8 @@ export function EvidencePanel({ wb }: { wb: Workbench }) {
         </ol>
       )}
 
-      <label className="mt-2 flex items-start gap-1.5 text-[11px] text-tv-ink-2">
-        <input type="checkbox" checked={readPages} onChange={(e) => setReadPages(e.target.checked)} className="mt-px size-3.5 accent-[var(--color-tv-blue)]" />
+      <label className="mt-2 flex min-h-6 cursor-pointer items-start gap-1.5 py-0.5 text-[11px] text-tv-ink-2">
+        <input type="checkbox" checked={readPages} onChange={(e) => setReadPages(e.target.checked)} className="mt-px size-4 shrink-0 accent-[var(--color-tv-blue)]" />
         <span>
           Read full pages <span className="text-tv-ink-3">(finds more facts; about 12 Firecrawl credits instead of 6)</span>
         </span>

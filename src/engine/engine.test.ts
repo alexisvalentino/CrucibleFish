@@ -57,13 +57,12 @@ describe('simulation engine', () => {
     expect(runEnsemble(cfg({ sensitivity: s })).final.p50).toBeLessThan(base)
   })
 
-  it('a negative shock branch diverges only after the fork day', () => {
-    const r = runEnsemble(
-      cfg({ shock: { id: 'cac', label: 'CAC +50%', fromDay: 12, adjust: { aware: -1.5, try: -1 } } }),
-    )
-    for (const p of r.series.filter((p) => p.day < 12)) expect(p.branchP50).toBe(p.p50)
-    expect(r.branch!.delta).toBeLessThan(0)
-    expect(r.markers.some((m) => m.kind === 'S' && m.day === 12)).toBe(true)
+  it('ignores a branch saved by an older version, so the run is the plain result', () => {
+    // Create branch was removed. Old saved configs may still carry a `shock`; it must change nothing.
+    const old = { ...cfg({}), shock: { id: 'cac', label: 'CAC +50%', fromDay: 12, adjust: { aware: -1.5, try: -1 } } } as RunConfig
+    const r = runEnsemble(old)
+    expect(r.final).toEqual(runEnsemble(cfg({})).final)
+    expect(r.markers.every((m) => m.kind !== 'S')).toBe(true)
   })
 
   it('rejects configs outside server caps', () => {

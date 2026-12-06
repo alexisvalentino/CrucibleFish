@@ -45,7 +45,7 @@ async function open(viewport, opts = {}) {
   await page.waitForTimeout(800)
   return page
 }
-const run = (page) => page.getByRole('button', { name: /^Run Simulation$/ })
+const run = (page) => page.getByRole('button', { name: /^Run$/ })
 async function runSim(page) {
   await run(page).click()
   await page.getByText(/Running \d+%/).waitFor({ state: 'detached', timeout: 30_000 }).catch(() => {})
@@ -57,13 +57,14 @@ async function setup(page) {
   for (const [id, v] of Object.entries(IDEA)) await page.locator(`#${id}`).fill(v)
   await page.getByRole('radiogroup', { name: 'Who pays' }).getByRole('radio', { name: 'Consumer' }).click()
   await page.getByRole('radiogroup', { name: 'How often the problem comes up' }).getByRole('radio', { name: 'Weekly' }).click()
-  const price = page.getByLabel('Your price / month (USD)')
+  const price = page.getByLabel('Price (USD)', { exact: true })
   await price.fill('300')
   await price.blur()
-  const spend = page.getByLabel('They pay today / month (optional)')
+  await page.locator('details', { has: page.locator('summary', { hasText: 'More detail' }) }).evaluate((d) => { d.open = true })
+  const spend = page.getByLabel('They pay today / month (USD, optional)')
   await spend.fill('300')
   await spend.blur()
-  const trust = page.getByRole('checkbox', { name: /Handles money/ })
+  const trust = page.getByRole('checkbox', { name: 'Home access' })
   if (!(await trust.isChecked())) await trust.check()
   await runSim(page)
 }
@@ -103,15 +104,9 @@ await page.getByRole('button', { name: /^Use: Raise Workaround Gap/ }).click()
 await scrollPanelTo(page, ev)
 await shot(page, 'market-evidence', { clip: await ev.boundingBox().then((b) => ({ x: b.x - 8, y: b.y - 8, width: b.width + 16, height: b.height + 16 })) })
 
-// Plan, with a competitor-price branch from day 12. Undo the fact first so the numbers match the README example.
+// Plan. Undo the fact first so the numbers match the README example.
 await ev.getByRole('button', { name: /Undo/ }).first().click()
 await runSim(page)
-await page.getByRole('button', { name: 'Create branch' }).first().click()
-const dlg = page.getByRole('dialog')
-await dlg.waitFor()
-await dlg.getByRole('button', { name: /Competitor/ }).click()
-await dlg.getByRole('button', { name: 'Apply branch' }).click()
-await dlg.waitFor({ state: 'detached' })
 await page.waitForTimeout(800)
 await page.getByRole('tab', { name: 'Run Guide' }).click()
 await scrollPanelTo(page, page.getByText(/^Your next step/).first())
@@ -121,6 +116,27 @@ await shot(page, 'plan')
 await page.getByRole('button', { name: 'Export PDF' }).click()
 await page.getByText(/Decision report/).first().waitFor()
 await shot(page, 'report')
+
+// Charts-only layout, chosen from the layout switch in the top bar. Switched back afterwards.
+await page.getByRole('button', { name: 'Workbench' }).click().catch(() => {})
+await page.getByText(/^ACTION: /).first().waitFor()
+await page.getByRole('radio', { name: 'Charts only' }).click()
+await shot(page, 'layout-charts')
+await page.getByRole('radio', { name: 'Charts and panel' }).click()
+
+// Pricing models: a Singapore marketplace charging a commission in SGD. Captured as the Market inputs box alone.
+const pricing = await open({ width: 1440, height: 1000 })
+await pricing.getByLabel('How you charge').selectOption('commission')
+await pricing.getByLabel('Currency').selectOption('SGD')
+for (const [label, v] of [['Fee %', '15'], ['Order value (SGD)', '80'], ['Orders / month', '2']]) {
+  await pricing.getByLabel(label, { exact: true }).fill(v)
+  await pricing.getByLabel(label, { exact: true }).blur()
+}
+await pricing.getByRole('button', { name: 'Check 7 prices' }).click()
+await pricing.getByRole('table', { name: 'Price check' }).waitFor()
+const box = pricing.locator('section', { has: pricing.getByText('Market inputs', { exact: true }) }).first()
+await scrollPanelTo(pricing, box)
+await shot(pricing, 'pricing-models', { clip: await box.boundingBox().then((b) => ({ x: b.x - 8, y: Math.max(0, b.y - 8), width: b.width + 16, height: Math.min(b.height + 16, 1000 - Math.max(0, b.y - 8)) })) })
 
 // Phone
 const phone = await open({ width: 393, height: 852 }, { hasTouch: true, isMobile: true })

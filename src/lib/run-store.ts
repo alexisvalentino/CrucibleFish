@@ -77,7 +77,7 @@ const Outcome = z.object({
   brier: finite,
   logLoss: finite,
   covered: z.boolean(),
-  priceSurvey: z.object({ responses: z.number().int().min(1).max(100_000), lower: finite, upper: finite }).optional(),
+  priceSurvey: z.object({ responses: z.number().int().min(1).max(100_000), lower: finite, upper: finite, currency: z.string().regex(/^[A-Z]{3}$/).optional() }).optional(),
 })
 
 /** Checked shape of a saved run. Only fields the app reads are checked; others pass through. */

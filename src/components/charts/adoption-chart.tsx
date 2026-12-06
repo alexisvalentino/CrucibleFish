@@ -26,57 +26,43 @@ const C = {
   border: '#E0E3EB',
 }
 
-type Row = { day: number; p50: number; band: [number, number]; branch?: number }
-
-export type ChartTool = 'crosshair' | 'fork'
+type Row = { day: number; p50: number; band: [number, number] }
 
 export function AdoptionChart({
   result,
   window,
   showBands,
-  showBranch,
-  tool = 'crosshair',
   zoom,
   onZoom,
-  onForkDay,
 }: {
   result: EnsembleResult
   window: number
   showBands: boolean
-  showBranch: boolean
-  tool?: ChartTool
   zoom?: [number, number]
   onZoom?: (z: [number, number]) => void
-  onForkDay?: (day: number) => void
 }) {
   const [lo, hi] = zoom ?? [0, window]
-  const fromDay = result.branch?.fromDay
   const data: Row[] = useMemo(
     () =>
       result.series
         .filter((p) => p.day >= lo && p.day <= Math.min(hi, window))
-        // The branch only differs from the fork day on, so start its line there.
-        .map((p) => ({ day: p.day, p50: p.p50, band: [p.p10, p.p90], branch: fromDay !== undefined && p.day >= fromDay ? p.branchP50 : undefined })),
-    [result, window, lo, hi, fromDay],
+        .map((p) => ({ day: p.day, p50: p.p50, band: [p.p10, p.p90] })),
+    [result, window, lo, hi],
   )
   const last = data[data.length - 1]
   // Fit the visible data (7D, 14D and zoomed views would otherwise sit flat at the bottom).
-  const peak = Math.max(0, ...data.map((d) => Math.max(d.band[1], (showBranch && d.branch) || 0)))
+  const peak = Math.max(0, ...data.map((d) => d.band[1]))
   const yStep = peak <= 0.04 ? 0.01 : peak <= 0.09 ? 0.02 : peak <= 0.3 ? 0.05 : 0.1
   const yMax = Math.max(yStep * 2, Math.ceil((peak * 1.15) / yStep) * yStep)
   // Leave out axis labels the end-value tags would cover.
   const near = (v: number, at?: number) => at !== undefined && Math.abs(v - at) < yMax * 0.05
   const yTicks = Array.from({ length: Math.round(yMax / yStep) + 1 }, (_, i) => Math.round(i * yStep * 1000) / 1000).filter(
-    (v) => !near(v, last?.p50) && !(showBranch && near(v, last?.branch)),
+    (v) => !near(v, last?.p50),
   )
-  // Two tags with nearly the same value would stack exactly; nudge the branch tag.
-  const branchNudge = last?.branch !== undefined && last && Math.abs(last.branch - last.p50) < yMax * 0.07 ? (last.branch >= last.p50 ? -19 : 19) : 0
   const markers = result.markers.filter((m) => m.day >= lo && m.day <= Math.min(hi, window))
-  const hasBranch = showBranch && result.branch
 
-  // Interaction state: drag-to-zoom (crosshair) and click-to-branch (fork).
+  // Drag across days to zoom.
   const [drag, setDrag] = useState<{ a: number; b: number }>()
-  const [hoverDay, setHoverDay] = useState<number>()
   const dayOf = (st: { activeTooltipIndex?: number | string | null; activeLabel?: number | string } | null | undefined) => {
     const i = st?.activeTooltipIndex
     if (i !== undefined && i !== null && data[Number(i)]) return data[Number(i)].day
@@ -85,28 +71,9 @@ export function AdoptionChart({
     return Number.isFinite(l) ? l : undefined
   }
 
-  const cursorCls = tool === 'crosshair' ? 'cursor-crosshair' : 'cursor-copy'
-  const lastDay = Math.min(hi, window)
-  // Touch: a tap has no hover first, so recharts may not know the day yet. Map the tap's x
-  // onto the plot area (the grid) instead, so one tap picks the fork day.
-  const onTouchFork = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (tool !== 'fork' || e.pointerType === 'mouse') return
-    const grid = e.currentTarget.querySelector('.recharts-cartesian-grid')?.getBoundingClientRect()
-    if (!grid || !grid.width) return
-    const d = Math.round(lo + ((e.clientX - grid.left) / grid.width) * (lastDay - lo))
-    if (d >= 1 && d <= 29) onForkDay?.(d)
-  }
 
   return (
-    <div className={`relative h-full touch-pan-y ${cursorCls}`} onPointerUp={onTouchFork}>
-      {tool === 'fork' && hoverDay !== undefined && (hoverDay < 1 || hoverDay > 29) && (
-        <div className="num pointer-events-none absolute right-16 top-1 z-10 rounded-sm bg-tv-ink-2 px-2 py-1 text-[11px] font-semibold text-white">Pick a day from D01 to D29</div>
-      )}
-      {tool === 'fork' && hoverDay !== undefined && hoverDay >= 1 && hoverDay <= 29 && (
-        <div className="num pointer-events-none absolute right-16 top-1 z-10 rounded-sm bg-tv-blue px-2 py-1 text-[11px] font-semibold text-white">
-          Click to fork from D{String(hoverDay).padStart(2, '0')}
-        </div>
-      )}
+    <div className="relative h-full cursor-crosshair touch-pan-y">
     <ResponsiveContainer width="100%" height="100%">
       <ComposedChart
         data={data}
@@ -114,27 +81,18 @@ export function AdoptionChart({
         onMouseDown={(st) => {
           const d = dayOf(st)
           if (d === undefined) return
-          if (tool === 'crosshair') setDrag({ a: d, b: d })
+          setDrag({ a: d, b: d })
         }}
         onMouseMove={(st) => {
           const d = dayOf(st)
-          setHoverDay(d)
           if (d !== undefined && drag) setDrag({ ...drag, b: d })
         }}
         onMouseLeave={() => {
-          setHoverDay(undefined)
           setDrag(undefined)
         }}
         onMouseUp={() => {
           if (drag && Math.abs(drag.b - drag.a) >= 2) onZoom?.([Math.min(drag.a, drag.b), Math.max(drag.a, drag.b)])
           setDrag(undefined)
-        }}
-        onClick={(st, e) => {
-          // Touch taps are handled once by the wrapper's pointer handler.
-          if ((e as unknown as { nativeEvent?: PointerEvent })?.nativeEvent?.pointerType === 'touch') return
-          const d = dayOf(st)
-          if (d === undefined) return
-          if (tool === 'fork' && d >= 1 && d <= 29) onForkDay?.(d)
         }}
       >
         <defs>
@@ -183,17 +141,6 @@ export function AdoptionChart({
             activeDot={false}
           />
         )}
-        {hasBranch && (
-          <Line
-            dataKey="branch"
-            stroke={C.indigo}
-            strokeWidth={1.75}
-            strokeDasharray="6 4"
-            dot={false}
-            type="monotone"
-            isAnimationActive={false}
-          />
-        )}
         <Line
           dataKey="p50"
           stroke={C.blue}
@@ -226,20 +173,8 @@ export function AdoptionChart({
             )}
           />
         )}
-        {hasBranch && last?.branch !== undefined && (
-          <ReferenceLine
-            y={last.branch}
-            stroke="none"
-            label={(p: { viewBox?: { x?: number; y?: number; width?: number } }) => (
-              <AxisTag {...p} value={last.branch!} color={C.indigo} dy={branchNudge} />
-            )}
-          />
-        )}
         {drag && drag.a !== drag.b && (
           <ReferenceArea x1={Math.min(drag.a, drag.b)} x2={Math.max(drag.a, drag.b)} fill={C.blue} fillOpacity={0.08} stroke={C.blue} strokeOpacity={0.3} />
-        )}
-        {tool === 'fork' && hoverDay !== undefined && hoverDay >= 1 && hoverDay <= 29 && (
-          <ReferenceLine x={hoverDay} stroke={C.blue} strokeWidth={1.5} strokeDasharray="3 3" />
         )}
       </ComposedChart>
     </ResponsiveContainer>
@@ -289,12 +224,6 @@ function Crosshair({ active, payload, label }: Partial<Pick<TooltipContentProps<
         <dd className="text-right">
           {pct(row.band[0])} – {pct(row.band[1])}
         </dd>
-        {row.branch !== undefined && (
-          <>
-            <dt>Branch</dt>
-            <dd className="text-right text-tv-indigo">{pct(row.branch)}</dd>
-          </>
-        )}
       </dl>
     </div>
   )

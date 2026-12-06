@@ -1,22 +1,24 @@
-import { Suspense, useEffect, useMemo, useState } from 'react'
+import { Suspense, useEffect, useRef, useState } from 'react'
 import { lazy } from 'react'
-import { Check, ChevronDown, Crosshair, FileDown, GitBranch, Loader2, Maximize, Network, Plus } from 'lucide-react'
+import { ChartLine, Check, ChevronDown, Columns2, Crosshair, FileDown, Loader2, Maximize, Network, PanelRight, Play, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
-import { AdoptionChart, type ChartTool } from '@/components/charts/adoption-chart'
+import { AdoptionChart } from '@/components/charts/adoption-chart'
 import { FlowHistogram } from '@/components/charts/flow-histogram'
 import { StateFlow } from '@/components/charts/state-flow'
 import { DriverDag } from '@/components/charts/driver-dag'
 import { DriverImpact } from '@/components/driver-impact'
 const ReportView = lazy(() => import('@/components/report-view').then((m) => ({ default: m.ReportView })))
-const BranchDialog = lazy(() => import('@/components/branch-dialog').then((m) => ({ default: m.BranchDialog })))
 const OutcomeDialog = lazy(() => import('@/components/outcome-dialog').then((m) => ({ default: m.OutcomeDialog })))
 const CommandPalette = lazy(() => import('@/components/command-palette').then((m) => ({ default: m.CommandPalette })))
 import { SidePanel } from '@/components/side-panel'
+import { Splitter } from '@/components/splitter'
+import { CHARTS_MIN, PANEL_MIN, useLayout, type LayoutMode } from '@/hooks/use-layout'
 import { Logo } from '@/components/logo'
-import { DEPTH_LABEL, defaultSensitivity } from '@/engine/drivers'
-import { BASE_SEED, DEFAULT_MARKET } from '@/engine/market'
-import type { RunConfig, SeedRange } from '@/engine/types'
+import { EmptyFrame } from '@/components/charts/empty-frame'
+import { DEPTH_LABEL, driversForDepth } from '@/engine/drivers'
+import type { DepthTier } from '@/engine/types'
+import type { SeedRange } from '@/engine/types'
 import { useWorkbench } from '@/hooks/use-workbench'
 import { signalOf } from '@/engine/simulate'
 import { outcomesOf } from '@/engine/calibration'
@@ -29,47 +31,60 @@ export default function App() {
   const [view, setView] = useState<'workbench' | 'report'>('workbench')
   const [tab, setTab] = useState('idea')
   const [window, setWindow] = useState(30)
-  const [showBranch, setShowBranch] = useState(true)
-  const [branchOpen, setBranchOpen] = useState(false)
   const [outcomeOpen, setOutcomeOpen] = useState(false)
   const [ideasOpen, setIdeasOpen] = useState(false)
   const [leftPane, setLeftPane] = useState<'flow' | 'states'>('flow')
   const [rightPane, setRightPane] = useState<'bars' | 'dag'>('bars')
-  const [tool, setTool] = useState<ChartTool>('crosshair')
   const [paletteOpen, setPaletteOpen] = useState(false)
-  // Ctrl+K / Cmd+K opens the command palette.
+  const layoutRef = useRef<(m: LayoutMode) => void>(() => {})
+  // Ctrl+K / Cmd+K opens the command palette. Ctrl+Alt+1/2/3 switch the layout.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault()
         setPaletteOpen((o) => !o)
       }
+      const m = ({ Digit1: 'split', Digit2: 'charts', Digit3: 'panel' } as const)[e.code as 'Digit1']
+      if ((e.ctrlKey || e.metaKey) && e.altKey && m) {
+        e.preventDefault()
+        layoutRef.current(m)
+      }
     }
     globalThis.addEventListener('keydown', onKey)
     return () => globalThis.removeEventListener('keydown', onKey)
   }, [])
   const [zoom, setZoom] = useState<[number, number]>()
-  const [forkDay, setForkDay] = useState<number>()
   /** Below 1024px only one of results or the side panel shows at a time. */
   const [pane, setPane] = useState<'results' | 'panel'>('results')
+  /** From 1024px: charts and panel side by side, charts only or panel only, with draggable sizes. */
+  const lay = useLayout()
+  const { mode: layoutMode, panelWidth, topShare } = lay.layout
+  const gridRef = useRef<HTMLDivElement>(null)
+  const mainRef = useRef<HTMLElement>(null)
+  /** Show the side panel: on narrow screens switch tab; on wide screens leave charts-only mode. */
+  const showPanel = () => {
+    setPane('panel')
+    if (layoutMode === 'charts') lay.setMode('split')
+  }
+  const showResults = () => {
+    setPane('results')
+    if (layoutMode === 'panel') lay.setMode('split')
+  }
+  const clampPanel = (w: number) => {
+    const total = gridRef.current?.clientWidth ?? globalThis.innerWidth
+    return Math.round(Math.min(total - 48 - CHARTS_MIN, Math.max(PANEL_MIN, w)))
+  }
+  layoutRef.current = (m) => {
+    lay.setMode(m)
+    if (m !== 'split') setPane(m === 'charts' ? 'results' : 'panel')
+  }
+  const currentPanelWidth = () => document.getElementById('side-panel')?.getBoundingClientRect().width ?? PANEL_MIN
 
   const r = s.result
   const active = s.savedRuns.find((x) => x.id === s.activeRunId)
+  /** No result and nothing running: the charts show empty frames. */
+  const empty = !r && !s.running
 
-  const baseConfig: RunConfig = useMemo(
-    () => ({
-      mode: s.mode,
-      depth: s.depth,
-      seeds: s.seeds,
-      profiles: s.profiles,
-      days: 30,
-      baseSeed: BASE_SEED,
-      market: s.brief.market ?? DEFAULT_MARKET,
-      sensitivity: s.sensitivity,
-      priors: s.mode === 'customer_data' ? s.grounding?.priors : undefined,
-    }),
-    [s.mode, s.depth, s.seeds, s.profiles, s.brief, s.sensitivity, s.grounding],
-  )
 
   /** Start a new idea. An unpublished result would be lost, so ask first. */
   const startNewIdea = () => {
@@ -115,39 +130,12 @@ export default function App() {
           {w}D
         </button>
       ))}
-      <Divider />
-      {s.shock ? (
-        <>
-          <ToggleChip on={showBranch} onClick={() => setShowBranch((v) => !v)} title={showBranch ? 'Hide the branch line' : 'Show the branch line'}>
-            Compare Branch
-          </ToggleChip>
-          <button
-            type="button"
-            onClick={() => setBranchOpen(true)}
-            className="h-7 shrink-0 rounded px-1.5 text-[12px] text-tv-ink-3 hover:bg-tv-panel hover:text-tv-ink"
-            title="Edit or remove the branch"
-          >
-            Edit
-          </button>
-        </>
-      ) : (
-        <button
-          type="button"
-          disabled={!r}
-          onClick={() => setBranchOpen(true)}
-          title={r ? 'Test one change from a chosen day' : 'Run a simulation first'}
-          className="h-7 shrink-0 whitespace-nowrap rounded px-2 text-[12px] font-medium text-tv-ink-2 hover:bg-tv-panel hover:text-tv-ink disabled:pointer-events-none disabled:opacity-40"
-        >
-          Create branch
-        </button>
-      )}
     </>
   )
 
   const tools = (side: 'right' | 'bottom') => (
     <>
-      <Tool side={side} icon={Crosshair} label="Crosshair inspect · drag to zoom" active={tool === 'crosshair'} onClick={() => setTool('crosshair')} />
-      <Tool side={side} icon={GitBranch} label="Branch from a day · click a day" active={tool === 'fork'} onClick={() => setTool('fork')} />
+      <Tool side={side} icon={Crosshair} label="Crosshair inspect · drag to zoom" active />
       <Tool side={side} icon={Network} label="Causal driver graph" active={rightPane === 'dag'} onClick={() => setRightPane((p) => (p === 'dag' ? 'bars' : 'dag'))} />
       <div className={side === 'right' ? 'my-1 h-px w-6 bg-tv-border' : 'mx-0.5 h-5 w-px bg-tv-border'} />
       <Tool
@@ -172,11 +160,12 @@ export default function App() {
           onLogOutcome={openOutcome}
           onSeeDay={(d) => {
             setView('workbench')
-            setPane('results')
+            showResults()
             setWindow(30)
             setZoom([Math.max(0, d - 4), Math.min(30, d + 4)])
           }}
           evidence={s.evidence}
+          suggestions={s.suggestions?.forRun === r ? s.suggestions : undefined}
         />
         {outcomeOpen && (
           <OutcomeDialog open={outcomeOpen} onOpenChange={setOutcomeOpen} wb={wb} />
@@ -204,7 +193,7 @@ export default function App() {
             >
               <span className="num max-w-[9rem] truncate sm:max-w-[14rem]">{ticker(s.brief.ideaName)}</span>
               <span className="hidden text-tv-ink-3 sm:inline">•</span>
-              <span className="hidden text-[12px] font-medium text-tv-ink-2 sm:inline">{s.shock ? 'BRANCH' : '30D COHORT'}</span>
+              <span className="hidden text-[12px] font-medium text-tv-ink-2 sm:inline">30D COHORT</span>
               <ChevronDown className="size-3.5 text-tv-ink-3" />
             </button>
             {ideasOpen && (
@@ -230,12 +219,13 @@ export default function App() {
           >
             <Plus className="size-3.5" /> <span className="hidden md:inline">New idea</span>
           </button>
-          <div className="hidden items-center gap-1 xl:flex">
+          <div className={cn('hidden items-center gap-1', layoutMode !== 'panel' && 'xl:flex')}>
             <Divider />
             {viewControls}
           </div>
 
           <div className="ml-auto flex shrink-0 items-center gap-2">
+            <LayoutSwitch mode={layoutMode} onMode={lay.setMode} />
             <span className="hidden whitespace-nowrap rounded border border-tv-border px-2 py-1 text-[11px] text-tv-ink-2 min-[1600px]:inline">
               Research workbench • Scenario test only • <kbd className="num">Ctrl K</kbd> commands
             </span>
@@ -291,21 +281,48 @@ export default function App() {
           ))}
         </div>
 
-        <div className="grid min-h-0 grid-cols-[minmax(0,1fr)] lg:grid-cols-[48px_minmax(0,1fr)_minmax(320px,36%)] xl:grid-cols-[48px_minmax(0,1fr)_minmax(340px,32%)]">
+        <div
+          ref={gridRef}
+          data-layout={layoutMode}
+          className={cn(
+            'relative grid min-h-0 grid-cols-[minmax(0,1fr)]',
+            // Wide screens: the panel width is a CSS variable the splitter sets; charts-only and panel-only drop a column.
+            layoutMode === 'split' && 'lg:grid-cols-[48px_minmax(0,1fr)_var(--panel-w)]',
+            layoutMode === 'charts' && 'lg:grid-cols-[48px_minmax(0,1fr)]',
+            layoutMode === 'panel' && 'lg:grid-cols-[minmax(0,1fr)]',
+          )}
+          // A saved width is re-limited here, so a width saved on a big screen can't squeeze the charts on a small one.
+          style={{ '--panel-w': `clamp(${PANEL_MIN}px, ${panelWidth ? `${panelWidth}px` : '32%'}, max(${PANEL_MIN}px, calc(100% - ${48 + CHARTS_MIN}px)))` } as React.CSSProperties}
+        >
           {/* ------------------------------------------------------- Tool rail */}
-          <nav aria-label="Chart tools" className="hidden flex-col items-center gap-1 border-r border-tv-border py-2 lg:flex">
+          <nav aria-label="Chart tools" className={cn('hidden flex-col items-center gap-1 border-r border-tv-border py-2', layoutMode !== 'panel' && 'lg:flex')}>
             {tools('right')}
           </nav>
 
           {/* ------------------------------------------------------- Center */}
           <main
+            ref={mainRef}
             className={cn(
               // Hidden elements take no grid track, so xl (no toolbar row) needs one row fewer.
-              'min-h-0 flex-col overflow-y-auto [&>*]:shrink-0 lg:grid lg:[&>*]:shrink lg:grid-rows-[auto_auto_minmax(0,6fr)_minmax(0,4fr)] lg:overflow-visible xl:grid-rows-[auto_minmax(0,6fr)_minmax(0,4fr)]',
+              'relative min-h-0 flex-col overflow-y-auto [&>*]:shrink-0 lg:[&>*]:shrink lg:grid-rows-[auto_auto_minmax(0,var(--top))_minmax(0,var(--bottom))] lg:overflow-visible xl:grid-rows-[auto_minmax(0,var(--top))_minmax(0,var(--bottom))]',
               pane === 'results' ? 'flex' : 'hidden',
+              layoutMode === 'panel' ? 'lg:hidden' : 'lg:grid',
             )}
+            style={{ '--top': `${topShare}fr`, '--bottom': `${1 - topShare}fr` } as React.CSSProperties}
           >
-            <Readout wb={wb} />
+            {r || s.running ? (
+              <Readout wb={wb} />
+            ) : (
+              <ExampleBar
+                onUse={wb.loadExample}
+                onWrite={() => {
+                  setTab('idea')
+                  showPanel()
+                  // The field mounts after the tab or pane switch.
+                  setTimeout(() => document.getElementById('ideaName')?.focus(), 0)
+                }}
+              />
+            )}
             {/* Chart controls move here from the header below 1280px; tools join them below 1024px. */}
             <div role="toolbar" aria-label="Chart view" className="flex flex-wrap items-center gap-1 border-b border-tv-border px-2 py-1 xl:hidden">
               {viewControls}
@@ -316,29 +333,41 @@ export default function App() {
                 <span className="font-semibold text-tv-ink">Active share (using + paying)</span>
                 <Legend color="bg-tv-blue" label="P50" />
                 <Legend color="bg-tv-blue/20" label="P10–P90" box />
-                {s.shock && showBranch && <Legend color="border-tv-indigo" label={`Branch D${s.shock.fromDay}`} dashed />}
               </div>
               {r ? (
                 <div className={cn('h-full pt-6 transition-opacity', s.running && 'opacity-60')}>
                   <AdoptionChart
-                    key={`${tool}-${window}`}
+                    key={window}
                     result={r}
                     window={window}
                     showBands
-                    showBranch={showBranch}
-                    tool={tool}
                     zoom={zoom}
                     onZoom={setZoom}
-                    onForkDay={(d) => {
-                      setForkDay(d)
-                      setBranchOpen(true)
-                      setTool('crosshair')
-                    }}
                   />
                 </div>
+              ) : empty ? (
+                <div className="h-full pt-6">
+                  <EmptyFrame window={window} yTicks={[0, 0.05, 0.1, 0.15]} yLabel={(v) => `${Math.round(v * 100)}%`} />
+                </div>
               ) : (
-                <EmptyChart running={s.running} />
+                <EmptyChart />
               )}
+              {/* Drag to share height between the adoption chart and the two charts below. */}
+              <Splitter
+                orientation="horizontal"
+                className="bottom-0"
+                label="Resize adoption chart"
+                value={topShare * 100}
+                onDrag={(y) => {
+                  const box = mainRef.current?.getBoundingClientRect()
+                  const chart = mainRef.current?.querySelector('[aria-label="Adoption chart"]')?.getBoundingClientRect()
+                  if (!box || !chart) return
+                  // The share of the space below the readout and toolbar.
+                  lay.setTopShare((y - chart.top) / (box.bottom - chart.top))
+                }}
+                onStep={(d) => lay.setTopShare(topShare + d * 0.025)}
+                onReset={() => lay.setTopShare(undefined)}
+              />
             </section>
             <div className="grid shrink-0 grid-cols-1 md:grid-cols-2 lg:min-h-0">
               <section aria-label="Cohort flow" className="flex h-[300px] min-h-0 flex-col border-b border-tv-border md:border-r md:border-b-0 lg:h-auto">
@@ -353,7 +382,11 @@ export default function App() {
                   onView={(v) => setLeftPane(v as 'flow' | 'states')}
                 />
                 <div className="min-h-0 flex-1 px-1 pb-1">
-                  {r && (leftPane === 'flow' ? <FlowHistogram result={r} window={window} zoom={zoom} /> : <StateFlow result={r} window={window} zoom={zoom} />)}
+                  {r ? (
+                    leftPane === 'flow' ? <FlowHistogram result={r} window={window} zoom={zoom} /> : <StateFlow result={r} window={window} zoom={zoom} />
+                  ) : (
+                    empty && <EmptyFrame window={window} from={leftPane === 'flow' ? 1 : 0} />
+                  )}
                 </div>
               </section>
               <section aria-label="Driver impact" className="flex h-[420px] min-h-0 flex-col lg:h-auto">
@@ -368,19 +401,20 @@ export default function App() {
                   onView={(v) => setRightPane(v as 'bars' | 'dag')}
                 />
                 <div className="min-h-0 flex-1">
+                  {empty && <EmptyDrivers depth={s.depth} />}
                   {r &&
                     (rightPane === 'bars' ? (
                       <DriverImpact
                         drivers={r.drivers.map((d) => ({ ...d, sensitivity: s.sensitivity[d.id] ?? 1 }))}
                         onSensitivity={wb.setSensitivity}
-                        onReset={() => wb.run({ sensitivity: defaultSensitivity() })}
+                        onReset={wb.resetSensitivity}
                       />
                     ) : (
                       <DriverDag
                         drivers={r.drivers.map((d) => ({ ...d, sensitivity: s.sensitivity[d.id] ?? 1 }))}
-                        hasChange={!!s.brief.proposedChange?.trim() || !!s.shock}
+                        hasChange={!!s.brief.proposedChange?.trim()}
                         onSensitivity={wb.setSensitivity}
-                        onReset={() => wb.run({ sensitivity: defaultSensitivity() })}
+                        onReset={wb.resetSensitivity}
                       />
                     ))}
                 </div>
@@ -389,49 +423,55 @@ export default function App() {
           </main>
 
           {/* ------------------------------------------------------- Right panel */}
-          <aside className={cn('min-h-0 border-tv-border bg-tv-panel lg:block lg:border-l', pane === 'panel' ? 'block' : 'hidden')}>
+          <aside
+            id="side-panel"
+            aria-label="Idea, data and guide"
+            className={cn(
+              'relative min-h-0 border-tv-border bg-tv-panel',
+              pane === 'panel' ? 'block' : 'hidden',
+              layoutMode === 'charts' ? 'lg:hidden' : 'lg:block',
+              layoutMode === 'split' && 'lg:border-l',
+            )}
+          >
+            {layoutMode === 'split' && (
+              <Splitter
+                orientation="vertical"
+                className="left-0"
+                label="Resize side panel"
+                value={((panelWidth ?? currentPanelWidth()) / (gridRef.current?.clientWidth || 1)) * 100}
+                // Dragging left widens the panel: its width is the distance from the pointer to the right edge.
+                onDrag={(x) => lay.setPanelWidth(clampPanel((gridRef.current?.getBoundingClientRect().right ?? globalThis.innerWidth) - x))}
+                onStep={(d) => lay.setPanelWidth(clampPanel(currentPanelWidth() - d * 24))}
+                onReset={() => lay.setPanelWidth(undefined)}
+              />
+            )}
             <SidePanel wb={wb} tab={tab} onTab={setTab} />
           </aside>
         </div>
       </div>
 
       <Suspense fallback={null}>
-        {branchOpen && (
-          <BranchDialog
-            open={branchOpen}
-            onOpenChange={(o) => {
-              setBranchOpen(o)
-              if (!o) setForkDay(undefined)
-            }}
-            baseConfig={baseConfig}
-            initial={forkDay ? { ...(s.shock ?? { id: 'competitor_price_cut', label: '', adjust: {} }), fromDay: forkDay } : s.shock}
-            hasBranch={!!s.shock}
-            onApply={(shock) => {
-              setForkDay(undefined)
-              setShowBranch(true)
-              wb.run({ shock })
-            }}
-          />
-        )}
         {outcomeOpen && <OutcomeDialog open={outcomeOpen} onOpenChange={setOutcomeOpen} wb={wb} />}
         {paletteOpen && (
           <CommandPalette
             open={paletteOpen}
             onOpenChange={setPaletteOpen}
             commands={[
-              { id: 'run', label: 'Run simulation', hint: 'Re-run with the current inputs', run: () => wb.run() },
+              { id: 'run', label: 'Run simulation', hint: 'Run once with the current inputs', run: () => wb.runAll() },
               { id: 'new', label: 'New idea', run: () => void startNewIdea() },
-              { id: 'branch', label: 'Create branch', hint: 'Test one change from a day', disabled: r ? undefined : 'Run first', run: () => setBranchOpen(true) },
-              { id: 'prices', label: 'Check 7 prices', run: () => (wb.checkPrices(), setTab('idea'), setPane('panel')) },
+              { id: 'prices', label: 'Check 7 prices', run: () => (wb.checkPrices(), setTab('idea'), showPanel()) },
               { id: 'evidence', label: 'Find market evidence', disabled: s.apiStatus?.firecrawl && s.apiStatus.ai ? undefined : 'Needs server keys', run: () => void wb.fetchEvidence(false) },
-              { id: 'ai', label: 'Refresh AI review', disabled: s.apiStatus?.ai ? undefined : 'Needs OPENAI_API_KEY', run: () => void wb.fetchAiReview(4) },
-              { id: 'graph', label: 'Show causal driver graph', hint: 'Offer → drivers → awareness, trial, activation, paid, retention', disabled: r ? undefined : 'Run first', run: () => (setRightPane('dag'), setPane('results')) },
-      { id: 'assumptions', label: 'Show assumptions', hint: 'Every number and where it comes from', run: () => (setTab('assumptions'), setPane('panel')) },
+              { id: 'graph', label: 'Show causal driver graph', hint: 'Offer → drivers → awareness, trial, activation, paid, retention', disabled: r ? undefined : 'Run first', run: () => (setRightPane('dag'), showResults()) },
+      { id: 'assumptions', label: 'Show assumptions', hint: 'Every number and where it comes from', run: () => (setTab('assumptions'), showPanel()) },
               { id: 'publish', label: s.activeRunId ? 'Log outcome' : 'Publish / Log outcome', disabled: r ? undefined : 'Run first', run: () => void openOutcome() },
               { id: 'report', label: 'Open report / Export PDF', disabled: r ? undefined : 'Run first', run: () => setView('report') },
-              { id: 'guide', label: 'Ask Run Guide', run: () => (setTab('guide'), setPane('panel')) },
-              { id: 'watch', label: 'Open watchlist', run: () => (setTab('watch'), setPane('panel')) },
+              { id: 'guide', label: 'Ask Run Guide', run: () => (setTab('guide'), showPanel()) },
+              { id: 'watch', label: 'Open watchlist', run: () => (setTab('watch'), showPanel()) },
               ...[7, 14, 30].map((w) => ({ id: `w${w}`, label: `Show ${w} days`, run: () => (setWindow(w), setZoom(undefined)) })),
+              { id: 'layout-split', label: 'Layout: charts and panel', hint: 'Ctrl+Alt+1', run: () => lay.setMode('split') },
+              { id: 'layout-charts', label: 'Layout: charts only', hint: 'Ctrl+Alt+2', run: () => (lay.setMode('charts'), setPane('results')) },
+              { id: 'layout-panel', label: 'Layout: panel only', hint: 'Ctrl+Alt+3', run: () => (lay.setMode('panel'), setPane('panel')) },
+              { id: 'layout-reset', label: 'Reset layout and sizes', run: () => lay.reset() },
             ]}
           />
         )}
@@ -465,16 +505,6 @@ function Readout({ wb }: { wb: ReturnType<typeof useWorkbench> }) {
               extraTitle={`Same setup without the AI review: ${pct(r.baseline.p50)}, ${r.baseline.action}. ${pairText(r.baseline.pairs, 'The AI review')}`}
               up={r.final.p50 >= r.baseline.p50}
               tag={r.baseline.pairs ? signalTag(r.baseline.pairs) : undefined}
-            />
-          )}
-          {r.branch && (
-            <Kv
-              k={`Branch D${r.branch.fromDay}`}
-              v={signedPts(r.branch.delta)}
-              up={r.branch.delta >= 0}
-              color
-              extraTitle={pairText(r.branch.pairs, 'The change')}
-              tag={r.branch.pairs ? signalTag(r.branch.pairs) : undefined}
             />
           )}
           {r.config.correction && <Kv k="Corrected" v={correctionLabel(r.config.correction)} extraTitle={`Fitted from ${r.config.correction.tests} of your measured tests. The trial-to-use rate was moved so the day-14 prediction changes by about this factor.`} />}
@@ -571,19 +601,41 @@ function Divider() {
   return <span className="mx-1 h-5 w-px shrink-0 bg-tv-border" />
 }
 
-function ToggleChip({ on, onClick, children, title }: { on: boolean; onClick: () => void; children: React.ReactNode; title?: string }) {
+/** Wide-screen layout: charts and panel, charts only, or panel only. Narrow screens use the tabs instead. */
+function LayoutSwitch({ mode, onMode }: { mode: LayoutMode; onMode: (m: LayoutMode) => void }) {
+  const opts = [
+    { id: 'split', label: 'Charts and panel', key: '1', Icon: Columns2 },
+    { id: 'charts', label: 'Charts only', key: '2', Icon: ChartLine },
+    { id: 'panel', label: 'Panel only', key: '3', Icon: PanelRight },
+  ] as const
   return (
-    <button
-      type="button"
-      title={title}
-      aria-pressed={on}
-      onClick={onClick}
-      className={cn('h-7 shrink-0 whitespace-nowrap rounded px-2 text-[12px] font-medium', on ? 'text-tv-blue' : 'text-tv-ink-2 hover:bg-tv-panel hover:text-tv-ink')}
-    >
-      {children}
-    </button>
+    <div role="radiogroup" aria-label="Layout" className="hidden items-center rounded-md bg-[#F0F3FA] p-0.5 lg:flex">
+      {opts.map(({ id, label, key, Icon }) => (
+        <Tooltip key={id}>
+          <TooltipTrigger asChild>
+            <button
+              type="button"
+              role="radio"
+              aria-checked={mode === id}
+              aria-label={label}
+              onClick={() => onMode(id)}
+              className={cn(
+                'grid size-7 place-items-center rounded-[5px] transition-colors',
+                mode === id ? 'bg-white text-tv-blue shadow-[0_1px_2px_rgba(19,23,34,0.12)]' : 'text-tv-ink-2 hover:text-tv-ink',
+              )}
+            >
+              <Icon className="size-4" />
+            </button>
+          </TooltipTrigger>
+          <TooltipContent>
+            {label} <kbd className="num ml-1 opacity-70">Ctrl Alt {key}</kbd>
+          </TooltipContent>
+        </Tooltip>
+      ))}
+    </div>
   )
 }
+
 
 function Tool({ icon: Icon, label, active, onClick, side = 'right' }: { icon: typeof Crosshair; label: string; active?: boolean; onClick?: () => void; side?: 'right' | 'bottom' }) {
   return (
@@ -607,16 +659,56 @@ function Tool({ icon: Icon, label, active, onClick, side = 'right' }: { icon: ty
   )
 }
 
-function EmptyChart({ running }: { running: boolean }) {
+function EmptyChart() {
   return (
-    <div className="grid h-full place-items-center text-[12px] text-tv-ink-3">
-      {running ? (
-        <span className="flex items-center gap-2 text-tv-blue">
-          <Loader2 className="size-4 animate-spin" /> Simulating…
-        </span>
-      ) : (
-        <span className="max-w-[36ch] text-center">Fill in the brief on the right and run a simulation to see the 30-day adoption range.</span>
-      )}
+    <div className="grid h-full place-items-center text-[12px]">
+      <span className="flex items-center gap-2 text-tv-blue">
+        <Loader2 className="size-4 animate-spin" /> Simulating…
+      </span>
+    </div>
+  )
+}
+
+/** Driver pane before the first run: the drivers this depth will test, with no values yet. */
+function EmptyDrivers({ depth }: { depth: DepthTier }) {
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="grid grid-cols-[minmax(0,9.5rem)_1fr_3.5rem] items-center gap-x-3 border-b border-tv-border px-3 py-1 text-[11px] font-medium text-tv-ink-3">
+        <span>Driver</span>
+        <span className="text-center">Effect if turned off</span>
+        <span className="text-right">pts</span>
+      </div>
+      <ul className="min-h-0 flex-1 overflow-y-auto">
+        {driversForDepth(depth).map((d) => (
+          <li key={d.id} className="grid grid-cols-[minmax(0,9.5rem)_1fr_3.5rem] items-center gap-x-3 px-3 py-[5px]">
+            <span className="truncate text-[12px] text-tv-ink-3">{d.label}</span>
+            <span className="relative h-3">
+              <span className="absolute inset-y-0 left-1/2 w-px bg-tv-border" />
+            </span>
+            <span className="num text-right text-[12px] text-tv-neutral">–</span>
+          </li>
+        ))}
+      </ul>
+      <p className="shrink-0 border-t border-tv-border px-3 py-1 text-[11px] text-tv-ink-3">Effects appear after a run.</p>
+    </div>
+  )
+}
+
+/** Replaces the readout while there is no result: says so and offers the two ways forward. */
+function ExampleBar({ onUse, onWrite }: { onUse: () => void; onWrite: () => void }) {
+  return (
+    <div className="flex min-h-10 flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-tv-border px-3 py-1.5 text-[12px]">
+      <span className="min-w-[min(100%,16rem)] flex-1 text-tv-ink-2">
+        <span className="font-semibold text-tv-ink">No run yet.</span> Describe your idea, or try the FixFinder sample to see what a result looks like.
+      </span>
+      <div className="flex shrink-0 gap-1.5">
+        <Button type="button" variant="outline" onClick={onUse} className="h-7 border-tv-border px-2.5 text-[12px] shadow-none">
+          <Play className="fill-current" /> Try the example
+        </Button>
+        <Button type="button" onClick={onWrite} className="h-7 bg-tv-blue px-2.5 text-[12px] font-semibold hover:bg-tv-blue-hover">
+          Start my own
+        </Button>
+      </div>
     </div>
   )
 }

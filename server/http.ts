@@ -1,5 +1,6 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { z } from 'zod'
+import { CURRENCIES, type Currency } from '../src/engine/market'
 
 /** Compare secrets in constant time. Hashing first makes the lengths equal. */
 export function safeEqual(a: string, b: string): boolean {
@@ -71,11 +72,14 @@ export function redact(s: string): string {
     .replace(/\+?\d[\d\s().-]{7,}\d/g, '[phone]')
 }
 
+/** A required text field: trimmed, not blank, capped. */
+const required = (max: number) => z.string().trim().min(1, 'is required').max(max)
+
 export const BriefSchema = z.object({
-  ideaName: z.string().max(120),
-  targetUsers: z.string().max(400),
-  coreOffer: z.string().max(800),
-  currentWorkaround: z.string().max(400),
+  ideaName: required(120),
+  targetUsers: required(400),
+  coreOffer: required(800),
+  currentWorkaround: required(400),
   websiteUrl: z.string().max(300).optional(),
   notes: z.string().max(1500).optional(),
   currentOffering: z.string().max(800).optional(),
@@ -88,7 +92,34 @@ export const BriefSchema = z.object({
       pricePerMonth: z.number().min(0).max(100_000),
       frequency: z.enum(['daily', 'weekly', 'monthly', 'rarely']),
       trustRisk: z.boolean(),
-      currentSpend: z.number().min(0).max(100_000).optional(),
+      // Amounts are in `currency`, so the cap is wide enough for currencies like IDR or VND.
+      currentSpend: z.number().min(0).max(1e9).optional(),
+      pricing: z
+        .object({
+          model: z.enum(['subscription', 'one_time', 'commission', 'per_use', 'per_seat', 'freemium', 'free']),
+          amount: z.number().min(0).max(1e9),
+          period: z.enum(['month', 'year']).optional(),
+          takeRate: z.number().min(0).max(100).optional(),
+          orderValue: z.number().min(0).max(1e9).optional(),
+          perMonth: z.number().min(0).max(10_000).optional(),
+          feePaidBy: z.enum(['buyer', 'provider']).optional(),
+          seats: z.number().int().min(0).max(100_000).optional(),
+          freeKind: z.enum(['tier', 'trial']).optional(),
+          revenuePerUser: z.number().min(0).max(1e9).optional(),
+        })
+        .optional(),
+      currency: z.enum(CURRENCIES as [Currency, ...Currency[]]).optional(),
+      pain: z.enum(['low', 'medium', 'high']).optional(),
+      switching: z.enum(['easy', 'some', 'hard']).optional(),
+      channel: z.enum(['unsure', 'warm', 'community', 'paid', 'sales']).optional(),
+      trustKinds: z.array(z.enum(['money', 'home', 'children', 'health', 'data'])).max(5).optional(),
+      supply: z
+        .object({
+          needed: z.number().int().min(1).max(100_000),
+          atStart: z.number().int().min(0).max(100_000),
+          readiness: z.enum(['keen', 'some', 'hard']),
+        })
+        .optional(),
     })
     .optional(),
 })

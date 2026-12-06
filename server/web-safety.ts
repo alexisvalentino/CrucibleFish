@@ -1,28 +1,10 @@
 import { HttpError } from './http'
 
-/**
- * Sites left out of automated search and reading. Their terms restrict automated access,
- * and the app does not check page-by-page permissions. Carried over from CrucibleFish V3.
+/*
+ * No sites are excluded from search or page reading. Google, Play Store, YouTube, Reddit and the
+ * software review sites (G2, Capterra, GetApp, Software Advice) are allowed by the owner's decision,
+ * made knowing that their terms may restrict automated access.
  */
-export const RESTRICTED_DOMAINS = [
-  'google.com',
-  'play.google.com',
-  'youtube.com',
-  'reddit.com',
-  'g2.com',
-  'capterra.com',
-  'getapp.com',
-  'softwareadvice.com',
-] as const
-
-export function isRestrictedUrl(url: string): boolean {
-  try {
-    const host = new URL(url).hostname.toLowerCase().replace(/^www\./, '')
-    return RESTRICTED_DOMAINS.some((d) => host === d || host.endsWith(`.${d}`))
-  } catch {
-    return true
-  }
-}
 
 /** Common prompt-injection phrasings in fetched pages. A page that matches is withheld from the model. */
 const INJECTION = /ignore (all |any |the )?(previous|prior|above|earlier) (instructions|prompts?)|disregard .{0,30}instructions|you are now (a|an|the)\b|new instructions:|system prompt|<\s*\/?\s*(system|assistant)\s*>/i
@@ -30,27 +12,78 @@ export const looksLikeInjection = (text: string) => INJECTION.test(text)
 
 /** Words that carry no topic, so they don't count towards relevance. */
 const STOP = new Set(
-  'a an and are as at be by for from has have how in is it its of on or per that the their them they this to was were what when where which who why with your you our we us can will not no more most best top new get vs pricing price month monthly competitors complaints problems demand market growth 2026'.split(' '),
+  ('a an and are as at be by for from has have how in is it its of on or per that the their them they this to was were what when where which who why with your you our we us can will not no more most best top new get vs ' +
+    'pricing price prices month monthly competitors complaints problems reviews demand market growth 2026 ' +
+    'app apps platform online through via using based booked book easy fast cheap simple smart').split(' '),
 )
-const stem = (w: string) => w.replace(/(ing|ers|er|es|s|ed)$/, '')
+/** One suffix off, so "cleaning", "cleaners" and "clean" match, and "service" matches "services". */
+const stem = (w: string) => w.replace(/(ings?|ers?|ies|es|ed|s|e|y)$/, '')
+/** Words pages use for the same thing, after stemming: "house cleaning company" matches "home cleaning service". */
+const SAME: Record<string, string> = Object.fromEntries(
+  [
+    ['hom', 'hous', 'household', 'apartment'],
+    ['servic', 'compan', 'provid', 'agenc', 'busines'],
+  ].flatMap((group) => group.map((w) => [w, group[0]])),
+)
+/**
+ * Hyphenated words made of short parts ("part-time", "on-demand") stay one word, so "part" and "time"
+ * can't add up to a match on their own. Longer compounds ("home-service", "self-driving") also count
+ * as their parts, so "Home-service robots" matches a page about home robots.
+ */
+const tokens = (s: string) =>
+  s
+    .toLowerCase()
+    .split(/[^a-z0-9-]+/)
+    .flatMap((t) => {
+      const parts = t.split('-').filter(Boolean)
+      if (parts.length < 2) return parts
+      return parts.some((p) => p.length > 4) ? [parts.join(''), ...parts] : [parts.join('')]
+    })
 const words = (s: string) =>
   new Set(
-    s
-      .toLowerCase()
-      .split(/[^a-z0-9]+/)
+    tokens(s)
       .filter((w) => w.length >= 3 && !STOP.has(w))
-      .map(stem),
+      .map(stem)
+      .map((w) => SAME[w] ?? w),
   )
 
-/** A result is on topic when its title and text share at least `min` topic words with the query. */
-export function isRelevant(query: string, text: string, min = 2): boolean {
-  const q = words(query)
-  if (q.size < min) return true
+/**
+ * A result is on topic when its title and text share at least `min` topic words with `topic`
+ * (fewer only when the topic has fewer). Words in `ignore`, such as the region, never count.
+ */
+export function isRelevant(topic: string, text: string, opts: { min?: number; ignore?: string } = {}): boolean {
+  const skip = words(opts.ignore ?? '')
+  const q = [...words(topic)].filter((w) => !skip.has(w))
+  const need = Math.min(opts.min ?? 2, q.length)
+  if (!need) return true
   const t = words(text)
   let hits = 0
-  for (const w of q) if (t.has(w) && ++hits >= min) return true
+  for (const w of q) if (t.has(w) && ++hits >= need) return true
   return false
 }
+
+/** One of these alone marks a shop page. */
+const CART = /\b(add to (cart|bag|basket)|shopping (cart|bag)|view cart)\b/i
+/** Two different ones of these mark a shop page; one alone could be a service's promo. */
+const SHOP_PHRASES = /\b(shop now|shop (the|our|for|all|online)|free (shipping|delivery)|buy (now|online|it now)|(in|out of) stock|best ?sellers?|products? online|online (shop|store)|order online)\b/gi
+const SHOP_HOSTS = /(^|\.)(amazon|shopee|lazada|qoo10|ebay|aliexpress|temu|carousell|etsy|walmart|ikea)\./i
+
+/** True for product shopping or e-commerce listing pages: a known store, a cart, or several shop phrases. */
+export function looksLikeShopping(url: string, text: string): boolean {
+  let host = ''
+  try {
+    host = new URL(url).hostname.toLowerCase()
+  } catch {
+    /* not a URL: judge the text alone */
+  }
+  if (SHOP_HOSTS.test(host) || CART.test(text)) return true
+  const found = new Set((text.match(SHOP_PHRASES) ?? []).map((m) => m.toLowerCase().split(' ')[0]))
+  return found.size >= 2
+}
+
+/** True when the offer itself sells physical products or runs a shop, so shopping pages are relevant. */
+export const isProductOffer = (offer: string) =>
+  /\b(e-?commerce|online (shop|store)|shop|store|retail|products?|goods|merch(andise)?|sell(s|ing)? [a-z-]+ (products?|goods|items)|subscription box|kits?|refills?|devices?|gadgets?|apparel|clothing|furniture|skincare|cosmetics)\b/i.test(offer)
 
 /** Fetch with a timeout and a response size cap. Provider error bodies are never passed through. */
 export async function guardedJson<T>(

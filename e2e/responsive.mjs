@@ -50,7 +50,8 @@ for (const s of SIZES.filter((x) => !only || x.name.includes(only))) {
     }
     // Tap targets under 24px on buttons the user must hit.
     const small = [...document.querySelectorAll('button, [role=radio], [role=tab], input[type=checkbox]')].filter((el) => {
-      const r = el.getBoundingClientRect()
+      // A checkbox inside its label is tapped through the whole label row.
+      const r = (el.matches('input[type=checkbox]') && el.closest('label')) ? el.closest('label').getBoundingClientRect() : el.getBoundingClientRect()
       return r.width > 0 && r.right <= vw && (r.height < 24 || r.width < 24)
     }).length
     return { scrollW: d.scrollWidth, vw, scrollH: d.scrollHeight, vh: window.innerHeight, offenders: [...new Set(offenders)].slice(0, 8), offCount: offenders.length, small }

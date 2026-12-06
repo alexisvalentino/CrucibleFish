@@ -1,5 +1,5 @@
 import { DRIVERS } from './drivers'
-import { FREQUENCY_LABEL, type MarketInputs } from './market'
+import { FREQUENCY_LABEL, currencyOf, fromUsd, money, type MarketInputs } from './market'
 import type { EvidenceFact, EvidenceSuggestion, MarketEvidence } from './types'
 
 /** The inputs evidence can change. Both are already visible and editable in the workbench. */
@@ -16,7 +16,7 @@ const read = (inp: EvidenceInputs, s: EvidenceSuggestion): number | boolean | st
     case 'currentSpend':
       return inp.market.currentSpend ?? null
     case 'trustRisk':
-      return inp.market.trustRisk
+      return inp.market.trustKinds ? inp.market.trustKinds.length > 0 : inp.market.trustRisk
     case 'frequency':
       return inp.market.frequency
     case 'sensitivity':
@@ -27,9 +27,16 @@ const read = (inp: EvidenceInputs, s: EvidenceSuggestion): number | boolean | st
 const write = (inp: EvidenceInputs, s: EvidenceSuggestion, v: number | boolean | string | null): EvidenceInputs => {
   switch (s.target) {
     case 'currentSpend':
+      // Suggestions are USD per month; the field is in the founder's currency. `previous` holds the field's own value.
       return { ...inp, market: { ...inp.market, currentSpend: typeof v === 'number' && v > 0 ? v : undefined } }
-    case 'trustRisk':
-      return { ...inp, market: { ...inp.market, trustRisk: Boolean(v) } }
+    case 'trustRisk': {
+      // With kinds in use, turning trust on with no kind picked adds "Personal data", the mildest kind.
+      // Turning it back off removes only that, when it is the only kind.
+      const kinds = inp.market.trustKinds
+      if (!kinds) return { ...inp, market: { ...inp.market, trustRisk: Boolean(v) } }
+      const next = v ? (kinds.length ? kinds : (['data'] as const).slice()) : kinds.length === 1 && kinds[0] === 'data' ? [] : kinds
+      return { ...inp, market: { ...inp.market, trustKinds: [...next], trustRisk: next.length > 0 } }
+    }
     case 'frequency':
       return { ...inp, market: { ...inp.market, frequency: (v as MarketInputs['frequency']) ?? inp.market.frequency } }
     case 'sensitivity':
@@ -53,14 +60,24 @@ export function acceptFact(ev: MarketEvidence, id: string, inp: EvidenceInputs):
     if (earlier && f.id === earlier.id) return { ...f, status: 'pending', previous: undefined }
     return f
   })
-  return { evidence: { ...ev, facts }, inputs: write(inp, fact.suggestion, fact.suggestion.value) }
+  return { evidence: { ...ev, facts }, inputs: write(inp, fact.suggestion, valueIn(fact.suggestion, inp)) }
+}
+
+/**
+ * The suggestion's value in the units of the founder's field. Spend comes in USD and is
+ * converted to the founder's currency with the app's fixed rate, rounded to a whole unit.
+ */
+function valueIn(s: EvidenceSuggestion, inp: EvidenceInputs): number | boolean | string {
+  if (s.target !== 'currentSpend') return s.value
+  const c = currencyOf(inp.market)
+  return c === 'USD' ? s.value : Math.round(fromUsd(s.value, c))
 }
 
 /** Reject a fact. If it was accepted and the input is unchanged since, it goes back to the value it replaced. */
 export function rejectFact(ev: MarketEvidence, id: string, inp: EvidenceInputs): { evidence: MarketEvidence; inputs: EvidenceInputs } {
   const fact = ev.facts.find((f) => f.id === id)
   if (!fact) return { evidence: ev, inputs: inp }
-  const inputs = fact.status === 'accepted' && fact.suggestion && read(inp, fact.suggestion) === fact.suggestion.value ? write(inp, fact.suggestion, fact.previous ?? null) : inp
+  const inputs = fact.status === 'accepted' && fact.suggestion && read(inp, fact.suggestion) === valueIn(fact.suggestion, inp) ? write(inp, fact.suggestion, fact.previous ?? null) : inp
   const facts = ev.facts.map((f): EvidenceFact => (f.id === id ? { ...f, status: 'rejected', previous: undefined } : f))
   return { evidence: { ...ev, facts }, inputs }
 }
@@ -69,7 +86,7 @@ export function rejectFact(ev: MarketEvidence, id: string, inp: EvidenceInputs):
 export function resetFact(ev: MarketEvidence, id: string, inp: EvidenceInputs): { evidence: MarketEvidence; inputs: EvidenceInputs } {
   const fact = ev.facts.find((f) => f.id === id)
   if (!fact) return { evidence: ev, inputs: inp }
-  const inputs = fact.status === 'accepted' && fact.suggestion && read(inp, fact.suggestion) === fact.suggestion.value ? write(inp, fact.suggestion, fact.previous ?? null) : inp
+  const inputs = fact.status === 'accepted' && fact.suggestion && read(inp, fact.suggestion) === valueIn(fact.suggestion, inp) ? write(inp, fact.suggestion, fact.previous ?? null) : inp
   const facts = ev.facts.map((f): EvidenceFact => (f.id === id ? { ...f, status: 'pending', previous: undefined } : f))
   return { evidence: { ...ev, facts }, inputs }
 }
@@ -92,7 +109,15 @@ export function describeSuggestion(s: EvidenceSuggestion): string {
 
 /** True if the suggestion would change nothing, for example trust risk is already on. */
 export function alreadySet(s: EvidenceSuggestion, inp: EvidenceInputs): boolean {
-  return read(inp, s) === s.value
+  if (s.target === 'trustRisk' && inp.market.trustKinds) return inp.market.trustKinds.length > 0
+  return read(inp, s) === valueIn(s, inp)
+}
+
+/** The button text in the founder's currency, e.g. 'Set "what they pay today" to S$60/month ($45)'. */
+export function describeSuggestionFor(s: EvidenceSuggestion, inp: EvidenceInputs): string {
+  if (s.target !== 'currentSpend') return describeSuggestion(s)
+  const c = currencyOf(inp.market)
+  return c === 'USD' ? describeSuggestion(s) : `Set "what they pay today" to ${money(valueIn(s, inp) as number, c)}/month ($${s.value})`
 }
 
 export const acceptedFacts = (ev?: MarketEvidence) => (ev?.facts ?? []).filter((f) => f.status === 'accepted' && f.suggestion)
