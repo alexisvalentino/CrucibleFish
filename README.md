@@ -56,7 +56,7 @@ npm run dev
 
 Open http://localhost:4740.
 
-Baseline and Customer Data modes work with no keys and no network. To turn on AI-Assisted runs, market evidence, website auto-fill and AI answers in the Run Guide, add keys:
+Baseline and Customer Data modes work with no keys and no network. To turn on AI-Assisted runs, market evidence, website auto-fill, the AI audit and AI answers in the Run Guide, add keys:
 
 ```bash
 cp .env.example .env.local   # or .env
@@ -188,7 +188,7 @@ For SmokeCircle, a free social app for smokers in Metro Manila with a cigar and 
 3. **Log outcome** records the people exposed, how many became active or paying, and the window. Mark it **Measured** (scored) or **Estimated** (kept, not scored). You can add an optional **price survey**: four prices per person (too cheap to trust, a bargain, expensive but worth considering, too expensive). With 5 or more answers it shows the acceptable range people stated. Each outcome is graded **GO**, **FIX** or **STOP** against the frozen rule, scaled to the group size, and scored with Brier and log loss. Log as many tests per run as you like.
 4. After **5 measured tests of the same idea**, **Re-run with this correction** shifts the trial-to-use rate so predictions match the median of your results (limited to 0.25× to 1.5×). It creates a new run, and the original prediction stays as it was.
 5. **Back up runs** (JSON) and **Outcomes CSV** protect your results. Runs live only in this browser. **Restore** merges a backup without deleting anything.
-6. **Export PDF** opens the report: the plan first, then more tests, the chart, drivers, example customer paths, patterns in the run, evidence, real outcomes and the assumptions table. Each pattern that points at a day has a **See day N** link, which returns to the workbench with the chart zoomed around that day.
+6. **Export PDF** opens the report: the plan first, a warning when you ticked a regulated product, the AI audit if you asked for one, then more tests, the chart, drivers, example customer paths, patterns in the run, evidence, real outcomes and the assumptions table. Each pattern that points at a day has a **See day N** link, which returns to the workbench with the chart zoomed around that day.
 
 ### On phones and tablets
 
