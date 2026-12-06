@@ -303,6 +303,7 @@ Each of these adds parameters or infrastructure that only pays off once there is
 - [ ] **Experiment tooling:** landing page and waitlist tests, interview tracking, pricing tests.
 - [ ] **AI research help:** competitor research, experiment design and result interpretation, with AI hypotheses clearly separated from observed evidence.
 - [ ] **Talk to one simulated customer per group**, MiroFish-style, labelled as fiction and kept out of the numbers.
+- [ ] **Research: brain-response pre-test for launch materials ([TRIBE v2](https://github.com/facebookresearch/tribev2)).** Score two versions of a pitch video or ad with TRIBE v2 before a real A/B test, and log the real result beside it. TRIBE v2 predicts average fMRI brain responses, not virality or buying, so this stays out of the adoption numbers. It graduates only if it picks the real winner more often than a simple baseline, such as asking an LLM which version is better, across logged tests. Note: TRIBE v2 is licensed CC BY-NC 4.0 (no commercial use) and needs a GPU service.
 
 ### Contributing to the roadmap
 
