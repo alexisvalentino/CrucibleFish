@@ -23,22 +23,23 @@ This README is written as a research study. It covers the four versions built so
 5. [Experiments and results](#5-experiments-and-results)
 6. [Decisions](#6-decisions)
 7. [Where it stands and what's next](#7-where-it-stands-and-whats-next)
+8. [Roadmap](#8-roadmap)
 
 **Part 2: Using CrucibleFish**
 
-8. [Quick start](#quick-start)
-9. [How to use it](#how-to-use-it)
-10. [Example run: HomeSwarm](#example-run-homeswarm)
+9. [Quick start](#quick-start)
+10. [How to use it](#how-to-use-it)
+11. [Example run: HomeSwarm](#example-run-homeswarm)
 
 **Part 3: Reference**
 
-11. [How it works](#how-it-works)
-12. [Privacy and safety](#privacy-and-safety)
-13. [Project structure](#project-structure)
-14. [Configuration and API](#configuration-and-api)
-15. [Testing](#testing)
-16. [Deploying to Vercel](#deploying-to-vercel)
-17. [Known limitations](#known-limitations)
+12. [How it works](#how-it-works)
+13. [Privacy and safety](#privacy-and-safety)
+14. [Project structure](#project-structure)
+15. [Configuration and API](#configuration-and-api)
+16. [Testing](#testing)
+17. [Deploying to Vercel](#deploying-to-vercel)
+18. [Known limitations](#known-limitations)
 
 ---
 
@@ -257,11 +258,62 @@ The browser test ([e2e/flows.mjs](<e2e/flows.mjs>)) plays a founder through the 
 
 **Is it a forecast?** No. The backtest is at chance, the base rates are hand-set, and no real founder outcomes have been logged yet.
 
-**Next steps, in order:**
+**What comes next** is tracked in the [Roadmap](#8-roadmap).
 
-1. **Log 5 to 10 real outcomes** from founders and publish the calibration, Aaru-style. That will tell us more than any new feature.
-2. **Grow the backtest to 30 or more cases**, coded by the same frozen rules.
-3. **Only then**, and only if we want to live up to the "Fish" half: let users talk to one simulated customer per group, MiroFish-style, labelled as fiction and kept out of the numbers.
+## 8. Roadmap
+
+This roadmap is the plan for the project. It lists what is built now and what we want to build, and items get checked off as they ship. Each item says why it matters, so contributors can judge whether a change actually serves it. The current gaps are listed in [Known limitations](#known-limitations). When an item ships, update or remove the matching limitation too.
+
+One rule shapes the order: **real observations come before model complexity.** With the backtest at chance, adding more hand-set parameters would make the output look more precise without making it more accurate.
+
+### Built (V4)
+
+- [x] Rule-based simulation of 7 customer states over 30 days, with word of mouth and churn
+- [x] Bounded AI review: at most 3 transition changes per segment, each between -1 and +1, always shown beside the rules-only baseline
+- [x] Market evidence from public web pages, with quote checks, prompt-injection filtering and founder approval before any input changes
+- [x] Founder-set pass rule, frozen when the prediction is published
+- [x] Outcome logging with GO / FIX / STOP grades, Brier score, log loss, range coverage and drift
+- [x] Correction of the trial-to-use rate after 5 measured tests
+- [x] 10-case backtest with frozen predictions and a published score
+- [x] Server-side keys, Zod validation, request limits, optional API token and security headers
+- [x] Simulation in a Web Worker, JSON backup and CSV export
+
+### Next: fix what the current loop gets wrong
+
+These are known flaws in features that already exist. They are small and add no new hand-set numbers.
+
+- [ ] **Stable experiment identity for corrections.** Corrections are currently grouped by idea name ([use-workbench.ts](<src/hooks/use-workbench.ts>)), so renaming an idea, or changing its price or buyer while keeping the name, mixes unrelated tests. Group by an experiment ID and the inputs that model the market.
+- [ ] **Uncertainty in the assumptions, not just the seeds.** The P10 to P90 band only varies the random seed ([simulate.ts](<src/engine/simulate.ts>)). Sample the hand-set rates from stated ranges so the band shows how much the assumptions themselves are unknown.
+- [ ] **Use or stop accepting `ageBand` and `region` in customer data.** They pass the privacy filter ([privacy.ts](<src/engine/privacy.ts>)) but do not change the simulated population, which suggests personalization that isn't there.
+- [ ] **Assumption risk register.** For each assumption, show its risk, the evidence behind it, and the cheapest test that could prove it wrong. This builds on the existing Assumptions tab and market evidence.
+
+### Then: collect real evidence
+
+- [ ] **Log 5 to 10 real founder outcomes** and publish the calibration, Aaru-style. This will tell us more than any new feature.
+- [ ] **Grow the backtest to 30 or more cases**, coded by the same frozen rules and covering several business models (SaaS, marketplaces, B2B, e-commerce, fintech, local services). Company outcomes mix the idea with execution, funding and timing, so treat the backtest as a sanity check. Real experiments are the evidence that can calibrate the model.
+
+### Later: only once real data supports it
+
+Each of these adds parameters or infrastructure that only pays off once there is data or users to justify it.
+
+- [ ] **Business-model-specific behaviour**, such as marketplace supply and liquidity, B2B decision cycles and SaaS activation, fitted from logged outcomes rather than hand-set.
+- [ ] **More market dimensions:** acquisition cost, conversion friction, retention, operational capacity and unit economics.
+- [ ] **Shared storage and accounts.** A database-backed `RunStore` ([run-store.ts](<src/lib/run-store.ts>)) with per-user access, replacing browser-only storage.
+- [ ] **Distributed rate limiting**, needed once a public deployment pays for AI calls. Counts are currently kept per server instance.
+- [ ] **Experiment tooling:** landing page and waitlist tests, interview tracking, pricing tests.
+- [ ] **AI research help:** competitor research, experiment design and result interpretation, with AI hypotheses clearly separated from observed evidence.
+- [ ] **Talk to one simulated customer per group**, MiroFish-style, labelled as fiction and kept out of the numbers.
+
+### Contributing to the roadmap
+
+Help is welcome on any open item. To pick one up:
+
+1. Open an issue that names the roadmap item and describes your approach, so work isn't duplicated.
+2. Keep the change scoped to that item, and add or update tests. `npm test` and `npm run backtest` should both pass.
+3. If a change affects predictions, say how. Re-run the backtest and report the score before and after.
+4. Check the item off in this README in the same pull request, and update the matching entry in [Known limitations](#known-limitations).
+
+To propose a new item, open an issue explaining the problem it solves and what evidence would show that it worked.
 
 ---
 
@@ -692,14 +744,16 @@ Share the token only with people who should spend your credits. They enter it on
 
 ## Known limitations
 
-- **The model's values are assumptions.** Base rates, driver effects, market offsets and verdict thresholds are hand-set. The Assumptions tab shows this row by row.
-- **The baseline rules are at chance on the 10-case backtest** (3 of 6 calls, AUC 0.38). Use the verdict to choose a test, not to predict success.
+Where a limitation has a planned fix, the link points to its place in the [Roadmap](#8-roadmap).
+
+- **The model's values are assumptions.** Base rates, driver effects, market offsets and verdict thresholds are hand-set. The Assumptions tab shows this row by row. Roadmap: [collect real evidence](#then-collect-real-evidence).
+- **The baseline rules are at chance on the 10-case backtest** (3 of 6 calls, AUC 0.38). Use the verdict to choose a test, not to predict success. Roadmap: [grow the backtest and log real outcomes](#then-collect-real-evidence).
 - **The AI review is checked on 5 ideas only**, and the action can still flip on borderline ideas.
-- **The P10 to P90 band only shows random variation.** It leaves out uncertainty about the hand-set rates, so it looks more certain than it is.
+- **The P10 to P90 band only shows random variation.** It leaves out uncertainty about the hand-set rates, so it looks more certain than it is. Roadmap: [uncertainty in the assumptions](#next-fix-what-the-current-loop-gets-wrong).
 - **The noise label is a rule of thumb** (seed agreement and a 1-point floor), not a significance test.
-- **The correction moves one rate** (trial to regular use) and needs 5 measured tests of the same idea.
+- **The correction moves one rate** (trial to regular use) and needs 5 measured tests of the same idea. Tests are grouped by idea name, so a renamed or changed idea can mix unrelated tests. Roadmap: [stable experiment identity](#next-fix-what-the-current-loop-gets-wrong).
 - **The price survey shows stated prices**, not observed buying.
-- **Region doesn't change the rule-based numbers.**
-- **Saved runs live in one browser.** Use Back up runs. The `RunStore` interface is ready for a shared store.
-- **Rate limits are per server instance.** Each Vercel instance counts separately.
-- **Talking to a simulated customer is not built.** It was deferred: it would be fiction by design and would have to stay out of the numbers.
+- **Region and age band don't change the rule-based numbers**, even when they appear in uploaded customer data. Roadmap: [use or stop accepting them](#next-fix-what-the-current-loop-gets-wrong).
+- **Saved runs live in one browser.** Use Back up runs. The `RunStore` interface is ready for a shared store. Roadmap: [shared storage and accounts](#later-only-once-real-data-supports-it).
+- **Rate limits are per server instance.** Each Vercel instance counts separately. Roadmap: [distributed rate limiting](#later-only-once-real-data-supports-it).
+- **Talking to a simulated customer is not built.** It was deferred: it would be fiction by design and would have to stay out of the numbers. Roadmap: [later](#later-only-once-real-data-supports-it).
