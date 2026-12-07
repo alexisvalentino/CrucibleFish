@@ -10,7 +10,10 @@
     "e2e": "node e2e/flows.mjs",
     "e2e:live": "node e2e/live.mjs",
     "calibrate:ai": "vitest run --config e2e/vitest.calibration.config.ts --silent=false",
-    "backtest": "vitest run --config backtest/vitest.config.ts --silent=false"
+    "backtest": "vitest run --config backtest/vitest.config.ts --silent=false",
+    "accuracy": "vitest run --config e2e/accuracy/vitest.config.ts --silent=false",
+    "accuracy:live": "vitest run --config e2e/accuracy/vitest.config.live.ts --silent=false",
+    "accuracy:ui": "node e2e/accuracy/ui-modes.mjs"
   },
   "type": "module",
   "private": true,

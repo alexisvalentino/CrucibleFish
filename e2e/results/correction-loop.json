@@ -1,0 +1,120 @@
+{
+  "ranAt": "2026-12-07T08:47:08.837Z",
+  "summary": {
+    "meanAbsErrorPtsBefore": 12.052537665440891,
+    "meanAbsErrorPtsAfter": 5.89415198440967,
+    "improved": 8,
+    "cases": 9,
+    "capped": 6
+  },
+  "rows": [
+    {
+      "idea": "homeswarm",
+      "world": "strong",
+      "tests": "15/40 12/40 12/40 15/40 10/40",
+      "trueRate": 0.34875,
+      "before": 0.09523809523809523,
+      "factor": 1.5,
+      "after": 0.140625,
+      "errBefore": -25.351190476190478,
+      "errAfter": -20.8125,
+      "clamped": true
+    },
+    {
+      "idea": "homeswarm",
+      "world": "middling",
+      "tests": "3/40 8/40 8/40 3/40 6/40",
+      "trueRate": 0.13725,
+      "before": 0.09523809523809523,
+      "factor": 1.5,
+      "after": 0.140625,
+      "errBefore": -4.201190476190478,
+      "errAfter": 0.3374999999999989,
+      "clamped": true
+    },
+    {
+      "idea": "homeswarm",
+      "world": "weak",
+      "tests": "2/40 0/40 0/40 1/40 1/40",
+      "trueRate": 0.023,
+      "before": 0.09523809523809523,
+      "factor": 0.2625,
+      "after": 0.020833333333333332,
+      "errBefore": 7.223809523809524,
+      "errAfter": -0.21666666666666673,
+      "clamped": false
+    },
+    {
+      "idea": "b2b-saas",
+      "world": "strong",
+      "tests": "14/40 16/40 13/40 10/40 12/40",
+      "trueRate": 0.34875,
+      "before": 0.14516129032258066,
+      "factor": 1.5,
+      "after": 0.203125,
+      "errBefore": -20.358870967741936,
+      "errAfter": -14.5625,
+      "clamped": true
+    },
+    {
+      "idea": "b2b-saas",
+      "world": "middling",
+      "tests": "3/40 2/40 4/40 1/40 5/40",
+      "trueRate": 0.13725,
+      "before": 0.14516129032258066,
+      "factor": 0.5166666666666666,
+      "after": 0.061224489795918366,
+      "errBefore": 0.7911290322580644,
+      "errAfter": -7.602551020408164,
+      "clamped": false
+    },
+    {
+      "idea": "b2b-saas",
+      "world": "weak",
+      "tests": "1/40 0/40 0/40 2/40 0/40",
+      "trueRate": 0.023,
+      "before": 0.14516129032258066,
+      "factor": 0.25,
+      "after": 0.020833333333333332,
+      "errBefore": 12.216129032258067,
+      "errAfter": -0.21666666666666673,
+      "clamped": true
+    },
+    {
+      "idea": "cheap-consumer",
+      "world": "strong",
+      "tests": "15/40 16/40 18/40 7/40 20/40",
+      "trueRate": 0.34875,
+      "before": 0.19480519480519481,
+      "factor": 1.5,
+      "after": 0.3068181818181818,
+      "errBefore": -15.394480519480519,
+      "errAfter": -4.193181818181818,
+      "clamped": true
+    },
+    {
+      "idea": "cheap-consumer",
+      "world": "middling",
+      "tests": "7/40 1/40 11/40 10/40 6/40",
+      "trueRate": 0.13725,
+      "before": 0.19480519480519481,
+      "factor": 0.8983333333333332,
+      "after": 0.17333333333333334,
+      "errBefore": 5.755519480519481,
+      "errAfter": 3.608333333333333,
+      "clamped": false
+    },
+    {
+      "idea": "cheap-consumer",
+      "world": "weak",
+      "tests": "0/40 0/40 0/40 3/40 0/40",
+      "trueRate": 0.023,
+      "before": 0.19480519480519481,
+      "factor": 0.25,
+      "after": 0.0379746835443038,
+      "errBefore": 17.180519480519482,
+      "errAfter": 1.49746835443038,
+      "clamped": true
+    }
+  ]
+}

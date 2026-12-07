@@ -43,9 +43,27 @@ export function fitCorrection(config: RunConfig, factor: number, tests: number, 
     if (p < target) lo = mid
     else hi = mid
   }
-  const adoptShift = Math.round(((lo + hi) / 2) * 100) / 100
+  const smoothShift = Math.round(((lo + hi) / 2) * 100) / 100
   const before = predictedAt(base, day)
-  const after = predictedAt({ ...base, correction: { adoptShift, factor, tests } }, day)
+  const at = (s: number) => predictedAt({ ...base, correction: { adoptShift: s, factor, tests } }, day)
+  // The run's own median moves in whole-profile steps, so the smooth shift can leave it unchanged
+  // (HomeSwarm: × 1.5 asked, × 1.00 moved). Step the shift on in the factor's direction, on the run
+  // the founder sees, and keep the one whose median lands closest to the target.
+  const goal = before * factor
+  const dir = Math.sign(factor - 1)
+  let adoptShift = smoothShift
+  let after = at(smoothShift)
+  if (dir !== 0) {
+    for (let s = smoothShift + 0.1 * dir; Math.abs(s) <= 3 + 1e-9; s += 0.1 * dir) {
+      if (Math.abs(after - goal) <= 0.005) break
+      const p = at(Math.round(s * 100) / 100)
+      if (Math.abs(p - goal) < Math.abs(after - goal) - 1e-9) {
+        adoptShift = Math.round(s * 100) / 100
+        after = p
+      }
+      if (dir * (p - goal) >= 0) break
+    }
+  }
   const reached = before > 0 ? Math.round((after / before) * 100) / 100 : factor
   return { adoptShift, factor, tests, reached }
 }

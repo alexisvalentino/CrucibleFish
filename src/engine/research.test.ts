@@ -5,7 +5,7 @@ import { MIN_TESTS_FOR_CORRECTION, correctionFactor, csvCell, decisionStats, exp
 import { correctionLabel, fitCorrection, predictedAt } from './correction'
 import { defaultSensitivity } from './drivers'
 import { actionChanges, thresholdNotes } from './levers'
-import { DEFAULT_MARKET, withPricing } from './market'
+import { BASE_SEED, DEFAULT_MARKET, withPricing } from './market'
 import { runEnsemble, seedRange, signalOf, VERDICT_RULES } from './simulate'
 import { customerStories, findings } from './stories'
 import type { OutcomeRecord, RunConfig, SavedRun } from './types'
@@ -156,6 +156,19 @@ describe('outcomes and ledger', () => {
     const fit = fitCorrection(c, 0.5, 5)
     expect(fit.adoptShift).toBeLessThan(0)
     expect(predictedAt({ ...c, correction: fit }, 14)).toBeCloseTo(before * 0.5, 1)
+  })
+
+  it('moves the run itself, not only the smoothed fit, when the tests ask for a change', () => {
+    // HomeSwarm at $300 with home access: the smoothed fit for × 1.5 left the run's median at × 1.00.
+    // The app's own seed, where the bug showed.
+    const c = cfg({ baseSeed: BASE_SEED, market: { buyer: 'consumer', pricePerMonth: 300, frequency: 'weekly', trustRisk: true, currentSpend: 300, trustKinds: ['home'] } })
+    const before = predictedAt(c, 14)
+    for (const factor of [1.5, 0.6]) {
+      const fit = fitCorrection(c, factor, 5)
+      const after = predictedAt({ ...c, correction: fit }, 14)
+      expect(Math.sign(after - before)).toBe(Math.sign(factor - 1))
+      expect(Math.abs(after - before * factor)).toBeLessThan(Math.abs(before - before * factor))
+    }
   })
 
   it('records the factor the run actually moved by, close to the one asked for', () => {

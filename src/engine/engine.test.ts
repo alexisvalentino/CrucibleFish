@@ -121,6 +121,20 @@ describe('privacy reducer', () => {
     expect(Object.values(r.priors.stateShares).reduce((a, b) => a + b, 0)).toBeCloseTo(1)
   })
 
+  it('gives the same run for the same customers in any row order', () => {
+    // Profiles pick a group by its place in the list, so file order used to change the forecast (29% vs 31%).
+    const st = ['heard', 'trying', 'using', 'paying', 'stopped', 'left']
+    const rows = Array.from({ length: 300 }, (_, i) => ({ status: st[i % 6], activeDaysLast30: (i * 7) % 31, featuresUsed: Array.from({ length: i % 4 }, (_, k) => `f${k}`) }))
+    const run = (r: unknown[]) => runEnsemble(cfg({ mode: 'customer_data', priors: reduceCustomerJson(JSON.stringify(r)).priors })).final
+    expect(run([...rows].reverse())).toEqual(run(rows))
+    expect(run([...rows].sort((a, b) => a.activeDaysLast30 - b.activeDaysLast30))).toEqual(run(rows))
+  })
+
+  it('treats plural personal columns such as notes and emails as personal data', () => {
+    const rows = Array.from({ length: 12 }, () => ({ status: 'using', notes: 'called twice', emails: 'a@b.co', comments: 'x' }))
+    expect(reduceCustomerJson(JSON.stringify(rows)).piiFields).toEqual(['comments', 'emails', 'notes'])
+  })
+
   it('reads CSV into the same counts as the same rows in JSON', () => {
     const data = rows(60, { email: 'a@b.co' })
     const head = ['status', 'activeDaysLast30', 'featuresUsed', 'email']

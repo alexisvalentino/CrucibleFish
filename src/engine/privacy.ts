@@ -9,7 +9,7 @@ export const K_ANON = 5
 /** Only these fields survive reduction. Anything else is dropped before simulation. */
 export const ALLOWED_FIELDS = ['status', 'ageBand', 'region', 'activeDaysLast30', 'featuresUsed'] as const
 
-const PII_KEY = /(^|_)(name|first|last|email|e-mail|phone|mobile|address|street|zip|postcode|id|uuid|user|customer|account|ip|message|note|comment|text|body|dob|birth|ssn)(_|$)/i
+const PII_KEY = /(^|_)(name|first|last|email|e-mail|phone|mobile|address|street|zip|postcode|id|uuid|user|customer|account|ip|message|note|comment|text|body|dob|birth|ssn)s?(_|$)/i
 
 const Row = z.object({
   status: z.enum(STATES),
@@ -176,6 +176,11 @@ function reduceRows(data: unknown[]): ReduceReport {
     const [status, activity, features] = k.split('|') as [State, ActivityBand, FeatureBand]
     joint3.push({ status, activity, features, count })
   }
+  // A fixed order, so the same customers in a different row order give the same run. Profiles pick
+  // a cell by position in this list; in file order, re-sorting an export changed the forecast.
+  const ACT: ActivityBand[] = ['0', '1-7', '8-15', '16-30']
+  const FEAT: FeatureBand[] = ['0', '1-2', '3+']
+  joint3.sort((a, b) => STATES.indexOf(a.status) - STATES.indexOf(b.status) || ACT.indexOf(a.activity) - ACT.indexOf(b.activity) || FEAT.indexOf(a.features) - FEAT.indexOf(b.features))
 
   const cells2 = new Map<string, number>()
   for (const r of rows) cells2.set(`${r.status}|${r.activity}`, (cells2.get(`${r.status}|${r.activity}`) ?? 0) + 1)

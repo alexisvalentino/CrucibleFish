@@ -346,13 +346,14 @@ Latest run: 7 December 2026, against the dev server with live OpenAI keys. Every
 
 | Suite | Result |
 | --- | --- |
-| Unit tests (`npm test`) and type check | 130 of 130 passed, no type errors |
+| Unit tests (`npm test`) and type check | 133 of 133 passed, no type errors |
 | Browser: HomeSwarm end to end (`npm run e2e`) | 29 of 29 steps passed, including the 5 that call OpenAI and Firecrawl live |
 | Browser: founder journey, market evidence, controls, API token | 16 of 16, 8 of 8, 12 of 12 and 4 of 4 passed |
 | 12 screen sizes, 375px to 2560px | No overflow or off-screen controls |
 | Security headers on the production build | 0 CSP violations |
 | Live AI runs, two ideas in all three modes | All ran, 0 console errors |
 | Backtest, 34 real launches | Harness passed; the model itself scores at chance ([Experiment 3](#5-experiments-and-results)) |
+| Accuracy on synthetic logs, 3 ideas × 3 hidden processes (`npm run accuracy`) | Customer Data ranks the processes correctly but misses the hidden day-30 answer by 8.6 pts on average, worse than "nothing changes" (4.7 pts). 5 logged tests cut the Baseline error from 12.1 to 5.9 pts ([details](<docs/test-results.md#accuracy-and-usefulness-tests>)) |
 
 The live runs used two subscription ideas with real AI calls:
 
@@ -913,7 +914,8 @@ Where a limitation has a planned fix, the link points to its place in the [Roadm
 - **The model's values are assumptions.** Base rates, driver effects, market offsets and verdict thresholds are hand-set. The Assumptions tab shows this row by row. Roadmap: [collect real evidence](#then-collect-real-evidence).
 - **The baseline rules are at chance on the 34-case backtest** (8 of 18 calls, AUC 0.42). The five inputs can't tell most free consumer apps apart. Use the verdict to choose a test, not to predict success. Roadmap: [grow the backtest and log real outcomes](#then-collect-real-evidence).
 - **The AI review is checked on 6 hand-written ideas only**, and the action can still flip on borderline ideas. It credits concrete answers to a counted risk, such as background checks, but whether a step is concrete enough is the model's judgement.
-- **The P10 to P90 band only shows random variation.** It leaves out uncertainty about the hand-set rates, so it looks more certain than it is. Roadmap: [uncertainty in the assumptions](#next-fix-what-the-current-loop-gets-wrong).
+- **Customer Data pulls results toward the model's own rates.** On synthetic logs it forecast 17% to 21% for customers really heading to 4% to 7%, and too low for strong ones. Assuming nothing changes was more accurate (4.7 against 8.6 pts error). Use it to compare ideas or changes, not as a forecast ([details](<docs/test-results.md#accuracy-and-usefulness-tests>)).
+- **The P10 to P90 band only shows random variation.** It leaves out uncertainty about the hand-set rates, so it looks more certain than it is. On synthetic logs it held the hidden answer in 4 of 9 cases. Roadmap: [uncertainty in the assumptions](#next-fix-what-the-current-loop-gets-wrong).
 - **The noise label is a rule of thumb** (seed agreement and a 1-point floor), not a significance test.
 - **The correction moves one rate** (trial to regular use) and needs 5 measured tests of the same idea at the same inputs. Runs published before experiment IDs existed are grouped by name, so two different ideas saved under one name before then can still mix.
 - **"What would change the action" tries only price and channel**, one at a time. Two changes together, or other inputs, can also change the action, and the lines describe the rules, not real customers.
