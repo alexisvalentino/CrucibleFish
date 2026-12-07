@@ -4,7 +4,7 @@ CrucibleFish is a research workbench for founders. You describe a startup idea, 
 
 It is a tool for forming hypotheses and running experiments, not a forecast. Simulated customers follow hand-set rules. A result does not show real purchase intent, willingness to pay or market size. The app makes you save a prediction *before* you test it, then log what really happened, so you can see over time how well the model calls things.
 
-Part 1 shows how to use it. Part 2 is the research study: the four versions built so far, the products that inspired them, the theories we tried, what the tests showed and the decisions that followed. Part 3 is the technical reference.
+Part 1 shows how to use it, with two worked examples and the [latest test results](#test-results) for each run mode. Part 2 is the research study: the four versions, the theories we tried, what the experiments showed and the decisions that followed. Part 3 is the technical reference.
 
 ![HomeSwarm example run](docs/workbench.png)
 
@@ -19,6 +19,7 @@ Part 1 shows how to use it. Part 2 is the research study: the four versions buil
 - [Quick start](#quick-start)
 - [How to use it](#how-to-use-it)
 - [Example run: HomeSwarm](#example-run-homeswarm), and a [second example](#second-example-smokecircle)
+- [Test results](#test-results): every suite, and live runs in Baseline, AI-Assisted and Customer Data
 
 **Part 2: Research study**
 
@@ -136,9 +137,7 @@ Under **Your pass rule**, decide before testing what counts as a pass in a 14-da
 
 - **AI-Assisted** is selected by default when the server has an OpenAI key. One model call per customer group (4 in all) proposes at most 3 bounded changes each, and the simulation then runs locally. The summary strip shows the baseline next to the result, for example "Baseline 8.0% (AI +7.0 pts)", with a noise label.
 - **Baseline** uses fixed rules only, with zero AI calls. The same inputs always give the same result.
-- **Customer Data** starts the profiles from your own customers, reduced to group counts in your browser. Upload a CSV or JSON file under **Advanced**. **Download the CSV template** gives the columns with one example row per status: `status` (required: unaware, heard, trying, using, paying, stopped or left), `activeDaysLast30` (0 to 30), `featuresUsed` (separated by semicolons), and `ageBand` and `region`, which are accepted but don't change the numbers yet. Other columns, such as names or emails, are removed before anything is counted. The template has only 6 rows, so it is refused until you add your own (10 to 10,000).
-
-  Customer Data starts from where your customers are now, so it isn't comparable with a Baseline run of the same idea. In a live test, an export with about 40% using or paying took SprintDeck from 32% on Baseline to 51%.
+- **Customer Data** starts the profiles from where your own customers are now. Upload a CSV or JSON file under **Advanced**; it is reduced to group counts in your browser. **Download the CSV template** for the columns: `status` (required: unaware, heard, trying, using, paying, stopped or left), `activeDaysLast30`, `featuresUsed` (separated by semicolons), and `ageBand` and `region`, which don't change the numbers yet. Other columns, such as names or emails, are removed. The template's 6 example rows are refused until you add your own (10 to 10,000). Because it starts from real progress, a Customer Data result isn't comparable with a Baseline run of the same idea.
 
 **Advanced** also holds causal depth (5, 10 or 15 drivers), seeds (2 to 12) and profiles (10 to 400). The defaults are 10, 5 and 100.
 
@@ -166,8 +165,6 @@ When the server has an OpenAI key, **Audit this run** under the plan makes one A
 | Overall | What the result does and doesn't show, and what decides whether the idea is worth testing |
 
 Any number that isn't in the run is flagged in red. The audit is advice only: it never changes the simulated numbers, and it also appears in the report. A new run hides the old audit.
-
-For SmokeCircle, a free social app for smokers in Metro Manila with a cigar and vape shop, the audit's first risk was: "Check Philippine tobacco and vape rules before offering the partner-brand shop or promotions." Its first question was whether the shop and brand ads can comply with those rules and with app store policies.
 
 ![Plain-language plan](docs/plan.png)
 
@@ -208,7 +205,7 @@ For SmokeCircle, a free social app for smokers in Metro Manila with a cigar and 
 
 ## Example run: HomeSwarm
 
-This is the run the browser test does end to end.
+The main browser test ([flows.mjs](<e2e/flows.mjs>)) plays this run end to end.
 
 | Field | Value |
 | --- | --- |
@@ -240,8 +237,7 @@ Revenue is almost flat from $150 to $300, so that range is worth testing for rea
 | --- | --- |
 | Baseline run | **WAIT BEFORE PIVOT**, P50 19.0% active by day 30, P10 to P90 18.4% to 22.2%, still climbing |
 | Biggest help / drag | Workaround Gap +11.6 pts / Onboarding Friction −6.4 pts, Switching Cost −5.8 pts |
-| Competitor price cut from day 12 | Ends 2.0 pts lower. The seeds disagree on direction, so it is not a reliable effect |
-| AI-Assisted run (4 calls, live) | Varies by run. One live run gave WAIT BEFORE PIVOT, P50 15.0% against a 19.0% baseline (AI −4.0 pts) |
+| AI-Assisted run (4 calls, live) | Varies by run. One live run gave WAIT BEFORE PIVOT, P50 15.0% against the 19.0% baseline (AI −4.0 pts) |
 | Plan | Test 40 households for 14 days at $300/month, starting by cutting the first use to one step. Go at 4 or more, stop below 2 |
 | AI audit (1 call, live) | First risk: "Check California and San Francisco requirements for operating self-driving vans and robots on public streets and sidewalks." First question: which household tasks the robots can do safely in real San Francisco homes. First action: a one-page task menu showing which chores the service can and cannot handle |
 | Logged outcome | 9 of 120 by day 14: 7.5% observed against 9.5% predicted. Graded **FIX**, Brier 0.070 |
@@ -261,6 +257,46 @@ A free social app for adult smokers and vapers in Metro Manila: profiles, a map 
 | Report | A yellow box: "Regulated: Tobacco or vapes", saying the numbers don't include legal, app store or advertising limits |
 
 The simulation alone rates this a middling social app. The audit is what shows that the business model may not be allowed at all, which is why it exists.
+
+## Test results
+
+Latest run: 7 December 2026, against the dev server with live OpenAI keys. Commands are under [Testing](#testing).
+
+| Suite | What it checks | Result |
+| --- | --- | --- |
+| `npm test` | Engine and server rules, with providers mocked | 122 of 122 passed |
+| `npm run check` | Type check | No errors |
+| `npm run backtest` | 10 Southeast Asian launches with frozen predictions | 6 of 6 checks passed. The model itself scores at chance: 3 of 6 calls right, AUC 0.38 ([Experiment 3](#experiment-3-backtest-on-10-southeast-asian-launches)) |
+| `npm run e2e` | HomeSwarm end to end, including live AI and market evidence | 27 of 27 steps passed |
+| `journey.mjs` | A commission in SGD with every detail answer, with fixed AI replies | 16 of 16 steps passed |
+| `npm run e2e:live` | The two live runs below | All three modes ran for both ideas, 0 console errors |
+| `evidence.mjs`, `controls.mjs`, `token.mjs` | Market evidence, chart and dialog controls, the API token | 8 of 8, 12 of 12 and 4 of 4 passed |
+| `responsive.mjs` | 12 screen sizes from 375px to 2560px | No overflow or off-screen controls at any size, and no errors |
+| `csp-check.mjs` | Security headers on the production build | 0 CSP violations |
+
+### Live runs in each mode
+
+[e2e/live.mjs](<e2e/live.mjs>) runs two subscription ideas through all three run modes with real AI calls, about 14 calls in all. The raw output, including every AI review reason and audit item, is saved in [live-run.json](<e2e/results/live-run.json>). The customer files are synthetic exports with extra columns, such as names, emails and phones, to show what the privacy filter removes.
+
+- **SprintDeck:** an agile team management platform for engineering managers, sold to small businesses at $20/month, launching globally.
+- **PawPlan:** a pet wellness plan for dog and cat owners in Sydney and Melbourne at A$29/month, with health ticked as a trust risk and medicine as a regulated product.
+
+| Mode | SprintDeck | PawPlan |
+| --- | --- | --- |
+| Baseline (rules only) | PROTOTYPE, P50 32.0%, P10 to P90 26.6% to 37.6% | WAIT BEFORE PIVOT, P50 12.0%, 9.4% to 12.6% |
+| AI-Assisted (4 calls) | PROTOTYPE, P50 33.0% (AI +1.0 pt) | WAIT BEFORE PIVOT, P50 13.0% (AI +1.0 pt) |
+| Customer Data (CSV upload) | PROTOTYPE, P50 51.0%, from 120 rows | PROTOTYPE, P50 29.0%, from 80 rows |
+
+What each run showed:
+
+- **Baseline** gives the same numbers every time. Both ideas matched the run before to the decimal.
+- **AI-Assisted** varies from run to run. Across three live runs, SprintDeck's AI effect was +1, +5 and +1 points and PawPlan's 0, +3 and +1, and the action never changed. Most groups changed nothing because the brief gave no concrete advantage over the tools people use today.
+- **Customer Data** starts from the uploaded customers, about 40% of whom were already using or paying, so it scores higher than Baseline. It is not a better forecast. The filter removed `email`, `name` and `plan` from SprintDeck's file and `customer_id`, `phone`, `notes` and `petType` from PawPlan's. About half of each file (63 of 120 and 61 of 80 rows) fell in groups under 5 and was rolled into Other.
+- **CSV template:** the downloaded template has the 5 allowed columns and 6 example rows. Uploading it unedited is refused with "Expected 10–10,000 rows, found 6".
+- **AI audit:** for SprintDeck it flagged data-protection law in each region and the API terms for Slack, GitHub, Jira, Trello and Linear. For PawPlan it flagged vet telehealth rules in New South Wales and Victoria, supplying vaccines and flea treatments, urgent cases on video calls, and Australian Consumer Law on renewals.
+- **Logged outcome (SprintDeck only):** the pass rule froze at go 6 of 40, stop below 3. Logging 5 of 40 by day 14 gave 12.5% observed against 15.5% predicted, graded **FIX**, Brier 0.110. A 6-person price survey gave an acceptable range of $16 to $26.7, so $20 is inside it. The report showed the audit, the outcome, the price survey and the frozen pass rule.
+
+Two problems found in an earlier live run are fixed: CSV files were refused, and the audit read the internal USD price as a second price ("A$29, or 18.85?").
 
 ---
 
@@ -438,13 +474,13 @@ We re-ran V3's 10 cases on V4's baseline rules, using a harness that fixes V3's 
 
 ### Experiment 4: Is a difference real or noise?
 
-Every comparison in V4 runs on the same seeds: the AI against the baseline, one segment against another (and, before it was removed, a branch against the original). We compare each pair seed by seed and label the result:
+Every comparison in V4 runs on the same seeds, such as the AI against the baseline or one segment against another. We compare each pair seed by seed and label the result:
 
 - **Consistent:** every seed moved the same way, and the median move is at least 1 point.
 - **Seeds disagree:** some seeds moved up and some down.
 - **No real change:** the median move is under 1 point.
 
-In the HomeSwarm run, a competitor price cut from day 12 (when branches existed) ended **2.0 points lower** at the median. The seeds disagreed on direction, so the report labelled it "seeds disagree" instead of presenting −2.0 as an effect. Before this change, V4 showed the bare −2.0. This is a rule of thumb, not a significance test. Its job is to stop small gaps from reading as findings.
+In one HomeSwarm run, a competitor price cut ended **2.0 points lower** at the median, but the seeds disagreed on direction, so it was labelled "seeds disagree" instead of shown as an effect. This is a rule of thumb, not a significance test. Its job is to stop small gaps from reading as findings.
 
 ### Experiment 5: Does the scoring loop work end to end?
 
@@ -453,6 +489,8 @@ The browser test ([e2e/flows.mjs](<e2e/flows.mjs>)) plays a founder through the 
 - the result is graded against the frozen pass rule (FIX in the latest run: 7.5% observed against 9.5% predicted, Brier 0.070);
 - re-running after publishing never changes the published prediction;
 - the logged outcome, its grade and the price survey appear in the report.
+
+The live SprintDeck run repeats this with real AI calls; see [Test results](#test-results).
 
 ## 6. Decisions
 
@@ -845,7 +883,8 @@ npm run check        # type check
 npm run backtest     # backtest harness
 npm run dev          # then, in another terminal:
 npm run e2e          # 27-step browser test (E2E_LIVE=0 skips the live steps)
-node e2e/journey.mjs      # 16-step founder journey: SGD commission, every detail answer, one Run, AI audit, every output
+npm run e2e:live     # two live ideas in all three modes, about 14 OpenAI calls
+node e2e/journey.mjs      # 16-step founder journey: SGD commission, every detail answer, AI audit
 node e2e/evidence.mjs     # 8 market evidence flows with a fixed response
 node e2e/controls.mjs     # 12 checks on chart, panel and dialog controls
 node e2e/screenshots.mjs  # regenerates the README screenshots in docs/
@@ -855,9 +894,11 @@ node e2e/csp-check.mjs    # security headers on the production build
 npm run calibrate:ai      # 6-idea AI review test, 48 OpenAI calls
 ```
 
-- **Engine tests** cover reproducibility, percentile order, old saved branches being ignored, verdict rules, privacy reduction, CSV upload and the CSV template, market inputs, the baseline attached to AI runs, seed ranges and noise labels, the assumptions table, pass rules and grades, the correction factor, backup and restore, CSV escaping, customer stories and findings, the price check, the price survey, every pricing model and currency, the detail answers, and the run context sending only the readable price.
-- **Server tests** cover call caps, the 3-change limit, redaction, missing keys, the token check, rate limits, market evidence (quote checks, stance, restricted sites, relevance, injection, wrapping), website auto-fill (URL checks, empty-field filling, limits), every Run Guide limit, including reference checks and unmatched numbers, the already-counted list sent to the AI review, and the AI audit (every section capped, citations required on next actions, junk dropped, unmatched numbers, limits). `fetch` is mocked.
-- **The browser test** plays the HomeSwarm loop end to end: brief, price check, pass rule, runs, watchlist, Run Guide, command palette, customer JSON, market evidence, the AI review, publishing, logging an outcome with a price survey, reloading, and the report. A second browser test ([e2e/journey.mjs](<e2e/journey.mjs>)) does the same with a Singapore marketplace priced as a commission in SGD, with every detail answer set, and checks that one Run press makes one AI review request and that the price and currency reach the AI review, the Assumptions tab, the Run Guide, the AI audit, the outcome's price survey and the report. It also checks that an audit makes one request, shows every section, receives the regulated answer, and leaves the result unchanged, and that ticking a regulated product doesn't mark the run out of date. Both fail on any browser console error, except 429 responses from the app's own rate limiter when the suite is re-run within 10 minutes.
+The latest results are in [Test results](#test-results).
+
+- **Engine tests:** reproducibility, verdict rules, the privacy filter, CSV upload and the template, market inputs and every pricing model and currency, pass rules and grades, the correction, backup and restore, the price check and survey, and the run context sending only the readable price.
+- **Server tests:** call caps, the 3-change limit, redaction, the token check, rate limits, market evidence safety checks, website auto-fill, every Run Guide limit, the already-counted list and the AI audit's checks. `fetch` is mocked.
+- **Browser tests:** [flows.mjs](<e2e/flows.mjs>) plays HomeSwarm end to end. [journey.mjs](<e2e/journey.mjs>) checks that the price and currency reach every output and that the audit and regulated answer leave the result unchanged. [live.mjs](<e2e/live.mjs>) runs two ideas through all three modes with real AI. All fail on any browser console error, except 429s from the app's own rate limiter on a quick re-run.
 
 ## Deploying to Vercel
 

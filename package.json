@@ -8,6 +8,7 @@
     "test": "vitest run",
     "check": "tsc -b --noEmit",
     "e2e": "node e2e/flows.mjs",
+    "e2e:live": "node e2e/live.mjs",
     "calibrate:ai": "vitest run --config e2e/vitest.calibration.config.ts --silent=false",
     "backtest": "vitest run --config backtest/vitest.config.ts --silent=false"
   },
