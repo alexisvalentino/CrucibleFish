@@ -17,6 +17,7 @@ import { signalOf } from '@/engine/simulate'
 import { customerStories, findings } from '@/engine/stories'
 import type { Brief, EnsembleResult, EvidenceFact, MarketEvidence, OutcomeRecord, PassRule, SeedRange } from '@/engine/types'
 import { cn, pct, signedPts } from '@/lib/utils'
+import { ActionHelp } from '@/components/action-help'
 
 const MODE_LABEL = { rule: 'Baseline', ai: 'AI-assisted', customer_data: 'Customer-data grounded' } as const
 const STANCE_LABEL = { supports: 'Supports the idea', contradicts: 'Against the idea', neutral: 'Neutral' } as const
@@ -84,6 +85,7 @@ export function ReportView({
           </p>
           <h1 className="mt-1 text-[22px] font-semibold tracking-[-0.02em] text-tv-ink text-balance">
             <span className="text-tv-blue">{result.verdict.action}</span>: {p.headline}
+            <ActionHelp current={result.verdict.action} className="ml-1 align-middle" />
           </h1>
           <p className="mt-2 max-w-[70ch] text-[13px] leading-relaxed text-tv-ink-2">{p.meaning}</p>
           <dl className="num mt-4 flex flex-wrap gap-x-6 gap-y-1 text-[12px] text-tv-ink-2">

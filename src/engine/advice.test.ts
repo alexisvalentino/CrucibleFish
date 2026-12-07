@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { plan, VERDICT_PLAIN } from './advice'
+import { plan, VERDICT_ORDER, VERDICT_PLAIN, VERDICT_WHEN } from './advice'
 import { defaultSensitivity, DRIVERS } from './drivers'
 import { BASE_SEED } from './market'
 import { runEnsemble } from './simulate'
@@ -10,10 +10,19 @@ const r = runEnsemble({ mode: 'rule', depth: 15, seeds: 5, profiles: 100, days: 
 describe('plain-language plan', () => {
   it('has wording for every verdict and every driver', () => {
     expect(Object.keys(VERDICT_PLAIN)).toHaveLength(5)
+    expect([...VERDICT_ORDER].sort()).toEqual(Object.keys(VERDICT_WHEN).sort())
+    expect([...VERDICT_ORDER].sort()).toEqual(Object.keys(VERDICT_PLAIN).sort())
     for (const d of DRIVERS) {
       const p = plan(SAMPLE_BRIEF, { ...r, drivers: [{ id: d.id, label: d.label, impact: -0.05, sensitivity: 1 }] })
       expect(p.blocks[0].fix).not.toMatch(/Look for a cheap way/)
     }
+  })
+
+  it('explains each action with the thresholds the verdict rules use', () => {
+    expect(VERDICT_WHEN.PROTOTYPE).toMatch(/^25% or more/)
+    expect(VERDICT_WHEN.TRIM).toBe('Fewer than 10% are active on day 30.')
+    expect(VERDICT_WHEN['TEST FIRST']).toMatch(/more than 16 points apart/)
+    expect(VERDICT_WHEN['WAIT BEFORE PIVOT']).toMatch(/Between 10% and 25%.*2\.8 points a week/)
   })
 
   it('uses the same number Log outcome scores against for its pass marks', () => {

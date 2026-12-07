@@ -6,7 +6,10 @@ It is a tool for forming hypotheses and running experiments, not a forecast. Sim
 
 Part 1 shows how to use it, with two worked examples and the [latest test results](#test-results) for each run mode. Part 2 is the research study: the four versions, the theories we tried, what the experiments showed and the decisions that followed. Part 3 is the technical reference.
 
-![HomeSwarm example run](docs/workbench.png)
+<table align="center"><tr><td align="center">
+<img src="docs/workbench.png" alt="HomeSwarm example run" width="760" />
+<br /><sub>The workbench after a run: the action and numbers on top, the 30-day chart, and the plan in the side panel</sub>
+</td></tr></table>
 
 *Example run: **HomeSwarm**, home-service robots delivered by self-driving vans in San Francisco, at $300/month. See [Example run](#example-run-homeswarm).*
 
@@ -39,7 +42,7 @@ Part 1 shows how to use it, with two worked examples and the [latest test result
 - [Project structure](#project-structure)
 - [Configuration and API](#configuration-and-api)
 - [Testing](#testing)
-- [Deploying to Vercel](#deploying-to-vercel)
+- [Deploying](#deploying)
 - [Known limitations](#known-limitations)
 
 ---
@@ -74,7 +77,7 @@ Restart `npm run dev` after editing the file. The status endpoint (`/api/status`
 
 | Command | What it does |
 | --- | --- |
-| `npm run dev` | Starts Vite on port 4740 and serves `/api/*` from the same code Vercel deploys. |
+| `npm run dev` | Starts Vite on port 4740 and serves `/api/*` from the same server code used in production. |
 | `npm test` | Engine and server tests. Providers are mocked, so nothing touches the network. |
 | `npm run check` | TypeScript type check. |
 | `npm run e2e` | Clicks through every flow in a real browser against the running dev server. Set `E2E_LIVE=0` to skip the steps that call OpenAI and Firecrawl. |
@@ -125,7 +128,10 @@ Then answer the **Market inputs**. They are the only part of the brief the rules
 
 A line under the price shows what the model compares, for example "15% of each S$80 order, paid by the provider works out to S$80/month per buyer, compared with S$80/month (the order spend without your fee)". Each price is judged against what they pay today if you give it, otherwise the order value for a commission, otherwise a typical price for the buyer type. Every rule behind these answers is hand-set and listed in the Assumptions tab.
 
-![Market inputs for a commission in SGD, with the fee check](docs/pricing-models.png)
+<table align="center"><tr><td align="center">
+<img src="docs/pricing-models.png" alt="Market inputs for a commission in SGD, with the fee check" width="300" />
+<br /><sub>Market inputs for a commission priced in SGD</sub>
+</td></tr></table>
 
 **Not sure on price?** **Check 7 prices** re-runs the setup at 7 values of your main price (or 7 fee rates for a commission) plus yours, and shows the share paying on day 30 and the simulated revenue per 1,000 people in your currency. **Set price** on a row applies it. Prices within one simulated customer of the best are named as ties, because smaller gaps are noise. When the provider pays a commission and no provider side is set, it says it can't pick a fee, since buyers never see that fee. It runs locally, with no AI calls.
 
@@ -143,12 +149,43 @@ Under **Your pass rule**, decide before testing what counts as a pass in a 14-da
 
 ### 4. Read the result
 
-- **Summary strip:** the action, P50 active share at day 30 with the change since day 7, the P10 to P90 range, the baseline and AI effect on AI runs, and the Brier score once an outcome is logged.
+Every run ends with **one of five actions**. Each says what to do next, not whether the idea will succeed. Click the **ⓘ** next to the action in the app for the same list, with this run's action marked.
+
+| Action | In plain words | When the app gives it |
+| --- | --- | --- |
+| **PROTOTYPE** | Promising. Build a small version and test it with paying customers. | 25% or more of simulated customers are active on day 30, and the runs agree |
+| **WAIT BEFORE PIVOT** | Still growing at day 30. Don't judge it too early. | 10% to 25% are active and the number is still rising (more than 2.8 points a week) |
+| **HOLD** | Steady but stuck. Keep the offer and fix the biggest blocker. | 10% to 25% are active and the number has stopped rising |
+| **TEST FIRST** | Too uncertain to call. Run a small real test before building anything. | The simulated runs end more than 16 points apart |
+| **TRIM** | Weak as described. Narrow it down before spending more. | Fewer than 10% are active on day 30 |
+
+"Active" means still using it or paying for it. Whatever the action, the next step is the same: run the 14-day test with real people, which is what actually decides.
+
+<table align="center"><tr><td align="center">
+<img src="docs/action-help.png" alt="The five actions explained in the app" width="360" />
+<br /><sub>Click ⓘ next to the action to see what each one means</sub>
+</td></tr></table>
+
+The numbers beside the action:
+
+| Label | What it means |
+| --- | --- |
+| **P50 active** | The middle result: the share of simulated customers still using or paying on day 30 |
+| **P10–P90** | 8 in 10 simulated runs end inside this range. A wide range means the model is unsure |
+| **Baseline** | On AI-Assisted runs, the result without the AI review, so you can see what the AI added |
+| **Brier** | After you log a real test, how far the prediction was from what happened. 0 is perfect; lower is better |
+
+The screen in more detail:
+
+- **Summary strip:** the action and the numbers above, plus the change since day 7.
 - **Main chart:** active share (using + paying) per day. The line is P50 and the band P10 to P90. The Y axis fits the visible data. **W** marks the word-of-mouth peak. Drag to zoom; the lower charts follow the same days.
 - **Lower left:** **Net flow** (daily gains against losses, with a 5-day average) or **States** (how profiles split across the seven states).
 - **Lower right:** **Impact** shows how many points of day-30 active share each driver accounts for, measured by turning it off on its own. The effects overlap, so they don't add up to P50. Each row has a sensitivity slider (0× to 2×) that re-runs locally. **Graph** shows Offer (and Change, when there is one) → driver → awareness, trial, activation, paid and retention. Edge width shows effect strength, blue helps and red hurts. Click a driver to adjust its sensitivity, and **Reset** puts every slider back to 1×. The graph button on the tool rail and **Show causal driver graph** in Ctrl K open it too.
 
-![Cohort states and the causal driver graph](docs/views.png)
+<table align="center"><tr><td align="center">
+<img src="docs/views.png" alt="Cohort states and the causal driver graph" width="640" />
+<br /><sub>How customers split across states, and the driver graph</sub>
+</td></tr></table>
 
 ### 5. Read the plan
 
@@ -166,9 +203,15 @@ When the server has an OpenAI key, **Audit this run** under the plan makes one A
 
 Any number that isn't in the run is flagged in red. The audit is advice only: it never changes the simulated numbers, and it also appears in the report. A new run hides the old audit.
 
-![Plain-language plan](docs/plan.png)
+<table align="center"><tr><td align="center">
+<img src="docs/plan.png" alt="Plain-language plan" width="640" />
+<br /><sub>The plan: what helps, what hurts, and one 14-day test</sub>
+</td></tr></table>
 
-![AI audit of the HomeSwarm run](docs/audit.png)
+<table align="center"><tr><td align="center">
+<img src="docs/audit.png" alt="AI audit of the HomeSwarm run" width="300" />
+<br /><sub>The AI audit of the HomeSwarm run</sub>
+</td></tr></table>
 
 ### 6. Dig in
 
@@ -178,7 +221,10 @@ Any number that isn't in the run is flagged in red. The audit is advice only: it
 - **Market evidence:** **Find market evidence** runs three searches (what people pay, what they complain about, recent demand). Each fact quotes its source, is marked as supporting or contradicting the idea, and may suggest an input change you can **Use**, **Ignore** or **Undo**. Nothing changes until you click Use.
 - **Ctrl K** (or Cmd K) opens a command list for every main action.
 
-![Market evidence panel](docs/market-evidence.png)
+<table align="center"><tr><td align="center">
+<img src="docs/market-evidence.png" alt="Market evidence panel" width="300" />
+<br /><sub>Market evidence, each fact with its quoted source</sub>
+</td></tr></table>
 
 ### 7. Publish, test, log, report
 
@@ -197,11 +243,15 @@ Any number that isn't in the run is flagged in red. The audit is advice only: it
 | 1024 to 1279px | Same, with the chart view controls above the chart. |
 | Under 1024px | Two tabs: **Results** and **Idea, data & guide**. Charts stack. |
 
-![Charts-only layout](docs/layout-charts.png)
+<table align="center"><tr><td align="center">
+<img src="docs/layout-charts.png" alt="Charts-only layout" width="640" />
+<br /><sub>Charts-only layout</sub>
+</td></tr></table>
 
-| Results | Idea, data & guide |
-| --- | --- |
-| ![Results on a phone](docs/mobile-results.png) | ![Idea and data on a phone](docs/mobile-panel.png) |
+<table align="center"><tr>
+<td align="center"><img src="docs/mobile-results.png" alt="Results on a phone" width="220" /><br /><sub>Results</sub></td>
+<td align="center"><img src="docs/mobile-panel.png" alt="Idea and data on a phone" width="220" /><br /><sub>Idea, data &amp; guide</sub></td>
+</tr></table>
 
 ## Example run: HomeSwarm
 
@@ -231,7 +281,10 @@ The main browser test ([flows.mjs](<e2e/flows.mjs>)) plays this run end to end.
 
 Revenue is almost flat from $150 to $300, so that range is worth testing for real. The run continues at $300.
 
-![Price check](docs/price-check.png)
+<table align="center"><tr><td align="center">
+<img src="docs/price-check.png" alt="Price check" width="640" />
+<br /><sub>Check 7 prices for HomeSwarm</sub>
+</td></tr></table>
 
 | Step | Result |
 | --- | --- |
@@ -242,7 +295,10 @@ Revenue is almost flat from $150 to $300, so that range is worth testing for rea
 | AI audit (1 call, live) | First risk: "Check California and San Francisco requirements for operating self-driving vans and robots on public streets and sidewalks." First question: which household tasks the robots can do safely in real San Francisco homes. First action: a one-page task menu showing which chores the service can and cannot handle |
 | Logged outcome | 9 of 120 by day 14: 7.5% observed against 9.5% predicted. Graded **FIX**, Brier 0.070 |
 
-![HomeSwarm decision report](docs/report.png)
+<table align="center"><tr><td align="center">
+<img src="docs/report.png" alt="HomeSwarm decision report" width="640" />
+<br /><sub>The decision report for HomeSwarm</sub>
+</td></tr></table>
 
 ### Second example: SmokeCircle
 
@@ -815,14 +871,14 @@ Accepted facts (claim and quote only) are passed to the AI review. Each **Find m
 - **Text is redacted.** Emails, phone numbers and card-like numbers are replaced before any text reaches OpenAI or Firecrawl.
 - **Fetched web content is untrusted.** Restricted sites are skipped, results sharing fewer than 2 topic words with the query are dropped, pages that look like prompt injection are withheld, and page text is wrapped in delimiters it can't close. OpenAI and Firecrawl calls have timeouts and response size caps, and provider error bodies are never passed through.
 - **Optional shared token.** With `CRUCIBLE_API_TOKEN` set, every POST route requires `Authorization: Bearer <token>`, compared in constant time. Users enter the token under **Advanced** (the field appears only when the server asks for one). It is kept in `sessionStorage`, so it is cleared when the tab closes and is never saved with runs or backups.
-- **Per-address limits** per 10 minutes: 10 AI reviews, 6 evidence searches, 6 auto-fills, 30 Run Guide questions and 10 audits. They are kept in memory, so each Vercel instance counts separately. They slow abuse but are not a security boundary.
+- **Per-address limits** per 10 minutes: 10 AI reviews, 6 evidence searches, 6 auto-fills, 30 Run Guide questions and 10 audits. They are kept in memory, so each server instance counts separately. They slow abuse but are not a security boundary.
 - **CSV export** escapes cells a spreadsheet would run as formulas.
 - **Security headers.** [vercel.json](<vercel.json>) sets a same-origin Content-Security-Policy, HSTS, `nosniff`, `X-Frame-Options: DENY`, a strict referrer policy and a Permissions-Policy. [e2e/csp-check.mjs](<e2e/csp-check.mjs>) fails on any violation.
 
 ## Project structure
 
 ```text
-api/                     Vercel function entry points: status, ai-assist, evidence, autofill, guide, audit
+api/                     Serverless function entry points: status, ai-assist, evidence, autofill, guide, audit
 server/
   handlers.ts            AI review, Run Guide and AI audit (with reference checks), status, rate limits
   evidence.ts            Market evidence: searches, fact extraction, quote check, stance
@@ -900,11 +956,22 @@ The latest results are in [Test results](#test-results).
 - **Server tests:** call caps, the 3-change limit, redaction, the token check, rate limits, market evidence safety checks, website auto-fill, every Run Guide limit, the already-counted list and the AI audit's checks. `fetch` is mocked.
 - **Browser tests:** [flows.mjs](<e2e/flows.mjs>) plays HomeSwarm end to end. [journey.mjs](<e2e/journey.mjs>) checks that the price and currency reach every output and that the audit and regulated answer leave the result unchanged. [live.mjs](<e2e/live.mjs>) runs two ideas through all three modes with real AI. All fail on any browser console error, except 429s from the app's own rate limiter on a quick re-run.
 
-## Deploying to Vercel
+## Deploying
 
-1. Import the repository. [vercel.json](<vercel.json>) sets the Vite build, the `dist` output, the SPA rewrite and the security headers.
-2. Add `OPENAI_API_KEY`, `FIRECRAWL_API_KEY` and **`CRUCIBLE_API_TOKEN`**. Without the token, anyone with the URL can spend your API credits. Also set monthly spending limits in your OpenAI and Firecrawl accounts.
-3. Deploy. Files in `api/` become serverless functions.
+CrucibleFish has two parts, and any host that can serve both works:
+
+- **The app** is static files. `npm run build` writes them to `dist/`. Serve them with a fallback to `index.html` for any path that isn't a file or under `/api/`.
+- **The API** is six small functions in [api/](<api/>) (`GET /api/status`, and `POST` for `ai-assist`, `evidence`, `autofill`, `guide` and `audit`). Each takes a standard web `Request` and returns a `Response`, so they run on any platform with web-standard functions, or behind a small Node server. Allow up to 60 seconds per request for the AI calls.
+
+Without the API, Baseline and Customer Data still work; the AI and web features stay off.
+
+**On any host:**
+
+1. Set `OPENAI_API_KEY` and `FIRECRAWL_API_KEY` as server-side environment variables. Never give them a `VITE_` prefix, which would put them in the browser bundle.
+2. Set **`CRUCIBLE_API_TOKEN`**. Without it, anyone with the URL can spend your API credits. Also set monthly spending limits in your OpenAI and Firecrawl accounts.
+3. Send the security headers listed in [vercel.json](<vercel.json>): the Content-Security-Policy, HSTS, `nosniff`, `X-Frame-Options: DENY` and the others. `node e2e/csp-check.mjs` checks a build against them.
+
+**Vercel** needs no extra setup: [vercel.json](<vercel.json>) already holds the build, the fallback and the headers, and files in `api/` become functions.
 
 Share the token only with people who should spend your credits. They enter it once per tab under **Idea & Data → Advanced → API access token**. Until they do, AI and web features show "This server needs an API access token".
 
@@ -923,6 +990,6 @@ Where a limitation has a planned fix, the link points to its place in the [Roadm
 - **The detail answers are hand-set offsets.** Pain, switching effort, channel, trust kinds and the provider side each move fixed rates by fixed amounts. None is fitted to data, and the backtest predates them.
 - **Region and age band in customer data don't change the rule-based numbers.** They pass the privacy filter ([privacy.ts](<src/engine/privacy.ts>)) only so the file loads; the simulated population ignores them.
 - **Saved runs live in one browser.** Use Back up runs. The `RunStore` interface is ready for a shared store. Roadmap: [shared storage and accounts](#later-only-once-real-data-supports-it).
-- **Rate limits are per server instance.** Each Vercel instance counts separately. Roadmap: [distributed rate limiting](#later-only-once-real-data-supports-it).
+- **Rate limits are per server instance.** Each instance counts separately. Roadmap: [distributed rate limiting](#later-only-once-real-data-supports-it).
 - **The AI audit's risks are not checked.** It names laws and platform rules from the model's own knowledge, with no search behind them, so it can miss a rule or describe one wrongly. Treat each risk as a question for a lawyer or the platform's policy page.
 - **Talking to a simulated customer is not built.** It was deferred: it would be fiction by design and would have to stay out of the numbers. Roadmap: [later](#later-only-once-real-data-supports-it).

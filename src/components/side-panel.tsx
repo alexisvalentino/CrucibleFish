@@ -8,6 +8,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Segmented } from '@/components/segmented'
 import { DEPTH_LABEL } from '@/engine/drivers'
 import { GroundingError, STATUS_HELP, customerCsvTemplate, reduceCustomerFile } from '@/engine/privacy'
+import { ActionHelp } from '@/components/action-help'
 import { askRunGuide } from '@/engine/run-guide'
 import { assumptionsFor, PROVENANCE_LABEL, type Provenance } from '@/engine/assumptions'
 import { DEFAULT_MARKET } from '@/engine/market'
@@ -943,7 +944,10 @@ function Guide({ wb }: { wb: Workbench }) {
           <summary className="cursor-pointer text-[12px] font-semibold text-tv-ink">
             <span className="text-tv-blue">{r.verdict.action}</span>: {pl.headline}
           </summary>
-          <p className="mt-1.5 text-[12px] text-tv-ink-2">{pl.meaning}</p>
+          {/* Outside the summary: a button inside it would also open and close the section. */}
+          <p className="mt-1.5 text-[12px] text-tv-ink-2">
+            {pl.meaning} <ActionHelp current={r.verdict.action} className="align-middle" />
+          </p>
           <div className="mt-2 border-t border-tv-border pt-2">
             <PlanBody plan={pl} compact />
           </div>

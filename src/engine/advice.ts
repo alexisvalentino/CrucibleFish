@@ -1,5 +1,6 @@
 import { referencePrice, referenceSource, DEFAULT_MARKET, isFree, monthlyUsd, priceText } from './market'
 import type { Brief, EnsembleResult, PassRule, Verdict } from './types'
+import { VERDICT_RULES } from './simulate'
 
 /**
  * Plain-language reading of a run for non-technical founders: what the result means,
@@ -122,6 +123,21 @@ export const VERDICT_PLAIN: Record<Verdict, { headline: string; meaning: string 
     meaning: 'Simulated adoption levelled off at a moderate level. More features won’t help as much as removing what holds people back.',
   },
 }
+
+const pc = (v: number) => `${Math.round(v * 100)}%`
+const R = VERDICT_RULES
+
+/** When each action is given, in plain words. Built from VERDICT_RULES so the text can't drift from the rules. */
+export const VERDICT_WHEN: Record<Verdict, string> = {
+  PROTOTYPE: `${pc(R.prototypeP50)} or more of simulated customers are active on day 30, and the runs agree.`,
+  'WAIT BEFORE PIVOT': `Between ${pc(R.trimP50)} and ${pc(R.prototypeP50)} are active, and the number is still rising by more than ${(R.climbingSlope * 700).toFixed(1)} points a week at day 30.`,
+  HOLD: `Between ${pc(R.trimP50)} and ${pc(R.prototypeP50)} are active, and the number has stopped rising.`,
+  'TEST FIRST': `The simulated runs end more than ${Math.round(R.wideBand * 100)} points apart, so the model can't call it either way.`,
+  TRIM: `Fewer than ${pc(R.trimP50)} are active on day 30.`,
+}
+
+/** Best to worst, the order they are explained in. */
+export const VERDICT_ORDER: Verdict[] = ['PROTOTYPE', 'WAIT BEFORE PIVOT', 'HOLD', 'TEST FIRST', 'TRIM']
 
 export interface Reason {
   label: string

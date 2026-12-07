@@ -12,6 +12,7 @@ const ReportView = lazy(() => import('@/components/report-view').then((m) => ({ 
 const OutcomeDialog = lazy(() => import('@/components/outcome-dialog').then((m) => ({ default: m.OutcomeDialog })))
 const CommandPalette = lazy(() => import('@/components/command-palette').then((m) => ({ default: m.CommandPalette })))
 import { SidePanel } from '@/components/side-panel'
+import { ActionHelp } from '@/components/action-help'
 import { Splitter } from '@/components/splitter'
 import { CHARTS_MIN, PANEL_MIN, useLayout, type LayoutMode } from '@/hooks/use-layout'
 import { Logo } from '@/components/logo'
@@ -495,6 +496,7 @@ function Readout({ wb }: { wb: ReturnType<typeof useWorkbench> }) {
           <span className="cursor-help rounded-full border border-tv-blue bg-tv-ink px-2.5 py-0.5 text-[11px] font-semibold tracking-wide text-white" title={r.verdict.reason}>
             ACTION: {r.verdict.action}
           </span>
+          <ActionHelp current={r.verdict.action} className="-ml-3" />
           <Kv k="P50 active" v={pct(r.final.p50)} extra={`${signedPts(r.final.p50 - r.final.day7)} since D7`} extraTitle="Median share of profiles using or paying on day 30, across seeds. The bracket is the change since day 7, in percentage points." up={r.final.p50 >= r.final.day7} />
           <Kv k="P10–P90" v={`${pct(r.final.p10)} – ${pct(r.final.p90)}`} extraTitle="80% of seeds end inside this range. It shows run-to-run variation, not whether the hand-set rates are right." />
           {r.baseline && (
