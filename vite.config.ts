@@ -3,7 +3,7 @@ import path from 'node:path'
 import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
-import { devApi } from './server/vite-api'
+import { devApi } from './server/vite-api.ts'
 
 export default defineConfig(({ mode }) => ({
   // Load all env vars (not only VITE_*) for the dev API only; they are never exposed to the client bundle.
@@ -14,8 +14,9 @@ export default defineConfig(({ mode }) => ({
   build: {
     rolldownOptions: {
       output: {
-        advancedChunks: {
+        codeSplitting: {
           groups: [
+            { name: 'react', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/ },
             { name: 'charts', test: /node_modules[\\/](recharts|d3-|victory-vendor|es-toolkit|immer|reselect|@reduxjs|react-redux)/ },
             { name: 'ui', test: /node_modules[\\/](radix-ui|@radix-ui|lucide-react)/ },
           ],
