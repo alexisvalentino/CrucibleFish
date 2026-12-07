@@ -124,6 +124,15 @@ await audit.getByText('Overall').waitFor()
 await scrollPanelTo(page, audit)
 await shot(page, 'audit', { clip: await audit.boundingBox().then((b) => ({ x: b.x - 8, y: Math.max(0, b.y - 8), width: b.width + 16, height: Math.min(b.height + 16, 1000 - Math.max(0, b.y - 8)) })) })
 
+// The action help opened from the summary strip. The height cap is lifted for the shot so all three
+// parts (the actions, Reading the numbers and the note) fit in one image; in the app it scrolls.
+await page.getByRole('button', { name: 'What the actions mean' }).first().click()
+const help = page.getByRole('dialog', { name: 'What the actions mean' })
+await help.waitFor()
+await help.evaluate((el) => { el.style.maxHeight = 'none' })
+await shot(page, 'action-help', { clip: await help.boundingBox().then((b) => ({ x: b.x - 12, y: b.y - 44, width: b.width + 24, height: b.height + 56 })) })
+await page.keyboard.press('Escape')
+
 // Report
 await page.getByRole('button', { name: 'Export PDF' }).click()
 await page.getByText(/Decision report/).first().waitFor()
