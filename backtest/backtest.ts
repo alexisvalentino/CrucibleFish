@@ -19,6 +19,8 @@ export interface Prediction {
   p10: number
   p50: number
   p90: number
+  /** Set on cases added after the first freeze. */
+  frozenAt?: string
 }
 
 export interface FrozenPredictions {

@@ -58,7 +58,7 @@ describe('scorer', () => {
 })
 
 describe('backtest run', () => {
-  it('predicts, freezes, then scores the 10 SEA cases', () => {
+  it('predicts, freezes, then scores the SEA cases', () => {
     const cases: BacktestCase[] = readJson(path.join(DIR, 'cases.json')).cases
     fs.mkdirSync(RESULTS, { recursive: true })
     const predFile = path.join(RESULTS, 'predictions.json')
@@ -66,9 +66,18 @@ describe('backtest run', () => {
     let frozen: FrozenPredictions
     if (fs.existsSync(predFile) && process.env.BACKTEST_REFREEZE !== '1') {
       frozen = readJson(predFile)
-      console.log(`predictions.json already frozen at ${frozen.frozenAt}; scoring it unchanged (set BACKTEST_REFREEZE=1 to re-freeze).`)
-      const fresh = predict(cases)
-      const drift = fresh.predictions.filter((f) => {
+      // Cases added since the last freeze are predicted and appended before the outcome key is opened.
+      // Frozen cases are never re-predicted, so adding cases can't change old predictions.
+      const added = cases.filter((c) => !frozen.predictions.some((p) => p.caseId === c.id))
+      if (added.length) {
+        const fresh = predict(added)
+        frozen = { ...frozen, predictions: [...frozen.predictions, ...fresh.predictions.map((p) => ({ ...p, frozenAt: fresh.frozenAt }))] }
+        fs.writeFileSync(predFile, JSON.stringify(frozen, null, 2) + '\n')
+        console.log(`Froze predictions for ${added.length} new case(s): ${added.map((c) => c.id).join(', ')}.`)
+      }
+      console.log(`predictions.json first frozen at ${frozen.frozenAt}; scoring it unchanged (set BACKTEST_REFREEZE=1 to re-freeze).`)
+      const current = predict(cases)
+      const drift = current.predictions.filter((f) => {
         const old = frozen.predictions.find((o) => o.caseId === f.caseId)
         return !old || old.action !== f.action || Math.abs(old.p50 - f.p50) > 1e-9
       })
@@ -89,6 +98,6 @@ describe('backtest run', () => {
     console.log(`mean p50: positive ${f(s.rank.meanP50Positive)}, negative ${f(s.rank.meanP50Negative)} | AUC ${s.rank.auc === null ? 'n/a' : s.rank.auc.toFixed(2)} over ${s.rank.pairs} pairs`)
     console.log(s.summary + '\n')
 
-    expect(s.n).toBe(10)
+    expect(s.n).toBe(cases.length)
   })
 })
