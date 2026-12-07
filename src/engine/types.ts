@@ -58,7 +58,7 @@ export interface Brief {
 export interface Correction {
   /** Log-odds added to the `adopt` transition. */
   adoptShift: number
-  /** Median observed ÷ predicted across the tests, clamped to 0.25–1.5. */
+  /** Median observed ÷ predicted across the tests, clamped to 0.25–4. */
   factor: number
   /** Number of measured tests behind the factor. */
   tests: number

@@ -85,7 +85,13 @@ export function ledgerOf(runs: SavedRun[]): LedgerStats {
 
 /** Measured tests needed before the model's rates are corrected. Fewer than this is too noisy to act on. */
 export const MIN_TESTS_FOR_CORRECTION = 5
-export const FACTOR_RANGE = [0.25, 1.5] as const
+/**
+ * How far 5 tests may move the model: a 4× cut or a 4× rise, the same distance either way on a log
+ * scale. The upper limit used to be 1.5×, which stopped the correction short in 6 of 9 hidden-answer
+ * cases (HomeSwarm stayed 21 points low). 5 tests of 40 people are enough to show a 4× gap: 3.8 of
+ * 40 expected against 12 observed is far outside the noise. The engine also limits the shift to ±3.
+ */
+export const FACTOR_RANGE = [0.25, 4] as const
 
 const median = (xs: number[]) => {
   const s = [...xs].sort((a, b) => a - b)

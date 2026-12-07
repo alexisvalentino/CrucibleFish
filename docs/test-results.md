@@ -82,9 +82,9 @@ Customer Data ranks the three processes correctly for every idea: strong above m
 
 | | Mean error before | Mean error after | Cases improved |
 | --- | --- | --- | --- |
-| Baseline forecast at day 14 | 12.1 pts | 5.9 pts | 8 of 9 |
+| Baseline forecast at day 14 | 12.1 pts | 4.7 pts | 8 of 9 |
 
-The cap on the correction (×0.25 to ×1.5) applied in 6 of 9 cases. For the strong processes it stops the correction from closing most of the gap. HomeSwarm stays 21 points low after correcting.
+The correction is limited to ×0.25 to ×4. It used to stop at ×1.5, which applied in 6 of 9 cases and left the mean error at 5.9 points. With the matched limit it applies in 2 of 9. HomeSwarm's strong case is still 19 points low after correcting: its 5 tests asked for ×3.15, but one rate (trial to regular use) can't lift the run that far, because the other rates still hold awareness and trial back.
 
 **Sanity checks:**
 

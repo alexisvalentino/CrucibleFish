@@ -55,4 +55,4 @@ Then click **Back up runs** so the result isn't lost if the browser's data is cl
 
 ## After five tests
 
-Once five **measured** tests of the same idea are logged, the run shows **Re-run with this correction**. It shifts the trial-to-use rate toward the median of your results, limited to 0.25× to 1.5×, and saves the corrected run as a new run. Keep the idea name the same across tests, because tests are grouped by name.
+Once five **measured** tests of the same idea are logged, the run shows **Re-run with this correction**. It shifts the trial-to-use rate toward the median of your results, limited to 0.25× to 4×, and saves the corrected run as a new run. Keep the idea name the same across tests, because tests are grouped by name.

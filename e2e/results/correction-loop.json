@@ -1,11 +1,11 @@
 {
-  "ranAt": "2026-12-07T08:47:08.837Z",
+  "ranAt": "2026-12-07T09:47:20.838Z",
   "summary": {
     "meanAbsErrorPtsBefore": 12.052537665440891,
-    "meanAbsErrorPtsAfter": 5.89415198440967,
+    "meanAbsErrorPtsAfter": 4.74078585841655,
     "improved": 8,
     "cases": 9,
-    "capped": 6
+    "capped": 2
   },
   "rows": [
     {
@@ -14,11 +14,11 @@
       "tests": "15/40 12/40 12/40 15/40 10/40",
       "trueRate": 0.34875,
       "before": 0.09523809523809523,
-      "factor": 1.5,
-      "after": 0.140625,
+      "factor": 3.15,
+      "after": 0.16393442622950818,
       "errBefore": -25.351190476190478,
-      "errAfter": -20.8125,
-      "clamped": true
+      "errAfter": -18.48155737704918,
+      "clamped": false
     },
     {
       "idea": "homeswarm",
@@ -26,11 +26,11 @@
       "tests": "3/40 8/40 8/40 3/40 6/40",
       "trueRate": 0.13725,
       "before": 0.09523809523809523,
-      "factor": 1.5,
-      "after": 0.140625,
+      "factor": 1.575,
+      "after": 0.15254237288135594,
       "errBefore": -4.201190476190478,
-      "errAfter": 0.3374999999999989,
-      "clamped": true
+      "errAfter": 1.5292372881355931,
+      "clamped": false
     },
     {
       "idea": "homeswarm",
@@ -50,11 +50,11 @@
       "tests": "14/40 16/40 13/40 10/40 12/40",
       "trueRate": 0.34875,
       "before": 0.14516129032258066,
-      "factor": 1.5,
-      "after": 0.203125,
+      "factor": 2.238888888888889,
+      "after": 0.3287671232876712,
       "errBefore": -20.358870967741936,
-      "errAfter": -14.5625,
-      "clamped": true
+      "errAfter": -1.998287671232879,
+      "clamped": false
     },
     {
       "idea": "b2b-saas",
@@ -86,11 +86,11 @@
       "tests": "15/40 16/40 18/40 7/40 20/40",
       "trueRate": 0.34875,
       "before": 0.19480519480519481,
-      "factor": 1.5,
-      "after": 0.3068181818181818,
+      "factor": 2.0533333333333332,
+      "after": 0.42391304347826086,
       "errBefore": -15.394480519480519,
-      "errAfter": -4.193181818181818,
-      "clamped": true
+      "errAfter": 7.516304347826086,
+      "clamped": false
     },
     {
       "idea": "cheap-consumer",

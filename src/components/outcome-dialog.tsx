@@ -256,7 +256,7 @@ export function OutcomeDialog({ open, onOpenChange, wb }: { open: boolean; onOpe
             </dl>
             <p className="mt-2 text-[11px] text-tv-ink-3">
               {corr
-                ? `${corr.tests} measured tests of ${s.brief.ideaName || 'this idea'} at these inputs: real results run at ${corr.factor.toFixed(2)}× the model (median, limited to 0.25–1.5×).`
+                ? `${corr.tests} measured tests of ${s.brief.ideaName || 'this idea'} at these inputs: real results run at ${corr.factor.toFixed(2)}× the model (median, limited to 0.25–4×).`
                 : `${tests} of ${MIN_TESTS_FOR_CORRECTION} measured tests of ${s.brief.ideaName || 'this idea'} at these inputs logged. The model's rates are corrected only after ${MIN_TESTS_FOR_CORRECTION}, and only from tests of this idea at the same price, buyer and other answers.`}
               {otherInputs > 0 && ` ${otherInputs} more test${otherInputs === 1 ? ' was' : 's were'} run at other inputs, such as an earlier price, so ${otherInputs === 1 ? "it isn't" : "they aren't"} counted.`}
             </p>

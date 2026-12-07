@@ -100,6 +100,11 @@ describe('outcomes and ledger', () => {
     const f = correctionFactor(five, { ideaName: 'idea ' })!
     expect(f.tests).toBe(MIN_TESTS_FOR_CORRECTION)
     expect(f.factor).toBe(0.25) // median 0.15 clamped up; the other idea's test is ignored
+    // The upper limit matches the lower one on a log scale: up to 4×, not 1.5×.
+    const high = [saved('run_1', [1, 2, 3, 4, 5].map(() => outcome(12, 40, 0.1)))]
+    expect(correctionFactor(high, { ideaName: 'Idea' })!.factor).toBeCloseTo(3, 9)
+    const higher = [saved('run_1', [1, 2, 3, 4, 5].map(() => outcome(30, 40, 0.1)))]
+    expect(correctionFactor(higher, { ideaName: 'Idea' })!.factor).toBe(4)
   })
 
   it('groups tests by experiment ID, so a rename keeps them and a reused name does not inherit them', () => {

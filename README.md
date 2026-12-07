@@ -254,7 +254,7 @@ Any number that isn't in the run is flagged in red. The audit is advice only: it
 2. Run the test from the plan. [First real test](<docs/first-real-test.md>) is a printable checklist and tracking sheet for it.
 3. **Log outcome** records the people exposed, how many became active or paying, and the window. Mark it **Measured** (scored) or **Estimated** (kept, not scored). You can add an optional **price survey**: four prices per person (too cheap to trust, a bargain, expensive but worth considering, too expensive). With 5 or more answers it shows the acceptable range people stated. Each outcome is graded **GO**, **FIX** or **STOP** against the frozen rule, scaled to the group size, and scored with Brier and log loss. Log as many tests per run as you like.
    Under each result, **Your decision** records what you did next: **Continue**, **Change something** or **Stop**, with an optional one-line reason. The option the grade points to is marked. The decision never changes the score. It is kept so that, over time, you can see whether following the grade led to better results.
-4. After **5 measured tests of the same idea at the same inputs**, **Re-run with this correction** shifts the trial-to-use rate so predictions match the median of your results (limited to 0.25× to 1.5×). It creates a new run, and the original prediction stays as it was. Publishing gives an idea an experiment ID that it keeps if you rename it. Tests only count toward a correction when the price, buyer and other modelled answers match, so a test at an earlier price is listed but not used.
+4. After **5 measured tests of the same idea at the same inputs**, **Re-run with this correction** shifts the trial-to-use rate so predictions match the median of your results (limited to 0.25× to 4×). It creates a new run, and the original prediction stays as it was. Publishing gives an idea an experiment ID that it keeps if you rename it. Tests only count toward a correction when the price, buyer and other modelled answers match, so a test at an earlier price is listed but not used.
    <table align="center"><tr><td align="center">
    <img src="docs/log-outcome.png" alt="Log real outcome with a recorded decision" width="400" />
    <br /><sub>Logging 9 of 120 for HomeSwarm, graded FIX, with the decision recorded</sub>
@@ -343,7 +343,7 @@ The simulation alone rates this a middling social app. The audit is what shows t
 
 ## Test results
 
-**What the tests show:** the forecasts alone miss, but the tool corrects itself. Five logged tests halved the error, from 12.1 to 5.9 points. The AI review stayed within 7 points of the rules-only result, and no audit claimed real demand.
+**What the tests show:** the forecasts alone miss, but the tool corrects itself. Five logged tests cut the error by more than half, from 12.1 to 4.7 points. The AI review stayed within 7 points of the rules-only result, and no audit claimed real demand.
 
 Latest run: 7 December 2026, against the dev server with live OpenAI keys. Every suite passed. The four results below say the most about whether to trust the numbers. Every suite, table and live-run detail is in [Test results](<docs/test-results.md>).
 
@@ -357,7 +357,7 @@ Latest run: 7 December 2026, against the dev server with live OpenAI keys. Every
 
 Customer Data ranked strong above middling above weak for every idea, but it lost to "nothing changes". It pulls results toward its built-in rates. Weak customers heading to 4% to 7% were forecast at 17% to 21%. The P10 to P90 band held the hidden answer in 4 of 9 cases.
 
-**2. Does logging real tests fix a wrong forecast?** Five logged tests of 40 people, drawn from the hidden behaviour, cut the Baseline error from 12.1 to 5.9 points and helped in 8 of 9 cases. The ×1.5 cap on the correction stops it short for strong ideas: HomeSwarm stays 21 points low.
+**2. Does logging real tests fix a wrong forecast?** Five logged tests of 40 people, drawn from the hidden behaviour, cut the Baseline error from 12.1 to 4.7 points and helped in 8 of 9 cases. One case stays far off: HomeSwarm's strong version is still 19 points low, because the correction moves only one rate.
 
 **3. How much does the AI review move the result?** Each idea ran 3 times with live AI.
 
@@ -491,7 +491,7 @@ We ran six experiments on V4. Each one below gives the question, what we found a
 
 **[Experiment 5: Does the scoring loop work end to end?](<docs/experiments.md#experiment-5-does-the-scoring-loop-work-end-to-end>)** A browser test plays a founder through the whole loop. It publishes, which freezes the pass rule, logs 9 of 120 households converting, and opens the report. The result was graded FIX (7.5% observed against 9.5% predicted, Brier 0.070). Re-running after publishing never changed the published prediction. The loop works, but no real founder outcomes have been logged yet.
 
-**[Experiment 6: Does it forecast a hidden answer?](<docs/test-results.md#accuracy-and-usefulness-tests>)** We wrote hidden customer behaviour for three ideas, in strong, middling and weak versions. From it we generated messy Stripe, usage and waitlist exports, uploaded day 14, and hid days 15 to 30. Customer Data ranked the versions correctly every time. But its day-30 forecast missed by 8.6 points on average, worse than assuming nothing changes (4.7 points), because it pulls results toward its built-in rates. Five logged tests halved the Baseline error, from 12.1 to 5.9 points. The test also found three bugs, including a customer file that gave a different forecast when re-sorted. *Lesson: customer data says which idea is ahead, not where it lands; logged tests do more for accuracy.*
+**[Experiment 6: Does it forecast a hidden answer?](<docs/test-results.md#accuracy-and-usefulness-tests>)** We wrote hidden customer behaviour for three ideas, in strong, middling and weak versions. From it we generated messy Stripe, usage and waitlist exports, uploaded day 14, and hid days 15 to 30. Customer Data ranked the versions correctly every time. But its day-30 forecast missed by 8.6 points on average, worse than assuming nothing changes (4.7 points), because it pulls results toward its built-in rates. Five logged tests cut the Baseline error from 12.1 to 4.7 points, once the correction was allowed to raise the rate as far as it can lower it. The test also found three bugs, including a customer file that gave a different forecast when re-sorted. *Lesson: customer data says which idea is ahead, not where it lands; logged tests do more for accuracy.*
 
 ## 6. Decisions
 
@@ -507,7 +507,7 @@ We ran six experiments on V4. Each one below gives the question, what we found a
 | **Outcomes are graded GO / FIX / STOP** | A grade in the founder's terms is easier to act on than a Brier score. Brier is kept for calibration. | — |
 | **Measured or estimated outcomes** | Guesses shouldn't move the calibration. Estimated results are shown but not scored. | — |
 | **Several outcomes per run, with JSON backup and CSV export** | V4 used to overwrite the previous outcome, and runs live in one browser. | V1's evidence log |
-| **Rates are corrected only after 5 measured tests of the same idea** | One odd test shouldn't move the model. The correction uses the median observed / predicted ratio, limited to 0.25× to 1.5×, and is saved as a new run so the original prediction stays. | V3's feedback rule, which was never tested on real data |
+| **Rates are corrected only after 5 measured tests of the same idea** | One odd test shouldn't move the model. The correction uses the median observed / predicted ratio, limited to 0.25× to 4×, and is saved as a new run so the original prediction stays. | V3's feedback rule, which was never tested on real data |
 | **Every number carries its source** (assumption, your input, AI, measured) | Hidden assumptions are the main thing 51Folds gets right. Almost every row says "assumption", and showing that is the point. | V2's provenance tags |
 | **Abstaining reduces coverage instead of counting as "fail"** | V3's scorer could only tie the baseline. | Theory 3 |
 | **Removed: Create branch** | Each change's size was hand-set (a competitor price cut was −0.35 to trying, −0.5 to paying and +0.6 to churn), and typed changes matched keywords, so a branch showed what a guessed number did to the curve, not evidence about the change. The price check and the market inputs now cover most of what it was used for: change an input and run again. Old saved runs with a branch still load as plain runs. | Review of V4, December 2026 |
@@ -615,6 +615,7 @@ These are known flaws in features that already exist. They are small and add no 
 
 - [ ] **Evidence labels beside the headline numbers.** Every number is already labelled assumption, input, AI or measured, but only in the Assumptions tab. Show the label next to the P50, the action and each driver, so nobody reads a hand-set number as a measured one.
 - [ ] **Uncertainty in the assumptions, not just the seeds.** The P10 to P90 band only varies the random seed ([simulate.ts](<src/engine/simulate.ts>)). Sample the hand-set rates from stated ranges so the band shows how much the assumptions themselves are unknown.
+- [x] **Correction limit matched in both directions.** The correction could cut the model's rate 4× but raise it only 1.5×, which stopped it short in 6 of 9 hidden-answer cases. It now allows 4× either way. Mean error after 5 tests fell from 5.9 to 4.7 points, and the cap now applies in 2 of 9 cases ([calibration.ts](<src/engine/calibration.ts>)).
 - [ ] **Assumption risk register.** For each assumption, show its risk, the evidence behind it, and the cheapest test that could prove it wrong. This builds on the existing Assumptions tab and market evidence.
 
 ### Then: collect real evidence
@@ -622,6 +623,7 @@ These are known flaws in features that already exist. They are small and add no 
 - [ ] **Log 5 to 10 real founder outcomes** and publish the calibration, Aaru-style. This will tell us more than any new feature.
 - [x] **Grow the backtest to 30 or more cases.** It now has 34, coded by the same frozen rules. Company outcomes mix the idea with execution, funding and timing, so treat the backtest as a sanity check. Real experiments are the evidence that can calibrate the model.
 - [ ] **Widen the backtest beyond free consumer apps.** 30 of the 34 cases are free consumer apps, which the five inputs can't tell apart (9 distinct predictions across 34 apps). Add SaaS, marketplaces, B2B, fintech and local services so the inputs vary.
+- [ ] **A staged test.** Split the single 40-person test into problem, solution, willingness to pay, activation, retention and economics, each with its own pass mark, so a failed test shows which step failed. Designed but not built: see [Staged test](<docs/staged-test.md>). Build it only once real founder logs show where tests fail.
 - [ ] **Score decisions, not just predictions.** Once 10 or more decisions are logged, compare the next test's result after decisions that followed the grade with those that didn't. This is the test of whether the tool helps founders decide better, which a good Brier score alone can't show.
 
 ### Later: only once real data supports it
@@ -783,7 +785,7 @@ Covered    = observed rate within [P10, P90]
 Grade      = GO if k ≥ goAt·n/40, STOP if k < stopBelow·n/40, otherwise FIX
 Drift      = mean(observed − predicted) over measured outcomes
 Abstention = share of saved runs with no measured outcome
-Correction = median(observed / predicted) over ≥ 5 measured tests of one idea, limited to [0.25, 1.5]
+Correction = median(observed / predicted) over ≥ 5 measured tests of one idea, limited to [0.25, 4]
 ```
 
 The price survey's range runs from where "too cheap" meets "expensive" up to where "bargain" meets "too expensive" (Van Westendorp), with linear interpolation between answers. It is computed in [src/engine/price-survey.ts](<src/engine/price-survey.ts>).
