@@ -136,7 +136,9 @@ Under **Your pass rule**, decide before testing what counts as a pass in a 14-da
 
 - **AI-Assisted** is selected by default when the server has an OpenAI key. One model call per customer group (4 in all) proposes at most 3 bounded changes each, and the simulation then runs locally. The summary strip shows the baseline next to the result, for example "Baseline 8.0% (AI +7.0 pts)", with a noise label.
 - **Baseline** uses fixed rules only, with zero AI calls. The same inputs always give the same result.
-- **Customer Data** starts the profiles from your own customer JSON, reduced to group counts in your browser. Upload it under **Advanced**.
+- **Customer Data** starts the profiles from your own customers, reduced to group counts in your browser. Upload a CSV or JSON file under **Advanced**. **Download the CSV template** gives the columns with one example row per status: `status` (required: unaware, heard, trying, using, paying, stopped or left), `activeDaysLast30` (0 to 30), `featuresUsed` (separated by semicolons), and `ageBand` and `region`, which are accepted but don't change the numbers yet. Other columns, such as names or emails, are removed before anything is counted. The template has only 6 rows, so it is refused until you add your own (10 to 10,000).
+
+  Customer Data starts from where your customers are now, so it isn't comparable with a Baseline run of the same idea. In a live test, an export with about 40% using or paying took SprintDeck from 32% on Baseline to 51%.
 
 **Advanced** also holds causal depth (5, 10 or 15 drivers), seeds (2 to 12) and profiles (10 to 400). The defaults are 10, 5 and 100.
 
@@ -625,7 +627,7 @@ flowchart TB
         UI[React workbench UI]
         Hook[useWorkbench state hook]
         Worker[Web Worker: simulation engine]
-        Privacy[Customer JSON reducer]
+        Privacy[Customer data reducer]
         Store[(Run store: localStorage)]
     end
 
@@ -645,7 +647,7 @@ flowchart TB
     UI <--> Hook
     Hook -- RunConfig --> Worker
     Worker -- EnsembleResult --> Hook
-    UI -- JSON file --> Privacy -- group counts only --> Hook
+    UI -- CSV or JSON file --> Privacy -- group counts only --> Hook
     Hook <--> Store
     Hook --> Status
     Hook -- brief, aggregates --> Guard
@@ -769,7 +771,7 @@ Accepted facts (claim and quote only) are passed to the AI review. Each **Find m
 
 ## Privacy and safety
 
-- **Customer data stays in the browser.** Files under 1 MB with 10 to 10,000 rows are reduced to counts by status, activity band and feature band. Groups under 5 rows roll into Other, and fields that look like names, emails, phones or IDs are dropped. Nothing from the file is sent anywhere.
+- **Customer data stays in the browser.** CSV or JSON files under 1 MB with 10 to 10,000 rows are reduced to counts by status, activity band and feature band. Groups under 5 rows roll into Other, and fields that look like names, emails, phones or IDs are dropped. Nothing from the file is sent anywhere.
 - **Keys stay on the server.** They never use the `VITE_` prefix, and the server never accepts a provider key from a request.
 - **Inputs are validated** with Zod, bodies over 64 KB are rejected, and only POST is accepted (GET for `/api/status`).
 - **Text is redacted.** Emails, phone numbers and card-like numbers are replaced before any text reaches OpenAI or Firecrawl.
@@ -838,7 +840,7 @@ Errors return `{ error }` with status 400, 401, 405, 413, 429, 502 or 504.
 ## Testing
 
 ```bash
-npm test             # 118 engine and server tests, providers mocked
+npm test             # 122 engine and server tests, providers mocked
 npm run check        # type check
 npm run backtest     # backtest harness
 npm run dev          # then, in another terminal:
@@ -853,7 +855,7 @@ node e2e/csp-check.mjs    # security headers on the production build
 npm run calibrate:ai      # 6-idea AI review test, 48 OpenAI calls
 ```
 
-- **Engine tests** cover reproducibility, percentile order, old saved branches being ignored, verdict rules, privacy reduction, market inputs, the baseline attached to AI runs, seed ranges and noise labels, the assumptions table, pass rules and grades, the correction factor, backup and restore, CSV escaping, customer stories and findings, the price check, the price survey, every pricing model and currency, and the detail answers.
+- **Engine tests** cover reproducibility, percentile order, old saved branches being ignored, verdict rules, privacy reduction, CSV upload and the CSV template, market inputs, the baseline attached to AI runs, seed ranges and noise labels, the assumptions table, pass rules and grades, the correction factor, backup and restore, CSV escaping, customer stories and findings, the price check, the price survey, every pricing model and currency, the detail answers, and the run context sending only the readable price.
 - **Server tests** cover call caps, the 3-change limit, redaction, missing keys, the token check, rate limits, market evidence (quote checks, stance, restricted sites, relevance, injection, wrapping), website auto-fill (URL checks, empty-field filling, limits), every Run Guide limit, including reference checks and unmatched numbers, the already-counted list sent to the AI review, and the AI audit (every section capped, citations required on next actions, junk dropped, unmatched numbers, limits). `fetch` is mocked.
 - **The browser test** plays the HomeSwarm loop end to end: brief, price check, pass rule, runs, watchlist, Run Guide, command palette, customer JSON, market evidence, the AI review, publishing, logging an outcome with a price survey, reloading, and the report. A second browser test ([e2e/journey.mjs](<e2e/journey.mjs>)) does the same with a Singapore marketplace priced as a commission in SGD, with every detail answer set, and checks that one Run press makes one AI review request and that the price and currency reach the AI review, the Assumptions tab, the Run Guide, the AI audit, the outcome's price survey and the report. It also checks that an audit makes one request, shows every section, receives the regulated answer, and leaves the result unchanged, and that ticking a regulated product doesn't mark the run out of date. Both fail on any browser console error, except 429 responses from the app's own rate limiter when the suite is re-run within 10 minutes.
 

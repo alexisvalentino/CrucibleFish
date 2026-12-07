@@ -37,6 +37,80 @@ export const featureBand = (f: string[] | undefined): FeatureBand =>
 
 export class GroundingError extends Error {}
 
+/** What each status means, for the template and the upload help. */
+export const STATUS_HELP: Record<State, string> = {
+  unaware: 'has not heard of the product',
+  heard: 'knows about it but has not tried it',
+  trying: 'signed up or on a trial, not yet a regular user',
+  using: 'uses it regularly without paying',
+  paying: 'pays for it',
+  stopped: 'stopped using it but may come back',
+  left: 'cancelled or gone for good',
+}
+
+/** A downloadable CSV with every allowed column, one example row per status. Fewer than MIN_ROWS rows, so it can't be uploaded unedited. */
+export function customerCsvTemplate(): string {
+  const examples: Array<[State, string, string, number, string]> = [
+    ['heard', '25-34', 'US', 0, ''],
+    ['trying', '35-44', 'EU', 3, 'board'],
+    ['using', '25-34', 'APAC', 12, 'board;reports'],
+    ['paying', '45-54', 'US', 22, 'board;reports;integrations'],
+    ['stopped', '35-44', 'EU', 0, 'board'],
+    ['left', '25-34', 'APAC', 0, ''],
+  ]
+  return [ALLOWED_FIELDS.join(','), ...examples.map((r) => r.join(','))].join('\n') + '\n'
+}
+
+/** Split one CSV line, honouring double quotes and "" escapes. */
+function csvCells(line: string): string[] {
+  const out: string[] = []
+  let cur = ''
+  let quoted = false
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i]
+    if (quoted) {
+      if (ch === '"' && line[i + 1] === '"') (cur += '"'), i++
+      else if (ch === '"') quoted = false
+      else cur += ch
+    } else if (ch === '"') quoted = true
+    else if (ch === ',') out.push(cur), (cur = '')
+    else cur += ch
+  }
+  out.push(cur)
+  return out.map((c) => c.trim())
+}
+
+/**
+ * Turn customer CSV into the same row objects as the JSON format. The first line names the columns.
+ * featuresUsed lists features separated by ; or |. Empty cells are left out. Quoted cells may not contain line breaks.
+ */
+export function parseCustomerCsv(text: string): Array<Record<string, unknown>> {
+  const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/).filter((l) => l.trim())
+  if (lines.length < 2) throw new GroundingError('The CSV needs a header row and at least one customer row.')
+  const head = csvCells(lines[0])
+  if (!head.includes('status')) throw new GroundingError('The CSV needs a "status" column. Download the template to see the format.')
+  return lines.slice(1).map((line) => {
+    const cells = csvCells(line)
+    const row: Record<string, unknown> = {}
+    head.forEach((k, i) => {
+      const v = cells[i] ?? ''
+      if (!k || v === '') return
+      if (k === 'status') row[k] = v.toLowerCase()
+      else if (k === 'activeDaysLast30') row[k] = Number(v)
+      else if (k === 'featuresUsed') row[k] = v.split(/[;|]/).map((f) => f.trim()).filter(Boolean)
+      else row[k] = v
+    })
+    return row
+  })
+}
+
+/** Reduce an uploaded file, CSV or JSON, chosen by its name or, failing that, its first character. */
+export function reduceCustomerFile(text: string, fileName = ''): ReduceReport {
+  if (new Blob([text]).size >= MAX_BYTES) throw new GroundingError('File must be under 1 MB.')
+  const json = /\.json$/i.test(fileName) || (!/\.csv$/i.test(fileName) && /^\s*[[{]/.test(text))
+  return json ? reduceCustomerJson(text) : reduceRows(parseCustomerCsv(text))
+}
+
 /**
  * Reduce uploaded customer JSON to grouped counts. Runs in the browser; raw rows
  * never leave this function. Names, IDs, contacts and free text are stripped.
@@ -50,6 +124,10 @@ export function reduceCustomerJson(text: string): ReduceReport {
     throw new GroundingError('File is not valid JSON.')
   }
   if (!Array.isArray(data)) throw new GroundingError('Expected a JSON array of customer rows.')
+  return reduceRows(data)
+}
+
+function reduceRows(data: unknown[]): ReduceReport {
   if (data.length < MIN_ROWS || data.length > MAX_ROWS)
     throw new GroundingError(`Expected ${MIN_ROWS}–${MAX_ROWS.toLocaleString()} rows, found ${data.length}.`)
 

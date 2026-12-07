@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { brierScore, covered, ledgerStats, logLoss } from './calibration'
 import { defaultSensitivity } from './drivers'
-import { GroundingError, reduceCustomerJson } from './privacy'
+import { ALLOWED_FIELDS, GroundingError, customerCsvTemplate, parseCustomerCsv, reduceCustomerFile, reduceCustomerJson } from './privacy'
 import { decideVerdict, runEnsemble, simulateOnce } from './simulate'
-import type { RunConfig } from './types'
+import { runContext } from './run-context'
+import { DEFAULT_MARKET, withPricing } from './market'
+import { STATES, type Brief, type RunConfig } from './types'
 
 const cfg = (over: Partial<RunConfig> = {}): RunConfig => ({
   mode: 'rule',
@@ -119,6 +121,35 @@ describe('privacy reducer', () => {
     expect(Object.values(r.priors.stateShares).reduce((a, b) => a + b, 0)).toBeCloseTo(1)
   })
 
+  it('reads CSV into the same counts as the same rows in JSON', () => {
+    const data = rows(60, { email: 'a@b.co' })
+    const head = ['status', 'activeDaysLast30', 'featuresUsed', 'email']
+    const csv = [head.join(','), ...data.map((r) => [r.status, r.activeDaysLast30, `"${r.featuresUsed.join(';')}"`, 'a@b.co'].join(','))].join('\r\n')
+    const fromCsv = reduceCustomerFile(csv, 'customers.csv')
+    const fromJson = reduceCustomerJson(JSON.stringify(data))
+    expect(fromCsv.priors).toEqual(fromJson.priors)
+    expect(fromCsv.piiFields).toEqual(['email'])
+    expect(JSON.stringify(fromCsv)).not.toContain('a@b.co')
+    // JSON still works through the same entry point, by name or by content.
+    expect(reduceCustomerFile(JSON.stringify(data), 'x.json').priors).toEqual(fromJson.priors)
+    expect(reduceCustomerFile(JSON.stringify(data)).priors).toEqual(fromJson.priors)
+  })
+
+  it('parses quoted CSV cells, a BOM, capital statuses and | between features', () => {
+    const out = parseCustomerCsv('\uFEFFstatus,region,featuresUsed\nPaying,"Paris, FR",a|b\nusing,,\n')
+    expect(out).toEqual([{ status: 'paying', region: 'Paris, FR', featuresUsed: ['a', 'b'] }, { status: 'using' }])
+    expect(() => parseCustomerCsv('name,email\nAnn,a@b.co')).toThrow(/status/)
+    expect(() => parseCustomerCsv('status')).toThrow(GroundingError)
+  })
+
+  it('offers a template with every allowed column that is rejected until filled in', () => {
+    const t = customerCsvTemplate()
+    expect(t.split('\n')[0]).toBe(ALLOWED_FIELDS.join(','))
+    const parsed = parseCustomerCsv(t)
+    expect(parsed.every((r) => STATES.includes(r.status as never))).toBe(true)
+    expect(() => reduceCustomerFile(t, 'template.csv')).toThrow(/found 6/)
+  })
+
   it('enforces row limits and status validation', () => {
     expect(() => reduceCustomerJson(JSON.stringify(rows(5)))).toThrow(GroundingError)
     expect(() => reduceCustomerJson('{"status":"using"}')).toThrow(GroundingError)
@@ -147,5 +178,19 @@ describe('calibration', () => {
     expect(s.drift).toBeCloseTo(0)
     expect(s.abstentionRate).toBe(0.5)
     expect(covered(0.2, 0.1, 0.3)).toBe(true)
+  })
+})
+
+describe('run context price', () => {
+  it('sends the readable price, not the internal USD summary that the audit read as a second price', () => {
+    const market = withPricing({ ...DEFAULT_MARKET, currency: 'AUD' }, { model: 'subscription', amount: 29, period: 'month' })
+    expect(market.pricePerMonth).not.toBe(29)
+    const brief = { ideaName: 'PawPlan', targetUsers: 'Pet owners', coreOffer: 'Wellness plan', currentWorkaround: 'Pay per visit', market } as Brief
+    const ctx = runContext(brief, runEnsemble(cfg({ market })))
+    expect(ctx.brief.marketInputs).not.toHaveProperty('pricePerMonth')
+    expect(ctx.brief.price).toMatch(/^Subscription: A\$29/)
+    expect(JSON.stringify(ctx.brief)).not.toContain(String(market.pricePerMonth))
+    // Old runs with no pricing keep their only price.
+    expect(runContext({ ...brief, market: DEFAULT_MARKET }, runEnsemble(cfg())).brief.marketInputs).toHaveProperty('pricePerMonth', 10)
   })
 })

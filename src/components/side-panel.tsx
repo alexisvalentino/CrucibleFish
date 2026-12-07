@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ChevronRight, FileJson, Globe, Loader2, Play, SendHorizontal, ShieldCheck, Upload, X } from 'lucide-react'
+import { ChevronRight, Download, FileJson, Globe, Loader2, Play, SendHorizontal, ShieldCheck, Upload, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -7,7 +7,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Segmented } from '@/components/segmented'
 import { DEPTH_LABEL } from '@/engine/drivers'
-import { GroundingError, reduceCustomerJson } from '@/engine/privacy'
+import { GroundingError, STATUS_HELP, customerCsvTemplate, reduceCustomerFile } from '@/engine/privacy'
 import { askRunGuide } from '@/engine/run-guide'
 import { assumptionsFor, PROVENANCE_LABEL, type Provenance } from '@/engine/assumptions'
 import { DEFAULT_MARKET } from '@/engine/market'
@@ -233,7 +233,7 @@ function IdeaTab({ wb }: { wb: Workbench }) {
                       ? 'API not reachable. Run `npm run dev` or deploy to Vercel.'
                       : 'Set OPENAI_API_KEY on the server to enable.',
                 },
-                { value: 'customer_data', label: 'Customer Data', title: 'Start from your own customers, reduced to grouped counts in this browser. Upload under Advanced.' },
+                { value: 'customer_data', label: 'Customer Data', title: 'Start from your own customers, reduced to grouped counts in this browser. Upload a CSV or JSON file under Advanced.' },
               ]}
             />
             <p className="text-[11px] text-tv-ink-3">
@@ -297,7 +297,7 @@ function IdeaTab({ wb }: { wb: Workbench }) {
           {!ready
             ? `Fill in the ${missing.map(([, l]) => l).join(', ')} to run.`
             : groundingMissing
-              ? 'Customer Data mode needs a JSON file under Advanced.'
+              ? 'Customer Data mode needs a CSV or JSON file under Advanced.'
               : s.running || s.busy === 'ai'
                 ? 'Working… the charts update when the run finishes.'
                 : !s.result
@@ -637,11 +637,18 @@ function Grounding({ wb }: { wb: Workbench }) {
   const [file, setFile] = useState<string>()
   const g = s.grounding
 
+  const downloadTemplate = () => {
+    const url = URL.createObjectURL(new Blob([customerCsvTemplate()], { type: 'text/csv' }))
+    const a = Object.assign(document.createElement('a'), { href: url, download: 'cruciblefish-customers-template.csv' })
+    a.click()
+    URL.revokeObjectURL(url)
+  }
+
   const onFile = async (f?: File) => {
     if (!f) return
     setErr(undefined)
     try {
-      const report = reduceCustomerJson(await f.text())
+      const report = reduceCustomerFile(await f.text(), f.name)
       setFile(f.name)
       set('grounding', report)
       set('mode', 'customer_data')
@@ -656,7 +663,7 @@ function Grounding({ wb }: { wb: Workbench }) {
     <section className={cn('rounded-md border bg-white p-2.5', g ? 'border-tv-blue' : 'border-tv-border')}>
       <div className="mb-1.5 flex items-center gap-1.5">
         <FileJson className="size-3.5 text-tv-blue" />
-        <span className="text-[12px] font-semibold text-tv-ink">Customer JSON grounding</span>
+        <span className="text-[12px] font-semibold text-tv-ink">Customer data</span>
         {g && (
           <button
             type="button"
@@ -693,11 +700,24 @@ function Grounding({ wb }: { wb: Workbench }) {
       ) : (
         <>
           <p className="mb-2 text-[11px] text-tv-ink-3">
-            10–10,000 rows, under 1 MB. Reduced to grouped counts in your browser. Raw rows are never stored or sent.
+            A CSV or JSON file of your current customers, 10–10,000 rows, under 1 MB. Reduced to grouped counts in your browser. Raw rows are never stored or sent.
           </p>
           <Button type="button" variant="outline" size="sm" className="h-7 w-full border-dashed border-tv-border text-[12px] text-tv-blue shadow-none" onClick={() => ref.current?.click()}>
-            <Upload /> Choose JSON file
+            <Upload /> Choose CSV or JSON file
           </Button>
+          <button type="button" className="mt-1.5 flex items-center gap-1 text-[11px] text-tv-blue hover:underline" onClick={downloadTemplate}>
+            <Download className="size-3" /> Download the CSV template
+          </button>
+          <details className="mt-1.5 text-[11px] text-tv-ink-3">
+            <summary className="cursor-pointer">What each column means</summary>
+            <ul className="mt-1 grid gap-0.5">
+              <li><b className="text-tv-ink-2">status</b> (required): one of {Object.entries(STATUS_HELP).map(([k, v]) => `${k} (${v})`).join(', ')}.</li>
+              <li><b className="text-tv-ink-2">activeDaysLast30</b>: days active in the last 30, from 0 to 30.</li>
+              <li><b className="text-tv-ink-2">featuresUsed</b>: features they used, separated by semicolons.</li>
+              <li><b className="text-tv-ink-2">ageBand</b>, <b className="text-tv-ink-2">region</b>: optional. Accepted, but they don't change the numbers yet.</li>
+              <li>Any other column, such as names or emails, is removed before anything is counted.</li>
+            </ul>
+          </details>
         </>
       )}
       <div className="mt-2 flex flex-wrap gap-1">
@@ -709,7 +729,7 @@ function Grounding({ wb }: { wb: Workbench }) {
         ))}
       </div>
       {err && <p className="mt-1.5 text-[11px] text-tv-down">{err}</p>}
-      <input ref={ref} type="file" accept="application/json,.json" className="hidden" onChange={(e) => onFile(e.target.files?.[0])} />
+      <input ref={ref} type="file" accept=".csv,text/csv,application/json,.json" aria-label="Customer data file" className="hidden" onChange={(e) => onFile(e.target.files?.[0])} />
     </section>
   )
 }

@@ -13,6 +13,13 @@ import { describeSuggestion } from './evidence'
 import { assumptionsFor } from './assumptions'
 import type { Brief, EnsembleResult, MarketEvidence, OutcomeRecord } from './types'
 
+/** Market inputs without the USD `pricePerMonth` summary, unless it is the only price (old runs with no pricing). */
+function withoutUsdSummary(m: MarketInputs): Omit<MarketInputs, 'pricePerMonth'> | MarketInputs {
+  if (!m.pricing) return m
+  const { pricePerMonth: _usd, ...rest } = m
+  return rest
+}
+
 const r1 = (v: number) => Math.round(v * 1000) / 10 // share -> percent with 1 decimal
 const n1 = (v: number) => Math.round(v * 10) / 10
 
@@ -34,7 +41,8 @@ export function runContext(brief: Brief, r: EnsembleResult, outcomes: OutcomeRec
       currentWorkaround: brief.currentWorkaround,
       launchRegion: brief.region?.trim() || 'Global',
       proposedChange: brief.proposedChange || undefined,
-      marketInputs: brief.market ?? DEFAULT_MARKET,
+      // Without the internal USD summary: the model read it as a second price ("A$29, or 18.85?"). `price` below is the readable one.
+      marketInputs: withoutUsdSummary(brief.market ?? DEFAULT_MARKET),
       // Readable price so answers quote it in the founder's model and currency, not the USD summary field.
       price: priceSummary(brief.market ?? DEFAULT_MARKET),
       // Display only: the rules ignore it. Named so the audit can flag legal and platform risks.
