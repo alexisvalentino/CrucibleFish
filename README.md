@@ -330,9 +330,27 @@ The simulation alone rates this a middling social app. The audit is what shows t
 
 ## Test results
 
-Latest run: 7 December 2026. Every suite passed: 123 unit tests, 27 browser steps on the HomeSwarm example, the 16-step founder journey, 12 screen sizes and the security headers check. Both live ideas ran in all three modes with 0 console errors. The model itself still scores at chance on the 34-case backtest.
+Latest run: 7 December 2026, against the dev server with live OpenAI keys. Every suite passed. The full table, with what each suite checks and every live-run detail, is in [Test results](<docs/test-results.md>).
 
-The full table, and what each live run in Baseline, AI-Assisted and Customer Data showed, are in [Test results](<docs/test-results.md>).
+| Suite | Result |
+| --- | --- |
+| Unit tests (`npm test`) and type check | 123 of 123 passed, no type errors |
+| Browser: HomeSwarm end to end (`npm run e2e`) | 27 of 27 steps passed |
+| Browser: founder journey, market evidence, controls, API token | 16 of 16, 8 of 8, 12 of 12 and 4 of 4 passed |
+| 12 screen sizes, 375px to 2560px | No overflow or off-screen controls |
+| Security headers on the production build | 0 CSP violations |
+| Live AI runs, two ideas in all three modes | All ran, 0 console errors |
+| Backtest, 34 real launches | Harness passed; the model itself scores at chance ([Experiment 3](#5-experiments-and-results)) |
+
+The live runs used two subscription ideas with real AI calls:
+
+| Mode | SprintDeck, team software at $20/month | PawPlan, pet wellness in Australia at A$29/month |
+| --- | --- | --- |
+| Baseline (rules only) | PROTOTYPE, P50 32.0% | WAIT BEFORE PIVOT, P50 12.0% |
+| AI-Assisted | PROTOTYPE, P50 33.0% (AI +1.0 pt) | WAIT BEFORE PIVOT, P50 13.0% (AI +1.0 pt) |
+| Customer Data (CSV upload) | PROTOTYPE, P50 51.0%, from 120 rows | PROTOTYPE, P50 29.0%, from 80 rows |
+
+Baseline matched the previous run to the decimal. The AI effect varied between runs (+1 to +5 points) without changing the action. Customer Data scores higher because about 40% of the uploaded customers were already active, so it isn't a better forecast. The test also logged a sample outcome for SprintDeck, 5 of 40 against 15.5% predicted, which was graded **FIX** with a Brier score of 0.110.
 
 ---
 
@@ -417,15 +435,28 @@ Each theory below is a bet about where useful signal comes from. Most were wrong
 
 ## 5. Experiments and results
 
-Each experiment is written up in full, with tables, in [Experiments and results](<docs/experiments.md>).
+We ran five experiments on V4. Each one below gives the question, what we found and what changed because of it. The full write-ups, with every table and round, are in [Experiments and results](<docs/experiments.md>).
 
-| Experiment | What we found |
-| --- | --- |
-| [1. Does the idea even matter?](<docs/experiments.md#experiment-1-does-the-idea-even-matter>) | The first V4 engine barely read the brief: an absurd fax-repair idea scored within 1 point of a real one, and renaming an idea could flip the action. Fixed by a fixed seed and the Market inputs box. |
-| [2. Does the AI review tell good ideas from bad?](<docs/experiments.md#experiment-2-does-the-ai-review-tell-good-ideas-from-bad>) | At first it raised everything by 16 to 26 points. After five rounds of prompt and server fixes it orders six hand-written ideas the way a working review should. Borderline ideas can still flip between runs. |
-| [3. Backtest on 34 Southeast Asian launches](<docs/experiments.md#experiment-3-backtest-on-34-southeast-asian-launches>) | The rules are at chance: 8 of 18 calls right, AUC 0.42. The five inputs give only 9 distinct predictions across 34 apps. |
-| [4. Is a difference real or noise?](<docs/experiments.md#experiment-4-is-a-difference-real-or-noise>) | Comparing runs seed by seed stops small gaps from reading as findings. A 2-point drop with disagreeing seeds is labelled "seeds disagree". |
-| [5. Does the scoring loop work end to end?](<docs/experiments.md#experiment-5-does-the-scoring-loop-work-end-to-end>) | Yes. Publish freezes the pass rule, a logged result is graded against it, and re-running never changes the published prediction. |
+**[Experiment 1: Does the idea even matter?](<docs/experiments.md#experiment-1-does-the-idea-even-matter>)** The first V4 engine looked like a causal simulator, so we fed it an absurd idea: a $400/month fax repair plan for teenagers who don't own fax machines. It scored 25%, within 1 point of a real pet-care app. Renaming "PawsMatch" to "Pawsmatch" moved the result by 5 points and flipped the action, because the name was part of the random seed. We fixed the seed and added the **Market inputs** box, so price, who pays, frequency and trust risk drive the numbers. Afterwards the fax idea scored 4% (TRIM) and renaming had no effect. *Lesson: test a simulator with an absurd input and a rename before trusting it.*
+
+**[Experiment 2: Does the AI review tell good ideas from bad?](<docs/experiments.md#experiment-2-does-the-ai-review-tell-good-ideas-from-bad>)** We ran five ideas, from strong to unsafe, with and without the AI review. The first prompt lowered the bad ideas but raised everything else by 16 to 26 points, and it ranked a weak emoji meal app first for being "novel and engaging". Over five rounds we limited the AI to 3 changes per group, stopped it counting the market inputs twice, and told it to credit concrete steps such as background checks but not general claims of safety. In the final round, the AI's effect on each idea matches what a working review should do:
+
+| Idea | Expected | AI effect, round 1 | AI effect, round 5 |
+| --- | --- | --- | --- |
+| ShiftPal, restaurant scheduling | Strong | +26 pts | +6 to +7 pts |
+| TutorLoop, vetted tutoring | Decent | not tested | +4 pts |
+| FixFinder, home repair | Decent | +16 to +18 pts | +2 pts |
+| KidRide, unvetted child rides | Bad, unsafe | −8 to −9 pts | 0 pts |
+| PetRock Cloud | Bad | −3 pts | −4 pts |
+| MealMoji, emoji meals | Weak | +21 to +25 pts | −5 to −7 pts |
+
+*Still open: a borderline idea can get a different action on a second run, and six hand-written ideas show direction, not accuracy against real customers.*
+
+**[Experiment 3: Backtest on 34 Southeast Asian launches](<docs/experiments.md#experiment-3-backtest-on-34-southeast-asian-launches>)** We coded 34 real app launches from pre-launch facts, 17 that scaled or were acquired and 17 that shut down. Each prediction was frozen before its outcome was scored. The rules did no better than chance: 8 of 18 directional calls were right (44%), and the AUC was 0.42, where 0.5 is chance. They gave only 9 distinct predictions across the 34 apps, because 30 of them are free consumer apps and look identical on five inputs. Tokopedia and JD.ID got the same result. *Lesson: the action picks a test; it doesn't predict success. Details are in [backtest/README.md](<backtest/README.md>).*
+
+**[Experiment 4: Is a difference real or noise?](<docs/experiments.md#experiment-4-is-a-difference-real-or-noise>)** Every comparison, such as AI against baseline, runs on the same seeds, so we compare seed by seed. A difference is labelled *consistent* only if every seed moves the same way by at least 1 point. In one HomeSwarm run, a competitor price cut lowered the median by 2.0 points, but the seeds disagreed, so the app shows "seeds disagree" instead of an effect.
+
+**[Experiment 5: Does the scoring loop work end to end?](<docs/experiments.md#experiment-5-does-the-scoring-loop-work-end-to-end>)** A browser test plays a founder through the whole loop. It publishes, which freezes the pass rule, logs 9 of 120 households converting, and opens the report. The result was graded FIX (7.5% observed against 9.5% predicted, Brier 0.070). Re-running after publishing never changed the published prediction. The loop works, but no real founder outcomes have been logged yet.
 
 ## 6. Decisions
 
