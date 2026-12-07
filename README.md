@@ -22,7 +22,7 @@ Part 1 shows how to use it, with two worked examples and the [latest test result
 - [Quick start](#quick-start)
 - [How to use it](#how-to-use-it)
 - [Example run: HomeSwarm](#example-run-homeswarm), and a [second example](#second-example-smokecircle)
-- [Test results](#test-results): a summary, with the full table and live runs in [docs/test-results.md](<docs/test-results.md>)
+- [Test results](#test-results): how well it forecasts a hidden answer, what the AI changes, and every suite, with the full detail in [docs/test-results.md](<docs/test-results.md>)
 
 **Part 2: Research study**
 
@@ -81,7 +81,8 @@ Restart `npm run dev` after editing the file. The status endpoint (`/api/status`
 | `npm test` | Engine and server tests. Providers are mocked, so nothing touches the network. |
 | `npm run check` | TypeScript type check. |
 | `npm run e2e` | Clicks through every flow in a real browser against the running dev server. Set `E2E_LIVE=0` to skip the steps that call OpenAI and Firecrawl. |
-| `npm run backtest` | Freezes predictions for the 10 backtest cases, then scores them. No network. |
+| `npm run backtest` | Freezes predictions for the 34 backtest cases, then scores them. No network. |
+| `npm run accuracy` | Hidden-answer and sanity tests on synthetic customer logs. No network. |
 | `npm run calibrate:ai` | The 6-idea AI review test. Uses 48 OpenAI calls and takes about 11 minutes. |
 | `npm run build` | Type check and production build into `dist/`. |
 
@@ -342,28 +343,45 @@ The simulation alone rates this a middling social app. The audit is what shows t
 
 ## Test results
 
-Latest run: 7 December 2026, against the dev server with live OpenAI keys. Every suite passed. The full table, with what each suite checks and every live-run detail, is in [Test results](<docs/test-results.md>).
+Latest run: 7 December 2026, against the dev server with live OpenAI keys. Every suite passed. The four results below say the most about whether to trust the numbers. Every suite, table and live-run detail is in [Test results](<docs/test-results.md>).
+
+**1. Does it forecast a hidden answer?** No real launch data exists for new ideas, so we wrote hidden customer behaviour for three ideas (HomeSwarm, a UK invoice tool and a Malaysian study app), each in a strong, middling and weak version. From each we generated 30 days of messy Stripe, usage and waitlist exports, converted day 14 into the upload, and hid days 15 to 30.
+
+| Forecast of the hidden day-30 active share, 9 cases | Mean error |
+| --- | --- |
+| Customer Data | 8.6 pts |
+| Assume day 30 = day 14 | 4.7 pts |
+| Baseline (no customer data) | 18.0 pts |
+
+Customer Data ranked strong above middling above weak for every idea, but it lost to "nothing changes". It pulls results toward its built-in rates. Weak customers heading to 4% to 7% were forecast at 17% to 21%. The P10 to P90 band held the hidden answer in 4 of 9 cases.
+
+**2. Does logging real tests fix a wrong forecast?** Five logged tests of 40 people, drawn from the hidden behaviour, cut the Baseline error from 12.1 to 5.9 points and helped in 8 of 9 cases. The ×1.5 cap on the correction stops it short for strong ideas: HomeSwarm stays 21 points low.
+
+**3. How much does the AI review move the result?** Each idea ran 3 times with live AI.
+
+| Idea | Baseline | AI effect, 3 runs |
+| --- | --- | --- |
+| HomeSwarm, $300/month | 19.0%, WAIT BEFORE PIVOT | +1, 0, +3 pts |
+| LedgerLoop, £39/month invoice reminders | 29.0%, PROTOTYPE | +7, +4, +5 pts |
+| StudyStreak, RM4.90/month freemium | 44.0%, TEST FIRST | −2, +4, −1 pts. The +4 run flipped the action to PROTOTYPE |
+
+At its limits the AI could move HomeSwarm anywhere from 1% to 57%. In practice it stayed within 7 points, but a borderline idea can still change action between runs.
+
+**4. Are the AI audits safe to act on?** All 9 audits (3 ideas × 3 modes) cited the run for every suggestion, used no numbers the run doesn't have, said the result is simulated, and made no claims of real demand. The suggestions were specific, such as "add a CSV invoice import before asking users to connect accounting software". Only 1 of 9 gave a test with a sample size and length, so the plan's test stays the one to run.
+
+These tests also found and fixed three bugs. Re-sorting a customer file changed the forecast (29% against 31%). Columns such as `notes` and `emails` were dropped without being listed as personal data. And a correction could leave the run unchanged.
 
 | Suite | Result |
 | --- | --- |
 | Unit tests (`npm test`) and type check | 133 of 133 passed, no type errors |
-| Browser: HomeSwarm end to end (`npm run e2e`) | 29 of 29 steps passed, including the 5 that call OpenAI and Firecrawl live |
+| Accuracy and sanity on synthetic logs (`npm run accuracy`) | 21 of 21 passed: every input moves the result the right way, repeats are exact, row order and extra columns change nothing |
+| Live AI, 3 ideas in all three modes (`npm run accuracy:live`) | 9 runs and 9 audits completed, 0 errors |
+| Browser: HomeSwarm end to end, and in all three modes | 29 of 29 and 6 of 6 steps passed; the app shows the engine's numbers exactly |
 | Browser: founder journey, market evidence, controls, API token | 16 of 16, 8 of 8, 12 of 12 and 4 of 4 passed |
-| 12 screen sizes, 375px to 2560px | No overflow or off-screen controls |
-| Security headers on the production build | 0 CSP violations |
-| Live AI runs, two ideas in all three modes | All ran, 0 console errors |
+| 12 screen sizes, and security headers | No overflow or off-screen controls; 0 CSP violations |
 | Backtest, 34 real launches | Harness passed; the model itself scores at chance ([Experiment 3](#5-experiments-and-results)) |
-| Accuracy on synthetic logs, 3 ideas × 3 hidden processes (`npm run accuracy`) | Customer Data ranks the processes correctly but misses the hidden day-30 answer by 8.6 pts on average, worse than "nothing changes" (4.7 pts). 5 logged tests cut the Baseline error from 12.1 to 5.9 pts ([details](<docs/test-results.md#accuracy-and-usefulness-tests>)) |
 
-The live runs used two subscription ideas with real AI calls:
-
-| Mode | SprintDeck, team software at $20/month | PawPlan, pet wellness in Australia at A$29/month |
-| --- | --- | --- |
-| Baseline (rules only) | PROTOTYPE, P50 32.0% | WAIT BEFORE PIVOT, P50 12.0% |
-| AI-Assisted | PROTOTYPE, P50 33.0% (AI +1.0 pt) | WAIT BEFORE PIVOT, P50 13.0% (AI +1.0 pt) |
-| Customer Data (CSV upload) | PROTOTYPE, P50 51.0%, from 120 rows | PROTOTYPE, P50 29.0%, from 80 rows |
-
-Baseline matched the previous run to the decimal. The AI effect varied between runs (+1 to +5 points) without changing the action. Customer Data scores higher because about 40% of the uploaded customers were already active, so it isn't a better forecast. The test also logged a sample outcome for SprintDeck, 5 of 40 against 15.5% predicted, which was graded **FIX** with a Brier score of 0.110.
+*All the accuracy numbers come from customer behaviour we wrote ourselves. They test whether the tool reads and updates on evidence correctly, not whether it predicts real markets.*
 
 ---
 
@@ -448,7 +466,7 @@ Each theory below is a bet about where useful signal comes from. Most were wrong
 
 ## 5. Experiments and results
 
-We ran five experiments on V4. Each one below gives the question, what we found and what changed because of it. The full write-ups, with every table and round, are in [Experiments and results](<docs/experiments.md>).
+We ran six experiments on V4. Each one below gives the question, what we found and what changed because of it. The full write-ups, with every table and round, are in [Experiments and results](<docs/experiments.md>).
 
 **[Experiment 1: Does the idea even matter?](<docs/experiments.md#experiment-1-does-the-idea-even-matter>)** The first V4 engine looked like a causal simulator, so we fed it an absurd idea: a $400/month fax repair plan for teenagers who don't own fax machines. It scored 25%, within 1 point of a real pet-care app. Renaming "PawsMatch" to "Pawsmatch" moved the result by 5 points and flipped the action, because the name was part of the random seed. We fixed the seed and added the **Market inputs** box, so price, who pays, frequency and trust risk drive the numbers. Afterwards the fax idea scored 4% (TRIM) and renaming had no effect. *Lesson: test a simulator with an absurd input and a rename before trusting it.*
 
@@ -470,6 +488,8 @@ We ran five experiments on V4. Each one below gives the question, what we found 
 **[Experiment 4: Is a difference real or noise?](<docs/experiments.md#experiment-4-is-a-difference-real-or-noise>)** Every comparison, such as AI against baseline, runs on the same seeds, so we compare seed by seed. A difference is labelled *consistent* only if every seed moves the same way by at least 1 point. In one HomeSwarm run, a competitor price cut lowered the median by 2.0 points, but the seeds disagreed, so the app shows "seeds disagree" instead of an effect.
 
 **[Experiment 5: Does the scoring loop work end to end?](<docs/experiments.md#experiment-5-does-the-scoring-loop-work-end-to-end>)** A browser test plays a founder through the whole loop. It publishes, which freezes the pass rule, logs 9 of 120 households converting, and opens the report. The result was graded FIX (7.5% observed against 9.5% predicted, Brier 0.070). Re-running after publishing never changed the published prediction. The loop works, but no real founder outcomes have been logged yet.
+
+**[Experiment 6: Does it forecast a hidden answer?](<docs/test-results.md#accuracy-and-usefulness-tests>)** We wrote hidden customer behaviour for three ideas, in strong, middling and weak versions. From it we generated messy Stripe, usage and waitlist exports, uploaded day 14, and hid days 15 to 30. Customer Data ranked the versions correctly every time. But its day-30 forecast missed by 8.6 points on average, worse than assuming nothing changes (4.7 points), because it pulls results toward its built-in rates. Five logged tests halved the Baseline error, from 12.1 to 5.9 points. The test also found three bugs, including a customer file that gave a different forecast when re-sorted. *Lesson: customer data says which idea is ahead, not where it lands; logged tests do more for accuracy.*
 
 ## 6. Decisions
 
@@ -866,12 +886,15 @@ Errors return `{ error }` with status 400, 401, 405, 413, 429, 502 or 504.
 ## Testing
 
 ```bash
-npm test             # 122 engine and server tests, providers mocked
+npm test             # 133 engine and server tests, providers mocked
 npm run check        # type check
 npm run backtest     # backtest harness
+npm run accuracy     # hidden-answer and sanity tests on synthetic logs, no network
 npm run dev          # then, in another terminal:
-npm run e2e          # 27-step browser test (E2E_LIVE=0 skips the live steps)
+npm run e2e          # 29-step browser test (E2E_LIVE=0 skips the live steps)
 npm run e2e:live     # two live ideas in all three modes, about 14 OpenAI calls
+npm run accuracy:live  # three ideas in all modes, AI 3 times each, about 45 OpenAI calls
+npm run accuracy:ui    # HomeSwarm in all three modes in the browser, 4 OpenAI calls
 node e2e/journey.mjs      # 16-step founder journey: SGD commission, every detail answer, AI audit
 node e2e/evidence.mjs     # 8 market evidence flows with a fixed response
 node e2e/controls.mjs     # 12 checks on chart, panel and dialog controls
@@ -886,7 +909,8 @@ The latest results are in [Test results](<docs/test-results.md>).
 
 - **Engine tests:** reproducibility, verdict rules, the privacy filter, CSV upload and the template, market inputs and every pricing model and currency, pass rules and grades, the correction, backup and restore, the price check and survey, and the run context sending only the readable price.
 - **Server tests:** call caps, the 3-change limit, redaction, the token check, rate limits, market evidence safety checks, website auto-fill, every Run Guide limit, the already-counted list and the AI audit's checks. `fetch` is mocked.
-- **Browser tests:** [flows.mjs](<e2e/flows.mjs>) plays HomeSwarm end to end. [journey.mjs](<e2e/journey.mjs>) checks that the price and currency reach every output and that the audit and regulated answer leave the result unchanged. [live.mjs](<e2e/live.mjs>) runs two ideas through all three modes with real AI. All fail on any browser console error, except 429s from the app's own rate limiter on a quick re-run.
+- **Browser tests:** [flows.mjs](<e2e/flows.mjs>) plays HomeSwarm end to end. [journey.mjs](<e2e/journey.mjs>) checks that the price and currency reach every output and that the audit and regulated answer leave the result unchanged. [live.mjs](<e2e/live.mjs>) runs two ideas through all three modes with real AI.
+- **Accuracy tests:** [synthetic-logs.ts](<e2e/accuracy/synthetic-logs.ts>) writes messy Stripe, usage and waitlist exports from hidden customer behaviour and converts them as a founder would. [hidden-answer.test.ts](<e2e/accuracy/hidden-answer.test.ts>) scores forecasts and the correction against the hidden answer. [sanity.test.ts](<e2e/accuracy/sanity.test.ts>) checks directions, repeats and the AI's limits. [live-modes.test.ts](<e2e/accuracy/live-modes.test.ts>) runs the live AI and scores each audit. All fail on any browser console error, except 429s from the app's own rate limiter on a quick re-run.
 
 ## Deploying
 

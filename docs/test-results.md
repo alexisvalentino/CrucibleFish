@@ -15,6 +15,9 @@ Every test suite and its latest result, plus the live runs in each mode. Latest 
 | `evidence.mjs`, `controls.mjs`, `token.mjs` | Market evidence, chart and dialog controls, the API token | 8 of 8, 12 of 12 and 4 of 4 passed |
 | `responsive.mjs` | 12 screen sizes from 375px to 2560px | No overflow or off-screen controls at any size, and no errors |
 | `csp-check.mjs` | Security headers on the production build | 0 CSP violations |
+| `npm run accuracy` | Hidden-answer and sanity tests on synthetic logs | 21 of 21 passed ([below](#accuracy-and-usefulness-tests)) |
+| `npm run accuracy:live` | Three ideas in all three modes, AI 3 times each, audits scored | 9 runs and 9 audits completed |
+| `npm run accuracy:ui` | HomeSwarm in all three modes in the browser | 6 of 6 steps passed |
 
 ### Live runs in each mode
 
