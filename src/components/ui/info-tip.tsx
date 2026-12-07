@@ -55,7 +55,7 @@ export function InfoTip({ label, children, className, side = 'bottom', align = '
           onPointerLeave={hoverClose}
           // A note has nothing to interact with, so keep focus on the "i" (Escape still closes it).
           onOpenAutoFocus={(e) => e.preventDefault()}
-          className="z-50 w-[min(300px,calc(100vw-16px))] rounded-md outline-none border border-tv-border bg-white p-2.5 text-[12px] leading-relaxed text-tv-ink-2 shadow-lg"
+          className="z-50 max-h-(--radix-popover-content-available-height) w-[min(300px,calc(100vw-16px))] overflow-y-auto overscroll-contain rounded-md outline-none border border-tv-border bg-white p-2.5 text-[12px] leading-relaxed text-tv-ink-2 shadow-lg"
         >
           {children}
           <Popover.Arrow className="fill-white" />
