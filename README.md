@@ -187,7 +187,7 @@ For example, "P50 active 8.0%, P10–P90 5.4% – 12.6%" means that in the middl
 
 > These are simulated customers following set rules, not real demand. The 14-day test with real people is what decides.
 
-Every number above comes from simulated customers following rules we set by hand. Nobody real has seen your idea yet. The rules were not fitted to real launches, and on the 10-case [backtest](#experiment-3-backtest-on-10-southeast-asian-launches) they did no better than chance. So whatever the action, the next step is the same: offer the idea to 40 real people for 14 days, then use **Log outcome** to compare what happened with the prediction.
+Every number above comes from simulated customers following rules we set by hand. Nobody real has seen your idea yet. The rules were not fitted to real launches, and on the 34-case [backtest](#experiment-3-backtest-on-34-southeast-asian-launches) they did no better than chance. So whatever the action, the next step is the same: offer the idea to 40 real people for 14 days, then use **Log outcome** to compare what happened with the prediction.
 
 #### The screen in more detail
 
@@ -336,7 +336,7 @@ Latest run: 7 December 2026, against the dev server with live OpenAI keys. Comma
 | --- | --- | --- |
 | `npm test` | Engine and server rules, with providers mocked | 122 of 122 passed |
 | `npm run check` | Type check | No errors |
-| `npm run backtest` | 10 Southeast Asian launches with frozen predictions | 6 of 6 checks passed. The model itself scores at chance: 3 of 6 calls right, AUC 0.38 ([Experiment 3](#experiment-3-backtest-on-10-southeast-asian-launches)) |
+| `npm run backtest` | 34 Southeast Asian launches with frozen predictions | 6 of 6 checks passed. The model itself scores at chance: 8 of 18 calls right, AUC 0.42 ([Experiment 3](#experiment-3-backtest-on-34-southeast-asian-launches)) |
 | `npm run e2e` | HomeSwarm end to end, including live AI and market evidence | 27 of 27 steps passed |
 | `journey.mjs` | A commission in SGD with every detail answer, with fixed AI replies | 16 of 16 steps passed |
 | `npm run e2e:live` | The two live runs below | All three modes ran for both ideas, 0 console errors |
@@ -447,7 +447,7 @@ Each theory below is a bet about where useful signal comes from. Most were wrong
 
 **Bet:** a fixed, fast rule engine gives repeatable numbers, a bounded AI review adds what the rules can't read in the brief's wording, and logged real tests show whether either is any good.
 
-**Result so far:** the AI review orders six hand-written ideas the way a working review should, after four rounds of fixes (see [Experiment 2](#experiment-2-does-the-ai-review-tell-good-ideas-from-bad)). The rule engine alone does no better than chance on the 10-company backtest (see [Experiment 3](#experiment-3-backtest-on-10-southeast-asian-launches)). Before either, the first V4 engine barely read the brief at all, which [Experiment 1](#experiment-1-does-the-idea-even-matter) found and fixed. The scoring loop works end to end, but no real founder outcomes have been logged yet.
+**Result so far:** the AI review orders six hand-written ideas the way a working review should, after four rounds of fixes (see [Experiment 2](#experiment-2-does-the-ai-review-tell-good-ideas-from-bad)). The rule engine alone does no better than chance on the 10-company backtest (see [Experiment 3](#experiment-3-backtest-on-34-southeast-asian-launches)). Before either, the first V4 engine barely read the brief at all, which [Experiment 1](#experiment-1-does-the-idea-even-matter) found and fixed. The scoring loop works end to end, but no real founder outcomes have been logged yet.
 
 ## 5. Experiments and results
 
@@ -527,20 +527,23 @@ All 4 TutorLoop rationales now raise trying for the background-checked, MOE-trai
 
 To repeat it, start `npm run dev` with `OPENAI_API_KEY` set, then run `npm run calibrate:ai`. It uses 48 OpenAI calls (6 ideas, 2 runs, 4 segments), waits and retries when the dev server's rate limit is hit, takes about 11 minutes, and saves the rationales to `.shots/ai-calibration.json`.
 
-### Experiment 3: Backtest on 10 Southeast Asian launches
+### Experiment 3: Backtest on 34 Southeast Asian launches
 
-We re-ran V3's 10 cases on V4's baseline rules, using a harness that fixes V3's scoring flaw. Five apps later scaled or were acquired and five shut down. The prediction inputs were coded from pre-launch facts with fixed rules, before the outcome file was opened. Predictions are frozen to [backtest/results/predictions.json](<backtest/results/predictions.json>), and only then scored against [backtest/outcomes.json](<backtest/outcomes.json>). Details are in [backtest/README.md](<backtest/README.md>).
+The first batch was V3's 10 cases, re-run on V4's baseline rules with a harness that fixes V3's scoring flaw. In December 2026 we added a second batch of 24 cases: 6 each from commerce, fintech and media, transport and delivery, and consumer services. Each batch has as many apps that later scaled or were acquired as apps that shut down or left the market, 17 of each in total. Every outcome source was fetched and checked. The prediction inputs were coded from pre-launch facts with fixed rules. Each case's prediction was frozen to [backtest/results/predictions.json](<backtest/results/predictions.json>) before the outcome file was read, and old predictions are never re-run when cases are added. Details are in [backtest/README.md](<backtest/README.md>).
 
-| Measure | Result |
-| --- | --- |
-| Directional calls (PROTOTYPE = positive, TRIM = negative, others abstain) | 6 of 10 (coverage 60%) |
-| Correct among those calls | 3 of 6 (50%) |
-| Always predicting "positive" | 50% |
-| Positive case ranked above negative case (AUC) | 0.38 over 25 pairs (0.5 is chance) |
+| Measure | Batch 1 (10) | Batch 2 (24) | All 34 |
+| --- | --- | --- | --- |
+| Directional calls (PROTOTYPE = positive, TRIM = negative, others abstain) | 6 (60%) | 12 (50%) | 18 (53%) |
+| Correct among those calls | 3 of 6 | 5 of 12 | 8 of 18 (44%) |
+| Always predicting "positive" | 50% | 50% | 50% |
+| Positive case ranked above negative case (AUC, 0.5 is chance) | 0.38 | 0.42 | 0.42 over 289 pairs |
 
-**Reading:** on this set the baseline rules do no better than chance, and slightly worse than chance at ranking. That's expected. The cases were coded with only the five market inputs the rules had then (who pays, monthly price, frequency, trust risk, what they pay today), and eight of the ten cases are free consumer apps, so the engine sees many of them as nearly the same idea. Ten cases are also too few: beating 50% at p < 0.05 needs about 9 of 10 committed calls right.
+**Reading:** with 34 cases the answer is the same as with 10. The baseline rules do no better than chance, and slightly worse at ranking. Getting 8 or more of 18 right by luck alone happens 76% of the time. Two things in the scores explain it:
 
-**What it tells us:** don't treat the verdict as a prediction of success. Its job is to pick which test to run. The harness costs nothing to run (`npm run backtest`), so it is ready for 30 or more cases.
+- **The rules can't tell most of these apps apart.** The 34 cases produce only 9 distinct predictions. The engine reads five inputs (who pays, monthly price, how often, trust risk, what they pay today), and 30 of the 34 apps are free consumer apps. All six marketplaces got the same prediction (WAIT BEFORE PIVOT, 20%), whether they became Tokopedia or closed like JD.ID.
+- **The signals that did vary pointed the wrong way.** Apps used weekly or daily got PROTOTYPE, and only 7 of those 15 succeeded. Apps used rarely with a trust risk got TRIM, and 2 of those 3 succeeded (Halodoc and Ruangguru). What separated winners from losers here was funding, competition and the parent company's commitment. None of these are inputs.
+
+**What it tells us:** the verdict is not a prediction of success, and more cases won't make it one while the rules read only these five inputs. Its job is to pick which test to run, and the real test decides. The case set is not a random sample: the cases were picked knowing how they turned out, so these numbers say nothing about how often ideas succeed in general.
 
 ### Experiment 4: Is a difference real or noise?
 
@@ -669,7 +672,7 @@ One rule shapes the order: **real observations come before model complexity.** W
 - [x] Founder-set pass rule, frozen when the prediction is published
 - [x] Outcome logging with GO / FIX / STOP grades, Brier score, log loss, range coverage and drift
 - [x] Correction of the trial-to-use rate after 5 measured tests
-- [x] 10-case backtest with frozen predictions and a published score
+- [x] 34-case backtest with frozen predictions and a published score
 - [x] Server-side keys, Zod validation, request limits, optional API token and security headers
 - [x] Simulation in a Web Worker, JSON backup and CSV export
 - [x] Seven pricing models in 20 currencies, optional detail answers (pain, switching, channel, trust kinds, provider side, regulated products) and a price check that sweeps the main price or fee
@@ -916,7 +919,7 @@ src/
     charts/              Adoption chart, net flow, states, causal driver graph (driver-dag.tsx)
   hooks/use-workbench.ts App state, worker, saving, API calls
   lib/run-store.ts       Saved runs, backup and restore (localStorage, Supabase-ready)
-backtest/                10-case backtest: cases, outcome key, frozen predictions, score
+backtest/                34-case backtest: cases, outcome key, frozen predictions, score
 e2e/                     Browser flows, evidence flows, AI calibration, screen sizes, CSP check
 ```
 
@@ -994,7 +997,7 @@ Share the token only with people who should spend your credits. They enter it on
 Where a limitation has a planned fix, the link points to its place in the [Roadmap](#8-roadmap).
 
 - **The model's values are assumptions.** Base rates, driver effects, market offsets and verdict thresholds are hand-set. The Assumptions tab shows this row by row. Roadmap: [collect real evidence](#then-collect-real-evidence).
-- **The baseline rules are at chance on the 10-case backtest** (3 of 6 calls, AUC 0.38). Use the verdict to choose a test, not to predict success. Roadmap: [grow the backtest and log real outcomes](#then-collect-real-evidence).
+- **The baseline rules are at chance on the 34-case backtest** (8 of 18 calls, AUC 0.42). The five inputs can't tell most free consumer apps apart. Use the verdict to choose a test, not to predict success. Roadmap: [grow the backtest and log real outcomes](#then-collect-real-evidence).
 - **The AI review is checked on 6 hand-written ideas only**, and the action can still flip on borderline ideas. It credits concrete answers to a counted risk, such as background checks, but whether a step is concrete enough is the model's judgement.
 - **The P10 to P90 band only shows random variation.** It leaves out uncertainty about the hand-set rates, so it looks more certain than it is. Roadmap: [uncertainty in the assumptions](#next-fix-what-the-current-loop-gets-wrong).
 - **The noise label is a rule of thumb** (seed agreement and a 1-point floor), not a significance test.
