@@ -13,6 +13,7 @@ const OutcomeDialog = lazy(() => import('@/components/outcome-dialog').then((m) 
 const CommandPalette = lazy(() => import('@/components/command-palette').then((m) => ({ default: m.CommandPalette })))
 import { SidePanel } from '@/components/side-panel'
 import { ActionHelp } from '@/components/action-help'
+import { InfoTip } from '@/components/ui/info-tip'
 import { Splitter } from '@/components/splitter'
 import { CHARTS_MIN, PANEL_MIN, useLayout, type LayoutMode } from '@/hooks/use-layout'
 import { Logo } from '@/components/logo'
@@ -400,6 +401,20 @@ export default function App() {
                   ]}
                   view={rightPane}
                   onView={(v) => setRightPane(v as 'bars' | 'dag')}
+                  info={
+                    rightPane === 'bars' ? (
+                      <>
+                        <p>Each number is how many points of day-30 active share a driver accounts for, found by turning that driver off on its own.</p>
+                        <p className="mt-1.5">Because each is tested on its own, the effects overlap and don't add up to P50.</p>
+                        <p className="mt-1.5">The sliders re-run the simulation with a driver weakened (0×) or doubled (2×).</p>
+                      </>
+                    ) : (
+                      <>
+                        <p>Click a driver to adjust its sensitivity.</p>
+                        <p className="mt-1.5">Numbers are points of day-30 active share. Thicker lines mean a stronger effect. Blue helps adoption, red hurts it.</p>
+                      </>
+                    )
+                  }
                 />
                 <div className="min-h-0 flex-1">
                   {empty && <EmptyDrivers depth={s.depth} />}
@@ -556,16 +571,24 @@ function PaneTitle({
   views,
   view,
   onView,
+  info,
 }: {
   title: string
   meta?: string
   views?: Array<{ id: string; label: string }>
   view?: string
   onView?: (v: string) => void
+  /** A note shown from an "i" next to the title, instead of taking room in the pane. */
+  info?: React.ReactNode
 }) {
   return (
     <div className="flex h-8 shrink-0 items-center gap-2 px-3 text-[11px] lg:h-7">
       <span className="truncate font-semibold text-tv-ink">{title}</span>
+      {info && (
+        <InfoTip label={`About ${title}`} align="start" className="-mx-1.5">
+          {info}
+        </InfoTip>
+      )}
       {meta && <span className="hidden shrink-0 text-tv-ink-3 2xl:inline">{meta}</span>}
       {views && (
         <span className="ml-auto flex shrink-0 gap-0.5" role="group" aria-label={`${title} view`}>

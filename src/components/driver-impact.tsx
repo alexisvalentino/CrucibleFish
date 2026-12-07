@@ -81,7 +81,6 @@ export function DriverImpact({
           )
         })}
       </ul>
-      <p className="shrink-0 border-t border-tv-border px-3 py-1 text-[11px] text-tv-ink-3">Each driver is turned off on its own, so the effects overlap and don't sum to P50. Sliders re-run with the driver weakened (0×) or doubled (2×).</p>
     </div>
   )
 }
