@@ -43,6 +43,11 @@ export interface Brief {
    * the plan suggests marks from the model's range. Frozen into the saved run at publish.
    */
   passRule?: { goAt: number; stopBelow: number }
+  /**
+   * Stable identity for this idea's tests, set when it is first published and kept through
+   * renames. Missing on runs saved before it existed; those are grouped by name.
+   */
+  experimentId?: string
 }
 
 
@@ -209,6 +214,8 @@ export interface EnsembleResult {
    * Shown next to the AI result so the AI's share of the number is visible.
    */
   baseline?: { p10: number; p50: number; p90: number; action: Verdict; pairs: SeedRange }
+  /** What would change the action. Missing on runs saved before it existed. */
+  changes?: ActionChanges
 }
 
 /** Pass marks for the real test, frozen when a run is published. */
@@ -239,6 +246,36 @@ export interface OutcomeRecord {
   covered: boolean
   /** Optional four-question price survey from the same test: the acceptable range people stated. */
   priceSurvey?: { responses: number; lower: number; upper: number; /** Currency of the stated prices. Missing on older results, which were USD. */ currency?: string }
+  /**
+   * What the founder decided after this result. Recorded so we can later check whether
+   * decisions that followed the grade worked out better than ones that didn't.
+   */
+  decision?: OutcomeDecision
+}
+
+export type DecisionChoice = 'continue' | 'change' | 'stop'
+export interface OutcomeDecision {
+  choice: DecisionChoice
+  /** Optional one-line reason, in the founder's words. */
+  note?: string
+  decidedAt: string
+}
+
+/** One input changed, and the action the same seeds give with it. */
+export interface ActionLever {
+  input: 'price' | 'channel'
+  /** The changed value in plain words, such as "S$10/month" or "Communities". */
+  to: string
+  action: Verdict
+  p50: number
+}
+
+/** What would move the run to a different action. */
+export interface ActionChanges {
+  /** How far the result is from each threshold that would change the action, in plain words. */
+  thresholds: string[]
+  /** Single-input changes that give a different action on the same seeds. */
+  levers: ActionLever[]
 }
 
 export interface Citation {

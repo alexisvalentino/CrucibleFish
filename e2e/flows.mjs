@@ -341,7 +341,24 @@ await step('Publish saves the run', async () => {
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('cruciblefish.runs.v1') ?? '[]'))
   assert(saved.length === 1, `expected 1 saved run, found ${saved.length}`)
   assert(saved[0].brief.region === IDEA.region, 'region not saved')
-  return `saved ${saved[0].brief.ideaName}`
+  assert(/^exp_[a-z0-9]+$/.test(saved[0].brief.experimentId ?? ''), `no experiment ID: ${saved[0].brief.experimentId}`)
+  assert(saved[0].result.changes?.thresholds?.length > 0, 'published run has no "what would change" data')
+  return `saved ${saved[0].brief.ideaName} as ${saved[0].brief.experimentId}`
+})
+
+await step('Plan shows what would change the action', async () => {
+  await page.getByRole('tab', { name: 'Run Guide' }).click()
+  // The plan section is collapsed once the guide has been asked something.
+  // CSS, not getByRole: role queries skip content inside a closed <details>.
+  const plan = page.locator('details:has([aria-label="What would change the action"])').first()
+  await plan.waitFor({ timeout: 5000 })
+  if (!(await plan.evaluate((d) => d.open))) await plan.locator('summary').click()
+  const box = page.getByRole('region', { name: 'What would change the action' }).first()
+  await box.waitFor({ timeout: 5000 })
+  const text = await box.innerText()
+  assert(/What would change (PROTOTYPE|TRIM|HOLD|TEST FIRST|WAIT BEFORE PIVOT)/.test(text), `heading missing: ${text.slice(0, 80)}`)
+  assert(/median is|band is/.test(text), `no threshold line: ${text.slice(0, 160)}`)
+  return text.split('\n')[1]?.slice(0, 90)
 })
 
 await step('Logging after a re-run scores the published prediction, not the new one', async () => {
@@ -378,6 +395,13 @@ await step('Log a real outcome and see it scored', async () => {
   await dlg.getByText(/Acceptable range \$\d/).waitFor({ timeout: 3000 })
   await dlg.getByRole('button', { name: 'Save and score' }).click()
   await dlg.getByText(/^Saved\. 9 of 120 grades (GO|FIX|STOP)/).waitFor({ timeout: 5000 })
+  // Record what the founder decided after this result.
+  await dlg.getByLabel('Your decision').selectOption('change')
+  const why = dlg.getByLabel('Why, in one line')
+  await why.waitFor({ timeout: 5000 })
+  await why.fill('Lower the price and retest')
+  await why.blur()
+  await dlg.getByText(/Decisions recorded for 1 graded result/).waitFor({ timeout: 5000 })
   await dlg.getByRole('button', { name: 'Close', exact: true }).locator('visible=true').last().click()
   await dlg.waitFor({ state: 'detached', timeout: 5000 })
   const brier = (await readout()).match(/Brier\s+([\d.]+)/)?.[1]
@@ -388,10 +412,32 @@ await step('Log a real outcome and see it scored', async () => {
   assert(['GO', 'FIX', 'STOP'].includes(o.grade), `no grade: ${o.grade}`)
   assert(saved[0].passRule?.goAt >= 1, 'pass rule not frozen')
   assert(o.priceSurvey?.responses === 5 && o.priceSurvey.lower < o.priceSurvey.upper, `price survey not saved: ${JSON.stringify(o.priceSurvey)}`)
+  assert(o.decision?.choice === 'change' && o.decision.note === 'Lower the price and retest', `decision not saved: ${JSON.stringify(o.decision)}`)
   // The score must use the saved run's own day-14 reached conversion.
   const expect14 = saved[0].result.series[14].reached.p50
   assert(Math.abs(o.predicted - expect14) < 1e-12, `scored against ${o.predicted}, saved run says ${expect14}`)
   return `Brier ${brier}, ${o.grade}, predicted ${(o.predicted * 100).toFixed(1)}% vs observed 7.5%`
+})
+
+await step('Renaming a published idea keeps its experiment ID', async () => {
+  const before = (await page.evaluate(() => JSON.parse(localStorage.getItem('cruciblefish.runs.v1') ?? '[]')))[0]
+  await page.getByRole('tab', { name: 'Idea & Data' }).click()
+  await page.locator('#ideaName').fill(`${IDEA.ideaName} Pro`)
+  // A new run is a new, unpublished prediction, so Publish saves a second run.
+  await runSim()
+  await page.getByRole('button', { name: 'Publish / Log outcome' }).click()
+  const dlg = page.getByRole('dialog')
+  await dlg.waitFor()
+  // The renamed idea's tests are the published ones, so the dialog counts them.
+  await dlg.getByText(/1 of 5 measured tests of HomeSwarm Pro at these inputs/).waitFor({ timeout: 5000 })
+  await dlg.getByRole('button', { name: 'Close', exact: true }).locator('visible=true').last().click()
+  const runs = await page.evaluate(() => JSON.parse(localStorage.getItem('cruciblefish.runs.v1') ?? '[]'))
+  const renamed = runs.find((r) => r.brief.ideaName === `${IDEA.ideaName} Pro`)
+  assert(renamed, `renamed run not published; names: ${runs.map((r) => r.brief.ideaName).join(', ')}`)
+  assert(renamed.brief.experimentId === before.brief.experimentId, `ID changed: ${before.brief.experimentId} → ${renamed.brief.experimentId}`)
+  // Put the name back so the later steps find the run they expect.
+  await page.locator('#ideaName').fill(IDEA.ideaName)
+  return `${renamed.brief.ideaName} kept ${renamed.brief.experimentId}`
 })
 
 await step('Saved run reloads from the idea menu after a page refresh', async () => {
@@ -413,6 +459,8 @@ await step('Report opens with region, next steps, assumptions and outcomes', asy
   assert(/Your next step: a 14-day test with 40 people/.test(body) && /Go\./.test(body) && /Stop or rethink\./.test(body), 'test plan missing')
   assert(/Assumptions behind these numbers/.test(body), 'assumptions table missing')
   assert(/9\/120 · day 14/.test(body), 'logged outcome missing from report')
+  assert(/What would change (PROTOTYPE|TRIM|HOLD|TEST FIRST|WAIT BEFORE PIVOT)/.test(body), '"what would change" missing from report')
+  assert(/Decision: Change something · Lower the price and retest/.test(body), 'recorded decision missing from report')
   await page.screenshot({ path: `${OUT}/03-report.png`, fullPage: true })
 })
 

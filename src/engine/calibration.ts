@@ -1,4 +1,5 @@
-import type { OutcomeRecord, PassRule, SavedRun } from './types'
+import { DEFAULT_MARKET, simMarket, type MarketInputs } from './market'
+import type { Brief, DecisionChoice, OutcomeRecord, PassRule, SavedRun } from './types'
 
 const EPS = 1e-6
 
@@ -92,27 +93,87 @@ const median = (xs: number[]) => {
   return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2
 }
 
-const sameIdea = (a: SavedRun, name: string) => a.brief.ideaName.trim().toLowerCase() === name.trim().toLowerCase()
+const normName = (s: string) => s.trim().toLowerCase()
 
 /**
- * Observed ÷ predicted for one idea, from its measured tests. Returns undefined until there are
- * at least MIN_TESTS_FOR_CORRECTION. The median resists one odd test; the clamp keeps a few tests
- * from moving the model further than they can support. Per idea only: tests of other ideas never count.
+ * Whether a saved run belongs to the same experiment as `brief`. Two runs that both have an
+ * experiment ID match on it, so renaming an idea keeps its tests together and a new idea that
+ * reuses a name does not inherit them. Runs saved before IDs existed fall back to the name.
  */
-export function correctionFactor(runs: SavedRun[], ideaName: string): { factor: number; tests: number } | undefined {
-  const ratios = runs
-    .filter((r) => sameIdea(r, ideaName))
-    .flatMap(outcomesOf)
-    .filter((o) => isMeasured(o) && o.predicted > 0)
+export function sameExperiment(r: SavedRun, brief: Pick<Brief, 'ideaName' | 'experimentId'>): boolean {
+  if (r.brief.experimentId && brief.experimentId) return r.brief.experimentId === brief.experimentId
+  return normName(r.brief.ideaName) === normName(brief.ideaName)
+}
+
+/** The market inputs the rules read, as a stable string. Display-only answers are left out. */
+export function marketKey(m: MarketInputs | undefined): string {
+  const sorted = (v: unknown): unknown =>
+    Array.isArray(v) ? v.map(sorted) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).filter(([, x]) => x !== undefined).sort(([a], [b]) => a.localeCompare(b)).map(([k, x]) => [k, sorted(x)])) : v
+  return JSON.stringify(sorted(simMarket(m ?? DEFAULT_MARKET)))
+}
+
+export interface ExperimentTests {
+  /** Measured tests of this experiment at the current market inputs. Only these can correct the model. */
+  matching: OutcomeRecord[]
+  /** Measured tests of this experiment run at other inputs, such as an earlier price. */
+  otherInputs: number
+}
+
+/** Measured tests for one experiment, split by whether they were run at the current market inputs. */
+export function experimentTests(runs: SavedRun[], brief: Pick<Brief, 'ideaName' | 'experimentId' | 'market'>): ExperimentTests {
+  const key = marketKey(brief.market)
+  const mine = runs.filter((r) => sameExperiment(r, brief))
+  const measured = (rs: SavedRun[]) => rs.flatMap(outcomesOf).filter(isMeasured)
+  const same = mine.filter((r) => marketKey(r.brief.market) === key)
+  return { matching: measured(same), otherInputs: measured(mine).length - measured(same).length }
+}
+
+/**
+ * Observed ÷ predicted for one experiment at its current market inputs. Returns undefined until
+ * there are at least MIN_TESTS_FOR_CORRECTION. The median resists one odd test; the clamp keeps a
+ * few tests from moving the model further than they can support. Tests of other experiments, or of
+ * this one at a different price, buyer or other modelled input, never count.
+ */
+export function correctionFactor(runs: SavedRun[], brief: Pick<Brief, 'ideaName' | 'experimentId' | 'market'>): { factor: number; tests: number } | undefined {
+  const ratios = experimentTests(runs, brief)
+    .matching.filter((o) => o.predicted > 0)
     .map((o) => o.converted / o.exposed / o.predicted)
   if (ratios.length < MIN_TESTS_FOR_CORRECTION) return undefined
   const factor = Math.min(FACTOR_RANGE[1], Math.max(FACTOR_RANGE[0], median(ratios)))
   return { factor, tests: ratios.length }
 }
 
-/** Measured tests logged so far for one idea, for "3 of 5 tests" progress. */
-export const testsForIdea = (runs: SavedRun[], ideaName: string) =>
-  runs.filter((r) => sameIdea(r, ideaName)).flatMap(outcomesOf).filter(isMeasured).length
+/**
+ * The experiment ID to publish `brief` under: its own, else one already used by a saved run with
+ * the same name (so ideas published before IDs existed keep their tests), else a new one.
+ */
+export function experimentIdFor(brief: Brief, runs: SavedRun[], fresh: () => string): string {
+  if (brief.experimentId) return brief.experimentId
+  const named = runs.filter((r) => r.brief.experimentId && normName(r.brief.ideaName) === normName(brief.ideaName)).sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+  return named[0]?.brief.experimentId ?? fresh()
+}
+
+/* ------------------------------------------------------------------ Decisions */
+
+/** The decision a grade points to: GO → continue, FIX → change something, STOP → stop. */
+export const DECISION_FOR_GRADE = { GO: 'continue', FIX: 'change', STOP: 'stop' } as const satisfies Record<NonNullable<OutcomeRecord['grade']>, DecisionChoice>
+export const DECISION_LABEL: Record<DecisionChoice, string> = { continue: 'Continue', change: 'Change something', stop: 'Stop' }
+
+export interface DecisionStats {
+  /** Measured, graded results with a recorded decision. */
+  recorded: number
+  /** Of those, how many matched the grade. */
+  followed: number
+}
+
+/**
+ * How often recorded decisions followed the grade. Nothing here says which was right: that needs
+ * what happened after the decision, which later tests of the same experiment will show.
+ */
+export function decisionStats(runs: SavedRun[]): DecisionStats {
+  const graded = runs.flatMap(outcomesOf).filter((o) => isMeasured(o) && o.grade && o.decision)
+  return { recorded: graded.length, followed: graded.filter((o) => DECISION_FOR_GRADE[o.grade!] === o.decision!.choice).length }
+}
 
 /* ------------------------------------------------------------ Export / import */
 
@@ -124,18 +185,18 @@ export function csvCell(v: unknown): string {
 }
 
 const CSV_COLUMNS = [
-  'runId', 'idea', 'publishedAt', 'action', 'loggedAt', 'quality', 'cohort', 'offer', 'price',
+  'runId', 'experimentId', 'idea', 'publishedAt', 'action', 'loggedAt', 'quality', 'cohort', 'offer', 'price',
   'exposed', 'converted', 'windowDays', 'observed', 'predicted', 'inBand', 'brier', 'logLoss', 'grade',
-  'priceSurveyLow', 'priceSurveyHigh', 'priceSurveyResponses',
+  'priceSurveyLow', 'priceSurveyHigh', 'priceSurveyResponses', 'decision', 'decisionNote', 'decidedAt',
 ] as const
 
 /** One row per logged outcome, for a spreadsheet. */
 export function ledgerCsv(runs: SavedRun[]): string {
   const rows = runs.flatMap((r) =>
     outcomesOf(r).map((o) => [
-      r.id, r.brief.ideaName, r.createdAt, r.result.verdict.action, o.loggedAt, o.quality ?? 'measured', o.cohort, o.offer, o.price,
+      r.id, r.brief.experimentId ?? '', r.brief.ideaName, r.createdAt, r.result.verdict.action, o.loggedAt, o.quality ?? 'measured', o.cohort, o.offer, o.price,
       o.exposed, o.converted, o.windowDays, (o.converted / o.exposed).toFixed(4), o.predicted.toFixed(4), o.covered, o.brier.toFixed(4), o.logLoss.toFixed(4), o.grade ?? '',
-      o.priceSurvey?.lower ?? '', o.priceSurvey?.upper ?? '', o.priceSurvey?.responses ?? '',
+      o.priceSurvey?.lower ?? '', o.priceSurvey?.upper ?? '', o.priceSurvey?.responses ?? '', o.decision?.choice ?? '', o.decision?.note ?? '', o.decision?.decidedAt ?? '',
     ]),
   )
   return [CSV_COLUMNS.join(','), ...rows.map((r) => r.map(csvCell).join(','))].join('\n')

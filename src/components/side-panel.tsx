@@ -14,7 +14,7 @@ import { assumptionsFor, PROVENANCE_LABEL, type Provenance } from '@/engine/assu
 import { DEFAULT_MARKET } from '@/engine/market'
 import { MarketFields } from '@/components/market-fields'
 import { DAYS, PEOPLE, plan, validPassRule } from '@/engine/advice'
-import { PlanBody } from '@/components/plan-card'
+import { ActionChangesBody, PlanBody } from '@/components/plan-card'
 import { AiAudit } from '@/components/ai-audit'
 import { EvidencePanel } from '@/components/evidence-panel'
 import type { Brief, DepthTier, ProfileRecord, RunMode, State } from '@/engine/types'
@@ -951,6 +951,11 @@ function Guide({ wb }: { wb: Workbench }) {
           <div className="mt-2 border-t border-tv-border pt-2">
             <PlanBody plan={pl} compact />
           </div>
+          {r.changes && (
+            <div className="mt-2 border-t border-tv-border pt-2">
+              <ActionChangesBody changes={r.changes} current={r.verdict.action} compact />
+            </div>
+          )}
         </details>
         <AiAudit aiOn={aiOn} busy={s.busy === 'audit'} disabled={!!s.busy || wb.inputsChanged} audit={aud} onAsk={() => void wb.fetchAudit()} />
         {wb.inputsChanged && aiOn && <p className="-mt-2 text-[11px] text-tv-ink-3">Run again to audit the current inputs.</p>}

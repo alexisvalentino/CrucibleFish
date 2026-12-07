@@ -245,7 +245,8 @@ Any number that isn't in the run is flagged in red. The audit is advice only: it
 1. **Publish** saves the run, its prediction and the pass rule.
 2. Run the test from the plan. [First real test](<docs/first-real-test.md>) is a printable checklist and tracking sheet for it.
 3. **Log outcome** records the people exposed, how many became active or paying, and the window. Mark it **Measured** (scored) or **Estimated** (kept, not scored). You can add an optional **price survey**: four prices per person (too cheap to trust, a bargain, expensive but worth considering, too expensive). With 5 or more answers it shows the acceptable range people stated. Each outcome is graded **GO**, **FIX** or **STOP** against the frozen rule, scaled to the group size, and scored with Brier and log loss. Log as many tests per run as you like.
-4. After **5 measured tests of the same idea**, **Re-run with this correction** shifts the trial-to-use rate so predictions match the median of your results (limited to 0.25× to 1.5×). It creates a new run, and the original prediction stays as it was.
+   Under each result, **Your decision** records what you did next: **Continue**, **Change something** or **Stop**, with an optional one-line reason. The option the grade points to is marked. The decision never changes the score. It is kept so that, over time, you can see whether following the grade led to better results.
+4. After **5 measured tests of the same idea at the same inputs**, **Re-run with this correction** shifts the trial-to-use rate so predictions match the median of your results (limited to 0.25× to 1.5×). It creates a new run, and the original prediction stays as it was. Publishing gives an idea an experiment ID that it keeps if you rename it. Tests only count toward a correction when the price, buyer and other modelled answers match, so a test at an earlier price is listed but not used.
 5. **Back up runs** (JSON) and **Outcomes CSV** protect your results. Runs live only in this browser. **Restore** merges a backup without deleting anything.
 6. **Export PDF** opens the report: the plan first, a warning when you ticked a regulated product, the AI audit if you asked for one, then more tests, the chart, drivers, example customer paths, patterns in the run, evidence, real outcomes and the assumptions table. Each pattern that points at a day has a **See day N** link, which returns to the workbench with the chart zoomed around that day.
 
@@ -334,8 +335,8 @@ Latest run: 7 December 2026, against the dev server with live OpenAI keys. Every
 
 | Suite | Result |
 | --- | --- |
-| Unit tests (`npm test`) and type check | 123 of 123 passed, no type errors |
-| Browser: HomeSwarm end to end (`npm run e2e`) | 27 of 27 steps passed |
+| Unit tests (`npm test`) and type check | 130 of 130 passed, no type errors |
+| Browser: HomeSwarm end to end (`npm run e2e`) | 24 of 24 steps passed with live AI off, after adding the decision, rename and "what would change" steps. The last full run with live AI passed 27 of 27 |
 | Browser: founder journey, market evidence, controls, API token | 16 of 16, 8 of 8, 12 of 12 and 4 of 4 passed |
 | 12 screen sizes, 375px to 2560px | No overflow or off-screen controls |
 | Security headers on the production build | 0 CSP violations |
@@ -570,27 +571,33 @@ One rule shapes the order: **real observations come before model complexity.** W
 - [x] Simulation in a Web Worker, JSON backup and CSV export
 - [x] Seven pricing models in 20 currencies, optional detail answers (pain, switching, channel, trust kinds, provider side, regulated products) and a price check that sweeps the main price or fee
 - [x] AI audit: a plain-language write-up of each run, with the risks the simulation can't see and cited next actions
+- [x] **Stable experiment identity.** Publishing gives an idea an experiment ID that survives renames. Corrections only use tests of the same experiment at the same modelled inputs ([calibration.ts](<src/engine/calibration.ts>)).
+- [x] **What would change the action.** The distance to each threshold, and single price or channel changes that give a different action on the same seeds ([levers.ts](<src/engine/levers.ts>)).
+- [x] **Decision log.** After each graded result the founder records Continue, Change something or Stop, with a reason. It is saved in backups and the CSV.
 
 ### Next: fix what the current loop gets wrong
 
 These are known flaws in features that already exist. They are small and add no new hand-set numbers.
 
-- [ ] **Stable experiment identity for corrections.** Corrections are currently grouped by idea name ([use-workbench.ts](<src/hooks/use-workbench.ts>)), so renaming an idea, or changing its price or buyer while keeping the name, mixes unrelated tests. Group by an experiment ID and the inputs that model the market.
+- [ ] **Evidence labels beside the headline numbers.** Every number is already labelled assumption, input, AI or measured, but only in the Assumptions tab. Show the label next to the P50, the action and each driver, so nobody reads a hand-set number as a measured one.
 - [ ] **Uncertainty in the assumptions, not just the seeds.** The P10 to P90 band only varies the random seed ([simulate.ts](<src/engine/simulate.ts>)). Sample the hand-set rates from stated ranges so the band shows how much the assumptions themselves are unknown.
 - [ ] **Assumption risk register.** For each assumption, show its risk, the evidence behind it, and the cheapest test that could prove it wrong. This builds on the existing Assumptions tab and market evidence.
 
 ### Then: collect real evidence
 
 - [ ] **Log 5 to 10 real founder outcomes** and publish the calibration, Aaru-style. This will tell us more than any new feature.
-- [ ] **Grow the backtest to 30 or more cases**, coded by the same frozen rules and covering several business models (SaaS, marketplaces, B2B, e-commerce, fintech, local services). Company outcomes mix the idea with execution, funding and timing, so treat the backtest as a sanity check. Real experiments are the evidence that can calibrate the model.
+- [x] **Grow the backtest to 30 or more cases.** It now has 34, coded by the same frozen rules. Company outcomes mix the idea with execution, funding and timing, so treat the backtest as a sanity check. Real experiments are the evidence that can calibrate the model.
+- [ ] **Widen the backtest beyond free consumer apps.** 30 of the 34 cases are free consumer apps, which the five inputs can't tell apart (9 distinct predictions across 34 apps). Add SaaS, marketplaces, B2B, fintech and local services so the inputs vary.
+- [ ] **Score decisions, not just predictions.** Once 10 or more decisions are logged, compare the next test's result after decisions that followed the grade with those that didn't. This is the test of whether the tool helps founders decide better, which a good Brier score alone can't show.
 
 ### Later: only once real data supports it
 
 Each of these adds parameters or infrastructure that only pays off once there is data or users to justify it.
 
 - [ ] **Business-model-specific behaviour**, such as marketplace supply and liquidity, B2B decision cycles and SaaS activation, fitted from logged outcomes rather than hand-set.
-- [ ] **More market dimensions:** acquisition cost, conversion friction, retention, operational capacity and unit economics.
+- [ ] **More market dimensions:** acquisition cost, competition, funding, conversion friction, retention, operational capacity and unit economics. The backtest showed the five current inputs can't tell most apps apart, so new inputs should be ones that differ between real launches.
 - [ ] **Shared storage and accounts.** A database-backed `RunStore` ([run-store.ts](<src/lib/run-store.ts>)) with per-user access, replacing browser-only storage.
+- [ ] **Shared experiment history.** With consent, pool predictions, decisions and outcomes across founders, so the model is checked against many experiments instead of one founder's. This is where the long-term value is, and it needs shared storage first.
 - [ ] **Distributed rate limiting**, needed once a public deployment pays for AI calls. Counts are currently kept per server instance.
 - [ ] **Experiment tooling:** landing page and waitlist tests, interview tracking, pricing tests.
 - [ ] **AI research help:** competitor research, experiment design and result interpretation, with AI hypotheses clearly separated from observed evidence.
@@ -729,6 +736,8 @@ flowchart TD
 
 The thresholds are in `VERDICT_RULES` in [src/engine/simulate.ts](<src/engine/simulate.ts>). They were chosen by hand, not fitted to outcomes.
 
+**What would change the action.** After each run, the plan and the report show how far the result is from each threshold, for example "the median is 8.0%, 2.0 pts short of the 10.0% that lifts it out of TRIM". They also show single changes that give a different action on the same seeds. The check tries the price check's 7 prices and each way of reaching people, and keeps the nearest price in each direction plus any channel that changes the action, up to 4 lines. It reuses the run's seeds and costs about 60% of the run's time, off the main thread ([levers.ts](<src/engine/levers.ts>)). It shows how the rules respond, not what customers would do.
+
 ### Scoring
 
 For an outcome with `k` conversions out of `n` exposed and a predicted rate `p` (the share of reached profiles active or paying on the same day):
@@ -802,8 +811,9 @@ src/
     drivers.ts market.ts The 15 drivers; market inputs and their offsets
     assumptions.ts       Every number with its source
     advice.ts            Plain-language plan and the pass rule
-    calibration.ts       Brier, log loss, grades, ledger, correction factor, CSV
+    calibration.ts       Brier, log loss, grades, ledger, experiment grouping, correction factor, decisions, CSV
     correction.ts        Fits the trial-to-use shift for a correction
+    levers.ts            What would change the action: threshold distances and single-input changes
     price-survey.ts      Four-question price survey range
     stories.ts           Example customer paths and rule-based findings
     evidence.ts          Accept, ignore and undo market facts
@@ -894,7 +904,9 @@ Where a limitation has a planned fix, the link points to its place in the [Roadm
 - **The AI review is checked on 6 hand-written ideas only**, and the action can still flip on borderline ideas. It credits concrete answers to a counted risk, such as background checks, but whether a step is concrete enough is the model's judgement.
 - **The P10 to P90 band only shows random variation.** It leaves out uncertainty about the hand-set rates, so it looks more certain than it is. Roadmap: [uncertainty in the assumptions](#next-fix-what-the-current-loop-gets-wrong).
 - **The noise label is a rule of thumb** (seed agreement and a 1-point floor), not a significance test.
-- **The correction moves one rate** (trial to regular use) and needs 5 measured tests of the same idea. Tests are grouped by idea name, so a renamed or changed idea can mix unrelated tests. Roadmap: [stable experiment identity](#next-fix-what-the-current-loop-gets-wrong).
+- **The correction moves one rate** (trial to regular use) and needs 5 measured tests of the same idea at the same inputs. Runs published before experiment IDs existed are grouped by name, so two different ideas saved under one name before then can still mix.
+- **"What would change the action" tries only price and channel**, one at a time. Two changes together, or other inputs, can also change the action, and the lines describe the rules, not real customers.
+- **Decisions are recorded but not yet scored.** Whether following the grade works better needs 10 or more logged decisions. Roadmap: [score decisions](#then-collect-real-evidence).
 - **The price survey shows stated prices**, not observed buying.
 - **Prices are judged by one hand-set rule.** Each price becomes a monthly figure per buyer, and each doubling above the reference makes paying less likely. One-time prices are spread over 12 months, and exchange rates are fixed in the app, not looked up. The price check can say which of 7 prices the rule favours, not what a market will pay.
 - **The detail answers are hand-set offsets.** Pain, switching effort, channel, trust kinds and the provider side each move fixed rates by fixed amounts. None is fitted to data, and the backtest predates them.

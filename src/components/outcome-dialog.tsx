@@ -9,8 +9,8 @@ import { Segmented } from '@/components/segmented'
 import { passRuleFor } from '@/engine/advice'
 import { DEFAULT_MARKET, currencyOf, isFree, money, priceText, surveyMoney } from '@/engine/market'
 import { MIN_PRICE_ANSWERS, parsePriceAnswers, priceSurvey } from '@/engine/price-survey'
-import { MIN_TESTS_FOR_CORRECTION, brierScore, correctionFactor, covered, gradeOutcome, ledgerCsv, ledgerOf, logLoss, outcomesOf, testsForIdea } from '@/engine/calibration'
-import type { OutcomeRecord } from '@/engine/types'
+import { DECISION_FOR_GRADE, DECISION_LABEL, MIN_TESTS_FOR_CORRECTION, brierScore, correctionFactor, covered, decisionStats, experimentTests, gradeOutcome, ledgerCsv, ledgerOf, logLoss, outcomesOf } from '@/engine/calibration'
+import type { DecisionChoice, OutcomeDecision, OutcomeRecord } from '@/engine/types'
 import type { Workbench } from '@/hooks/use-workbench'
 import { BackupError } from '@/lib/run-store'
 import { cn, pct } from '@/lib/utils'
@@ -48,8 +48,10 @@ export function OutcomeDialog({ open, onOpenChange, wb }: { open: boolean; onOpe
 
   const stats = ledgerOf(s.savedRuns)
   const past = active ? outcomesOf(active) : []
-  const tests = testsForIdea(s.savedRuns, s.brief.ideaName)
-  const corr = correctionFactor(s.savedRuns, s.brief.ideaName)
+  const { matching, otherInputs } = experimentTests(s.savedRuns, s.brief)
+  const tests = matching.length
+  const corr = correctionFactor(s.savedRuns, s.brief)
+  const decisions = decisionStats(s.savedRuns)
 
   const submit = async () => {
     if (!result) return
@@ -196,7 +198,7 @@ export function OutcomeDialog({ open, onOpenChange, wb }: { open: boolean; onOpe
               <div className="mb-1 text-[11px] font-semibold text-tv-ink">Results logged for this run</div>
               <ul className="grid gap-1 text-[11px]">
                 {past.map((o) => (
-                  <li key={o.loggedAt} className={cn('flex items-center gap-2 rounded-sm border border-tv-border px-2 py-1', o.quality === 'estimated' && 'opacity-60')}>
+                  <li key={o.loggedAt} className={cn('flex flex-wrap items-center gap-x-2 gap-y-1 rounded-sm border border-tv-border px-2 py-1', o.quality === 'estimated' && 'opacity-60')}>
                     <span className="num font-semibold text-tv-ink">
                       {o.converted}/{o.exposed}
                     </span>
@@ -223,9 +225,13 @@ export function OutcomeDialog({ open, onOpenChange, wb }: { open: boolean; onOpe
                       <Trash2 className="size-3" />
                       {armed === o.loggedAt && 'Remove?'}
                     </button>
+                    {o.quality !== 'estimated' && <DecisionRow o={o} onChange={(d) => void wb.setDecision(active!.id, o.loggedAt, d)} />}
                   </li>
                 ))}
               </ul>
+              <p className="mt-1 text-[10px] text-tv-ink-3">
+                Record what you decided after each result. Over time this shows whether following the grade led to better results. It never changes the score.
+              </p>
             </div>
           )}
 
@@ -250,9 +256,15 @@ export function OutcomeDialog({ open, onOpenChange, wb }: { open: boolean; onOpe
             </dl>
             <p className="mt-2 text-[11px] text-tv-ink-3">
               {corr
-                ? `${corr.tests} measured tests of ${s.brief.ideaName || 'this idea'}: real results run at ${corr.factor.toFixed(2)}× the model (median, limited to 0.25–1.5×).`
-                : `${tests} of ${MIN_TESTS_FOR_CORRECTION} measured tests of ${s.brief.ideaName || 'this idea'} logged. The model's rates are corrected only after ${MIN_TESTS_FOR_CORRECTION}, and only from tests of this idea.`}
+                ? `${corr.tests} measured tests of ${s.brief.ideaName || 'this idea'} at these inputs: real results run at ${corr.factor.toFixed(2)}× the model (median, limited to 0.25–1.5×).`
+                : `${tests} of ${MIN_TESTS_FOR_CORRECTION} measured tests of ${s.brief.ideaName || 'this idea'} at these inputs logged. The model's rates are corrected only after ${MIN_TESTS_FOR_CORRECTION}, and only from tests of this idea at the same price, buyer and other answers.`}
+              {otherInputs > 0 && ` ${otherInputs} more test${otherInputs === 1 ? ' was' : 's were'} run at other inputs, such as an earlier price, so ${otherInputs === 1 ? "it isn't" : "they aren't"} counted.`}
             </p>
+            {decisions.recorded > 0 && (
+              <p className="mt-1 text-[11px] text-tv-ink-3">
+                Decisions recorded for {decisions.recorded} graded result{decisions.recorded === 1 ? '' : 's'}; {decisions.followed} followed the grade.
+              </p>
+            )}
             {corr && (
               <Button
                 variant="outline"
@@ -292,6 +304,47 @@ export function OutcomeDialog({ open, onOpenChange, wb }: { open: boolean; onOpe
         </div>
       </DialogContent>
     </Dialog>
+  )
+}
+
+/** What the founder decided after one result: a choice and an optional one-line reason. */
+function DecisionRow({ o, onChange }: { o: OutcomeRecord; onChange: (d: OutcomeDecision | undefined) => void }) {
+  const [note, setNote] = useState(o.decision?.note ?? '')
+  const suggested = o.grade ? DECISION_FOR_GRADE[o.grade] : undefined
+  const id = `decision-${o.loggedAt}`
+  const save = (choice: DecisionChoice | '', text = note) =>
+    onChange(choice ? { choice, ...(text.trim() ? { note: text.trim().slice(0, 200) } : {}), decidedAt: o.decision?.decidedAt ?? new Date().toISOString() } : undefined)
+  return (
+    <div className="flex w-full flex-wrap items-center gap-2 border-t border-tv-border pt-1">
+      <label htmlFor={id} className="text-tv-ink-3">
+        Your decision
+      </label>
+      <select
+        id={id}
+        value={o.decision?.choice ?? ''}
+        onChange={(e) => save(e.target.value as DecisionChoice | '')}
+        className="h-6 rounded-sm border border-tv-border bg-white px-1 text-[11px] text-tv-ink"
+      >
+        <option value="">Not decided yet</option>
+        {(Object.keys(DECISION_LABEL) as DecisionChoice[]).map((c) => (
+          <option key={c} value={c}>
+            {DECISION_LABEL[c]}
+            {c === suggested ? ' (what the grade says)' : ''}
+          </option>
+        ))}
+      </select>
+      {o.decision && (
+        <input
+          aria-label="Why, in one line"
+          value={note}
+          maxLength={200}
+          placeholder="Why, in one line (optional)"
+          onChange={(e) => setNote(e.target.value)}
+          onBlur={() => note.trim() !== (o.decision?.note ?? '') && save(o.decision!.choice, note)}
+          className="h-6 min-w-[10rem] flex-1 rounded-sm border border-tv-border px-1.5 text-[11px] text-tv-ink"
+        />
+      )}
+    </div>
   )
 }
 

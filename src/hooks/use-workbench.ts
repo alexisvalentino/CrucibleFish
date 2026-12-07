@@ -1,18 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { defaultSensitivity } from '@/engine/drivers'
 import type { ReduceReport } from '@/engine/privacy'
-import type { Brief, Correction, SegmentAdjust, DepthTier, EnsembleResult, MarketEvidence, OutcomeRecord, RunConfig, RunMode, SavedRun } from '@/engine/types'
+import type { Brief, Correction, SegmentAdjust, DepthTier, EnsembleResult, MarketEvidence, OutcomeDecision, OutcomeRecord, RunConfig, RunMode, SavedRun } from '@/engine/types'
 import { acceptFact, acceptedFacts, rejectFact, resetFact, type EvidenceInputs } from '@/engine/evidence'
 import type { WorkerRequest, WorkerResponse } from '@/engine/worker'
 import { BASE_SEED, DEFAULT_MARKET, simMarket, withPricing, type MarketInputs } from '@/engine/market'
 import { candidatePrices, priceSweep, type PriceRow } from '@/engine/pricing'
 import { passRuleFor } from '@/engine/advice'
-import { correctionFactor, gradeOutcome, outcomesOf } from '@/engine/calibration'
+import { correctionFactor, experimentIdFor, gradeOutcome, outcomesOf, sameExperiment } from '@/engine/calibration'
 import { fitCorrection } from '@/engine/correction'
 import { isLocalQuestion, runContext } from '@/engine/run-context'
 import { askRunGuide } from '@/engine/run-guide'
 import { api, type ApiStatus, type Audit, type GuideAnswer } from '@/lib/api'
-import { backupOf, mergeRuns, newRunId, parseBackup, runStore } from '@/lib/run-store'
+import { backupOf, mergeRuns, newExperimentId, newRunId, parseBackup, runStore } from '@/lib/run-store'
 
 export const SAMPLE_BRIEF: Brief = {
   ideaName: 'FixFinder',
@@ -230,11 +230,13 @@ export function useWorkbench() {
     const cur = stateRef.current
     if (!cur.result) return
     const prev = cur.savedRuns.find((r) => r.id === cur.activeRunId)
+    // A published run keeps the brief it was published with, including its experiment ID.
+    const brief = prev?.brief ?? { ...cur.brief, experimentId: experimentIdFor(cur.brief, cur.savedRuns, newExperimentId) }
     const rec: SavedRun = {
       id: cur.activeRunId ?? newRunId(),
       // Keep the original publish time so "predicted before testing" stays true.
       createdAt: prev?.createdAt ?? new Date().toISOString(),
-      brief: cur.brief,
+      brief,
       result: cur.result,
       outcomes: prev ? outcomesOf(prev) : [],
       passRule: prev?.passRule ?? passRuleFor(cur.brief, cur.result),
@@ -243,7 +245,8 @@ export function useWorkbench() {
     }
     await runStore.save(rec)
     const savedRuns = await runStore.list()
-    setS((p) => ({ ...p, savedRuns, activeRunId: rec.id }))
+    // Later runs of this idea, renamed or not, stay in the same experiment.
+    setS((p) => ({ ...p, savedRuns, activeRunId: rec.id, brief: { ...p.brief, experimentId: brief.experimentId } }))
     return rec
   }, [])
 
@@ -444,6 +447,14 @@ export function useWorkbench() {
     [save],
   )
 
+  /** Record or clear what the founder decided after one logged result. The result itself never changes. */
+  const setDecision = useCallback(async (runId: string, loggedAt: string, decision: OutcomeDecision | undefined) => {
+    const rec = stateRef.current.savedRuns.find((r) => r.id === runId)
+    if (!rec) return
+    await runStore.save({ ...rec, outcomes: outcomesOf(rec).map((o) => (o.loggedAt === loggedAt ? { ...o, decision } : o)), outcome: undefined })
+    await refreshRuns()
+  }, [])
+
   /** Remove one logged result, for example one entered by mistake. */
   const removeOutcome = useCallback(async (runId: string, loggedAt: string) => {
     const rec = stateRef.current.savedRuns.find((r) => r.id === runId)
@@ -458,11 +469,11 @@ export function useWorkbench() {
    */
   const applyCorrection = useCallback(() => {
     const cur = stateRef.current
-    const f = correctionFactor(cur.savedRuns, cur.brief.ideaName)
+    const f = correctionFactor(cur.savedRuns, cur.brief)
     if (!f) return
     const correction = fitCorrection({ ...configFrom(cur), correction: undefined }, f.factor, f.tests)
-    // Remember the run being corrected (the published one, or the newest run of this idea).
-    const parent = cur.activeRunId ?? cur.savedRuns.filter((r) => r.brief.ideaName === cur.brief.ideaName && !r.result.config.correction).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]?.id
+    // Remember the run being corrected (the published one, or the newest run of this experiment).
+    const parent = cur.activeRunId ?? cur.savedRuns.filter((r) => sameExperiment(r, cur.brief) && !r.result.config.correction).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]?.id
     setS((p) => ({ ...p, parentRunId: parent }))
     run({ correction })
   }, [run])
@@ -538,7 +549,7 @@ export function useWorkbench() {
   const aiReviewNeeded = needsAiReview(s)
 
   return {
-    s, inputsChanged, aiReviewNeeded, runAll, runBaseline, set, run, setSensitivity, resetSensitivity, save, load, newIdea, loadExample, logOutcome, removeOutcome, applyCorrection,
+    s, inputsChanged, aiReviewNeeded, runAll, runBaseline, set, run, setSensitivity, resetSensitivity, save, load, newIdea, loadExample, logOutcome, removeOutcome, setDecision, applyCorrection,
     exportBackup, importBackup, fetchAiReview, fetchEvidence, autofill, decideFact, refreshStatus, askGuide, fetchAudit, checkPrices,
   }
 }

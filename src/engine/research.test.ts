@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { assumptionsFor } from './assumptions'
 import { passRuleFor, plan } from './advice'
-import { MIN_TESTS_FOR_CORRECTION, correctionFactor, csvCell, gradeOutcome, ledgerCsv, ledgerOf, outcomesOf } from './calibration'
+import { MIN_TESTS_FOR_CORRECTION, correctionFactor, csvCell, decisionStats, experimentIdFor, experimentTests, gradeOutcome, ledgerCsv, ledgerOf, outcomesOf } from './calibration'
 import { correctionLabel, fitCorrection, predictedAt } from './correction'
 import { defaultSensitivity } from './drivers'
-import { DEFAULT_MARKET } from './market'
-import { runEnsemble, seedRange, signalOf } from './simulate'
+import { actionChanges, thresholdNotes } from './levers'
+import { DEFAULT_MARKET, withPricing } from './market'
+import { runEnsemble, seedRange, signalOf, VERDICT_RULES } from './simulate'
 import { customerStories, findings } from './stories'
 import type { OutcomeRecord, RunConfig, SavedRun } from './types'
 import { BackupError, backupOf, mergeRuns, parseBackup } from '@/lib/run-store'
@@ -94,12 +95,60 @@ describe('outcomes and ledger', () => {
 
   it('needs five measured tests of the same idea before correcting, and clamps the factor', () => {
     const four = [saved('run_1', [1, 2, 3, 4].map((i) => outcome(i, 40, 0.5)))]
-    expect(correctionFactor(four, 'Idea')).toBeUndefined()
+    expect(correctionFactor(four, { ideaName: 'Idea' })).toBeUndefined()
     const five = [saved('run_1', [1, 2, 3, 4, 5].map((i) => outcome(i, 40, 0.5))), saved('run_2', [outcome(40, 40, 0.01)], 'Other')]
-    const f = correctionFactor(five, 'idea ')!
+    const f = correctionFactor(five, { ideaName: 'idea ' })!
     expect(f.tests).toBe(MIN_TESTS_FOR_CORRECTION)
     expect(f.factor).toBe(0.25) // median 0.15 clamped up; the other idea's test is ignored
   })
+
+  it('groups tests by experiment ID, so a rename keeps them and a reused name does not inherit them', () => {
+    const tests = [1, 2, 3, 4, 5].map((i) => outcome(i, 40, 0.5))
+    const run = (id: string, name: string, experimentId?: string): SavedRun => ({ ...saved(id, tests, name), brief: { ...brief, ideaName: name, experimentId } })
+    const runs = [run('run_1', 'Old name', 'exp_a')]
+    expect(correctionFactor(runs, { ideaName: 'New name', experimentId: 'exp_a' })?.tests).toBe(5)
+    expect(correctionFactor(runs, { ideaName: 'Old name', experimentId: 'exp_b' })).toBeUndefined()
+    // A run saved before IDs existed still matches by name.
+    expect(correctionFactor([run('run_2', 'Legacy')], { ideaName: 'legacy', experimentId: 'exp_c' })?.tests).toBe(5)
+  })
+
+  it('counts a test toward the correction only at the same market inputs', () => {
+    const at = (price: number): SavedRun => ({ ...saved(`run_${price}`, [1, 2, 3, 4, 5].map((i) => outcome(i, 40, 0.5))), brief: { ...brief, experimentId: 'exp_a', market: { ...DEFAULT_MARKET, pricePerMonth: price } } })
+    const runs = [at(10)]
+    const same = { ideaName: 'Idea', experimentId: 'exp_a', market: { ...DEFAULT_MARKET, pricePerMonth: 10 } }
+    expect(correctionFactor(runs, same)?.tests).toBe(5)
+    const t = experimentTests(runs, { ...same, market: { ...DEFAULT_MARKET, pricePerMonth: 20 } })
+    expect(t.matching).toHaveLength(0)
+    expect(t.otherInputs).toBe(5)
+    // A display-only answer is not a different experiment.
+    expect(experimentTests(runs, { ...same, market: { ...same.market, regulated: ['alcohol'] } }).matching).toHaveLength(5)
+  })
+
+  it('reuses an experiment ID from a published run with the same name, else makes a new one', () => {
+    const runs = [{ ...saved('run_1', []), brief: { ...brief, ideaName: 'Idea', experimentId: 'exp_old' } }]
+    expect(experimentIdFor({ ...brief, ideaName: 'idea' }, runs, () => 'exp_new')).toBe('exp_old')
+    expect(experimentIdFor({ ...brief, ideaName: 'Other' }, runs, () => 'exp_new')).toBe('exp_new')
+    expect(experimentIdFor({ ...brief, experimentId: 'exp_mine' }, runs, () => 'exp_new')).toBe('exp_mine')
+  })
+
+  it('records decisions and counts how often they followed the grade', () => {
+    const d = (choice: 'continue' | 'change' | 'stop') => ({ choice, decidedAt: '2026-12-07T00:00:00Z' })
+    const runs = [
+      saved('run_1', [
+        outcome(1, 40, 0.5, { grade: 'GO', decision: d('continue') }),
+        outcome(2, 40, 0.5, { grade: 'STOP', decision: d('continue') }),
+        outcome(3, 40, 0.5, { grade: 'FIX' }),
+        outcome(4, 40, 0.5, { grade: 'GO', decision: d('stop'), quality: 'estimated' }),
+      ]),
+    ]
+    expect(decisionStats(runs)).toEqual({ recorded: 2, followed: 1 })
+    const csv = ledgerCsv(runs)
+    expect(csv.split('\n')[0]).toContain('decision,decisionNote,decidedAt')
+    expect(csv).toContain(',continue,,2026-12-07T00:00:00Z')
+    // A decision survives a backup round trip.
+    expect(parseBackup(backupOf(runs))[0].outcomes![0].decision?.choice).toBe('continue')
+  })
+
 
   it('fits a trial-to-use shift that moves the prediction by the factor', () => {
     const c = cfg({ seeds: 3 })
@@ -148,5 +197,45 @@ describe('customer stories and findings', () => {
     for (const x of st) expect(x.steps.every((s) => /^Day \d+:/.test(s))).toBe(true)
     expect(customerStories(big)).toEqual(st) // deterministic
     for (const f of findings(big)) expect(f.profiles.length).toBeGreaterThan(0)
+  })
+})
+
+describe('what would change the action', () => {
+  const rules = VERDICT_RULES
+
+  it('reads the distance to each threshold from the rule that picked the action', () => {
+    const trim = thresholdNotes({ p10: 0.04, p50: 0.06, p90: 0.08, day7: 0, slope: 0 }, 'TRIM')
+    expect(trim[0]).toContain(`${(rules.trimP50 * 100).toFixed(1)}%`)
+    expect(trim[0]).toContain('4.0 pts short')
+    const proto = thresholdNotes({ p10: 0.27, p50: 0.3, p90: 0.33, day7: 0, slope: 0 }, 'PROTOTYPE')
+    expect(proto[0]).toContain('5.0 pts above')
+    expect(proto[1]).toContain('TEST FIRST')
+    expect(thresholdNotes({ p10: 0.12, p50: 0.15, p90: 0.18, day7: 0, slope: 0 }, 'HOLD')[1]).toContain('WAIT BEFORE PIVOT')
+  })
+
+  it('finds price and channel changes that give another action, and each one reproduces on a real run', () => {
+    // A $60 consumer subscription: price is the lever most likely to change the action.
+    const c = cfg({ market: { ...DEFAULT_MARKET, pricePerMonth: 60 } })
+    const res = runEnsemble(c)
+    const ch = actionChanges(c, res)
+    expect(ch.thresholds.length).toBeGreaterThan(0)
+    expect(ch.levers.length).toBeGreaterThan(0)
+    for (const l of ch.levers) expect(l.action).not.toBe(res.verdict.action)
+    // The lever's action is the action a full run gives at that input.
+    const price = ch.levers.find((l) => l.input === 'price')!
+    const amount = Number(price.to.replace(/[^\d.]/g, ''))
+    const again = runEnsemble({ ...c, market: withPricing(c.market!, { model: 'subscription', amount, period: 'month' }) })
+    expect(again.verdict.action).toBe(price.action)
+    expect(again.final.p50).toBeCloseTo(price.p50, 9)
+  })
+
+  it('tries nothing when there are no market inputs, and never changes the result it explains', () => {
+    const c = cfg({ market: undefined })
+    const res = runEnsemble(c)
+    expect(actionChanges(c, res).levers).toEqual([])
+    const withMarket = cfg()
+    const a = runEnsemble(withMarket)
+    actionChanges(withMarket, a)
+    expect(runEnsemble(withMarket).final).toEqual(a.final)
   })
 })

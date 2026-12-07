@@ -1,4 +1,5 @@
 /// <reference lib="webworker" />
+import { actionChanges } from './levers'
 import { runEnsemble } from './simulate'
 import type { EnsembleResult, RunConfig } from './types'
 
@@ -13,7 +14,8 @@ self.onmessage = (e: MessageEvent<WorkerRequest>) => {
   const post = (m: WorkerResponse) => (self as unknown as Worker).postMessage(m)
   try {
     const result = runEnsemble(config, (done, total) => post({ id, type: 'progress', done, total }))
-    post({ id, type: 'done', result })
+    // Uses the full config, including customer priors that the result itself leaves out.
+    post({ id, type: 'done', result: { ...result, changes: actionChanges(config, result) } })
   } catch (err) {
     post({ id, type: 'error', message: err instanceof Error ? err.message : String(err) })
   }

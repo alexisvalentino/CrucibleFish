@@ -7,11 +7,11 @@ import { DEPTH_LABEL } from '@/engine/drivers'
 import { nextSteps } from '@/engine/next-steps'
 import { plan } from '@/engine/advice'
 import { correctionLabel } from '@/engine/correction'
-import { PlanBody } from '@/components/plan-card'
+import { ActionChangesBody, PlanBody } from '@/components/plan-card'
 import { AuditBody } from '@/components/ai-audit'
 import type { Audit } from '@/lib/api'
 import { describeSuggestion } from '@/engine/evidence'
-import { isMeasured } from '@/engine/calibration'
+import { DECISION_LABEL, isMeasured } from '@/engine/calibration'
 import { REGULATED_LABEL, surveyMoney } from '@/engine/market'
 import { signalOf } from '@/engine/simulate'
 import { customerStories, findings } from '@/engine/stories'
@@ -103,6 +103,11 @@ export function ReportView({
 
         <section className="rounded-md border border-tv-border bg-white p-4">
           <PlanBody plan={p} />
+          {result.changes && (
+            <div className="mt-4 border-t border-tv-border pt-3">
+              <ActionChangesBody changes={result.changes} current={result.verdict.action} />
+            </div>
+          )}
         </section>
 
         {regulated.length > 0 && (
@@ -292,6 +297,12 @@ export function ReportView({
                         {o.converted}/{o.exposed} · day {o.windowDays}
                         {!isMeasured(o) && ' · estimated'}
                         {o.priceSurvey && ` · price survey ${surveyMoney(o.priceSurvey.lower, o.priceSurvey.currency)}–${surveyMoney(o.priceSurvey.upper, o.priceSurvey.currency)} (${o.priceSurvey.responses} people)`}
+                        {o.decision && (
+                          <div className="font-sans text-tv-ink-3">
+                            Decision: {DECISION_LABEL[o.decision.choice]}
+                            {o.decision.note ? ` · ${o.decision.note}` : ''}
+                          </div>
+                        )}
                       </td>
                       <td className="text-right">
                         {pct(o.converted / o.exposed)}

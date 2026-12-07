@@ -54,6 +54,9 @@ export const runStore: RunStore = new LocalRunStore()
 export const newRunId = () =>
   `run_${new Date().toISOString().slice(0, 10).replace(/-/g, '')}_${Math.random().toString(36).slice(2, 8)}`
 
+/** One ID per idea, kept through renames, so its tests stay together. */
+export const newExperimentId = () => `exp_${Math.random().toString(36).slice(2, 10)}`
+
 /* ------------------------------------------------------------ Backup / restore */
 
 export const BACKUP_FORMAT = 'cruciblefish.backup.v1'
@@ -78,6 +81,7 @@ const Outcome = z.object({
   logLoss: finite,
   covered: z.boolean(),
   priceSurvey: z.object({ responses: z.number().int().min(1).max(100_000), lower: finite, upper: finite, currency: z.string().regex(/^[A-Z]{3}$/).optional() }).optional(),
+  decision: z.object({ choice: z.enum(['continue', 'change', 'stop']), note: z.string().max(200).optional(), decidedAt: z.string().max(40) }).optional(),
 })
 
 /** Checked shape of a saved run. Only fields the app reads are checked; others pass through. */
@@ -85,7 +89,7 @@ const Run = z
   .object({
     id: z.string().regex(/^run_[\w-]{1,40}$/),
     createdAt: z.string().max(40),
-    brief: z.object({ ideaName: z.string().max(120), targetUsers: z.string().max(400), coreOffer: z.string().max(800), currentWorkaround: z.string().max(400) }).passthrough(),
+    brief: z.object({ ideaName: z.string().max(120), targetUsers: z.string().max(400), coreOffer: z.string().max(800), currentWorkaround: z.string().max(400), experimentId: z.string().regex(/^exp_[a-z0-9]{1,20}$/).optional() }).passthrough(),
     result: z
       .object({
         config: z.object({ mode: z.enum(['rule', 'ai', 'customer_data']), depth: z.union([z.literal(5), z.literal(10), z.literal(15)]), seeds: z.number().int(), profiles: z.number().int(), days: z.number().int() }).passthrough(),
