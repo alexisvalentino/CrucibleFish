@@ -149,7 +149,13 @@ Under **Your pass rule**, decide before testing what counts as a pass in a 14-da
 
 ### 4. Read the result
 
-Every run ends with **one of five actions**. Each says what to do next, not whether the idea will succeed. Click the **ⓘ** next to the action in the app for the same list, with this run's action marked.
+Click the **ⓘ** next to the action, in the summary strip, the Run Guide or the report, to see the explanation below in the app, with this run's action marked. It has three parts.
+
+#### What the action means
+
+> Every run ends with one of five actions. Each one says what to do next, not whether the idea will succeed.
+
+The action is advice about your next step, worked out from simulated customers. Even PROTOTYPE, the best one, only means the idea has earned a small real test. It doesn't mean the idea will work, and TRIM doesn't mean it will fail. "Active" below means a simulated customer is still using it or paying for it on day 30.
 
 | Action | In plain words | When the app gives it |
 | --- | --- | --- |
@@ -159,14 +165,14 @@ Every run ends with **one of five actions**. Each says what to do next, not whet
 | **TEST FIRST** | Too uncertain to call. Run a small real test before building anything. | The simulated runs end more than 16 points apart |
 | **TRIM** | Weak as described. Narrow it down before spending more. | Fewer than 10% are active on day 30 |
 
-"Active" means still using it or paying for it. Whatever the action, the next step is the same: run the 14-day test with real people, which is what actually decides.
-
 <table align="center"><tr><td align="center">
 <img src="docs/action-help.png" alt="The five actions explained in the app" width="360" />
 <br /><sub>Click ⓘ next to the action to see what each one means</sub>
 </td></tr></table>
 
-The numbers beside the action:
+#### Reading the numbers
+
+These are the numbers shown beside the action:
 
 | Label | What it means |
 | --- | --- |
@@ -175,7 +181,15 @@ The numbers beside the action:
 | **Baseline** | On AI-Assisted runs, the result without the AI review, so you can see what the AI added |
 | **Brier** | After you log a real test, how far the prediction was from what happened. 0 is perfect; lower is better |
 
-The screen in more detail:
+For example, "P50 active 8.0%, P10–P90 5.4% – 12.6%" means that in the middle run, 8 of every 100 simulated customers were still active on day 30, and most runs ended between about 5 and 13.
+
+#### Simulated, not real
+
+> These are simulated customers following set rules, not real demand. The 14-day test with real people is what decides.
+
+Every number above comes from simulated customers following rules we set by hand. Nobody real has seen your idea yet. The rules were not fitted to real launches, and on the 10-case [backtest](#experiment-3-backtest-on-10-southeast-asian-launches) they did no better than chance. So whatever the action, the next step is the same: offer the idea to 40 real people for 14 days, then use **Log outcome** to compare what happened with the prediction.
+
+#### The screen in more detail
 
 - **Summary strip:** the action and the numbers above, plus the change since day 7.
 - **Main chart:** active share (using + paying) per day. The line is P50 and the band P10 to P90. The Y axis fits the visible data. **W** marks the word-of-mouth peak. Drag to zoom; the lower charts follow the same days.
