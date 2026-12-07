@@ -343,6 +343,8 @@ The simulation alone rates this a middling social app. The audit is what shows t
 
 ## Test results
 
+**What the tests show:** the forecasts alone miss, but the tool corrects itself. Five logged tests halved the error, from 12.1 to 5.9 points. The AI review stayed within 7 points of the rules-only result, and no audit claimed real demand.
+
 Latest run: 7 December 2026, against the dev server with live OpenAI keys. Every suite passed. The four results below say the most about whether to trust the numbers. Every suite, table and live-run detail is in [Test results](<docs/test-results.md>).
 
 **1. Does it forecast a hidden answer?** No real launch data exists for new ideas, so we wrote hidden customer behaviour for three ideas (HomeSwarm, a UK invoice tool and a Malaysian study app), each in a strong, middling and weak version. From each we generated 30 days of messy Stripe, usage and waitlist exports, converted day 14 into the upload, and hid days 15 to 30.
