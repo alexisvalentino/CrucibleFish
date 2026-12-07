@@ -78,6 +78,14 @@ const shot = async (page, name, opts) => {
   await page.screenshot({ path: `docs/${name}.png`, ...opts })
   console.log(`docs/${name}.png`)
 }
+/** Fail the script when a shot's subject is missing what the README says it shows. */
+const check = (name, text, patterns) => {
+  const miss = patterns.filter((p) => !p.test(text))
+  if (miss.length) {
+    console.log(`${name}: missing ${miss.join(', ')}\n${text.slice(0, 400)}`)
+    process.exit(1)
+  }
+}
 const scrollPanelTo = (page, locator) => locator.locator('visible=true').first().evaluate((el) => el.scrollIntoView({ block: 'start' }))
 
 // Desktop
@@ -117,6 +125,13 @@ await page.getByRole('tab', { name: 'Run Guide' }).click()
 await scrollPanelTo(page, page.getByText(/^Your next step/).first())
 await shot(page, 'plan')
 
+// What would change the action, captured as the block alone.
+const changes = page.locator('[aria-label="What would change the action"]').locator('visible=true').first()
+console.log(`plan shot: "What would change" heading at y ${Math.round((await changes.boundingBox()).y)} of 1000`)
+await scrollPanelTo(page, changes)
+await shot(page, 'what-would-change', { clip: await changes.boundingBox().then((b) => ({ x: b.x - 8, y: Math.max(0, b.y - 8), width: b.width + 16, height: b.height + 16 })) })
+check('what-would-change', await changes.innerText(), [/^What would change WAIT BEFORE PIVOT/, /The median is 19\.0%/, /gives (PROTOTYPE|HOLD|TRIM|TEST FIRST)|No single change of price or channel/])
+
 // AI audit, captured as the card alone.
 await page.getByRole('button', { name: 'Audit this run' }).click()
 const audit = page.getByRole('region', { name: 'AI audit' })
@@ -136,6 +151,8 @@ await page.keyboard.press('Escape')
 // Report
 await page.getByRole('button', { name: 'Export PDF' }).click()
 await page.getByText(/Decision report/).first().waitFor()
+const inReport = page.locator('article [aria-label="What would change the action"]')
+console.log(`report shot: "What would change" block at y ${Math.round((await inReport.boundingBox()).y)} of 1000`)
 await shot(page, 'report')
 
 // Charts-only layout, chosen from the layout switch in the top bar. Switched back afterwards.
@@ -144,6 +161,31 @@ await page.getByText(/^ACTION: /).first().waitFor()
 await page.getByRole('radio', { name: 'Charts only' }).click()
 await shot(page, 'layout-charts')
 await page.getByRole('radio', { name: 'Charts and panel' }).click()
+
+// Log outcome: publish, log the README's 9 of 120 result and record a decision. Captured as the dialog alone.
+await page.getByRole('button', { name: 'Publish / Log outcome' }).click()
+const dlg = page.getByRole('dialog')
+await dlg.waitFor()
+for (const [id, v] of [['cohort', 'Noe Valley households'], ['offer', 'First robot clean free'], ['windowDays', '14'], ['exposed', '120'], ['converted', '9']]) await dlg.locator(`#${id}`).fill(v)
+await dlg.getByRole('button', { name: 'Save and score' }).click()
+await dlg.getByText(/^Saved\. 9 of 120 grades/).waitFor()
+await dlg.getByLabel('Your decision').selectOption('change')
+await dlg.getByLabel('Why, in one line').fill('Remove the onboarding step and retest')
+await dlg.getByLabel('Why, in one line').blur()
+await dlg.getByText(/Decisions recorded for 1 graded result/).waitFor()
+const card = dlg.locator('div.grid.gap-4').first()
+// Lift the height cap and make the window tall enough that the whole dialog is in one image.
+await card.evaluate((el) => { el.closest('[role="dialog"]').style.maxHeight = 'none' })
+const tall = Math.ceil((await dlg.boundingBox()).height) + 80
+await page.setViewportSize({ width: 1440, height: Math.max(1000, tall) })
+await page.waitForTimeout(400)
+check('log-outcome', await dlg.innerText(), [/Log real outcome/, /9\/120/, /FIX/, /Your decision/, /Decisions recorded for 1 graded result; 1 followed the grade/])
+const db = await dlg.boundingBox()
+console.log(`log-outcome dialog ${Math.round(db.width)}×${Math.round(db.height)} at y ${Math.round(db.y)}, window ${Math.max(1000, tall)}`)
+await shot(page, 'log-outcome', { clip: { x: db.x, y: Math.max(0, db.y), width: db.width, height: db.height } })
+await page.setViewportSize({ width: 1440, height: 1000 })
+await dlg.getByRole('button', { name: 'Close', exact: true }).locator('visible=true').last().click()
+await dlg.waitFor({ state: 'detached' })
 
 // Pricing models: a Singapore marketplace charging a commission in SGD. Captured as the Market inputs box alone.
 const pricing = await open({ width: 1440, height: 1000 })

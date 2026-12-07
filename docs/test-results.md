@@ -9,7 +9,7 @@ Every test suite and its latest result, plus the live runs in each mode. Latest 
 | `npm test` | Engine and server rules, with providers mocked | 130 of 130 passed |
 | `npm run check` | Type check | No errors |
 | `npm run backtest` | 34 Southeast Asian launches with frozen predictions | 6 of 6 checks passed. The model itself scores at chance: 8 of 18 calls right, AUC 0.42 ([Experiment 3](<experiments.md#experiment-3-backtest-on-34-southeast-asian-launches>)) |
-| `npm run e2e` | HomeSwarm end to end, including live AI and market evidence | 27 of 27 steps passed live. After adding steps for the decision log, renaming a published idea and "what would change the action", 24 of 24 passed with live AI off (`E2E_LIVE=0`) |
+| `npm run e2e` | HomeSwarm end to end, including live AI and market evidence, the decision log, renaming a published idea and "what would change the action" | 29 of 29 steps passed, including the 5 live steps |
 | `journey.mjs` | A commission in SGD with every detail answer, with fixed AI replies | 16 of 16 steps passed |
 | `npm run e2e:live` | The two live runs below | All three modes ran for both ideas, 0 console errors |
 | `evidence.mjs`, `controls.mjs`, `token.mjs` | Market evidence, chart and dialog controls, the API token | 8 of 8, 12 of 12 and 4 of 4 passed |

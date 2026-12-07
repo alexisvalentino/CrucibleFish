@@ -205,6 +205,8 @@ Every number above comes from simulated customers following rules we set by hand
 
 Every run gets a plain-language plan at the top of the Run Guide tab and the report. It covers what the result means, the two drivers that help most and the two that hurt most (each with a concrete fix), and one 14-day test with 40 real people built from your target users, workaround and price. It ends with the go and stop counts from your pass rule.
 
+Under the plan, **What would change** shows how far the result is from each threshold that would change the action, and any single price or channel change that gives a different action on the same seeds. For HomeSwarm no single change does, which the block says plainly ([how it works](#recommendation-rules)).
+
 When the server has an OpenAI key, **Audit this run** under the plan makes one AI call and writes up the run in five parts:
 
 | Part | What it says |
@@ -220,6 +222,11 @@ Any number that isn't in the run is flagged in red. The audit is advice only: it
 <table align="center"><tr><td align="center">
 <img src="docs/plan.png" alt="Plain-language plan" width="640" />
 <br /><sub>The plan: what helps, what hurts, and one 14-day test</sub>
+</td></tr></table>
+
+<table align="center"><tr><td align="center">
+<img src="docs/what-would-change.png" alt="What would change WAIT BEFORE PIVOT for HomeSwarm" width="430" />
+<br /><sub>What would change the action, for HomeSwarm</sub>
 </td></tr></table>
 
 <table align="center"><tr><td align="center">
@@ -247,6 +254,10 @@ Any number that isn't in the run is flagged in red. The audit is advice only: it
 3. **Log outcome** records the people exposed, how many became active or paying, and the window. Mark it **Measured** (scored) or **Estimated** (kept, not scored). You can add an optional **price survey**: four prices per person (too cheap to trust, a bargain, expensive but worth considering, too expensive). With 5 or more answers it shows the acceptable range people stated. Each outcome is graded **GO**, **FIX** or **STOP** against the frozen rule, scaled to the group size, and scored with Brier and log loss. Log as many tests per run as you like.
    Under each result, **Your decision** records what you did next: **Continue**, **Change something** or **Stop**, with an optional one-line reason. The option the grade points to is marked. The decision never changes the score. It is kept so that, over time, you can see whether following the grade led to better results.
 4. After **5 measured tests of the same idea at the same inputs**, **Re-run with this correction** shifts the trial-to-use rate so predictions match the median of your results (limited to 0.25× to 1.5×). It creates a new run, and the original prediction stays as it was. Publishing gives an idea an experiment ID that it keeps if you rename it. Tests only count toward a correction when the price, buyer and other modelled answers match, so a test at an earlier price is listed but not used.
+   <table align="center"><tr><td align="center">
+   <img src="docs/log-outcome.png" alt="Log real outcome with a recorded decision" width="400" />
+   <br /><sub>Logging 9 of 120 for HomeSwarm, graded FIX, with the decision recorded</sub>
+   </td></tr></table>
 5. **Back up runs** (JSON) and **Outcomes CSV** protect your results. Runs live only in this browser. **Restore** merges a backup without deleting anything.
 6. **Export PDF** opens the report: the plan first, a warning when you ticked a regulated product, the AI audit if you asked for one, then more tests, the chart, drivers, example customer paths, patterns in the run, evidence, real outcomes and the assumptions table. Each pattern that points at a day has a **See day N** link, which returns to the workbench with the chart zoomed around that day.
 
@@ -336,7 +347,7 @@ Latest run: 7 December 2026, against the dev server with live OpenAI keys. Every
 | Suite | Result |
 | --- | --- |
 | Unit tests (`npm test`) and type check | 130 of 130 passed, no type errors |
-| Browser: HomeSwarm end to end (`npm run e2e`) | 24 of 24 steps passed with live AI off, after adding the decision, rename and "what would change" steps. The last full run with live AI passed 27 of 27 |
+| Browser: HomeSwarm end to end (`npm run e2e`) | 29 of 29 steps passed, including the 5 that call OpenAI and Firecrawl live |
 | Browser: founder journey, market evidence, controls, API token | 16 of 16, 8 of 8, 12 of 12 and 4 of 4 passed |
 | 12 screen sizes, 375px to 2560px | No overflow or off-screen controls |
 | Security headers on the production build | 0 CSP violations |
