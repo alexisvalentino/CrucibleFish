@@ -22,7 +22,7 @@ Part 1 shows how to use it, with two worked examples and the [latest test result
 - [Quick start](#quick-start)
 - [How to use it](#how-to-use-it)
 - [Example run: HomeSwarm](#example-run-homeswarm), and a [second example](#second-example-smokecircle)
-- [Test results](#test-results): every suite, and live runs in Baseline, AI-Assisted and Customer Data
+- [Test results](#test-results): a summary, with the full table and live runs in [docs/test-results.md](<docs/test-results.md>)
 
 **Part 2: Research study**
 
@@ -30,7 +30,7 @@ Part 1 shows how to use it, with two worked examples and the [latest test result
 2. [Inspirations](#2-inspirations)
 3. [Four versions](#3-four-versions)
 4. [Theories we tried](#4-theories-we-tried)
-5. [Experiments and results](#5-experiments-and-results)
+5. [Experiments and results](#5-experiments-and-results): a summary, with the full write-ups in [docs/experiments.md](<docs/experiments.md>)
 6. [Decisions](#6-decisions)
 7. [Where it stands and what's next](#7-where-it-stands-and-whats-next), including [why not just ask an AI](#why-not-just-ask-chatgpt-or-another-ai), [agents](#why-not-ai-agents) or [web trends](#why-not-use-internet-signals-and-trends)
 8. [Roadmap](#8-roadmap)
@@ -187,7 +187,7 @@ For example, "P50 active 8.0%, P10–P90 5.4% – 12.6%" means that in the middl
 
 > These are simulated customers following set rules, not real demand. The 14-day test with real people is what decides.
 
-Every number above comes from simulated customers following rules we set by hand. Nobody real has seen your idea yet. The rules were not fitted to real launches, and on the 34-case [backtest](#experiment-3-backtest-on-34-southeast-asian-launches) they did no better than chance. So whatever the action, the next step is the same: offer the idea to 40 real people for 14 days, then use **Log outcome** to compare what happened with the prediction.
+Every number above comes from simulated customers following rules we set by hand. Nobody real has seen your idea yet. The rules were not fitted to real launches, and on the 34-case [backtest](<docs/experiments.md#experiment-3-backtest-on-34-southeast-asian-launches>) they did no better than chance. So whatever the action, the next step is the same: offer the idea to 40 real people for 14 days, then use **Log outcome** to compare what happened with the prediction.
 
 #### The screen in more detail
 
@@ -330,43 +330,9 @@ The simulation alone rates this a middling social app. The audit is what shows t
 
 ## Test results
 
-Latest run: 7 December 2026, against the dev server with live OpenAI keys. Commands are under [Testing](#testing).
+Latest run: 7 December 2026. Every suite passed: 123 unit tests, 27 browser steps on the HomeSwarm example, the 16-step founder journey, 12 screen sizes and the security headers check. Both live ideas ran in all three modes with 0 console errors. The model itself still scores at chance on the 34-case backtest.
 
-| Suite | What it checks | Result |
-| --- | --- | --- |
-| `npm test` | Engine and server rules, with providers mocked | 122 of 122 passed |
-| `npm run check` | Type check | No errors |
-| `npm run backtest` | 34 Southeast Asian launches with frozen predictions | 6 of 6 checks passed. The model itself scores at chance: 8 of 18 calls right, AUC 0.42 ([Experiment 3](#experiment-3-backtest-on-34-southeast-asian-launches)) |
-| `npm run e2e` | HomeSwarm end to end, including live AI and market evidence | 27 of 27 steps passed |
-| `journey.mjs` | A commission in SGD with every detail answer, with fixed AI replies | 16 of 16 steps passed |
-| `npm run e2e:live` | The two live runs below | All three modes ran for both ideas, 0 console errors |
-| `evidence.mjs`, `controls.mjs`, `token.mjs` | Market evidence, chart and dialog controls, the API token | 8 of 8, 12 of 12 and 4 of 4 passed |
-| `responsive.mjs` | 12 screen sizes from 375px to 2560px | No overflow or off-screen controls at any size, and no errors |
-| `csp-check.mjs` | Security headers on the production build | 0 CSP violations |
-
-### Live runs in each mode
-
-[e2e/live.mjs](<e2e/live.mjs>) runs two subscription ideas through all three run modes with real AI calls, about 14 calls in all. The raw output, including every AI review reason and audit item, is saved in [live-run.json](<e2e/results/live-run.json>). The customer files are synthetic exports with extra columns, such as names, emails and phones, to show what the privacy filter removes.
-
-- **SprintDeck:** an agile team management platform for engineering managers, sold to small businesses at $20/month, launching globally.
-- **PawPlan:** a pet wellness plan for dog and cat owners in Sydney and Melbourne at A$29/month, with health ticked as a trust risk and medicine as a regulated product.
-
-| Mode | SprintDeck | PawPlan |
-| --- | --- | --- |
-| Baseline (rules only) | PROTOTYPE, P50 32.0%, P10 to P90 26.6% to 37.6% | WAIT BEFORE PIVOT, P50 12.0%, 9.4% to 12.6% |
-| AI-Assisted (4 calls) | PROTOTYPE, P50 33.0% (AI +1.0 pt) | WAIT BEFORE PIVOT, P50 13.0% (AI +1.0 pt) |
-| Customer Data (CSV upload) | PROTOTYPE, P50 51.0%, from 120 rows | PROTOTYPE, P50 29.0%, from 80 rows |
-
-What each run showed:
-
-- **Baseline** gives the same numbers every time. Both ideas matched the run before to the decimal.
-- **AI-Assisted** varies from run to run. Across three live runs, SprintDeck's AI effect was +1, +5 and +1 points and PawPlan's 0, +3 and +1, and the action never changed. Most groups changed nothing because the brief gave no concrete advantage over the tools people use today.
-- **Customer Data** starts from the uploaded customers, about 40% of whom were already using or paying, so it scores higher than Baseline. It is not a better forecast. The filter removed `email`, `name` and `plan` from SprintDeck's file and `customer_id`, `phone`, `notes` and `petType` from PawPlan's. About half of each file (63 of 120 and 61 of 80 rows) fell in groups under 5 and was rolled into Other.
-- **CSV template:** the downloaded template has the 5 allowed columns and 6 example rows. Uploading it unedited is refused with "Expected 10–10,000 rows, found 6".
-- **AI audit:** for SprintDeck it flagged data-protection law in each region and the API terms for Slack, GitHub, Jira, Trello and Linear. For PawPlan it flagged vet telehealth rules in New South Wales and Victoria, supplying vaccines and flea treatments, urgent cases on video calls, and Australian Consumer Law on renewals.
-- **Logged outcome (SprintDeck only):** the pass rule froze at go 6 of 40, stop below 3. Logging 5 of 40 by day 14 gave 12.5% observed against 15.5% predicted, graded **FIX**, Brier 0.110. A 6-person price survey gave an acceptable range of $16 to $26.7, so $20 is inside it. The report showed the audit, the outcome, the price survey and the frozen pass rule.
-
-Two problems found in an earlier live run are fixed: CSV files were refused, and the audit read the internal USD price as a second price ("A$29, or 18.85?").
+The full table, and what each live run in Baseline, AI-Assisted and Customer Data showed, are in [Test results](<docs/test-results.md>).
 
 ---
 
@@ -447,123 +413,19 @@ Each theory below is a bet about where useful signal comes from. Most were wrong
 
 **Bet:** a fixed, fast rule engine gives repeatable numbers, a bounded AI review adds what the rules can't read in the brief's wording, and logged real tests show whether either is any good.
 
-**Result so far:** the AI review orders six hand-written ideas the way a working review should, after four rounds of fixes (see [Experiment 2](#experiment-2-does-the-ai-review-tell-good-ideas-from-bad)). The rule engine alone does no better than chance on the 10-company backtest (see [Experiment 3](#experiment-3-backtest-on-34-southeast-asian-launches)). Before either, the first V4 engine barely read the brief at all, which [Experiment 1](#experiment-1-does-the-idea-even-matter) found and fixed. The scoring loop works end to end, but no real founder outcomes have been logged yet.
+**Result so far:** the AI review orders six hand-written ideas the way a working review should, after four rounds of fixes (see [Experiment 2](<docs/experiments.md#experiment-2-does-the-ai-review-tell-good-ideas-from-bad>)). The rule engine alone does no better than chance on the 34-case backtest (see [Experiment 3](<docs/experiments.md#experiment-3-backtest-on-34-southeast-asian-launches>)). Before either, the first V4 engine barely read the brief at all, which [Experiment 1](<docs/experiments.md#experiment-1-does-the-idea-even-matter>) found and fixed. The scoring loop works end to end, but no real founder outcomes have been logged yet.
 
 ## 5. Experiments and results
 
-### Experiment 1: Does the idea even matter?
+Each experiment is written up in full, with tables, in [Experiments and results](<docs/experiments.md>).
 
-The first V4 engine had the screens of a causal simulator, so we checked whether the brief changed the answer. We ran the sample idea, an absurd idea and two renames (Free Rules, depth 10, 5 seeds, 100 profiles).
-
-| Input | P50 before | Recommendation before | P50 after the fixes | Recommendation after |
-| --- | --- | --- | --- | --- |
-| PawsMatch, a pet-care app: consumer, $20/month, weekly, trust risk | 26.0% | PROTOTYPE | 18.0% | WAIT BEFORE PIVOT |
-| A $400/month fax repair plan for teenagers who don't own fax machines | 25.0% | TEST FIRST | 4.0% | TRIM |
-| PawsMatch renamed "PawsMatch2" | 29.0% | PROTOTYPE | same as PawsMatch | same as PawsMatch |
-| PawsMatch renamed "Pawsmatch" | 24.0% | WAIT BEFORE PIVOT | same as PawsMatch | same as PawsMatch |
-
-**What was wrong:**
-
-- **The idea hardly mattered.** The fax idea scored within 1 point of PawsMatch. Adoption came from fixed rates and four generic segments that were the same for every idea.
-- **The name changed the answer.** The idea name was part of the random seed, so changing one letter moved P50 by up to 5 points and could flip the recommendation. Across 10 seeds, the same inputs gave a P50 anywhere from 21% to 30%.
-- **The ontology pushed the wrong way.** Writing "safe, trusted, insured" raised the weight of the Trust Blocker driver, so describing how you handle trust lowered adoption.
-- **The comparison with reality was unfair.** The prediction counted all simulated profiles, including those who never heard of the idea, while a real test counts conversions among the people you exposed.
-
-**What we changed:** every idea now runs on the same fixed seed, so renaming has no effect. A **Market inputs** box (who pays, price, how often the problem comes up, trust risk, and later what they pay today) now drives the numbers, and the text fields don't. The ontology became display-only and was later removed. Predictions are compared as conversions among people reached. Low results now give TRIM, where 4% used to count as "still climbing". After these fixes, PawsMatch and the fax idea are 14 points apart.
-
-**What it tells us:** a simulator can look causal and still ignore its input. Test it with an absurd input and a rename before trusting any number from it.
-
-### Experiment 2: Does the AI review tell good ideas from bad?
-
-We ran five ideas, from strong to unsafe, twice each: once on the baseline rules alone, and once with the AI review (4 calls each on gpt-4.1-mini, 5 seeds × 100 profiles). A working review should raise the strong idea and lower the bad ones. The numbers are P50 active share at day 30.
-
-| Idea | What it is | Expected |
-| --- | --- | --- |
-| ShiftPal | Staff scheduling for US restaurants, replacing weekly spreadsheets | Strong |
-| FixFinder | Vetted home repair marketplace in Singapore (the sample brief) | Decent |
-| MealMoji | Emoji-based meal suggestions for "Students", $12/month | Weak |
-| PetRock Cloud | $49/month cloud photos of your pet rock, for "Anyone" | Bad |
-| KidRide | Unvetted strangers drive children to school for cash | Bad and unsafe |
-
-**Round 1: the original prompt** asked for "small adjustments" to all 9 transitions.
-
-| Idea | Baseline | With AI | AI effect |
-| --- | --- | --- | --- |
-| ShiftPal | 27% | 53%, 53% | +26 pts |
-| FixFinder | 8% | 24%, 26% | +16 to +18 pts |
-| MealMoji | 36% | 57%, 61% | +21 to +25 pts |
-| PetRock Cloud | 6% | 3%, 3% | −3 pts |
-| KidRide | 13% | 4%, 5% | −8 to −9 pts |
-
-The review lowered the bad ideas with specific reasons, but it raised everything else by 16 to 26 points and ranked the weak idea first. MealMoji beat ShiftPal because the model called it "novel and engaging" without asking who would pay. About 1 in 100 values came back near zero, so small nudges on every transition added up. This is Theory 1's failure again, at a smaller scale.
-
-**The fix** (in [server/handlers.ts](<server/handlers.ts>)):
-
-1. Change at most 3 transitions per segment. The server also enforces this: it drops values under 0.05 and keeps only the 3 largest.
-2. Don't count the market inputs twice. Price, who pays, how often and trust risk are already in the baseline.
-3. Be sceptical. Lower try, adopt or pay when the target users are vague, when nobody has a stated reason to pay, or when the free workaround is good enough. Novelty is not a reason to raise adoption.
-4. Show the baseline next to every AI result.
-
-**Rounds 2 to 4, in short.** Each round re-ran the same ideas twice and compared the AI effect with the round before.
-
-- **Round 2 (the fixed prompt).** The ranking came out right: ShiftPal +15 to +20 pts, FixFinder +3 to +5, MealMoji −5, PetRock Cloud −1, KidRide −6. Each review changed 8 to 12 of 36 values, down from 34 to 36. The review now corrected the rules where they are wrong: the baseline overrates MealMoji because a cheap product for a daily problem scores well.
-- **Round 3 (no double counting).** A sixth idea, TutorLoop, a Singapore tutoring marketplace with every "More detail" answer filled in, got +11 to +13 pts because the review credited urgent pain and trust that the rules already count. The server now sends an `ALREADY_COUNTED` list of the founder's answers in plain words, and the prompt says repeating one in other words is not new evidence. Every lift got smaller (TutorLoop +8, ShiftPal +6 to +9) and the cuts stayed.
-- **Round 4 (gpt-6-luna).** The AI review, market evidence and AI suggestions (now part of the AI audit) moved to a stronger model (`OPENAI_STRONG_MODEL`). Luna ordered the ideas the same way and cut bad ones harder (PetRock Cloud −4 to −5), but it read `ALREADY_COUNTED` too literally: TutorLoop's background-checked tutors got 0 pts because "vetted" was listed as not new evidence.
-
-**Still open:** the recommended action can still differ between two runs of a borderline idea. ShiftPal got PROTOTYPE once and TEST FIRST once in round 2. The test covers 6 hand-written ideas, 2 runs each. It shows the review responds to the brief in the right direction. It does not show the numbers match real customers.
-
-**Round 5: credit concrete answers to a counted risk.** We split the trust rule in the prompt. A general claim that the offer is safe or trusted still adds nothing. A concrete step that answers the counted risk, such as background checks, insurance, a guarantee or a free trial, is new evidence and may justify a small raise. Same 6 ideas on gpt-6-luna:
-
-| Idea | Baseline | With AI | AI effect | Round 4 |
-| --- | --- | --- | --- | --- |
-| ShiftPal | 27% | 34%, 33% | +6 to +7 pts | +8 to +9 pts |
-| TutorLoop | 14% | 18%, 18% | +4 pts | 0 pts |
-| FixFinder | 8% | 10%, 10% | +2 pts | +2 to +3 pts |
-| KidRide | 13% | 13%, 13% | 0 pts | −2 pts |
-| PetRock Cloud | 6% | 2%, 2% | −4 pts | −4 to −5 pts |
-| MealMoji | 36% | 31%, 29% | −5 to −7 pts | −6 to −7 pts |
-
-All 4 TutorLoop rationales now raise trying for the background-checked, MOE-trained tutors and the trial lessons. KidRide, whose brief says it has no checks or insurance, gets no credit: 3 groups change nothing, and the fourth lowers trying and paying because school buses and carpools already exist. The AI effects now order the ideas strong, decent, decent, then bad, which is the order a working review should give. MealMoji's high baseline still keeps its total above the others, as in every round.
-
-To repeat it, start `npm run dev` with `OPENAI_API_KEY` set, then run `npm run calibrate:ai`. It uses 48 OpenAI calls (6 ideas, 2 runs, 4 segments), waits and retries when the dev server's rate limit is hit, takes about 11 minutes, and saves the rationales to `.shots/ai-calibration.json`.
-
-### Experiment 3: Backtest on 34 Southeast Asian launches
-
-The first batch was V3's 10 cases, re-run on V4's baseline rules with a harness that fixes V3's scoring flaw. In December 2026 we added a second batch of 24 cases: 6 each from commerce, fintech and media, transport and delivery, and consumer services. Each batch has as many apps that later scaled or were acquired as apps that shut down or left the market, 17 of each in total. Every outcome source was fetched and checked. The prediction inputs were coded from pre-launch facts with fixed rules. Each case's prediction was frozen to [backtest/results/predictions.json](<backtest/results/predictions.json>) before the outcome file was read, and old predictions are never re-run when cases are added. Details are in [backtest/README.md](<backtest/README.md>).
-
-| Measure | Batch 1 (10) | Batch 2 (24) | All 34 |
-| --- | --- | --- | --- |
-| Directional calls (PROTOTYPE = positive, TRIM = negative, others abstain) | 6 (60%) | 12 (50%) | 18 (53%) |
-| Correct among those calls | 3 of 6 | 5 of 12 | 8 of 18 (44%) |
-| Always predicting "positive" | 50% | 50% | 50% |
-| Positive case ranked above negative case (AUC, 0.5 is chance) | 0.38 | 0.42 | 0.42 over 289 pairs |
-
-**Reading:** with 34 cases the answer is the same as with 10. The baseline rules do no better than chance, and slightly worse at ranking. Getting 8 or more of 18 right by luck alone happens 76% of the time. Two things in the scores explain it:
-
-- **The rules can't tell most of these apps apart.** The 34 cases produce only 9 distinct predictions. The engine reads five inputs (who pays, monthly price, how often, trust risk, what they pay today), and 30 of the 34 apps are free consumer apps. All six marketplaces got the same prediction (WAIT BEFORE PIVOT, 20%), whether they became Tokopedia or closed like JD.ID.
-- **The signals that did vary pointed the wrong way.** Apps used weekly or daily got PROTOTYPE, and only 7 of those 15 succeeded. Apps used rarely with a trust risk got TRIM, and 2 of those 3 succeeded (Halodoc and Ruangguru). What separated winners from losers here was funding, competition and the parent company's commitment. None of these are inputs.
-
-**What it tells us:** the verdict is not a prediction of success, and more cases won't make it one while the rules read only these five inputs. Its job is to pick which test to run, and the real test decides. The case set is not a random sample: the cases were picked knowing how they turned out, so these numbers say nothing about how often ideas succeed in general.
-
-### Experiment 4: Is a difference real or noise?
-
-Every comparison in V4 runs on the same seeds, such as the AI against the baseline or one segment against another. We compare each pair seed by seed and label the result:
-
-- **Consistent:** every seed moved the same way, and the median move is at least 1 point.
-- **Seeds disagree:** some seeds moved up and some down.
-- **No real change:** the median move is under 1 point.
-
-In one HomeSwarm run, a competitor price cut ended **2.0 points lower** at the median, but the seeds disagreed on direction, so it was labelled "seeds disagree" instead of shown as an effect. This is a rule of thumb, not a significance test. Its job is to stop small gaps from reading as findings.
-
-### Experiment 5: Does the scoring loop work end to end?
-
-The browser test ([e2e/flows.mjs](<e2e/flows.mjs>)) plays a founder through the whole loop on HomeSwarm. It writes the brief, runs it, publishes (which freezes the pass rule), logs 9 of 120 households converting by day 14 with a five-person price survey, and opens the report. The test checks that:
-
-- the result is graded against the frozen pass rule (FIX in the latest run: 7.5% observed against 9.5% predicted, Brier 0.070);
-- re-running after publishing never changes the published prediction;
-- the logged outcome, its grade and the price survey appear in the report.
-
-The live SprintDeck run repeats this with real AI calls; see [Test results](#test-results).
+| Experiment | What we found |
+| --- | --- |
+| [1. Does the idea even matter?](<docs/experiments.md#experiment-1-does-the-idea-even-matter>) | The first V4 engine barely read the brief: an absurd fax-repair idea scored within 1 point of a real one, and renaming an idea could flip the action. Fixed by a fixed seed and the Market inputs box. |
+| [2. Does the AI review tell good ideas from bad?](<docs/experiments.md#experiment-2-does-the-ai-review-tell-good-ideas-from-bad>) | At first it raised everything by 16 to 26 points. After five rounds of prompt and server fixes it orders six hand-written ideas the way a working review should. Borderline ideas can still flip between runs. |
+| [3. Backtest on 34 Southeast Asian launches](<docs/experiments.md#experiment-3-backtest-on-34-southeast-asian-launches>) | The rules are at chance: 8 of 18 calls right, AUC 0.42. The five inputs give only 9 distinct predictions across 34 apps. |
+| [4. Is a difference real or noise?](<docs/experiments.md#experiment-4-is-a-difference-real-or-noise>) | Comparing runs seed by seed stops small gaps from reading as findings. A 2-point drop with disagreeing seeds is labelled "seeds disagree". |
+| [5. Does the scoring loop work end to end?](<docs/experiments.md#experiment-5-does-the-scoring-loop-work-end-to-end>) | Yes. Publish freezes the pass rule, a logged result is graded against it, and re-running never changes the published prediction. |
 
 ## 6. Decisions
 
@@ -614,8 +476,8 @@ For brainstorming, a chat model is fine, and the AI audit is mostly that. For de
 
 | Problem with asking an AI | What happened when we tried | What CrucibleFish does instead |
 | --- | --- | --- |
-| It agrees with whoever asks | In 6 of 7 V1 runs on very different ideas, AI-written customers landed at 42 to 49% Day-14 activity. The first AI review prompt raised every idea that wasn't obviously bad by 16 to 26 points ([Experiment 2](#experiment-2-does-the-ai-review-tell-good-ideas-from-bad)) | Rules set the numbers. The AI may change at most 3 transitions per group by at most ±1, and the rules-only baseline is always shown beside it |
-| The answer changes when you ask again | Free-text answers vary run to run, and a rename can shift tone | Same inputs, same seed, same result, every time. Renaming has no effect ([Experiment 1](#experiment-1-does-the-idea-even-matter)) |
+| It agrees with whoever asks | In 6 of 7 V1 runs on very different ideas, AI-written customers landed at 42 to 49% Day-14 activity. The first AI review prompt raised every idea that wasn't obviously bad by 16 to 26 points ([Experiment 2](<docs/experiments.md#experiment-2-does-the-ai-review-tell-good-ideas-from-bad>)) | Rules set the numbers. The AI may change at most 3 transitions per group by at most ±1, and the rules-only baseline is always shown beside it |
+| The answer changes when you ask again | Free-text answers vary run to run, and a rename can shift tone | Same inputs, same seed, same result, every time. Renaming has no effect ([Experiment 1](<docs/experiments.md#experiment-1-does-the-idea-even-matter>)) |
 | You can't see why | A paragraph of reasoning has no knobs | Every number is tagged assumption, your input, AI or measured. Each driver's effect is measured by turning it off |
 | Nothing holds it to account | A chat answer is never checked against what happened | The prediction and pass mark are frozen before the test, then scored with Brier score and a grade. After 5 measured tests of the same idea, the trial-to-use rate is corrected |
 
@@ -967,7 +829,7 @@ node e2e/csp-check.mjs    # security headers on the production build
 npm run calibrate:ai      # 6-idea AI review test, 48 OpenAI calls
 ```
 
-The latest results are in [Test results](#test-results).
+The latest results are in [Test results](<docs/test-results.md>).
 
 - **Engine tests:** reproducibility, verdict rules, the privacy filter, CSV upload and the template, market inputs and every pricing model and currency, pass rules and grades, the correction, backup and restore, the price check and survey, and the run context sending only the readable price.
 - **Server tests:** call caps, the 3-change limit, redaction, the token check, rate limits, market evidence safety checks, website auto-fill, every Run Guide limit, the already-counted list and the AI audit's checks. `fetch` is mocked.
