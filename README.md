@@ -22,9 +22,10 @@ Part 1 shows how to use it, with two worked examples and the [latest test result
 - [Quick start](#quick-start)
 - [How to use it](#how-to-use-it)
 - [Example run: HomeSwarm](#example-run-homeswarm), and a [second example](#second-example-smokecircle)
-- [Test results](#test-results): how well it forecasts a hidden answer, what the AI changes, and every suite, with the full detail in [docs/test-results.md](<docs/test-results.md>)
+- [Test results](#test-results): how well it forecasts a hidden answer, what the AI changes and whether the audits are safe, with every suite in [docs/test-results.md](<docs/test-results.md>)
 
 **Part 2: [Roadmap](#roadmap)**, with the research study in [docs/research-study.md](<docs/research-study.md>): [four versions](<docs/research-study.md#3-four-versions>), [theories we tried](<docs/research-study.md#4-theories-we-tried>), [experiments](<docs/research-study.md#5-experiments-and-results>) and [why not just ask an AI](<docs/research-study.md#why-not-just-ask-chatgpt-or-another-ai>)
+
 **Part 3: Reference**
 
 - [How it works](#how-it-works)
@@ -65,16 +66,7 @@ CRUCIBLE_API_TOKEN=
 
 Restart `npm run dev` after editing the file. The status endpoint (`/api/status`) reports which features are on, and the matching buttons stay disabled until their key is set.
 
-| Command | What it does |
-| --- | --- |
-| `npm run dev` | Starts Vite on port 4740 and serves `/api/*` from the same server code used in production. |
-| `npm test` | Engine and server tests. Providers are mocked, so nothing touches the network. |
-| `npm run check` | TypeScript type check. |
-| `npm run e2e` | Clicks through every flow in a real browser against the running dev server. Set `E2E_LIVE=0` to skip the steps that call OpenAI and Firecrawl. |
-| `npm run backtest` | Freezes predictions for the 34 backtest cases, then scores them. No network. |
-| `npm run accuracy` | Hidden-answer and sanity tests on synthetic customer logs. No network. |
-| `npm run calibrate:ai` | The 6-idea AI review test. Uses 48 OpenAI calls and takes about 11 minutes. |
-| `npm run build` | Type check and production build into `dist/`. |
+`npm test` runs the engine and server tests, and `npm run build` makes a production build in `dist/`. Every other test command is listed in [Testing](#testing).
 
 ## How to use it
 
@@ -365,16 +357,6 @@ At its limits the AI could move HomeSwarm anywhere from 1% to 57%. In practice i
 
 These tests also found and fixed three bugs. Re-sorting a customer file changed the forecast (29% against 31%). Columns such as `notes` and `emails` were dropped without being listed as personal data. And a correction could leave the run unchanged.
 
-| Suite | Result |
-| --- | --- |
-| Unit tests (`npm test`) and type check | 133 of 133 passed, no type errors |
-| Accuracy and sanity on synthetic logs (`npm run accuracy`) | 21 of 21 passed: every input moves the result the right way, repeats are exact, row order and extra columns change nothing |
-| Live AI, 3 ideas in all three modes (`npm run accuracy:live`) | 9 runs and 9 audits completed, 0 errors |
-| Browser: HomeSwarm end to end, and in all three modes | 29 of 29 and 6 of 6 steps passed; the app shows the engine's numbers exactly |
-| Browser: founder journey, market evidence, controls, API token | 16 of 16, 8 of 8, 12 of 12 and 4 of 4 passed |
-| 12 screen sizes, and security headers | No overflow or off-screen controls; 0 CSP violations |
-| Backtest, 34 real launches | Harness passed; the model itself scores at chance ([Experiment 3](<docs/research-study.md#5-experiments-and-results>)) |
-
 *All the accuracy numbers come from customer behaviour we wrote ourselves. They test whether the tool reads and updates on evidence correctly, not whether it predicts real markets.*
 
 ---
@@ -405,6 +387,7 @@ One rule shapes the order: **real observations come before model complexity.** W
 - [x] **Stable experiment identity.** Publishing gives an idea an experiment ID that survives renames. Corrections only use tests of the same experiment at the same modelled inputs ([calibration.ts](<src/engine/calibration.ts>)).
 - [x] **What would change the action.** The distance to each threshold, and single price or channel changes that give a different action on the same seeds ([levers.ts](<src/engine/levers.ts>)).
 - [x] **Decision log.** After each graded result the founder records Continue, Change something or Stop, with a reason. It is saved in backups and the CSV.
+- [x] **Correction limit matched in both directions.** The correction could cut the model's rate 4× but raise it only 1.5×, which stopped it short in 6 of 9 hidden-answer cases. It now allows 4× either way. Mean error after 5 tests fell from 5.9 to 4.7 points, and the cap now applies in 2 of 9 cases ([calibration.ts](<src/engine/calibration.ts>)).
 - [x] **Compare two runs.** Inputs that differ, the action, headline numbers, customer groups and the drivers that moved most, side by side ([compare.ts](<src/engine/compare.ts>)).
 
 ### Next: fix what the current loop gets wrong
@@ -413,7 +396,6 @@ These are known flaws in features that already exist. They are small and add no 
 
 - [ ] **Evidence labels beside the headline numbers.** Every number is already labelled assumption, input, AI or measured, but only in the Assumptions tab. Show the label next to the P50, the action and each driver, so nobody reads a hand-set number as a measured one.
 - [ ] **Uncertainty in the assumptions, not just the seeds.** The P10 to P90 band only varies the random seed ([simulate.ts](<src/engine/simulate.ts>)). Sample the hand-set rates from stated ranges so the band shows how much the assumptions themselves are unknown.
-- [x] **Correction limit matched in both directions.** The correction could cut the model's rate 4× but raise it only 1.5×, which stopped it short in 6 of 9 hidden-answer cases. It now allows 4× either way. Mean error after 5 tests fell from 5.9 to 4.7 points, and the cap now applies in 2 of 9 cases ([calibration.ts](<src/engine/calibration.ts>)).
 - [ ] **Assumption risk register.** For each assumption, show its risk, the evidence behind it, and the cheapest test that could prove it wrong. This builds on the existing Assumptions tab and market evidence.
 
 ### Then: collect real evidence
@@ -692,18 +674,19 @@ Errors return `{ error }` with status 400, 401, 405, 413, 429, 502 or 504.
 ## Testing
 
 ```bash
-npm test             # 133 engine and server tests, providers mocked
+npm test             # engine and server tests, providers mocked
 npm run check        # type check
 npm run backtest     # backtest harness
 npm run accuracy     # hidden-answer and sanity tests on synthetic logs, no network
 npm run dev          # then, in another terminal:
-npm run e2e          # 29-step browser test (E2E_LIVE=0 skips the live steps)
+npm run e2e          # every main flow in the browser (E2E_LIVE=0 skips the live steps)
 npm run e2e:live     # two live ideas in all three modes, about 14 OpenAI calls
 npm run accuracy:live  # three ideas in all modes, AI 3 times each, about 45 OpenAI calls
 npm run accuracy:ui    # HomeSwarm in all three modes in the browser, 4 OpenAI calls
 node e2e/journey.mjs      # 16-step founder journey: SGD commission, every detail answer, AI audit
 node e2e/evidence.mjs     # 8 market evidence flows with a fixed response
 node e2e/controls.mjs     # 12 checks on chart, panel and dialog controls
+node e2e/day14.mjs        # 16-step day-14 loop: logging, correction, compare, backup and restore
 node e2e/screenshots.mjs  # regenerates the README screenshots in docs/
 node e2e/token.mjs        # 4 API token flows with a routed server
 node e2e/responsive.mjs   # 12 screen sizes
