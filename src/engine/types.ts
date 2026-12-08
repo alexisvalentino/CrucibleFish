@@ -225,6 +225,11 @@ export interface EnsembleResult {
    * many draws give each action. Missing on runs saved before it existed.
    */
   assumptionRange?: { p10: number; p50: number; p90: number; draws: number; uncertainty: number; actions: Partial<Record<Verdict, number>> }
+  /**
+   * Each hand-set daily rate moved on its own by ±uncertainty, on the main run's seeds: the day-30 P50
+   * and action at each end. Feeds the risk register. Missing on runs saved before it existed.
+   */
+  rateSwing?: { rate: Transition; low: { p50: number; action: Verdict }; high: { p50: number; action: Verdict } }[]
   /** What would change the action. Missing on runs saved before it existed. */
   changes?: ActionChanges
 }

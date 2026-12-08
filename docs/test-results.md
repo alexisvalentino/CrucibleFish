@@ -6,7 +6,7 @@ Every test suite and its latest result, plus the live runs in each mode. Latest 
 
 | Suite | What it checks | Result |
 | --- | --- | --- |
-| `npm test` | Engine and server rules, with providers mocked | 164 of 164 passed |
+| `npm test` | Engine and server rules, with providers mocked | 167 of 167 passed |
 | `npm run check` | Type check | No errors |
 | `npm run backtest` | 34 Southeast Asian launches with frozen predictions | 6 of 6 checks passed. The model itself scores at chance: 8 of 18 calls right, AUC 0.42 ([Experiment 3](<experiments.md#experiment-3-backtest-on-34-southeast-asian-launches>)) |
 | `npm run e2e` | HomeSwarm end to end, including live AI and market evidence, the decision log, renaming a published idea and "what would change the action" | 25 of 25 offline steps passed (8 December, live steps skipped). 29 of 29 with the 5 live steps on 7 December |
@@ -108,4 +108,4 @@ The audits (one per mode per idea) were scored on a checklist. All 9 cited the r
 - **Plural personal columns passed as ordinary extra columns.** `notes`, `emails` and `comments` were dropped but not reported as personal data. Plurals now match ([privacy.ts](<../src/engine/privacy.ts>)).
 - **A correction could leave the run unchanged.** For HomeSwarm, 5 tests asking for ×1.5 moved the run ×1.00, because the run's median moves in whole-profile steps. The fit now checks the run the founder sees and steps the shift on until the median moves ([correction.ts](<../src/engine/correction.ts>)). Mean error after correcting fell from 7.1 to 5.9 points.
 
-All three have unit tests in `npm test`, which now has 164 tests.
+All three have unit tests in `npm test`, which now has 167 tests.

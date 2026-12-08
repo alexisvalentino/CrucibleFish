@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { assumptionsFor, DRIVER_EVIDENCE, headlineEvidence, rangeText } from './assumptions'
+import { assumptionsFor, DRIVER_EVIDENCE, headlineEvidence, rangeText, RISK_POINTS, riskRegister } from './assumptions'
 import { breakEvenRule, modelPassRule, passRuleFor, plan } from './advice'
 import { MIN_TESTS_FOR_CORRECTION, PRIOR_EXPECTED, correctionFactor, csvCell, daysBetween, decisionStats, experimentIdFor, experimentTests, gradeCertainty, gradeOutcome, ledgerCsv, ledgerOf, outcomesOf, wilson } from './calibration'
 import { correctionLabel, fitCorrection, predictedAt } from './correction'
@@ -8,7 +8,7 @@ import { actionChanges, thresholdNotes } from './levers'
 import { BASE_SEED, DEFAULT_MARKET, withPricing } from './market'
 import { ASSUMPTION_DRAWS, runEnsemble, seedRange, signalOf, VERDICT_RULES } from './simulate'
 import { customerStories, findings } from './stories'
-import type { OutcomeRecord, RunConfig, SavedRun } from './types'
+import { TRANSITIONS, type OutcomeRecord, type RunConfig, type SavedRun } from './types'
 import { BackupError, backupOf, mergeRuns, parseBackup, unbackedResults } from '@/lib/run-store'
 
 const cfg = (over: Partial<RunConfig> = {}): RunConfig => ({
@@ -349,6 +349,37 @@ describe('evidence labels', () => {
     expect(headlineEvidence({ correction: c })).toMatchObject({ source: 'measured', label: 'Corrected by 3 tests' })
     expect(headlineEvidence({ correction: { ...c, tests: 1 }, segmentAdjust: { Budget: { aware: 0.5 } } }).detail).toMatch(/1 of your measured tests.*still hand-set, and the AI review moved some/)
     expect(DRIVER_EVIDENCE.source).toBe('assumption')
+  })
+})
+
+describe('assumption risk register', () => {
+  const r = runEnsemble(cfg())
+  it('ranks every hand-set rate by how far its margin moves this run, with a test for each', () => {
+    const rows = riskRegister(r)!
+    expect(rows).toHaveLength(TRANSITIONS.length)
+    expect(new Set(rows.map((x) => x.rate)).size).toBe(TRANSITIONS.length)
+    const order = { high: 0, medium: 1, low: 2 }
+    rows.slice(1).forEach((x, i) => expect(order[x.risk]).toBeGreaterThanOrEqual(order[rows[i].risk]))
+    for (const x of rows) {
+      expect(x.test.length).toBeGreaterThan(20)
+      expect(x.evidence).toMatch(/Hand-set/)
+      if (x.swing >= RISK_POINTS.high) expect(x.risk).toBe('high')
+      if (x.risk === 'low') expect(x.flipsTo).toBeUndefined()
+    }
+    expect(riskRegister({ ...r, rateSwing: undefined })).toBeUndefined()
+  })
+  it('names the correction on the trial-to-use rate once tests are logged', () => {
+    const corrected = { ...r, config: { ...r.config, correction: { adoptShift: 0.4, factor: 1.5, tests: 2 } } }
+    expect(riskRegister(corrected)!.find((x) => x.rate === 'adopt')!.evidence).toMatch(/^Corrected by 2 of your tests/)
+    expect(riskRegister(corrected)!.find((x) => x.rate === 'aware')!.evidence).not.toMatch(/Corrected/)
+  })
+  it('scores a flip from a tiny move as medium, not high', () => {
+    const at = (p50: number, action: string) => ({ p50, action })
+    const one = (low: number, high: number, la = 'TRIM', ha = 'TRIM') => riskRegister({ ...r, verdict: { action: 'TRIM' }, final: { p50: 0.1 }, rateSwing: [{ rate: 'aware', low: at(low, la), high: at(high, ha) }] })![0].risk
+    expect(one(0.1, 0.105, 'TRIM', 'HOLD')).toBe('medium')
+    expect(one(0.1, 0.125, 'TRIM', 'HOLD')).toBe('high')
+    expect(one(0.04, 0.1)).toBe('high')
+    expect(one(0.09, 0.11)).toBe('low')
   })
 })
 

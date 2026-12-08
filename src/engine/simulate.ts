@@ -357,10 +357,41 @@ const UNAWARE_IDX = STATES.indexOf('unaware')
 
 export const seedFor = (base: number, i: number) => (base + i * 7919) >>> 0
 
-function runSeeds(config: RunConfig, withDetail: boolean): SingleRun[] {
+function runSeeds(config: RunConfig, withDetail: boolean, rateShift?: Partial<Record<Transition, number>>): SingleRun[] {
   return Array.from({ length: config.seeds }, (_, i) =>
-    simulateOnce(config, seedFor(config.baseSeed, i), withDetail),
+    simulateOnce(config, seedFor(config.baseSeed, i), withDetail, rateShift),
   )
+}
+
+/** Day-30 P10, P50, P90, day-7 P50 and end slope of a set of seed runs. */
+function finalOf(runs: SingleRun[], config: RunConfig): EnsembleResult['final'] {
+  const at = (d: number) => runs.map((r) => activeShare(r.counts[d], config.profiles))
+  const end = at(config.days)
+  const p50 = quantile(end, 0.5)
+  return {
+    p10: quantile(end, 0.1),
+    p50,
+    p90: quantile(end, 0.9),
+    day7: quantile(at(Math.min(7, config.days)), 0.5),
+    slope: (p50 - quantile(at(Math.max(0, config.days - 7)), 0.5)) / 7,
+  }
+}
+
+/**
+ * Each hand-set daily rate moved on its own, down then up by RATE_UNCERTAINTY log-odds, on the same
+ * seeds as the main run. Shows which single rate the result leans on most. Same seeds, so the moves
+ * are differences in the rate, not in luck.
+ */
+function rateSwingOf(config: RunConfig, drivers: EnsembleResult['drivers'], tick: () => void): NonNullable<EnsembleResult['rateSwing']> {
+  return TRANSITIONS.map((t) => {
+    const end = (sign: number) => {
+      const f = finalOf(runSeeds(config, false, { [t]: sign * RATE_UNCERTAINTY }), config)
+      return { p50: f.p50, action: decideVerdict(f, drivers).action }
+    }
+    const row = { rate: t, low: end(-1), high: end(1) }
+    tick()
+    return row
+  })
 }
 
 /** Mean final active share across seeds; smoother than the median for attribution. */
@@ -379,7 +410,7 @@ export function runEnsemble(config: RunConfig, onProgress?: (done: number, total
   validateConfig(config)
   const n = config.profiles
   const drivers = driversForDepth(config.depth)
-  const total = 2 + drivers.length
+  const total = 2 + drivers.length + TRANSITIONS.length
   let done = 0
   const tick = () => onProgress?.(++done, total)
 
@@ -442,6 +473,7 @@ export function runEnsemble(config: RunConfig, onProgress?: (done: number, total
   const final = { p10: last.p10, p50: last.p50, p90: last.p90, day7, slope }
   const assumptionRange = assumptionRangeOf(config, final, driverImpacts)
   tick()
+  const rateSwing = rateSwingOf(config, driverImpacts, tick)
   const baseline = hasAdjust(config.segmentAdjust) ? baselineOf(config, n, driverImpacts, baseRuns) : undefined
   const { priors, ...rest } = config
   return {
@@ -456,6 +488,7 @@ export function runEnsemble(config: RunConfig, onProgress?: (done: number, total
     verdict: decideVerdict(final, driverImpacts),
     baseline,
     assumptionRange,
+    rateSwing,
   }
 }
 
@@ -464,16 +497,7 @@ const hasAdjust = (a: RunConfig['segmentAdjust']) => !!a && Object.values(a).som
 /** Same seeds and inputs without the AI adjustments. Uses the AI run's driver ranking for the verdict's "largest drag". */
 function baselineOf(config: RunConfig, n: number, drivers: EnsembleResult['drivers'], aiRuns: SingleRun[]): EnsembleResult['baseline'] {
   const runs = runSeeds({ ...config, segmentAdjust: undefined }, false)
-  const at = (d: number) => runs.map((r) => activeShare(r.counts[d], n))
-  const end = at(config.days)
-  const p50 = quantile(end, 0.5)
-  const final = {
-    p10: quantile(end, 0.1),
-    p50,
-    p90: quantile(end, 0.9),
-    day7: quantile(at(Math.min(7, config.days)), 0.5),
-    slope: (p50 - quantile(at(Math.max(0, config.days - 7)), 0.5)) / 7,
-  }
+  const final = finalOf(runs, config)
   const pairs = seedRange(aiRuns.map((a, i) => activeShare(a.counts[config.days], n) - activeShare(runs[i].counts[config.days], n)))
   return { p10: final.p10, p50: final.p50, p90: final.p90, action: decideVerdict(final, drivers).action, pairs }
 }

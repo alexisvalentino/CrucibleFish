@@ -10,7 +10,7 @@ import { DEPTH_LABEL } from '@/engine/drivers'
 import { GroundingError, STATUS_HELP, customerCsvTemplate, reduceCustomerFile } from '@/engine/privacy'
 import { ActionHelp } from '@/components/action-help'
 import { askRunGuide } from '@/engine/run-guide'
-import { assumptionsFor, PROVENANCE_LABEL, type Provenance } from '@/engine/assumptions'
+import { assumptionsFor, PROVENANCE_LABEL, riskRegister, type Provenance, type Risk } from '@/engine/assumptions'
 import { SOURCE_TAG } from '@/components/evidence-tag'
 import { DEFAULT_MARKET, currencyOf, money, pricingOf } from '@/engine/market'
 import { MarketFields, RegulatedKinds } from '@/components/market-fields'
@@ -653,11 +653,54 @@ export function AssumptionsTable({ config, compact = false }: { config: Paramete
   )
 }
 
+const RISK_TAG: Record<Risk, string> = {
+  high: 'bg-[#FDECEC] text-tv-down',
+  medium: 'bg-[#FFF4E0] text-[#9A6200]',
+  low: 'bg-[#F0F3FA] text-tv-ink-3',
+}
+
+/** The hand-set rates ranked by how much this run leans on them, each with its cheapest check. */
+export function RiskRegister({ result, compact = false }: { result: Parameters<typeof riskRegister>[0]; compact?: boolean }) {
+  const rows = riskRegister(result)
+  if (!rows) return null
+  const pc = (v: number) => `${(v * 100).toFixed(1)}%`
+  const shown = compact ? rows.filter((x) => x.risk !== 'low') : rows
+  return (
+    <section className="grid gap-1.5 text-[11px]" aria-label="Assumption risk register" data-testid="risk-register">
+      <h3 className="text-[12px] font-semibold text-tv-ink">Which assumptions matter most</h3>
+      <p className="text-tv-ink-2">
+        Each daily rate moved on its own, about ×1.5 lower and then higher, on this run's seeds, with day-30 active at each end (now {pc(result.final.p50)}). High risk: it moves day-30 active by 5 points or more, or by 2 or more and changes the action. Test the top one first.
+      </p>
+      {shown.length === 0 && <p className="text-tv-ink-3">No single rate moves this result by 2 points or more.</p>}
+      <ol className="grid gap-1.5">
+        {shown.map((x) => (
+          <li key={x.rate} className="rounded-sm border border-[#F0F3FA] p-1.5" data-risk={x.risk}>
+            <div className="flex items-baseline gap-1.5">
+              <span className={cn('rounded-sm px-1 py-px text-[10px] font-medium capitalize', RISK_TAG[x.risk])}>{x.risk}</span>
+              <span className="font-medium text-tv-ink">{x.name}</span>
+              <span className="num ml-auto text-tv-ink-2" title="Day-30 active with this rate about ×1.5 lower, then about ×1.5 higher">
+                lower {pc(x.low)} · higher {pc(x.high)}
+                {x.flipsTo && <span className="text-tv-down"> · can give {x.flipsTo}</span>}
+              </span>
+            </div>
+            <div className="mt-0.5 text-tv-ink-3">{x.evidence}</div>
+            <div className="mt-0.5 text-tv-ink-2">
+              <span className="font-medium">Cheapest test:</span> {x.test}
+            </div>
+          </li>
+        ))}
+      </ol>
+      {compact && rows.length > shown.length && <p className="text-tv-ink-3">{rows.length - shown.length} more rates move it by under 2 points.</p>}
+    </section>
+  )
+}
+
 function Assumptions({ wb }: { wb: Workbench }) {
   const r = wb.s.result
   if (!r) return <Empty text="Run a simulation to see its assumptions." />
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto p-3">
+    <div className="grid min-h-0 flex-1 content-start gap-4 overflow-y-auto p-3">
+      <RiskRegister result={r} />
       <AssumptionsTable config={r.config} />
     </div>
   )

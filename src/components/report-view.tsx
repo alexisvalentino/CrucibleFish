@@ -2,7 +2,7 @@ import { ArrowLeft, Printer } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DriverImpact } from '@/components/driver-impact'
 import { AdoptionChart } from '@/components/charts/adoption-chart'
-import { AssumptionsTable } from '@/components/side-panel'
+import { AssumptionsTable, RiskRegister } from '@/components/side-panel'
 import { DEPTH_LABEL } from '@/engine/drivers'
 import { nextSteps } from '@/engine/next-steps'
 import { plan } from '@/engine/advice'
@@ -374,7 +374,8 @@ export function ReportView({
 
         <section className="rounded-md border border-tv-border bg-white p-4 print:break-before-page">
           <h2 className="text-[13px] font-semibold text-tv-ink">Assumptions behind these numbers</h2>
-          <div className="mt-2">
+          <div className="mt-2 grid gap-4">
+            <RiskRegister result={result} compact />
             <AssumptionsTable config={c} compact />
           </div>
         </section>

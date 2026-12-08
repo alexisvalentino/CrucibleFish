@@ -1,5 +1,5 @@
 import { plan } from './advice'
-import { rangeText } from './assumptions'
+import { rangeText, riskRegister } from './assumptions'
 import { DECISION_LABEL, isMeasured, sameExperiment } from './calibration'
 import { compareRuns } from './compare'
 import type { Brief, EnsembleResult, OutcomeRecord, PassRule, SavedRun } from './types'
@@ -126,6 +126,9 @@ export function runSummary(brief: Brief, r: EnsembleResult, opts: { outcomes?: O
   }
   if (last && fit && !/close to/.test(fit)) next.push('Re-run with the correction from your tests, so the next prediction starts from what really happened.')
   if (down?.fix && last?.grade !== 'FIX') next.push(`Start with the biggest blocker: ${down.fix.charAt(0).toLowerCase()}${down.fix.slice(1)}`)
+  // The hand-set rate this result leans on most, when it can change the call. Only before any real test.
+  const risky = riskRegister(r)?.find((x) => x.risk === 'high')
+  if (risky && !last) next.push(`Check the riskiest guess, "${risky.name.toLowerCase()}": ${risky.test.charAt(0).toLowerCase()}${risky.test.slice(1)}`)
   // The plan below has the full note; here one line is enough.
   if (p.sizeReason && !last) {
     const at = next.findIndex((l) => l.startsWith('Run the '))

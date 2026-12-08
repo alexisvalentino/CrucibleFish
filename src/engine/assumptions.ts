@@ -273,6 +273,78 @@ export function rangeText(r: { verdict: { action: string }; assumptionRange?: { 
   return `If the hand-set rates are each off by up to about ×1.5, day-30 active lands between ${pc(a.p10)} and ${pc(a.p90)} across ${a.draws} redraws, and ${flip}.`
 }
 
+export type Risk = 'high' | 'medium' | 'low'
+
+export interface RiskRow {
+  rate: Transition
+  name: string
+  /** Day-30 P50 with the rate moved down and up by the uncertainty margin. */
+  low: number
+  high: number
+  /** Largest move of the day-30 P50 either way, in share points (0.05 = 5 points). */
+  swing: number
+  /** An action this rate's margin can produce that differs from the run's, if any. */
+  flipsTo?: string
+  risk: Risk
+  /** What the rate rests on for this run. */
+  evidence: string
+  /** The cheapest real test that would show this rate is wrong. */
+  test: string
+}
+
+/**
+ * The cheapest real check for each rate. Each is something a founder can count in a week or two
+ * without building the product, and each counts the one step the rate stands for.
+ */
+const CHEAPEST_TEST: Record<Transition, string> = {
+  aware: 'Post it in 2 or 3 places your users already read and count how many people reach the page in 7 days.',
+  try: 'Put up a landing page with one clear start button and count what share of visitors click it.',
+  adopt: 'Give 10 people the first version or a hand-run stand-in and count how many use it again in their second week.',
+  dropTrial: 'Watch 5 people try it for the first time and note where each one stops or asks for help.',
+  pay: 'Ask the people still using it after a week to pay, with a real payment link, and count who does.',
+  lapse: 'Message unpaid users after 14 days and count how many still used it in the last week.',
+  churn: 'Count how many of your first paying customers cancel or fail to renew within the first month.',
+  leave: 'Ask the people who stopped whether they would try a fixed version, and count the ones who say no.',
+  winback: 'Send one "we fixed it" message to people who stopped and count how many come back within a week.',
+}
+
+/**
+ * At or above this many points of swing, a rate is high risk even if the action holds. Below the
+ * medium mark the rate barely moves the result. Hand-set, like the margin itself.
+ */
+export const RISK_POINTS = { high: 0.05, medium: 0.02 }
+
+/**
+ * Which hand-set rate the result depends on most, with the cheapest test that would prove it wrong.
+ * Built from the run's own rate swing, so it is ranked for this idea. A rate is high risk when its
+ * margin moves day-30 active by 5 points or more, or by 2 or more and changes the action. A flip from
+ * a smaller move is medium: the result is sitting on a threshold. Undefined for runs saved before the
+ * rate swing existed.
+ */
+export function riskRegister(r: {
+  verdict: { action: string }
+  final: { p50: number }
+  config: { correction?: Correction; segmentAdjust?: RunConfig['segmentAdjust'] }
+  rateSwing?: { rate: Transition; low: { p50: number; action: string }; high: { p50: number; action: string } }[]
+}): RiskRow[] | undefined {
+  if (!r.rateSwing) return undefined
+  const ai = Object.values(r.config.segmentAdjust ?? {}).some((t) => t && Object.values(t).some((v) => v))
+  const c = r.config.correction
+  const rows = r.rateSwing.map((s): RiskRow => {
+    const swing = Math.max(Math.abs(s.low.p50 - r.final.p50), Math.abs(s.high.p50 - r.final.p50))
+    const flipsTo = [s.low.action, s.high.action].find((a) => a !== r.verdict.action)
+    // A flip from a tiny move only means the result sits on a threshold, so it needs a real swing too.
+    const risk: Risk =
+      swing >= RISK_POINTS.high || (flipsTo && swing >= RISK_POINTS.medium) ? 'high' : swing >= RISK_POINTS.medium || flipsTo ? 'medium' : 'low'
+    const parts = ['Hand-set, not fitted to real launches.']
+    if (s.rate === 'adopt' && c && c.tests > 0) parts.unshift(`Corrected by ${c.tests} of your test${c.tests === 1 ? '' : 's'} (${correctionLabel(c)}).`)
+    if (ai) parts.push('The AI review may have moved it for some groups.')
+    return { rate: s.rate, name: TRANSITION_LABEL[s.rate], low: s.low.p50, high: s.high.p50, swing, flipsTo, risk, evidence: parts.join(' '), test: CHEAPEST_TEST[s.rate] }
+  })
+  const order: Record<Risk, number> = { high: 0, medium: 1, low: 2 }
+  return rows.sort((a, b) => order[a.risk] - order[b.risk] || b.swing - a.swing)
+}
+
 /** Driver effects are always hand-set: no test or AI review changes how strong a driver is. */
 export const DRIVER_EVIDENCE: EvidenceLabel = {
   source: 'assumption',
