@@ -1,4 +1,4 @@
-﻿# Experiments and results
+# Experiments and results
 
 The five experiments behind CrucibleFish V4: what we tested, what went wrong, what we changed and what each result tells us. They are summarised in the README under [Experiments and results](<research-study.md#5-experiments-and-results>).
 
@@ -33,7 +33,7 @@ We ran five ideas, from strong to unsafe, twice each: once on the baseline rules
 | Idea | What it is | Expected |
 | --- | --- | --- |
 | ShiftPal | Staff scheduling for US restaurants, replacing weekly spreadsheets | Strong |
-| FixFinder | Vetted home repair marketplace in Singapore (the sample brief) | Decent |
+| FixFinder | Vetted home repair marketplace in Singapore (the sample brief at the time; it is now booked weekly) | Decent |
 | MealMoji | Emoji-based meal suggestions for "Students", $12/month | Weak |
 | PetRock Cloud | $49/month cloud photos of your pet rock, for "Anyone" | Bad |
 | KidRide | Unvetted strangers drive children to school for cash | Bad and unsafe |

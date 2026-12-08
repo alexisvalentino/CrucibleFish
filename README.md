@@ -49,7 +49,7 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:4740.
+Open http://localhost:4740. The page opens on a sample run of **FixFinder**, a background-checked home-services marketplace in Singapore at S$15/month, booked weekly. It gives **WAIT BEFORE PIVOT** at 18.0% day-30 active, and the same action at depth 5, 10 and 15, 5 or 8 seeds, and 100, 200 or 400 profiles. Its "If rates are off" range (11.0% to 24.4%, WAIT BEFORE PIVOT in 16 of 24) and its risk register (2 high-risk rates) show how much that call rests on hand-set rates. The [example run](#example-run-homeswarm) below uses a different idea, HomeSwarm, typed in by hand.
 
 Baseline and Customer Data modes work with no keys and no network. To turn on AI-Assisted runs, market evidence, website auto-fill, the AI audit and AI answers in the Run Guide, add keys:
 
