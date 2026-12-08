@@ -2,7 +2,21 @@
 
 CrucibleFish is a research workbench for founders. You describe a startup idea, and it simulates how a group of fictional customers might move from never hearing about it to paying for it, or leaving, over 30 days. It then recommends one next action and one real-world test, with a pass mark you set before the test runs.
 
-It is a tool for forming hypotheses and running experiments, not a forecast. Simulated customers follow hand-set rules. A result does not show real purchase intent, willingness to pay or market size. The app makes you save a prediction *before* you test it, then log what really happened, so you can see over time how well the model calls things.
+No amount of simulated data beats real market data. CrucibleFish is a tool for forming hypotheses and running experiments, not a forecast. Simulated customers follow hand-set rules. A result does not show real purchase intent, willingness to pay or market size. The app makes you save a prediction *before* you test it, then log what really happened, so you can see over time how well the model calls things.
+
+Think of it the way a quant treats a trading idea: model the behaviour, try scenarios, find which assumption the result leans on, and only then put money in. The difference is that a quant's model has been backtested against real markets. CrucibleFish's hasn't yet (its [34-case backtest](<docs/experiments.md#experiment-3-backtest-on-34-southeast-asian-launches>) is at chance), so it tells you which bet to test first and how small a test will do. The real market has the final say.
+
+Earlier versions let an AI play the customers, and results landed at 42% to 49% Day-14 activity whatever the idea ([Theory 1](<docs/research-study.md#theory-1-ai-written-customers-v1>)). So the customers now follow fixed rules, and the AI only nudges them within set limits, with the rules-only result always shown beside it.
+
+**What it's for:**
+
+- Stress-test customer groups, offers, prices and channels before spending on them.
+- See what helps and hurts the result, such as trust, switching cost and onboarding friction, and which hand-set assumption the call leans on most.
+- Get the cheapest real test for that assumption, with pass marks set in advance.
+- Compare two versions of an idea, or a planned change, side by side.
+- Log real results so the next run starts from what really happened.
+
+Existing businesses can use the same loop for a new product, price or customer group, starting from their own customer data. That mode pulls results toward the model's built-in rates, so use it to compare options, not to forecast ([details](#known-limitations)).
 
 Part 1 shows how to use it, with two worked examples and the [latest test results](#test-results) for each run mode. Part 2 is the roadmap, and Part 3 is the technical reference. The research study (the four versions, the theories we tried, what the experiments showed and the decisions that followed) is in [docs/research-study.md](<docs/research-study.md>).
 
