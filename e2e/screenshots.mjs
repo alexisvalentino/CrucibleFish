@@ -1,4 +1,4 @@
-// Regenerates the README screenshots in docs/ from the HomeSwarm example run.
+// Regenerates the screenshots in docs/ (README and docs/user-guide.md) from the HomeSwarm example run.
 // Usage: node e2e/screenshots.mjs   (dev server must be running on :4740)
 // AI and web calls are mocked, so the images are the same on every run.
 import { chromium } from 'playwright-core'

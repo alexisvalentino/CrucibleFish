@@ -1,0 +1,274 @@
+# CrucibleFish user guide
+
+Every screen and control, step by step, with screenshots and two worked examples. The overview, roadmap and technical reference are in the [README](<../README.md>).
+
+- [How to use it](#how-to-use-it)
+- [Example run: HomeSwarm](#example-run-homeswarm)
+- [Second example: SmokeCircle](#second-example-smokecircle)
+
+## How to use it
+
+```mermaid
+flowchart LR
+    A[Write the brief] --> B[Set your pass rule]
+    B --> C[Run: AI-Assisted or Baseline]
+    C --> D[Read the action, range and plan]
+    D --> E[Explore drivers, segments, AI audit]
+    E --> F[Publish: prediction and pass rule frozen]
+    F --> G[Run the 14-day test]
+    G --> H[Log outcome: GO / FIX / STOP]
+    H --> I[From the first test: correct the rates]
+```
+
+### 1. Write the brief
+
+Fill in the **Idea & Data** tab:
+
+- **Idea name**, **Target first users**, **Core offer** and **Current workaround** (required, because every suggested test is built around beating it).
+- **Launch region** (optional). Empty means Global. It shapes searches, the AI review and the report, but not the rule-based numbers.
+- **Proposed change** (optional).
+- **Fill from your website** (optional): enter your product page. The server reads it once (1 Firecrawl credit and 1 model call) and fills only the fields that are empty, using only facts the page states. IP addresses, local hosts and restricted sites are refused.
+
+Then answer the **Market inputs**. They are the only part of the brief the rules read.
+
+- **Who pays:** consumer, small business, enterprise or developer.
+- **How you charge** and the **currency** (20 currencies, converted to USD at fixed rates only to compare prices). The price fields change with the model:
+
+  | Model | You enter | Compared as |
+  | --- | --- | --- |
+  | Subscription | price per month or per year | the monthly amount |
+  | One-time | price paid once | spread over 12 months |
+  | Commission | fee %, order value, orders per month, who pays the fee | what the buyer pays per month; a fee the provider pays is invisible to the buyer |
+  | Pay per use | price per use, uses per month | uses × price |
+  | Per seat | price per seat, seats | against a per-seat reference × seats |
+  | Freemium / trial | paid plan per month, free tier or free trial | the paid plan; more people start, fewer pay (a free tier more so than a trial) |
+  | Free / ads | optional ad revenue per active user | nobody pays; ads count only toward revenue |
+
+- **They pay today / month** (optional, right under the price): what customers spend on their current option. Every price is judged against it when it's set.
+- **How often the problem comes up:** daily, weekly, monthly or rarely.
+- **More detail** (optional; empty means the middle answer): how painful the problem is, the effort to switch, how you'll reach the first users (own network, communities, paid ads or direct sales), what customers trust you with (money, home access, children, health, personal data), and for marketplaces the provider side (providers needed, signed up at the start, how easy they are to sign up).
+
+Step 1 also asks about any **regulated products** you sell, advertise or help people use (tobacco or vapes, alcohol, gambling, medicine, finance, weapons, adult content). Like the idea description, this doesn't change the numbers. It tells the AI audit to check legal, app store and ad rules, and the report shows a warning.
+
+A line under the price shows what the model compares, for example "15% of each S$80 order, paid by the provider works out to S$80/month per buyer, compared with S$80/month (the order spend without your fee)". Each price is judged against what they pay today if you give it, otherwise the order value for a commission, otherwise a typical price for the buyer type. Every rule behind these answers is hand-set and listed in the Assumptions tab.
+
+<table align="center"><tr><td align="center">
+<img src="pricing-models.png" alt="Market inputs for a commission in SGD, with the fee check" width="260" />
+<br /><sub>Market inputs for a commission priced in SGD</sub>
+</td></tr></table>
+
+**Not sure on price?** **Check 7 prices** re-runs the setup at 7 values of your main price (or 7 fee rates for a commission) plus yours, and shows the share paying on day 30 and the simulated revenue per 1,000 people in your currency. **Set price** on a row applies it. Prices within one simulated customer of the best are named as ties, because smaller gaps are noise. When the provider pays a commission and no provider side is set, it says it can't pick a fee, since buyers never see that fee. It runs locally, with no AI calls.
+
+### 2. Set your pass rule
+
+Under **Your pass rule**, decide before testing what counts as a pass in a 14-day test: **go at** N or more, **stop below** M. The test has 40 people unless 40 would put the go mark at 1 or 2, which a person or two either way could flip. Then it grows to the smallest size, in steps of 10 up to 400, where the go mark is 5 or more, and the plan says why and what reaching that many people costs. Marks you type yourself keep the test size they were set at. Enter what reaching one person costs you (ads, outreach time, samples) and how many months a customer stays (default 6), and the marks come from break-even: go when enough pay to cover the cost of reaching everyone in the test, stop below half of that. This is the recommended default, because it says what the business needs rather than what the model guesses. Without a cost, the model suggests marks from its own range. You can always set your own. Publishing freezes the rule, so the result can't move the bar.
+
+### 3. Run it
+
+- **AI-Assisted** is selected by default when the server has an OpenAI key. One model call per customer group (4 in all) proposes at most 3 bounded changes each, and the simulation then runs locally. The summary strip shows the baseline next to the result, for example "Baseline 8.0% (AI +7.0 pts)", with a noise label.
+- **Baseline** uses fixed rules only, with zero AI calls. The same inputs always give the same result.
+- **Customer Data** starts the profiles from where your own customers are now. Upload a CSV or JSON file under **Advanced**; it is reduced to group counts in your browser. **Download the CSV template** for the columns: `status` (required: unaware, heard, trying, using, paying, stopped or left), `activeDaysLast30`, `featuresUsed` (separated by semicolons), and `ageBand` and `region`, which don't change the numbers yet. Other columns, such as names or emails, are removed. The template's 6 example rows are refused until you add your own (10 to 10,000). Because it starts from real progress, a Customer Data result isn't comparable with a Baseline run of the same idea.
+
+**Advanced** also holds causal depth (5, 10 or 15 drivers), seeds (2 to 12) and profiles (10 to 400). The defaults are 10, 5 and 100.
+
+### 4. Read the result
+
+Click the **ⓘ** next to the action, in the summary strip, the Run Guide or the report, to see the explanation below in the app, with this run's action marked. It has three parts.
+
+#### What the action means
+
+> Every run ends with one of five actions. Each one says what to do next, not whether the idea will succeed.
+
+The action is advice about your next step, worked out from simulated customers. Even PROTOTYPE, the best one, only means the idea has earned a small real test. It doesn't mean the idea will work, and TRIM doesn't mean it will fail. "Active" below means a simulated customer is still using it or paying for it on day 30.
+
+| Action | In plain words | When the app gives it |
+| --- | --- | --- |
+| **PROTOTYPE** | Promising. Build a small version and test it with paying customers. | 25% or more of simulated customers are active on day 30, and the runs agree |
+| **WAIT BEFORE PIVOT** | Still growing at day 30. Don't judge it too early. | 10% to 25% are active and the number is still rising (more than 2.8 points a week) |
+| **HOLD** | Steady but stuck. Keep the offer and fix the biggest blocker. | 10% to 25% are active and the number has stopped rising |
+| **TEST FIRST** | Too uncertain to call. Run a small real test before building anything. | The simulated runs end more than 16 points apart |
+| **TRIM** | Weak as described. Narrow it down before spending more. | Fewer than 10% are active on day 30 |
+
+<table align="center"><tr><td align="center">
+<img src="action-help.png" alt="The five actions explained in the app" width="300" />
+<br /><sub>Click ⓘ next to the action to see what each one means</sub>
+</td></tr></table>
+
+#### Reading the numbers
+
+These are the numbers shown beside the action:
+
+| Label | What it means |
+| --- | --- |
+| **P50 active** | The middle result: the share of simulated customers still using or paying on day 30 |
+| **P10–P90** | 8 in 10 simulated runs end inside this range. It only varies the random seed, so it shows run-to-run noise, not whether the hand-set rates are right |
+| **If rates are off** | The same idea re-run 24 times with every hand-set daily rate moved by up to about ×1.5 either way. It shows the day-30 range and how many of the 24 keep the same action, for example "PROTOTYPE in 9/24". A low count means the action rests on the hand-set rates |
+| **Hand-set rules** label | What the action and P50 rest on: **Hand-set rules**, **Hand-set + AI review** or, after you log tests, **Corrected by N tests**. Hover for what is still hand-set. Driver strengths are always marked **Hand-set** |
+| **Baseline** | On AI-Assisted runs, the result without the AI review, so you can see what the AI added |
+| **Brier** | After you log a real test, how far the prediction was from what happened. 0 is perfect; lower is better |
+
+For example, "P50 active 8.0%, P10–P90 5.4% – 12.6%" means that in the middle run, 8 of every 100 simulated customers were still active on day 30, and most runs ended between about 5 and 13.
+
+#### Simulated, not real
+
+> These are simulated customers following set rules, not real demand. The 14-day test with real people is what decides.
+
+Every number above comes from simulated customers following rules we set by hand. Nobody real has seen your idea yet. The rules were not fitted to real launches, and on the 34-case [backtest](<experiments.md#experiment-3-backtest-on-34-southeast-asian-launches>) they did no better than chance. So whatever the action, the next step is the same: offer the idea to real people for 14 days (40, or more when the plan says so), then use **Log outcome** to compare what happened with the prediction.
+
+#### The screen in more detail
+
+- **Summary strip:** the action with its evidence label, the numbers above, the change since day 7, and the **If rates are off** range.
+- **Main chart:** active share (using + paying) per day. The line is P50 and the band P10 to P90. The Y axis fits the visible data. **W** marks the word-of-mouth peak. Drag to zoom; the lower charts follow the same days.
+- **Lower left:** **Net flow** (daily gains against losses, with a 5-day average) or **States** (how profiles split across the seven states).
+- **Lower right:** **Impact** shows how many points of day-30 active share each driver accounts for, measured by turning it off on its own. The effects overlap, so they don't add up to P50. The **Hand-set** label on the header is a reminder that driver strengths are never measured. Each row has a sensitivity slider (0× to 2×) that re-runs locally. **Graph** shows Offer (and Change, when there is one) → driver → awareness, trial, activation, paid and retention. Edge width shows effect strength, blue helps and red hurts. Click a driver to adjust its sensitivity, and **Reset** puts every slider back to 1×. The graph button on the tool rail and **Show causal driver graph** in Ctrl K open it too. The **ⓘ** next to the pane title explains how to read either view; hover over it, or click or tap to keep it open.
+
+<table align="center"><tr><td align="center">
+<img src="views.png" alt="Cohort states and the causal driver graph" width="560" />
+<br /><sub>How customers split across states, and the driver graph</sub>
+</td></tr></table>
+
+### 5. Read the plan
+
+Every run gets a plain-language plan at the top of the Run Guide tab and the report. It covers what the result means, the two drivers that help most and the two that hurt most (each with a concrete fix), and one 14-day test built from your target users, workaround and price. The fixes and the way to offer the test depend on **Who pays**: a developer tool is told to make the first result take one command and to say what it can read, a small business to set it up for them on a call, an enterprise to run a pilot with one team. Consumer ideas are split in two. An in-person service (one with providers, a home or children trust risk, or offer text such as cleaning, tutoring or bookings) is told to deliver it by hand and offer a supervised first visit. Any other consumer idea is treated as an app: offer a clickable prototype, cut sign-up from the first use, and show reviews and a privacy note. The test size comes from your pass rule (see above), and the plan ends with its go and stop counts. If the go mark is still 1 or 2 at 400 people, or you typed small marks yourself, a yellow note says one person more or less would change the grade and how many people would make the go mark about 5 (up to 2,000).
+
+Under the plan, **What would change** shows how far the result is from each threshold that would change the action, and any single price or channel change that gives a different action on the same seeds. For HomeSwarm no single change does, which the block says plainly ([how it works](<../README.md#recommendation-rules>)).
+
+When the server has an OpenAI key, **Audit this run** under the plan makes one AI call and writes up the run in five parts:
+
+| Part | What it says |
+| --- | --- |
+| What the run says | The day-30 range and action, the drivers that help and hurt most, what the AI review changed, and what market evidence found |
+| What the simulation can't see | Up to 4 risks with no input in the model, such as laws, app store and ad rules, age limits and safety. Marked as unverified, to check before relying on them |
+| Check before you test | Up to 3 questions to answer before spending on the real test |
+| Next actions | Up to 3 changes to the idea that the rules can't think of. Each names the driver, segment or day it comes from. The server drops actions that cite nothing in the run or repeat a test the plan already shows |
+| Overall | What the result does and doesn't show, and what decides whether the idea is worth testing |
+
+Any number that isn't in the run is flagged in red. The audit is advice only: it never changes the simulated numbers, and it also appears in the report. A new run hides the old audit.
+
+<table align="center"><tr><td align="center">
+<img src="plan.png" alt="Plain-language plan" width="560" />
+<br /><sub>The plan: what helps, what hurts, and one 14-day test</sub>
+</td></tr></table>
+
+<table align="center"><tr><td align="center">
+<img src="what-would-change.png" alt="What would change WAIT BEFORE PIVOT for HomeSwarm" width="400" />
+<br /><sub>What would change the action, for HomeSwarm</sub>
+</td></tr></table>
+
+<table align="center"><tr><td align="center">
+<img src="audit.png" alt="AI audit of the HomeSwarm run" width="260" />
+<br /><sub>The AI audit of the HomeSwarm run</sub>
+</td></tr></table>
+
+### 6. Dig in
+
+- **Watchlist:** each customer group's day-30 range across seeds, with a "weakest" label only when ranges don't overlap. It also shows individual profiles with their 30-day history.
+- **Assumptions:** at the top, **Which assumptions matter most** ranks the 9 hand-set daily rates for this run. Each rate is moved on its own about ×1.5 lower and higher, and the row shows day-30 active at each end. **High** means it moves day-30 active by 5 points or more, or by 2 or more and changes the action. **Medium** means 2 points or more, or a change of action from a smaller move, which only says the result sits on a threshold. Each row says what the rate rests on and gives the cheapest real test for it, for example "give 10 people the first version and count how many use it again in their second week". Below that is every number the simulation uses, tagged **assumption**, **your input**, **AI** or **measured**.
+- **Run Guide:** a chat limited to this run. AI answers list the days, groups, drivers and profiles they rely on, and the server keeps only references that exist in the run. Any number in an answer that isn't in the run's data is flagged in red. Profile questions such as "P-014" are answered by exact lookup, with no AI call.
+- **Market evidence:** **Find market evidence** runs three searches (what people pay, what they complain about, recent demand). Each fact quotes its source, is marked as supporting or contradicting the idea, and may suggest an input change you can **Use**, **Ignore** or **Undo**. Nothing changes until you click Use.
+- **Ctrl K** (or Cmd K) opens a command list for every main action.
+
+<table align="center"><tr><td align="center">
+<img src="risk-register.png" alt="Risk register for HomeSwarm" width="380" />
+<br /><sub>Which assumptions matter most, for HomeSwarm: "Tries it" and "Hears about it" each move day-30 active by 5 points or more</sub>
+</td></tr></table>
+
+<table align="center"><tr><td align="center">
+<img src="market-evidence.png" alt="Market evidence panel" width="280" />
+<br /><sub>Market evidence, each fact with its quoted source</sub>
+</td></tr></table>
+
+### 7. Publish, test, log, report
+
+1. **Publish** saves the run, its prediction and the pass rule.
+2. Run the test from the plan. [First real test](<first-real-test.md>) is a printable checklist and tracking sheet for it.
+3. **Log outcome** records the people exposed, how many became active or paying, and the window. Mark it **Measured** (scored) or **Estimated** (kept, not scored). You can add an optional **price survey**: four prices per person (too cheap to trust, a bargain, expensive but worth considering, too expensive). With 5 or more answers it shows the acceptable range people stated. Each outcome is graded **GO**, **FIX** or **STOP** against the frozen rule, scaled to the group size, and scored with Brier and log loss. When the result is within luck of a mark (its 80% interval crosses it), the grade is labelled **too close to call**, with roughly how many people a test would need to settle it. Log as many tests per run as you like.
+   If you log a measured result before its window has passed since publishing (for example a 14-day result 3 days after you published), the dialog warns "Only 3 days since you published this prediction" and the button changes to **Save anyway**. A result saved anyway is still graded and scored, and is marked **logged on day N** in the results list, the report and the `loggedOnDay` column of the Outcomes CSV. Estimated results skip the check.
+   Under each result, **Your decision** records what you did next: **Continue**, **Change something** or **Stop**, with an optional one-line reason. The option the grade points to is marked. The decision never changes the score. It is kept so that, over time, you can see whether following the grade led to better results.
+4. From the **first measured test**, **Re-run with this correction** shifts the trial-to-use rate toward your results. The factor is (people converted + 4) ÷ (people the model expected + 4), summed over your tests, so one small test moves the model part of the way and more tests move it further (limited to 0.25× to 4×). Each test is compared with the prediction at its own price and inputs, so tests at an earlier price still count after you change it. It creates a new run, and the original prediction stays as it was. Publishing gives an idea an experiment ID that it keeps if you rename it.
+   <table align="center"><tr><td align="center">
+   <img src="log-outcome.png" alt="Log real outcome with a recorded decision" width="300" />
+   <br /><sub>Logging 9 of 120 for HomeSwarm, graded FIX, with the decision recorded</sub>
+   </td></tr></table>
+5. **Back up runs** (JSON) and **Outcomes CSV** protect your results. Runs live only in this browser. **Restore** merges a backup without deleting anything. After you publish or restore, the app asks the browser to keep its storage when disk space runs low. Browsers may say no, and clearing browser data still deletes everything, so keep the backup file.
+6. **Compare runs**, in the saved-runs menu or the command palette (Ctrl K), shows two saved runs side by side. It lists only the inputs that differ (price, channel, correction, mode and so on), then the action, the day-30 P50, P10 and P90, each customer group's day-30 share and the five driver contributions that moved most. It opens on the run in view and the run it came from, such as a corrected re-run and its original. The earlier run is always Run A, and changes under half a point show as no change.
+7. **Export PDF** opens the report. A line under the title gives the date and run ID and says whether the prediction was published before the test. The **Summary** comes first: what happened (the simulation's call, where the simulated customers ended up on day 30, the strongest pull each way, which customer group responded best and least, what would change the call, how often the action holds when the hand-set rates are off, and what moved since the last run of this idea), real results with their grades and your decisions, whether the model has been too optimistic or pessimistic for this idea, up to four next steps (the first one says how many of the test group the model expects to convert; before any real test, one of them is the cheapest check of the riskiest hand-set rate), and how far to trust it. Fixed rules write it from the run and your saved runs, so it is the same every time and works without AI. **Write it up with AI** (when the server has a key) makes one call that rewrites those same lines into a headline, two or three sentences and the top steps. It works with no real tests logged: it then leads with what the simulation found and ends by saying the customers are simulated and the numbers are a bar to beat, not a forecast. The AI gets only those lines plus your first-users and offer text, which it may use only to word the steps for your product. It never sees the run, and any number it writes that isn't in the lines is flagged. Then the plan, a warning when you ticked a regulated product, the AI audit if you asked for one, then more tests, the chart with a key for its markers, what each driver adds (the full list; it scrolls on screen), example customer paths, patterns in the run, evidence, real outcomes, the high and medium rows of the risk register, and the assumptions table. Each pattern that points at a day has a **See day N** link, which returns to the workbench with the chart zoomed around that day.
+
+### On phones and tablets
+
+| Screen width | Layout |
+| --- | --- |
+| 1280px and up | Tool rail, charts and side panel side by side. Drag the panel's left edge to resize it, and the line under the adoption chart to share height with the charts below (arrow keys work on both; double-click resets). The layout switch in the top bar, or Ctrl+Alt+1/2/3, shows charts and panel, charts only or panel only. Sizes are kept in this browser. |
+| 1024 to 1279px | Same, with the chart view controls above the chart. |
+| Under 1024px | Two tabs: **Results** and **Idea, data & guide**. Charts stack. |
+
+<table align="center"><tr><td align="center">
+<img src="layout-charts.png" alt="Charts-only layout" width="560" />
+<br /><sub>Charts-only layout</sub>
+</td></tr></table>
+
+<table align="center"><tr>
+<td align="center"><img src="mobile-results.png" alt="Results on a phone" width="200" /><br /><sub>Results</sub></td>
+<td align="center"><img src="mobile-panel.png" alt="Idea and data on a phone" width="200" /><br /><sub>Idea, data &amp; guide</sub></td>
+</tr></table>
+
+## Example run: HomeSwarm
+
+The main browser test ([flows.mjs](<../e2e/flows.mjs>)) plays this run end to end.
+
+| Field | Value |
+| --- | --- |
+| Idea name | HomeSwarm |
+| Target first users | Busy dual-income households in San Francisco apartments and houses who outsource cleaning and small chores |
+| Core offer | Book home-service robots like booking a ride: a self-driving van brings a swarm of robots from a nearby depot to clean, do laundry and handle small fixes, on a monthly subscription |
+| Current workaround | Hiring house cleaners and handymen through Handy, TaskRabbit, Thumbtack or word of mouth |
+| Launch region | San Francisco, California, USA |
+| Market inputs | Consumer, weekly, trust risk ticked (robots enter the home), they pay $300/month today |
+
+**Price check** (from $199):
+
+| $/month | Paying on day 30 | Revenue / 1,000 people / month |
+| --- | --- | --- |
+| 75 | 13.0% | $9,750 |
+| 150 | 13.0% | $19,500 |
+| 199 | 10.0% | $19,900 |
+| 225 | 9.0% | $20,250 |
+| **300** | **7.0%** | **$21,000** |
+| 450 | 4.0% | $18,000 |
+| 600 | 3.0% | $18,000 |
+| 1,200 | 1.0% | $12,000 |
+
+Revenue is almost flat from $150 to $300, so that range is worth testing for real. The run continues at $300.
+
+<table align="center"><tr><td align="center">
+<img src="price-check.png" alt="Price check" width="560" />
+<br /><sub>Check 7 prices for HomeSwarm</sub>
+</td></tr></table>
+
+| Step | Result |
+| --- | --- |
+| Baseline run | **WAIT BEFORE PIVOT**, P50 19.0% active by day 30, P10 to P90 18.4% to 22.2%, still climbing |
+| Biggest help / drag | Workaround Gap +11.6 pts / Onboarding Friction −6.4 pts, Switching Cost −5.8 pts |
+| AI-Assisted run (4 calls, live) | Varies by run. One live run gave WAIT BEFORE PIVOT, P50 15.0% against the 19.0% baseline (AI −4.0 pts) |
+| Plan | Test 40 households for 14 days at $300/month, starting by cutting the first use to one step. Go at 4 or more, stop below 2 |
+| AI audit (1 call, live) | First risk: "Check California and San Francisco requirements for operating self-driving vans and robots on public streets and sidewalks." First question: which household tasks the robots can do safely in real San Francisco homes. First action: a one-page task menu showing which chores the service can and cannot handle |
+| Logged outcome | 9 of 120 by day 14: 7.5% observed against 9.5% predicted. Graded **FIX**, Brier 0.070 |
+
+<table align="center"><tr><td align="center">
+<img src="report.png" alt="HomeSwarm decision report" width="560" />
+<br /><sub>The decision report for HomeSwarm</sub>
+</td></tr></table>
+
+## Second example: SmokeCircle
+
+A free social app for adult smokers and vapers in Metro Manila: profiles, a map of smoking-friendly spots and meetups, paid for by cigar and vape brand ads and an in-app shop. Market inputs: consumer, free with ₱10 of ad revenue per user, weekly, mild pain, easy to switch, reached through communities, health and personal data as trust risks, and **Tobacco or vapes** ticked under regulated products.
+
+| Step | Result |
+| --- | --- |
+| Baseline run | **WAIT BEFORE PIVOT**, P50 20.0%, P10 to P90 15.2% to 22.0% |
+| Biggest help / drag | Workaround Gap +9.0 pts / Onboarding Friction −6.4 pts |
+| AI-Assisted run | P50 19.0% (AI −1.0 pt). One group lowered trying because free Facebook groups and Google Maps already cover the need |
+| AI audit | First risk: Philippine tobacco and vape rules for the brand ads and shop. Second: app store rules on tobacco and vape sales. First question: can the shop and brand ads comply with both |
+| Report | A yellow box: "Regulated: Tobacco or vapes", saying the numbers don't include legal, app store or advertising limits |
+
+The simulation alone rates this a middling social app. The audit is what shows that the business model may not be allowed at all, which is why it exists.
