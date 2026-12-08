@@ -23,7 +23,7 @@ Existing businesses can use the same loop for a new product, price or customer g
 Part 1 shows how to use it, with two worked examples and the [latest test results](#test-results) for each run mode. Part 2 is the roadmap, and Part 3 is the technical reference. The research study (the four versions, the theories we tried, what the experiments showed and the decisions that followed) is in [docs/research-study.md](<docs/research-study.md>).
 
 <table align="center"><tr><td align="center">
-<img src="docs/workbench.png" alt="HomeSwarm example run" width="760" />
+<img src="docs/workbench.png" alt="HomeSwarm example run" width="720" />
 <br /><sub>The workbench after a run: the action and numbers on top, the 30-day chart, and the plan in the side panel</sub>
 </td></tr></table>
 
@@ -131,7 +131,7 @@ Step 1 also asks about any **regulated products** you sell, advertise or help pe
 A line under the price shows what the model compares, for example "15% of each S$80 order, paid by the provider works out to S$80/month per buyer, compared with S$80/month (the order spend without your fee)". Each price is judged against what they pay today if you give it, otherwise the order value for a commission, otherwise a typical price for the buyer type. Every rule behind these answers is hand-set and listed in the Assumptions tab.
 
 <table align="center"><tr><td align="center">
-<img src="docs/pricing-models.png" alt="Market inputs for a commission in SGD, with the fee check" width="300" />
+<img src="docs/pricing-models.png" alt="Market inputs for a commission in SGD, with the fee check" width="260" />
 <br /><sub>Market inputs for a commission priced in SGD</sub>
 </td></tr></table>
 
@@ -168,7 +168,7 @@ The action is advice about your next step, worked out from simulated customers. 
 | **TRIM** | Weak as described. Narrow it down before spending more. | Fewer than 10% are active on day 30 |
 
 <table align="center"><tr><td align="center">
-<img src="docs/action-help.png" alt="The five actions explained in the app" width="360" />
+<img src="docs/action-help.png" alt="The five actions explained in the app" width="300" />
 <br /><sub>Click ⓘ next to the action to see what each one means</sub>
 </td></tr></table>
 
@@ -201,7 +201,7 @@ Every number above comes from simulated customers following rules we set by hand
 - **Lower right:** **Impact** shows how many points of day-30 active share each driver accounts for, measured by turning it off on its own. The effects overlap, so they don't add up to P50. The **Hand-set** label on the header is a reminder that driver strengths are never measured. Each row has a sensitivity slider (0× to 2×) that re-runs locally. **Graph** shows Offer (and Change, when there is one) → driver → awareness, trial, activation, paid and retention. Edge width shows effect strength, blue helps and red hurts. Click a driver to adjust its sensitivity, and **Reset** puts every slider back to 1×. The graph button on the tool rail and **Show causal driver graph** in Ctrl K open it too. The **ⓘ** next to the pane title explains how to read either view; hover over it, or click or tap to keep it open.
 
 <table align="center"><tr><td align="center">
-<img src="docs/views.png" alt="Cohort states and the causal driver graph" width="640" />
+<img src="docs/views.png" alt="Cohort states and the causal driver graph" width="560" />
 <br /><sub>How customers split across states, and the driver graph</sub>
 </td></tr></table>
 
@@ -224,17 +224,17 @@ When the server has an OpenAI key, **Audit this run** under the plan makes one A
 Any number that isn't in the run is flagged in red. The audit is advice only: it never changes the simulated numbers, and it also appears in the report. A new run hides the old audit.
 
 <table align="center"><tr><td align="center">
-<img src="docs/plan.png" alt="Plain-language plan" width="640" />
+<img src="docs/plan.png" alt="Plain-language plan" width="560" />
 <br /><sub>The plan: what helps, what hurts, and one 14-day test</sub>
 </td></tr></table>
 
 <table align="center"><tr><td align="center">
-<img src="docs/what-would-change.png" alt="What would change WAIT BEFORE PIVOT for HomeSwarm" width="430" />
+<img src="docs/what-would-change.png" alt="What would change WAIT BEFORE PIVOT for HomeSwarm" width="400" />
 <br /><sub>What would change the action, for HomeSwarm</sub>
 </td></tr></table>
 
 <table align="center"><tr><td align="center">
-<img src="docs/audit.png" alt="AI audit of the HomeSwarm run" width="300" />
+<img src="docs/audit.png" alt="AI audit of the HomeSwarm run" width="260" />
 <br /><sub>The AI audit of the HomeSwarm run</sub>
 </td></tr></table>
 
@@ -247,7 +247,12 @@ Any number that isn't in the run is flagged in red. The audit is advice only: it
 - **Ctrl K** (or Cmd K) opens a command list for every main action.
 
 <table align="center"><tr><td align="center">
-<img src="docs/market-evidence.png" alt="Market evidence panel" width="300" />
+<img src="docs/risk-register.png" alt="Risk register for HomeSwarm" width="380" />
+<br /><sub>Which assumptions matter most, for HomeSwarm: "Tries it" and "Hears about it" each move day-30 active by 5 points or more</sub>
+</td></tr></table>
+
+<table align="center"><tr><td align="center">
+<img src="docs/market-evidence.png" alt="Market evidence panel" width="280" />
 <br /><sub>Market evidence, each fact with its quoted source</sub>
 </td></tr></table>
 
@@ -260,7 +265,7 @@ Any number that isn't in the run is flagged in red. The audit is advice only: it
    Under each result, **Your decision** records what you did next: **Continue**, **Change something** or **Stop**, with an optional one-line reason. The option the grade points to is marked. The decision never changes the score. It is kept so that, over time, you can see whether following the grade led to better results.
 4. From the **first measured test**, **Re-run with this correction** shifts the trial-to-use rate toward your results. The factor is (people converted + 4) ÷ (people the model expected + 4), summed over your tests, so one small test moves the model part of the way and more tests move it further (limited to 0.25× to 4×). Each test is compared with the prediction at its own price and inputs, so tests at an earlier price still count after you change it. It creates a new run, and the original prediction stays as it was. Publishing gives an idea an experiment ID that it keeps if you rename it.
    <table align="center"><tr><td align="center">
-   <img src="docs/log-outcome.png" alt="Log real outcome with a recorded decision" width="400" />
+   <img src="docs/log-outcome.png" alt="Log real outcome with a recorded decision" width="300" />
    <br /><sub>Logging 9 of 120 for HomeSwarm, graded FIX, with the decision recorded</sub>
    </td></tr></table>
 5. **Back up runs** (JSON) and **Outcomes CSV** protect your results. Runs live only in this browser. **Restore** merges a backup without deleting anything. After you publish or restore, the app asks the browser to keep its storage when disk space runs low. Browsers may say no, and clearing browser data still deletes everything, so keep the backup file.
@@ -276,13 +281,13 @@ Any number that isn't in the run is flagged in red. The audit is advice only: it
 | Under 1024px | Two tabs: **Results** and **Idea, data & guide**. Charts stack. |
 
 <table align="center"><tr><td align="center">
-<img src="docs/layout-charts.png" alt="Charts-only layout" width="640" />
+<img src="docs/layout-charts.png" alt="Charts-only layout" width="560" />
 <br /><sub>Charts-only layout</sub>
 </td></tr></table>
 
 <table align="center"><tr>
-<td align="center"><img src="docs/mobile-results.png" alt="Results on a phone" width="220" /><br /><sub>Results</sub></td>
-<td align="center"><img src="docs/mobile-panel.png" alt="Idea and data on a phone" width="220" /><br /><sub>Idea, data &amp; guide</sub></td>
+<td align="center"><img src="docs/mobile-results.png" alt="Results on a phone" width="200" /><br /><sub>Results</sub></td>
+<td align="center"><img src="docs/mobile-panel.png" alt="Idea and data on a phone" width="200" /><br /><sub>Idea, data &amp; guide</sub></td>
 </tr></table>
 
 ## Example run: HomeSwarm
@@ -314,7 +319,7 @@ The main browser test ([flows.mjs](<e2e/flows.mjs>)) plays this run end to end.
 Revenue is almost flat from $150 to $300, so that range is worth testing for real. The run continues at $300.
 
 <table align="center"><tr><td align="center">
-<img src="docs/price-check.png" alt="Price check" width="640" />
+<img src="docs/price-check.png" alt="Price check" width="560" />
 <br /><sub>Check 7 prices for HomeSwarm</sub>
 </td></tr></table>
 
@@ -328,7 +333,7 @@ Revenue is almost flat from $150 to $300, so that range is worth testing for rea
 | Logged outcome | 9 of 120 by day 14: 7.5% observed against 9.5% predicted. Graded **FIX**, Brier 0.070 |
 
 <table align="center"><tr><td align="center">
-<img src="docs/report.png" alt="HomeSwarm decision report" width="640" />
+<img src="docs/report.png" alt="HomeSwarm decision report" width="560" />
 <br /><sub>The decision report for HomeSwarm</sub>
 </td></tr></table>
 

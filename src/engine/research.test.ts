@@ -380,6 +380,8 @@ describe('assumption risk register', () => {
     expect(one(0.1, 0.125, 'TRIM', 'HOLD')).toBe('high')
     expect(one(0.04, 0.1)).toBe('high')
     expect(one(0.09, 0.11)).toBe('low')
+    // 0.24 − 0.19 is 0.0499… in floating point; an exact 5-point move is still high.
+    expect(riskRegister({ ...r, verdict: { action: 'TRIM' }, final: { p50: 0.19 }, rateSwing: [{ rate: 'aware', low: at(0.15, 'TRIM'), high: at(0.24, 'TRIM') }] })![0].risk).toBe('high')
   })
 })
 

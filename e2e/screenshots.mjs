@@ -92,6 +92,7 @@ const scrollPanelTo = (page, locator) => locator.locator('visible=true').first()
 const page = await open({ width: 1440, height: 1000 })
 await setup(page)
 await scrollPanelTo(page, page.getByText('Market inputs', { exact: true }))
+check('workbench', await page.locator('body').innerText(), [/Hand-set rules/, /If rates are off/])
 await shot(page, 'workbench')
 
 // Price check
@@ -132,6 +133,18 @@ await scrollPanelTo(page, changes)
 await shot(page, 'what-would-change', { clip: await changes.boundingBox().then((b) => ({ x: b.x - 8, y: Math.max(0, b.y - 8), width: b.width + 16, height: b.height + 16 })) })
 check('what-would-change', await changes.innerText(), [/^What would change WAIT BEFORE PIVOT/, /The median is 19\.0%/, /gives (PROTOTYPE|HOLD|TRIM|TEST FIRST)|No single change of price or channel/])
 
+// Risk register at the top of the Assumptions tab, captured as the register alone. Back to the Run Guide after.
+await page.getByRole('tab', { name: 'Assumptions' }).click()
+const register = page.getByTestId('risk-register').locator('visible=true').first()
+await register.waitFor()
+await scrollPanelTo(page, register)
+check('risk-register', await register.innerText(), [/^Which assumptions matter most/, /Cheapest test:/, /lower \d+\.\d% · higher \d+\.\d%/])
+// Cropped after the 4th row: the top rows are the point, and the full list made a very tall image.
+const fourth = await register.locator('li').nth(3).boundingBox()
+const regBox = await register.boundingBox()
+await shot(page, 'risk-register', { clip: { x: regBox.x - 8, y: Math.max(0, regBox.y - 8), width: regBox.width + 16, height: fourth.y + fourth.height + 8 - Math.max(0, regBox.y - 8) } })
+await page.getByRole('tab', { name: 'Run Guide' }).click()
+
 // AI audit, captured as the card alone.
 await page.getByRole('button', { name: 'Audit this run' }).click()
 const audit = page.getByRole('region', { name: 'AI audit' })
@@ -151,6 +164,7 @@ await page.keyboard.press('Escape')
 // Report
 await page.getByRole('button', { name: 'Export PDF' }).click()
 await page.getByText(/Decision report/).first().waitFor()
+check('report', await page.locator('article').first().innerText(), [/If the hand-set rates are/, /Which assumptions matter most/])
 const inReport = page.locator('article [aria-label="What would change the action"]')
 console.log(`report shot: "What would change" block at y ${Math.round((await inReport.boundingBox()).y)} of 1000`)
 await shot(page, 'report')

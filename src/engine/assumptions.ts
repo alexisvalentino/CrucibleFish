@@ -331,7 +331,8 @@ export function riskRegister(r: {
   const ai = Object.values(r.config.segmentAdjust ?? {}).some((t) => t && Object.values(t).some((v) => v))
   const c = r.config.correction
   const rows = r.rateSwing.map((s): RiskRow => {
-    const swing = Math.max(Math.abs(s.low.p50 - r.final.p50), Math.abs(s.high.p50 - r.final.p50))
+    // Rounded to 0.01 points, so an exact 5-point move (0.24 − 0.19 is 0.0499… in floating point) counts as 5.
+    const swing = Math.round(Math.max(Math.abs(s.low.p50 - r.final.p50), Math.abs(s.high.p50 - r.final.p50)) * 1e4) / 1e4
     const flipsTo = [s.low.action, s.high.action].find((a) => a !== r.verdict.action)
     // A flip from a tiny move only means the result sits on a threshold, so it needs a real swing too.
     const risk: Risk =
