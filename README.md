@@ -18,6 +18,8 @@ Earlier versions let an AI play the customers, and results landed at 42% to 49% 
 
 Existing businesses can use the same loop for a new product, price or customer group, starting from their own customer data. That mode pulls results toward the model's built-in rates, so use it to compare options, not to forecast ([details](#known-limitations)).
 
+**Ongoing tests with real builds.** We are running CrucibleFish on real products from a network of builders, publishing each prediction before the real test and logging what happened. Results will be added here and in [docs/test-results.md](<docs/test-results.md>) from time to time, as each test finishes.
+
 Part 1 shows how to use it, with two worked examples and the [latest test results](#test-results) for each run mode. Part 2 is the roadmap, and Part 3 is the technical reference. The research study (the four versions, the theories we tried, what the experiments showed and the decisions that followed) is in [docs/research-study.md](<docs/research-study.md>).
 
 <table align="center"><tr><td align="center">
@@ -423,7 +425,7 @@ These are known flaws in features that already exist. They are small and add no 
 
 ### Then: collect real evidence
 
-- [ ] **Log 5 to 10 real founder outcomes** and publish the calibration, Aaru-style. This will tell us more than any new feature.
+- [ ] **Log 5 to 10 real founder outcomes** and publish the calibration, Aaru-style. This will tell us more than any new feature. In progress: tests with real builds from a network of builders are under way, and results will be published as they finish.
 - [x] **Grow the backtest to 30 or more cases.** It now has 34, coded by the same frozen rules. Company outcomes mix the idea with execution, funding and timing, so treat the backtest as a sanity check. Real experiments are the evidence that can calibrate the model.
 - [ ] **Widen the backtest beyond free consumer apps.** 30 of the 34 cases are free consumer apps, which the five inputs can't tell apart (9 distinct predictions across 34 apps). Add SaaS, marketplaces, B2B, fintech and local services so the inputs vary.
 - [ ] **A staged test.** Split the single 40-person test into problem, solution, willingness to pay, activation, retention and economics, each with its own pass mark, so a failed test shows which step failed. Designed but not built: see [Staged test](<docs/staged-test.md>). Build it only once real founder logs show where tests fail.
