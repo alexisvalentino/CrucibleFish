@@ -51,6 +51,20 @@ export class LocalRunStore implements RunStore {
 
 export const runStore: RunStore = new LocalRunStore()
 
+/**
+ * Ask the browser not to clear this site's storage when disk space runs low. Called after the
+ * founder saves something worth keeping. Browsers may refuse or decide silently; a backup file is
+ * still the only copy that survives clearing browser data. Resolves to whether storage is persistent.
+ */
+export async function keepStorage(storage: Pick<StorageManager, 'persist' | 'persisted'> | undefined = globalThis.navigator?.storage): Promise<boolean> {
+  if (!storage?.persist) return false
+  try {
+    return (await storage.persisted?.()) || (await storage.persist())
+  } catch {
+    return false
+  }
+}
+
 export const newRunId = () =>
   `run_${new Date().toISOString().slice(0, 10).replace(/-/g, '')}_${Math.random().toString(36).slice(2, 8)}`
 

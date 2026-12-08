@@ -443,6 +443,29 @@ await step('Renaming a published idea keeps its experiment ID', async () => {
   return `${renamed.brief.ideaName} kept ${renamed.brief.experimentId}`
 })
 
+await step('Compare runs shows the two published runs side by side', async () => {
+  await page.getByRole('button', { name: /^Saved runs for / }).click()
+  await page.getByRole('button', { name: 'Compare runs' }).click()
+  const dlg = page.getByRole('dialog')
+  await dlg.getByText('What changed in the inputs').waitFor({ timeout: 5000 })
+  const text = await dlg.innerText()
+  // The second run renamed the idea, so the name is the input that differs, and both are one experiment.
+  assert(/Idea\s+HomeSwarm\s+HomeSwarm Pro/.test(text), `renamed idea not listed as a change: ${text.slice(0, 400)}`)
+  assert(!/different ideas/.test(text), 'same experiment shown as different ideas')
+  for (const h of ['Day-30 active (P50)', 'Day-30 active share by customer group', 'Core Urban', 'Late Majority']) assert(text.includes(h), `missing "${h}"`)
+  assert(/Real results logged: 1 on Run A, 0 on Run B/.test(text), 'outcome counts wrong')
+  const a0 = await dlg.getByLabel('Run A').inputValue()
+  await dlg.getByRole('button', { name: 'Swap runs' }).click()
+  assert((await dlg.getByLabel('Run B').inputValue()) === a0, 'swap did not swap')
+  // Shown in time order anyway, with a note.
+  await dlg.getByText('Shown in time order: the earlier run is Run A.').waitFor()
+  await page.screenshot({ path: `${OUT}/compare.png` })
+  await page.keyboard.press('Escape')
+  await dlg.waitFor({ state: 'detached' })
+  const persisted = await page.evaluate(() => navigator.storage.persisted())
+  return `persistent storage ${persisted ? 'granted' : 'not granted (headless browsers usually refuse)'}`
+})
+
 await step('Saved run reloads from the idea menu after a page refresh', async () => {
   await page.reload()
   await page.getByText(/^ACTION: /).first().waitFor({ timeout: 30_000 })

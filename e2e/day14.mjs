@@ -300,6 +300,7 @@ await step('Change the price to ₱199, run and publish under the same experimen
   facts.pred2 = latest.result.series[14].reached.p50
   facts.corr2 = latest.result.config.correction
   facts.rule2 = latest.passRule
+  facts.run1 = rs.find((r) => r.brief.market?.pricing?.amount === PRICE_1)?.id
   return `${rs.length} saved runs; ₱${PRICE_2} run predicts ${(facts.pred2 * 100).toFixed(1)}% at day 14, ${facts.corr2 ? `carries correction × ${facts.corr2.factor}` : 'uncorrected'}, pass rule go ${latest.passRule.goAt} / stop ${latest.passRule.stopBelow}`
 })
 
@@ -331,6 +332,40 @@ await step('Both tests count: the ₱149 test is kept after the price change', a
   facts.factor2 = want
   await closeDialog()
   return `× ${want.toFixed(2)} pooled over both tests${facts.corr2 ? ` (test 2 un-corrected by ÷ ${undo})` : ''}`
+})
+
+await step('Compare runs: the corrected ₱199 run against the ₱149 original, numbers match the saved runs', async () => {
+  const rs = await runs()
+  const a = rs.find((r) => r.id === facts.run1)
+  const b = rs.find((r) => r.id === facts.run2)
+  assert(a && b, 'runs missing')
+  // Opened from the command palette this time.
+  await page.keyboard.press('Control+k')
+  await page.getByRole('combobox', { name: 'Command' }).fill('compare')
+  await page.keyboard.press('Enter')
+  const dlg = page.getByRole('dialog')
+  await dlg.getByText('What changed in the inputs').waitFor({ timeout: 5000 })
+  // It opens on the run in view and the run it came from.
+  assert((await dlg.getByLabel('Run A').inputValue()) === (b.parentId ?? a.id), `Run A is ${await dlg.getByLabel('Run A').inputValue()}`)
+  assert((await dlg.getByLabel('Run B').inputValue()) === b.id, 'Run B is not the run in view')
+  const text = await dlg.innerText()
+  assert(/Price\s+free tier, paid plan ₱149\/month\s+free tier, paid plan ₱199\/month/.test(text), `price change not listed: ${text.match(/Price[^\n]*\n?[^\n]*/)?.[0]}`)
+  if (b.result.config.correction) assert(/Correction\s+none\s+× [\d.]+ from 1 test/.test(text), 'correction not listed as a change')
+  assert(!/Idea\s+PawsMatch/.test(text), 'unchanged name listed as a change')
+  const p = (v) => `${(v * 100).toFixed(1)}%`
+  const row = new RegExp(`Day-30 active \\(P50\\)\\s+${p(a.result.final.p50).replace('.', '\\.')}\\s+${p(b.result.final.p50).replace('.', '\\.')}`)
+  assert(row.test(text), `P50 row does not match saved runs (${p(a.result.final.p50)} → ${p(b.result.final.p50)})`)
+  for (const g of a.result.cohorts) assert(text.includes(g.segment), `group ${g.segment} missing`)
+  const changed = a.result.verdict.action !== b.result.verdict.action
+  assert(changed ? text.includes(`→ ${b.result.verdict.action}`) : text.includes(`${a.result.verdict.action} in both`), 'action line wrong')
+  assert(new RegExp(`Real results logged: ${a.outcomes.length} on Run A, ${b.outcomes.length} on Run B`).test(text), 'outcome counts wrong')
+  await page.screenshot({ path: `${OUT}/compare.png` })
+  // Picking the same run twice asks for two different runs.
+  await dlg.getByLabel('Run B').selectOption(a.id)
+  await dlg.getByText('Pick two different runs.').waitFor({ timeout: 3000 })
+  await page.keyboard.press('Escape')
+  await dlg.waitFor({ state: 'detached', timeout: 3000 })
+  return `P50 ${p(a.result.final.p50)} → ${p(b.result.final.p50)}, action ${changed ? `${a.result.verdict.action} → ${b.result.verdict.action}` : 'unchanged'}`
 })
 
 await step('An estimate is kept but not scored, and can be removed', async () => {

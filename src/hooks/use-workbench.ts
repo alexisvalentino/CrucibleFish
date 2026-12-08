@@ -12,7 +12,7 @@ import { fitCorrection } from '@/engine/correction'
 import { isLocalQuestion, runContext } from '@/engine/run-context'
 import { askRunGuide } from '@/engine/run-guide'
 import { api, type ApiStatus, type Audit, type GuideAnswer } from '@/lib/api'
-import { backupOf, lastBackupAt, markBackedUp, mergeRuns, newExperimentId, newRunId, parseBackup, runStore, unbackedResults } from '@/lib/run-store'
+import { backupOf, keepStorage, lastBackupAt, markBackedUp, mergeRuns, newExperimentId, newRunId, parseBackup, runStore, unbackedResults } from '@/lib/run-store'
 
 export const SAMPLE_BRIEF: Brief = {
   ideaName: 'FixFinder',
@@ -244,6 +244,7 @@ export function useWorkbench() {
       evidence: cur.evidence,
     }
     await runStore.save(rec)
+    void keepStorage()
     const savedRuns = await runStore.list()
     // Later runs of this idea, renamed or not, stay in the same experiment.
     setS((p) => ({ ...p, savedRuns, activeRunId: rec.id, brief: { ...p.brief, experimentId: brief.experimentId } }))
@@ -491,6 +492,7 @@ export function useWorkbench() {
     const incoming = parseBackup(text)
     const { runs, added, updated } = mergeRuns(stateRef.current.savedRuns, incoming)
     await runStore.replaceAll(runs)
+    void keepStorage()
     await refreshRuns()
     return { added, updated }
   }, [])

@@ -1,6 +1,6 @@
 import { Suspense, useEffect, useRef, useState } from 'react'
 import { lazy } from 'react'
-import { ChartLine, Check, ChevronDown, Columns2, Crosshair, Download, FileDown, Loader2, Maximize, Network, PanelRight, Play, Plus } from 'lucide-react'
+import { ArrowLeftRight, ChartLine, Check, ChevronDown, Columns2, Crosshair, Download, FileDown, Loader2, Maximize, Network, PanelRight, Play, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { AdoptionChart } from '@/components/charts/adoption-chart'
@@ -10,6 +10,7 @@ import { DriverDag } from '@/components/charts/driver-dag'
 import { DriverImpact } from '@/components/driver-impact'
 const ReportView = lazy(() => import('@/components/report-view').then((m) => ({ default: m.ReportView })))
 const OutcomeDialog = lazy(() => import('@/components/outcome-dialog').then((m) => ({ default: m.OutcomeDialog })))
+const CompareDialog = lazy(() => import('@/components/compare-dialog').then((m) => ({ default: m.CompareDialog })))
 const CommandPalette = lazy(() => import('@/components/command-palette').then((m) => ({ default: m.CommandPalette })))
 import { SidePanel } from '@/components/side-panel'
 import { ActionHelp } from '@/components/action-help'
@@ -35,6 +36,7 @@ export default function App() {
   const [window, setWindow] = useState(30)
   const [outcomeOpen, setOutcomeOpen] = useState(false)
   const [ideasOpen, setIdeasOpen] = useState(false)
+  const [compareOpen, setCompareOpen] = useState(false)
   const [leftPane, setLeftPane] = useState<'flow' | 'states'>('flow')
   const [rightPane, setRightPane] = useState<'bars' | 'dag'>('bars')
   const [paletteOpen, setPaletteOpen] = useState(false)
@@ -208,6 +210,10 @@ export default function App() {
                 }}
                 onNew={() => {
                   if (startNewIdea()) setIdeasOpen(false)
+                }}
+                onCompare={() => {
+                  setIdeasOpen(false)
+                  setCompareOpen(true)
                 }}
                 onClose={() => setIdeasOpen(false)}
               />
@@ -480,6 +486,7 @@ export default function App() {
 
       <Suspense fallback={null}>
         {outcomeOpen && <OutcomeDialog open={outcomeOpen} onOpenChange={setOutcomeOpen} wb={wb} />}
+        {compareOpen && <CompareDialog open={compareOpen} onOpenChange={setCompareOpen} runs={s.savedRuns} activeId={s.activeRunId} />}
         {paletteOpen && (
           <CommandPalette
             open={paletteOpen}
@@ -492,7 +499,8 @@ export default function App() {
               { id: 'graph', label: 'Show causal driver graph', hint: 'Offer → drivers → awareness, trial, activation, paid, retention', disabled: r ? undefined : 'Run first', run: () => (setRightPane('dag'), showResults()) },
       { id: 'assumptions', label: 'Show assumptions', hint: 'Every number and where it comes from', run: () => (setTab('assumptions'), showPanel()) },
               { id: 'publish', label: s.activeRunId ? 'Log outcome' : 'Publish / Log outcome', disabled: r ? undefined : 'Run first', run: () => void openOutcome() },
-              { id: 'report', label: 'Open report / Export PDF', disabled: r ? undefined : 'Run first', run: () => setView('report') },
+              { id: 'compare', label: 'Compare runs', hint: 'Two saved runs side by side', disabled: s.savedRuns.length >= 2 ? undefined : 'Publish two runs first', run: () => setCompareOpen(true) },
+        { id: 'report', label: 'Open report / Export PDF', disabled: r ? undefined : 'Run first', run: () => setView('report') },
               { id: 'guide', label: 'Ask Run Guide', run: () => (setTab('guide'), showPanel()) },
               { id: 'watch', label: 'Open watchlist', run: () => (setTab('watch'), showPanel()) },
               ...[7, 14, 30].map((w) => ({ id: `w${w}`, label: `Show ${w} days`, run: () => (setWindow(w), setZoom(undefined)) })),
@@ -755,12 +763,14 @@ function IdeaMenu({
   activeId,
   onPick,
   onNew,
+  onCompare,
   onClose,
 }: {
   runs: ReturnType<typeof useWorkbench>['s']['savedRuns']
   activeId?: string
   onPick: (r: ReturnType<typeof useWorkbench>['s']['savedRuns'][number]) => void
   onNew: () => void
+  onCompare: () => void
   onClose: () => void
 }) {
   return (
@@ -787,6 +797,11 @@ function IdeaMenu({
             </li>
           ))}
         </ul>
+        {runs.length >= 2 && (
+          <button type="button" onClick={onCompare} className="flex w-full items-center gap-1.5 border-t border-tv-border px-3 py-2 text-[12px] text-tv-blue hover:bg-tv-panel">
+            <ArrowLeftRight className="size-3.5" /> Compare runs
+          </button>
+        )}
         <button type="button" onClick={onNew} className="flex w-full items-center gap-1.5 border-t border-tv-border px-3 py-2 text-[12px] text-tv-blue hover:bg-tv-panel">
           <Plus className="size-3.5" /> New idea
         </button>

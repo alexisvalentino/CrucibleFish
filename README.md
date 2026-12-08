@@ -250,8 +250,9 @@ Any number that isn't in the run is flagged in red. The audit is advice only: it
    <img src="docs/log-outcome.png" alt="Log real outcome with a recorded decision" width="400" />
    <br /><sub>Logging 9 of 120 for HomeSwarm, graded FIX, with the decision recorded</sub>
    </td></tr></table>
-5. **Back up runs** (JSON) and **Outcomes CSV** protect your results. Runs live only in this browser. **Restore** merges a backup without deleting anything.
-6. **Export PDF** opens the report: the plan first, a warning when you ticked a regulated product, the AI audit if you asked for one, then more tests, the chart, drivers, example customer paths, patterns in the run, evidence, real outcomes and the assumptions table. Each pattern that points at a day has a **See day N** link, which returns to the workbench with the chart zoomed around that day.
+5. **Back up runs** (JSON) and **Outcomes CSV** protect your results. Runs live only in this browser. **Restore** merges a backup without deleting anything. After you publish or restore, the app asks the browser to keep its storage when disk space runs low. Browsers may say no, and clearing browser data still deletes everything, so keep the backup file.
+6. **Compare runs**, in the saved-runs menu or the command palette (Ctrl K), shows two saved runs side by side. It lists only the inputs that differ (price, channel, correction, mode and so on), then the action, the day-30 P50, P10 and P90, each customer group's day-30 share and the five driver contributions that moved most. It opens on the run in view and the run it came from, such as a corrected re-run and its original. The earlier run is always Run A, and changes under half a point show as no change.
+7. **Export PDF** opens the report: the plan first, a warning when you ticked a regulated product, the AI audit if you asked for one, then more tests, the chart, drivers, example customer paths, patterns in the run, evidence, real outcomes and the assumptions table. Each pattern that points at a day has a **See day N** link, which returns to the workbench with the chart zoomed around that day.
 
 ### On phones and tablets
 
@@ -404,6 +405,7 @@ One rule shapes the order: **real observations come before model complexity.** W
 - [x] **Stable experiment identity.** Publishing gives an idea an experiment ID that survives renames. Corrections only use tests of the same experiment at the same modelled inputs ([calibration.ts](<src/engine/calibration.ts>)).
 - [x] **What would change the action.** The distance to each threshold, and single price or channel changes that give a different action on the same seeds ([levers.ts](<src/engine/levers.ts>)).
 - [x] **Decision log.** After each graded result the founder records Continue, Change something or Stop, with a reason. It is saved in backups and the CSV.
+- [x] **Compare two runs.** Inputs that differ, the action, headline numbers, customer groups and the drivers that moved most, side by side ([compare.ts](<src/engine/compare.ts>)).
 
 ### Next: fix what the current loop gets wrong
 
@@ -420,6 +422,7 @@ These are known flaws in features that already exist. They are small and add no 
 - [x] **Grow the backtest to 30 or more cases.** It now has 34, coded by the same frozen rules. Company outcomes mix the idea with execution, funding and timing, so treat the backtest as a sanity check. Real experiments are the evidence that can calibrate the model.
 - [ ] **Widen the backtest beyond free consumer apps.** 30 of the 34 cases are free consumer apps, which the five inputs can't tell apart (9 distinct predictions across 34 apps). Add SaaS, marketplaces, B2B, fintech and local services so the inputs vary.
 - [ ] **A staged test.** Split the single 40-person test into problem, solution, willingness to pay, activation, retention and economics, each with its own pass mark, so a failed test shows which step failed. Designed but not built: see [Staged test](<docs/staged-test.md>). Build it only once real founder logs show where tests fail.
+- [ ] **Tag real testers by customer group.** Record which group (Core Urban, Power User, Budget, Late Majority) the people in a real test belong to, so the correction can adjust each group instead of one overall rate. Useful once several real tests are logged.
 - [ ] **Score decisions, not just predictions.** Once 10 or more decisions are logged, compare the next test's result after decisions that followed the grade with those that didn't. This is the test of whether the tool helps founders decide better, which a good Brier score alone can't show.
 
 ### Later: only once real data supports it
@@ -430,6 +433,7 @@ Each of these adds parameters or infrastructure that only pays off once there is
 - [ ] **More market dimensions:** acquisition cost, competition, funding, conversion friction, retention, operational capacity and unit economics. The backtest showed the five current inputs can't tell most apps apart, so new inputs should be ones that differ between real launches.
 - [ ] **Shared storage and accounts.** A database-backed `RunStore` ([run-store.ts](<src/lib/run-store.ts>)) with per-user access, replacing browser-only storage.
 - [ ] **Shared experiment history.** With consent, pool predictions, decisions and outcomes across founders, so the model is checked against many experiments instead of one founder's. This is where the long-term value is, and it needs shared storage first.
+- [ ] **Other AI providers.** A setting for the OpenAI-compatible address, so Ollama, LM Studio or OpenRouter can stand in for OpenAI. Build it when someone needs it.
 - [ ] **Distributed rate limiting**, needed once a public deployment pays for AI calls. Counts are currently kept per server instance.
 - [ ] **Experiment tooling:** landing page and waitlist tests, interview tracking, pricing tests.
 - [ ] **AI research help:** competitor research, experiment design and result interpretation, with AI hypotheses clearly separated from observed evidence.
@@ -644,6 +648,7 @@ src/
     drivers.ts market.ts The 15 drivers; market inputs and their offsets
     assumptions.ts       Every number with its source
     advice.ts            Plain-language plan and the pass rule
+    compare.ts           Two saved runs side by side: changed inputs, numbers, groups and drivers
     calibration.ts       Brier, log loss, grades, ledger, experiment grouping, correction factor, decisions, CSV
     correction.ts        Fits the trial-to-use shift for a correction
     levers.ts            What would change the action: threshold distances and single-input changes
@@ -654,7 +659,7 @@ src/
   components/            Workbench panels, dialogs, report, command palette
     charts/              Adoption chart, net flow, states, causal driver graph (driver-dag.tsx)
   hooks/use-workbench.ts App state, worker, saving, API calls
-  lib/run-store.ts       Saved runs, backup and restore (localStorage, Supabase-ready)
+  lib/run-store.ts       Saved runs, backup and restore, persistent storage request (localStorage, Supabase-ready)
 backtest/                34-case backtest: cases, outcome key, frozen predictions, score
 e2e/                     Browser flows, evidence flows, AI calibration, screen sizes, CSP check
 ```
