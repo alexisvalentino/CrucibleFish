@@ -1,6 +1,6 @@
 import { Suspense, useEffect, useRef, useState } from 'react'
 import { lazy } from 'react'
-import { ChartLine, Check, ChevronDown, Columns2, Crosshair, FileDown, Loader2, Maximize, Network, PanelRight, Play, Plus } from 'lucide-react'
+import { ChartLine, Check, ChevronDown, Columns2, Crosshair, Download, FileDown, Loader2, Maximize, Network, PanelRight, Play, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { AdoptionChart } from '@/components/charts/adoption-chart'
@@ -25,7 +25,7 @@ import { useWorkbench } from '@/hooks/use-workbench'
 import { signalOf } from '@/engine/simulate'
 import { outcomesOf } from '@/engine/calibration'
 import { correctionLabel } from '@/engine/correction'
-import { cn, pct, signedPts } from '@/lib/utils'
+import { backupFileName, cn, download, pct, signedPts } from '@/lib/utils'
 
 export default function App() {
   const wb = useWorkbench()
@@ -242,6 +242,18 @@ export default function App() {
             >
               <FileDown /> <span className="hidden md:inline">Export PDF</span>
             </Button>
+            {wb.unbacked > 0 && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-8 border-[#E0B060] bg-[#FFF6E5] text-[12px] text-[#8A5300] shadow-none hover:bg-[#FFEFD0]"
+                onClick={() => download(backupFileName(), wb.exportBackup(), 'application/json')}
+                aria-label={`Back up ${wb.unbacked} result${wb.unbacked === 1 ? '' : 's'} not yet backed up`}
+                title="Your logged results live only in this browser. Download a backup file so clearing browser data can't delete them."
+              >
+                <Download /> <span className="hidden md:inline">Back up {wb.unbacked} result{wb.unbacked === 1 ? '' : 's'}</span>
+              </Button>
+            )}
             <Button
               size="sm"
               className="h-8 bg-tv-blue text-[12px] hover:bg-tv-blue-hover"

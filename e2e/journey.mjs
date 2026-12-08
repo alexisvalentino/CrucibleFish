@@ -281,6 +281,8 @@ await step('Publish, then log an outcome with a price survey in SGD', async () =
   await dlg.getByLabel('Price survey answers').fill(['40 60 90 120', '50 70 100 140', '30 55 85 110', '45 65 95 130', '40 60 90 125'].join('\n'))
   await dlg.getByText(/Acceptable range S\$\d/).waitFor({ timeout: 3000 })
   await dlg.getByRole('button', { name: 'Save and score' }).click()
+  // Logged straight after publishing, so the app asks to confirm the day-14 window first.
+  await dlg.getByRole('button', { name: 'Save anyway' }).click()
   const note = await dlg.getByText(/^Saved\. 5 of 40 grades (GO|FIX|STOP)/).innerText()
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('cruciblefish.runs.v1') ?? '[]'))
   assert(saved[0].outcomes[0].priceSurvey.currency === 'SGD', 'survey currency not saved')

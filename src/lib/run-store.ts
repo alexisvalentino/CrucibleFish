@@ -61,6 +61,35 @@ export const newExperimentId = () => `exp_${Math.random().toString(36).slice(2, 
 
 export const BACKUP_FORMAT = 'cruciblefish.backup.v1'
 
+const BACKUP_AT_KEY = 'cruciblefish.lastBackupAt.v1'
+
+/** When the founder last downloaded a backup in this browser, or undefined if never. */
+export function lastBackupAt(): string | undefined {
+  try {
+    return localStorage.getItem(BACKUP_AT_KEY) ?? undefined
+  } catch {
+    return undefined
+  }
+}
+export function markBackedUp(at = new Date().toISOString()) {
+  try {
+    localStorage.setItem(BACKUP_AT_KEY, at)
+  } catch {
+    // Storage full or blocked: the warning just stays up.
+  }
+}
+
+/**
+ * Logged results that exist only in this browser: every result logged or decided after the last
+ * backup. These are the only real evidence in the app, and clearing browser data would lose them.
+ */
+export function unbackedResults(runs: SavedRun[], backedUpAt: string | undefined): number {
+  return runs.reduce((n, r) => {
+    const os = r.outcomes ?? (r.outcome ? [r.outcome] : [])
+    return n + os.filter((o) => !backedUpAt || o.loggedAt > backedUpAt || (o.decision?.decidedAt ?? '') > backedUpAt).length
+  }, 0)
+}
+
 /** Everything needed to move saved runs and their logged outcomes to another browser. */
 export const backupOf = (runs: SavedRun[]) => JSON.stringify({ format: BACKUP_FORMAT, exportedAt: new Date().toISOString(), runs }, null, 2)
 
@@ -76,6 +105,7 @@ const Outcome = z.object({
   exposed: z.number().int().min(1).max(10_000_000),
   converted: z.number().int().min(0),
   windowDays: z.number().int().min(1).max(90),
+  daysSincePublish: z.number().int().min(0).max(100_000).optional(),
   predicted: share,
   brier: finite,
   logLoss: finite,

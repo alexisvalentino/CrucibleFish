@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { assumptionsFor } from './assumptions'
-import { passRuleFor, plan } from './advice'
-import { MIN_TESTS_FOR_CORRECTION, correctionFactor, csvCell, decisionStats, experimentIdFor, experimentTests, gradeOutcome, ledgerCsv, ledgerOf, outcomesOf } from './calibration'
+import { breakEvenRule, modelPassRule, passRuleFor, plan } from './advice'
+import { MIN_TESTS_FOR_CORRECTION, PRIOR_EXPECTED, correctionFactor, csvCell, daysBetween, decisionStats, experimentIdFor, experimentTests, gradeCertainty, gradeOutcome, ledgerCsv, ledgerOf, outcomesOf, wilson } from './calibration'
 import { correctionLabel, fitCorrection, predictedAt } from './correction'
 import { defaultSensitivity } from './drivers'
 import { actionChanges, thresholdNotes } from './levers'
@@ -9,7 +9,7 @@ import { BASE_SEED, DEFAULT_MARKET, withPricing } from './market'
 import { runEnsemble, seedRange, signalOf, VERDICT_RULES } from './simulate'
 import { customerStories, findings } from './stories'
 import type { OutcomeRecord, RunConfig, SavedRun } from './types'
-import { BackupError, backupOf, mergeRuns, parseBackup } from '@/lib/run-store'
+import { BackupError, backupOf, mergeRuns, parseBackup, unbackedResults } from '@/lib/run-store'
 
 const cfg = (over: Partial<RunConfig> = {}): RunConfig => ({
   mode: 'rule',
@@ -78,7 +78,50 @@ describe('pass rule', () => {
     expect(gradeOutcome(own, 5, 40)).toBe('FIX')
     expect(gradeOutcome(own, 3, 40)).toBe('STOP')
     expect(gradeOutcome(own, 5, 20)).toBe('GO') // scaled to the group size
+    // One person either side of a mark at 40 is luck, not a difference.
+    const rule8 = { people: 40, days: 14, goAt: 8, stopBelow: 4, source: 'founder' as const }
+    expect(gradeOutcome(rule8, 7, 40)).toBe('FIX')
+    expect(gradeCertainty(rule8, 7, 40)).toMatchObject({ close: true, mark: 'go' })
+    expect(gradeCertainty(rule8, 8, 40).close).toBe(true)
+    expect(gradeCertainty(rule8, 20, 40).close).toBe(false)
+    expect(gradeCertainty(rule8, 0, 40).close).toBe(false)
+    // 15% is too close to the 20% mark at 40 people (6 of 40) but clear of it at 400.
+    expect(gradeCertainty(rule8, 6, 40).close).toBe(true)
+    expect(gradeCertainty(rule8, 60, 400).close).toBe(false)
+    expect(gradeCertainty(rule8, 7, 40).peopleNeeded).toBeGreaterThan(40)
+    const [lo, hi] = wilson(7, 40)
+    expect(lo).toBeLessThan(0.175)
+    expect(hi).toBeGreaterThan(0.2)
     // An invalid rule falls back to the model's marks.
+    expect(passRuleFor({ ...brief, passRule: { goAt: 3, stopBelow: 9 } }, r).source).toBe('model')
+  })
+
+  it('sets break-even marks from cost per person and price, before the model', () => {
+    const m = withPricing(DEFAULT_MARKET, { model: 'subscription', amount: 20, period: 'month' })
+    // S$20 a month for 6 months is 120 per customer; reaching one person costs 6, so 5% must pay: 2 of 40.
+    expect(breakEvenRule(m, 6)).toMatchObject({ lifetimeRevenue: 120, rate: 0.05, rule: { goAt: 2, stopBelow: 1 } })
+    // A dearer channel needs more payers: 30 per person is 25%, 10 of 40, stop below 5.
+    expect(breakEvenRule(m, 30)!.rule).toEqual({ goAt: 10, stopBelow: 5 })
+    expect(breakEvenRule(m, 30, 12)!.rule).toEqual({ goAt: 5, stopBelow: 3 })
+    // One-time revenue is not multiplied by months.
+    expect(breakEvenRule(withPricing(DEFAULT_MARKET, { model: 'one_time', amount: 100 }), 10)!.lifetimeRevenue).toBe(100)
+    // Commission counts the take, not the order value: 15% of 2 × 50 a month, over 6 months, is 90.
+    expect(breakEvenRule(withPricing(DEFAULT_MARKET, { model: 'commission', amount: 0, orderValue: 50, perMonth: 2, takeRate: 15, feePaidBy: 'provider' }), 9)!.lifetimeRevenue).toBeCloseTo(90, 9)
+    // Costs more than a customer brings: no marks, the UI says so.
+    expect(breakEvenRule(m, 500)!.rule).toBeUndefined()
+    expect(breakEvenRule(withPricing(DEFAULT_MARKET, { model: 'free', amount: 0 }), 5)).toBeUndefined()
+    // Free with ad revenue uses revenue per active user.
+    expect(breakEvenRule(withPricing(DEFAULT_MARKET, { model: 'free', amount: 0, revenuePerUser: 1 }), 0.5)!.rule).toEqual({ goAt: 4, stopBelow: 2 })
+    expect(breakEvenRule(m, 0)).toBeUndefined()
+
+    const b = { ...brief, market: m, economics: { costPerPerson: 30 } }
+    expect(passRuleFor(b, r)).toMatchObject({ goAt: 10, stopBelow: 5, source: 'breakeven' })
+    expect(plan(b, r).test.go).toMatch(/cover what reaching them costs/)
+    expect(plan(b, r).test.model).toEqual(modelPassRule(r)) // the model's guess is still shown beside it
+    // The founder's own marks still win.
+    expect(passRuleFor({ ...b, passRule: { goAt: 6, stopBelow: 2 } }, r).source).toBe('founder')
+    // No usable break-even falls back to the model.
+    expect(passRuleFor({ ...b, economics: { costPerPerson: 500 } }, r).source).toBe('model')
     expect(passRuleFor({ ...brief, passRule: { goAt: 3, stopBelow: 9 } }, r).source).toBe('model')
   })
 })
@@ -93,18 +136,29 @@ describe('outcomes and ledger', () => {
     expect(s.abstentionRate).toBeCloseTo(1 / 3)
   })
 
-  it('needs five measured tests of the same idea before correcting, and clamps the factor', () => {
-    const four = [saved('run_1', [1, 2, 3, 4].map((i) => outcome(i, 40, 0.5)))]
-    expect(correctionFactor(four, { ideaName: 'Idea' })).toBeUndefined()
-    const five = [saved('run_1', [1, 2, 3, 4, 5].map((i) => outcome(i, 40, 0.5))), saved('run_2', [outcome(40, 40, 0.01)], 'Other')]
-    const f = correctionFactor(five, { ideaName: 'idea ' })!
-    expect(f.tests).toBe(MIN_TESTS_FOR_CORRECTION)
-    expect(f.factor).toBe(0.25) // median 0.15 clamped up; the other idea's test is ignored
-    // The upper limit matches the lower one on a log scale: up to 4×, not 1.5×.
-    const high = [saved('run_1', [1, 2, 3, 4, 5].map(() => outcome(12, 40, 0.1)))]
-    expect(correctionFactor(high, { ideaName: 'Idea' })!.factor).toBeCloseTo(3, 9)
-    const higher = [saved('run_1', [1, 2, 3, 4, 5].map(() => outcome(30, 40, 0.1)))]
-    expect(correctionFactor(higher, { ideaName: 'Idea' })!.factor).toBe(4)
+  it('corrects from the first measured test, shrunk toward the model, and clamps the factor', () => {
+    expect(correctionFactor([saved('run_1', [])], { ideaName: 'Idea' })).toBeUndefined()
+    expect(correctionFactor([saved('run_1', [outcome(2, 40, 0.2, { quality: 'estimated' })])], { ideaName: 'Idea' })).toBeUndefined()
+    // One test: 2 seen, 8 expected. Raw 0.25, shrunk to (2 + 4) / (8 + 4) = 0.5.
+    const one = correctionFactor([saved('run_1', [outcome(2, 40, 0.2)]), saved('run_2', [outcome(40, 40, 0.01)], 'Other')], { ideaName: 'idea ' })!
+    expect(one.tests).toBe(MIN_TESTS_FOR_CORRECTION)
+    expect(one.factor).toBeCloseTo((2 + PRIOR_EXPECTED) / (8 + PRIOR_EXPECTED), 9) // the other idea's test is ignored
+    // Five of the same test move it further toward the raw 0.25.
+    const five = correctionFactor([saved('run_1', [1, 2, 3, 4, 5].map(() => outcome(2, 40, 0.2)))], { ideaName: 'Idea' })!
+    expect(five.factor).toBeLessThan(one.factor)
+    expect(five.factor).toBeCloseTo((10 + PRIOR_EXPECTED) / (40 + PRIOR_EXPECTED), 9)
+    // A larger test counts for more than a small one.
+    const big = correctionFactor([saved('run_1', [outcome(4, 20, 0.1), outcome(100, 400, 0.1)])], { ideaName: 'Idea' })!
+    expect(big.factor).toBeCloseTo((104 + PRIOR_EXPECTED) / (42 + PRIOR_EXPECTED), 9)
+    // Limited to 0.25–4× either way.
+    expect(correctionFactor([saved('run_1', [1, 2, 3, 4, 5].map(() => outcome(0, 400, 0.5)))], { ideaName: 'Idea' })!.factor).toBe(0.25)
+    expect(correctionFactor([saved('run_1', [1, 2, 3, 4, 5].map(() => outcome(400, 400, 0.05)))], { ideaName: 'Idea' })!.factor).toBe(4)
+  })
+
+  it('compares tests on a corrected run with the uncorrected model', () => {
+    // The corrected run predicted 0.1 after halving the model's 0.2; 4 of 40 is what the model expected × 0.5.
+    const run: SavedRun = { ...saved('run_1', [outcome(4, 40, 0.1)]), result: { ...r, config: { ...r.config, correction: { adoptShift: -1, factor: 0.5, tests: 1, reached: 0.5 } } } }
+    expect(correctionFactor([run], { ideaName: 'Idea' })!.factor).toBeCloseTo((4 + PRIOR_EXPECTED) / (8 + PRIOR_EXPECTED), 9)
   })
 
   it('groups tests by experiment ID, so a rename keeps them and a reused name does not inherit them', () => {
@@ -113,18 +167,22 @@ describe('outcomes and ledger', () => {
     const runs = [run('run_1', 'Old name', 'exp_a')]
     expect(correctionFactor(runs, { ideaName: 'New name', experimentId: 'exp_a' })?.tests).toBe(5)
     expect(correctionFactor(runs, { ideaName: 'Old name', experimentId: 'exp_b' })).toBeUndefined()
+    expect(correctionFactor([run('run_x', 'Old name', 'exp_a')], { ideaName: 'Old name', experimentId: 'exp_b' })).toBeUndefined()
     // A run saved before IDs existed still matches by name.
     expect(correctionFactor([run('run_2', 'Legacy')], { ideaName: 'legacy', experimentId: 'exp_c' })?.tests).toBe(5)
   })
 
-  it('counts a test toward the correction only at the same market inputs', () => {
+  it('keeps tests at an earlier price in the correction after the founder changes it', () => {
     const at = (price: number): SavedRun => ({ ...saved(`run_${price}`, [1, 2, 3, 4, 5].map((i) => outcome(i, 40, 0.5))), brief: { ...brief, experimentId: 'exp_a', market: { ...DEFAULT_MARKET, pricePerMonth: price } } })
     const runs = [at(10)]
     const same = { ideaName: 'Idea', experimentId: 'exp_a', market: { ...DEFAULT_MARKET, pricePerMonth: 10 } }
-    expect(correctionFactor(runs, same)?.tests).toBe(5)
-    const t = experimentTests(runs, { ...same, market: { ...DEFAULT_MARKET, pricePerMonth: 20 } })
+    expect(correctionFactor(runs, same)).toMatchObject({ tests: 5, sameInputs: 5 })
+    const moved = { ...same, market: { ...DEFAULT_MARKET, pricePerMonth: 20 } }
+    const t = experimentTests(runs, moved)
     expect(t.matching).toHaveLength(0)
     expect(t.otherInputs).toBe(5)
+    // Following a FIX grade and changing the price used to reset the count to zero.
+    expect(correctionFactor(runs, moved)).toMatchObject({ tests: 5, sameInputs: 0 })
     // A display-only answer is not a different experiment.
     expect(experimentTests(runs, { ...same, market: { ...same.market, regulated: ['alcohol'] } }).matching).toHaveLength(5)
   })
@@ -152,6 +210,20 @@ describe('outcomes and ledger', () => {
     expect(csv).toContain(',continue,,2026-12-07T00:00:00Z')
     // A decision survives a backup round trip.
     expect(parseBackup(backupOf(runs))[0].outcomes![0].decision?.choice).toBe('continue')
+  })
+
+  it('counts whole days since publishing and keeps an early log through CSV and backup', () => {
+    expect(daysBetween('2026-12-01T10:00:00Z', '2026-12-15T09:59:59Z')).toBe(13)
+    expect(daysBetween('2026-12-01T10:00:00Z', '2026-12-15T10:00:00Z')).toBe(14)
+    expect(daysBetween('2026-12-15T10:00:00Z', '2026-12-01T10:00:00Z')).toBe(0)
+    expect(daysBetween('not a date', '2026-12-01T10:00:00Z')).toBe(0)
+    const runs = [saved('run_1', [outcome(5, 40, 0.1, { daysSincePublish: 3 }), outcome(6, 40, 0.1)])]
+    const rows = ledgerCsv(runs).split('\n')
+    expect(rows[0].endsWith(',loggedOnDay')).toBe(true)
+    expect(rows[1].endsWith(',3')).toBe(true)
+    expect(rows[2].endsWith(',')).toBe(true)
+    const back = parseBackup(backupOf(runs))[0].outcomes!
+    expect(back.map((o) => o.daysSincePublish)).toEqual([3, undefined])
   })
 
 
@@ -203,6 +275,15 @@ describe('outcomes and ledger', () => {
     expect(merged.runs).toHaveLength(2)
     expect(() => parseBackup('{"format":"other","runs":[]}')).toThrow(BackupError)
     expect(() => parseBackup('not json')).toThrow(BackupError)
+  })
+
+  it('counts results logged or decided since the last backup', () => {
+    const at = (loggedAt: string, decidedAt?: string) => outcome(1, 40, 0.1, { loggedAt, ...(decidedAt ? { decision: { choice: 'continue' as const, decidedAt } } : {}) })
+    const runs = [saved('run_1', [at('2026-12-01T00:00:00Z'), at('2026-12-03T00:00:00Z')]), saved('run_2', [at('2026-12-01T00:00:00Z', '2026-12-04T00:00:00Z')])]
+    expect(unbackedResults(runs, undefined)).toBe(3)
+    expect(unbackedResults(runs, '2026-12-02T00:00:00Z')).toBe(2) // one newer result, one newer decision
+    expect(unbackedResults(runs, '2026-12-05T00:00:00Z')).toBe(0)
+    expect(unbackedResults([saved('run_3', [])], undefined)).toBe(0)
   })
 })
 

@@ -394,6 +394,9 @@ await step('Log a real outcome and see it scored', async () => {
   await dlg.getByLabel('Price survey answers').fill(['100 200 350 500', '150 250 400 600', '80 180 300 450', '120 220 380 550', '100 200 320 480'].join('\n'))
   await dlg.getByText(/Acceptable range \$\d/).waitFor({ timeout: 3000 })
   await dlg.getByRole('button', { name: 'Save and score' }).click()
+  // Logged straight after publishing, so the app asks to confirm the day-14 window first.
+  await dlg.getByText(/You published this prediction today, so a day-14 result/).waitFor({ timeout: 3000 })
+  await dlg.getByRole('button', { name: 'Save anyway' }).click()
   await dlg.getByText(/^Saved\. 9 of 120 grades (GO|FIX|STOP)/).waitFor({ timeout: 5000 })
   // Record what the founder decided after this result.
   await dlg.getByLabel('Your decision').selectOption('change')
@@ -429,7 +432,7 @@ await step('Renaming a published idea keeps its experiment ID', async () => {
   const dlg = page.getByRole('dialog')
   await dlg.waitFor()
   // The renamed idea's tests are the published ones, so the dialog counts them.
-  await dlg.getByText(/1 of 5 measured tests of HomeSwarm Pro at these inputs/).waitFor({ timeout: 5000 })
+  await dlg.getByText(/1 measured test of HomeSwarm Pro: real results run at/).waitFor({ timeout: 5000 })
   await dlg.getByRole('button', { name: 'Close', exact: true }).locator('visible=true').last().click()
   const runs = await page.evaluate(() => JSON.parse(localStorage.getItem('cruciblefish.runs.v1') ?? '[]'))
   const renamed = runs.find((r) => r.brief.ideaName === `${IDEA.ideaName} Pro`)

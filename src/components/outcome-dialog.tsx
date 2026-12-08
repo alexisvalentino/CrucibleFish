@@ -9,22 +9,20 @@ import { Segmented } from '@/components/segmented'
 import { passRuleFor } from '@/engine/advice'
 import { DEFAULT_MARKET, currencyOf, isFree, money, priceText, surveyMoney } from '@/engine/market'
 import { MIN_PRICE_ANSWERS, parsePriceAnswers, priceSurvey } from '@/engine/price-survey'
-import { DECISION_FOR_GRADE, DECISION_LABEL, MIN_TESTS_FOR_CORRECTION, brierScore, correctionFactor, covered, decisionStats, experimentTests, gradeOutcome, ledgerCsv, ledgerOf, logLoss, outcomesOf } from '@/engine/calibration'
+import { DECISION_FOR_GRADE, DECISION_LABEL, brierScore, correctionFactor, covered, daysBetween, decisionStats, experimentTests, gradeCertainty, gradeOutcome, ledgerCsv, ledgerOf, logLoss, outcomesOf, type GradeCertainty } from '@/engine/calibration'
 import type { DecisionChoice, OutcomeDecision, OutcomeRecord } from '@/engine/types'
 import type { Workbench } from '@/hooks/use-workbench'
 import { BackupError } from '@/lib/run-store'
-import { cn, pct } from '@/lib/utils'
+import { backupFileName, cn, download, pct } from '@/lib/utils'
 
 const GRADE_CLS = { GO: 'text-tv-up', FIX: 'text-tv-ink', STOP: 'text-tv-down' } as const
 
-function download(name: string, text: string, type: string) {
-  const url = URL.createObjectURL(new Blob([text], { type }))
-  const a = document.createElement('a')
-  a.href = url
-  a.download = name
-  a.click()
-  setTimeout(() => URL.revokeObjectURL(url), 1000)
-}
+/** One sentence for a grade within sampling noise of a mark; empty when the grade is clear. */
+const closeText = (c: GradeCertainty) =>
+  c.close
+    ? ` Too close to call: this is within luck of the ${c.mark} mark.${c.peopleNeeded ? ` At this rate, a test of about ${c.peopleNeeded} people would settle it.` : ' Test more people to settle it.'}`
+    : ''
+
 
 export function OutcomeDialog({ open, onOpenChange, wb }: { open: boolean; onOpenChange: (o: boolean) => void; wb: Workbench }) {
   const { s } = wb
@@ -39,17 +37,22 @@ export function OutcomeDialog({ open, onOpenChange, wb }: { open: boolean; onOpe
   const surveyRange = survey.trim() ? priceSurvey(survey) : undefined
   const surveyCount = survey.trim() ? parsePriceAnswers(survey) : undefined
   const [quality, setQuality] = useState<'measured' | 'estimated'>('measured')
+  /** Set when the observation window is longer than the time since publishing; the next save confirms it. */
+  const [early, setEarly] = useState<{ days: number; window: number }>()
   const [err, setErr] = useState<string>()
   const [note, setNote] = useState<string>()
   /** Result waiting for a confirming second click on its remove button. */
   const [armed, setArmed] = useState<string>()
   const fileRef = useRef<HTMLInputElement>(null)
-  const upd = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value })
+  // Any edit cancels a pending "Save anyway", so the confirmation always matches what is saved.
+  const upd = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => {
+    setEarly(undefined)
+    setF({ ...f, [k]: e.target.value })
+  }
 
   const stats = ledgerOf(s.savedRuns)
   const past = active ? outcomesOf(active) : []
-  const { matching, otherInputs } = experimentTests(s.savedRuns, s.brief)
-  const tests = matching.length
+  const { otherInputs } = experimentTests(s.savedRuns, s.brief)
   const corr = correctionFactor(s.savedRuns, s.brief)
   const decisions = decisionStats(s.savedRuns)
 
@@ -64,12 +67,22 @@ export function OutcomeDialog({ open, onOpenChange, wb }: { open: boolean; onOpe
     if (!Number.isInteger(n) || n < 1) return setErr('Exposed must be a whole number of at least 1.')
     if (!Number.isInteger(k) || k < 0 || k > n) return setErr('Converted must be a whole number between 0 and exposed.')
     if (!Number.isInteger(w) || w < 1 || w > 30) return setErr('Observation window must be 1–30 days, the length of the simulation.')
+    // A day-14 result can't exist before day 14 of the published prediction, unless the test started
+    // earlier. Warn once and record the gap if the founder saves anyway.
+    const now = new Date().toISOString()
+    const elapsed = daysBetween(active?.createdAt ?? now, now)
+    // Estimates aren't scored, so a partial count before the window ends needs no warning.
+    if (quality === 'measured' && elapsed < w && !early) {
+      setErr(undefined)
+      setNote(undefined)
+      return setEarly({ days: elapsed, window: w })
+    }
     // Compare like with like: conversion among reached profiles vs. conversion among people exposed.
     const day = result.series[Math.min(w, result.series.length - 1)]
     const pt = day.reached ?? day
     const predicted = pt.p50
     await wb.logOutcome({
-      loggedAt: new Date().toISOString(),
+      loggedAt: now,
       quality,
       cohort: f.cohort.trim().slice(0, 200),
       offer: f.offer.trim().slice(0, 200),
@@ -77,6 +90,7 @@ export function OutcomeDialog({ open, onOpenChange, wb }: { open: boolean; onOpe
       exposed: n,
       converted: k,
       windowDays: w,
+      ...(quality === 'measured' && elapsed < w ? { daysSincePublish: elapsed } : {}),
       predicted,
       brier: brierScore(predicted, k, n),
       logLoss: logLoss(predicted, k, n),
@@ -86,10 +100,11 @@ export function OutcomeDialog({ open, onOpenChange, wb }: { open: boolean; onOpe
     const surveyDropped = !!survey.trim() && !surveyRange
     setSurvey('')
     setErr(undefined)
+    setEarly(undefined)
     setF({ ...f, exposed: '', converted: '' })
     // Each result starts as measured again, so a later real test isn't quietly left unscored.
     setQuality('measured')
-    const graded = rule ? (quality === 'measured' ? `${k} of ${n} grades ${gradeOutcome(rule, k, n)} against the pass rule.` : `${k} of ${n} saved as an estimate, so it isn't graded or scored.`) : ''
+    const graded = rule ? (quality === 'measured' ? `${k} of ${n} grades ${gradeOutcome(rule, k, n)} against the pass rule.${closeText(gradeCertainty(rule, k, n))}` : `${k} of ${n} saved as an estimate, so it isn't graded or scored.`) : ''
     setNote(`Saved. ${graded}${surveyDropped ? ' Price survey not saved: it needs at least 5 answers.' : ''}`.trim())
   }
 
@@ -124,7 +139,7 @@ export function OutcomeDialog({ open, onOpenChange, wb }: { open: boolean; onOpe
             <div className="rounded-md border border-tv-border px-3 py-2 text-[12px] text-tv-ink-2">
               <span className="font-semibold text-tv-ink">Pass rule {active ? '(frozen at publish)' : '(frozen when you save)'}:</span> go at{' '}
               <span className="num font-semibold text-tv-up">{rule.goAt}</span> or more of {rule.people}, stop below{' '}
-              <span className="num font-semibold text-tv-down">{rule.stopBelow}</span>. {rule.source === 'founder' ? 'Your own marks.' : 'Suggested from the model; set your own in the brief before publishing.'}{' '}
+              <span className="num font-semibold text-tv-down">{rule.stopBelow}</span>. {{ founder: 'Your own marks.', breakeven: 'Break-even from your cost per person and price.', model: 'Suggested from the model; set your own or add your costs in the brief before publishing.' }[rule.source]}{' '}
               Other group sizes are scaled.
             </div>
           )}
@@ -154,7 +169,10 @@ export function OutcomeDialog({ open, onOpenChange, wb }: { open: boolean; onOpe
             <Segmented
               label="How you got these numbers"
               value={quality}
-              onChange={setQuality}
+              onChange={(q) => {
+                setEarly(undefined)
+                setQuality(q)
+              }}
               options={[
                 { value: 'measured', label: 'Measured', title: 'Counted from a real test. Scored in the ledger.' },
                 { value: 'estimated', label: 'Estimated', title: 'A guess or a partial count. Kept, but not scored.' },
@@ -190,8 +208,13 @@ export function OutcomeDialog({ open, onOpenChange, wb }: { open: boolean; onOpe
               </p>
             )}
           </details>
+          {early && (
+            <p role="alert" className="rounded-md border border-[#E0B060] bg-[#FFF6E5] px-3 py-2 text-[12px] text-[#8A5300]">
+              {early.days === 0 ? 'You published this prediction today' : `Only ${early.days} day${early.days === 1 ? '' : 's'} since you published this prediction`}, so a day-{early.window} result can't have come from a test that started after it. Check the observation window. If the test started before you published, click Save anyway: it is graded and scored, and marked as logged on day {early.days}.
+            </p>
+          )}
           {err && <p className="text-[12px] text-tv-down">{err}</p>}
-          {note && !err && <p className="text-[12px] text-tv-up">{note}</p>}
+          {note && !err && !early && <p className="text-[12px] text-tv-up">{note}</p>}
 
           {past.length > 0 && (
             <div>
@@ -203,8 +226,18 @@ export function OutcomeDialog({ open, onOpenChange, wb }: { open: boolean; onOpe
                       {o.converted}/{o.exposed}
                     </span>
                     <span className="text-tv-ink-3">day {o.windowDays}</span>
+                    {o.daysSincePublish !== undefined && (
+                      <span className="text-[#8A5300]" title={`Logged ${o.daysSincePublish} day${o.daysSincePublish === 1 ? '' : 's'} after publishing, before the ${o.windowDays}-day window had passed.`}>
+                        logged on day {o.daysSincePublish}
+                      </span>
+                    )}
                     <span className="num text-tv-ink-2">vs {pct(o.predicted)} predicted</span>
                     {o.grade && o.quality !== 'estimated' && <span className={cn('font-semibold', GRADE_CLS[o.grade])}>{o.grade}</span>}
+                    {o.grade && o.quality !== 'estimated' && active?.passRule && gradeCertainty(active.passRule, o.converted, o.exposed).close && (
+                      <span className="text-[#8A5300]" title={closeText(gradeCertainty(active.passRule, o.converted, o.exposed)).trim()}>
+                        too close to call
+                      </span>
+                    )}
                     {o.priceSurvey && <span className="num text-tv-ink-3" title="Price survey range">{surveyMoney(o.priceSurvey.lower, o.priceSurvey.currency)}–{surveyMoney(o.priceSurvey.upper, o.priceSurvey.currency)}</span>}
                     <span className="text-tv-ink-3">{o.quality === 'estimated' ? 'estimated' : o.covered ? 'inside band' : 'outside band'}</span>
                     {/* Two clicks: the first arms the button, so a stray click can't delete a real result. */}
@@ -256,9 +289,9 @@ export function OutcomeDialog({ open, onOpenChange, wb }: { open: boolean; onOpe
             </dl>
             <p className="mt-2 text-[11px] text-tv-ink-3">
               {corr
-                ? `${corr.tests} measured tests of ${s.brief.ideaName || 'this idea'} at these inputs: real results run at ${corr.factor.toFixed(2)}× the model (median, limited to 0.25–4×).`
-                : `${tests} of ${MIN_TESTS_FOR_CORRECTION} measured tests of ${s.brief.ideaName || 'this idea'} at these inputs logged. The model's rates are corrected only after ${MIN_TESTS_FOR_CORRECTION}, and only from tests of this idea at the same price, buyer and other answers.`}
-              {otherInputs > 0 && ` ${otherInputs} more test${otherInputs === 1 ? ' was' : 's were'} run at other inputs, such as an earlier price, so ${otherInputs === 1 ? "it isn't" : "they aren't"} counted.`}
+                ? `${corr.tests} measured test${corr.tests === 1 ? '' : 's'} of ${s.brief.ideaName || 'this idea'}: real results run at about ${corr.factor.toFixed(2)}× the model. Each test is compared with the prediction at its own price and inputs, and a few tests move the model only part of the way (limited to 0.25–4×).`
+                : `No measured tests of ${s.brief.ideaName || 'this idea'} yet. After the first one, the model can be corrected toward what real people did.`}
+              {corr && otherInputs > 0 && ` ${otherInputs} of them ${otherInputs === 1 ? 'was' : 'were'} run at other inputs, such as an earlier price.`}
             </p>
             {decisions.recorded > 0 && (
               <p className="mt-1 text-[11px] text-tv-ink-3">
@@ -281,7 +314,7 @@ export function OutcomeDialog({ open, onOpenChange, wb }: { open: boolean; onOpe
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <Button variant="outline" size="sm" className="h-7 border-tv-border text-[12px] shadow-none" onClick={() => download(`cruciblefish-backup-${stamp}.json`, wb.exportBackup(), 'application/json')}>
+            <Button variant="outline" size="sm" className="h-7 border-tv-border text-[12px] shadow-none" onClick={() => download(backupFileName(), wb.exportBackup(), 'application/json')}>
               <Download /> Back up runs
             </Button>
             <Button variant="outline" size="sm" className="h-7 border-tv-border text-[12px] shadow-none" disabled={!stats.n && !stats.estimated} onClick={() => download(`cruciblefish-outcomes-${stamp}.csv`, ledgerCsv(s.savedRuns), 'text/csv')}>
@@ -296,11 +329,17 @@ export function OutcomeDialog({ open, onOpenChange, wb }: { open: boolean; onOpe
                 Close
               </Button>
               <Button size="sm" className="bg-tv-blue hover:bg-tv-blue-hover" onClick={submit} disabled={!result}>
-                Save and score
+                {early ? 'Save anyway' : 'Save and score'}
               </Button>
             </div>
           </div>
-          <p className="text-[10px] text-tv-ink-3">Runs live in this browser only. Back them up before clearing browser data or switching device.</p>
+          {wb.unbacked > 0 ? (
+            <p className="text-[11px] font-medium text-[#8A5300]">
+              {wb.unbacked} logged result{wb.unbacked === 1 ? ' is' : 's are'} only in this browser. Clearing browser data would delete {wb.unbacked === 1 ? 'it' : 'them'}. Click Back up runs to keep a copy.
+            </p>
+          ) : (
+            <p className="text-[10px] text-tv-ink-3">Runs live in this browser only. Back them up before clearing browser data or switching device.</p>
+          )}
         </div>
       </DialogContent>
     </Dialog>

@@ -1,543 +1,526 @@
-﻿{
-    "ranAt":  "2026-12-07T08:45:23.828Z",
-    "repeats":  3,
-    "results":  [
-                    {
-                        "idea":  "homeswarm",
-                        "modes":  {
-                                      "rule":  {
-                                                   "p10":  0.184,
-                                                   "p50":  0.19,
-                                                   "p90":  0.222,
-                                                   "start":  0,
-                                                   "action":  "WAIT BEFORE PIVOT",
-                                                   "topBlocker":  "Onboarding Friction"
-                                               },
-                                      "ai":  {
-                                                 "p10":  0.184,
-                                                 "p50":  0.2,
-                                                 "p90":  0.216,
-                                                 "start":  0,
-                                                 "action":  "WAIT BEFORE PIVOT",
-                                                 "topBlocker":  "Onboarding Friction"
-                                             },
-                                      "customer_data":  {
-                                                            "p10":  0.14800000000000002,
-                                                            "p50":  0.16,
-                                                            "p90":  0.176,
-                                                            "start":  0.13,
-                                                            "action":  "HOLD",
-                                                            "topBlocker":  "Onboarding Friction"
-                                                        }
-                                  },
-                        "aiRepeats":  [
-                                          {
-                                              "rep":  1,
-                                              "p50":  0.2,
-                                              "action":  "WAIT BEFORE PIVOT",
-                                              "aiAddsPts":  1.0000000000000009,
-                                              "changed":  1,
-                                              "calls":  4,
-                                              "rationale":  {
-                                                                "Core Urban":  "No concrete evidence beyond the counted price, frequency, spend, and home-access risk supports changing any transition.",
-                                                                "Power User":  "No transitions changed. The offer targets a specific segment and names existing paid services, but the robot capabilities and convenience are claims, not concrete evidence beyond the counted spending and frequency.",
-                                                                "Budget":  "No adjustment: the $300 monthly price, current spending, weekly frequency, and home-access trust risk are already counted. The brief gives no concrete evidence that the robot service reliably replaces existing providers.",
-                                                                "Late Majority":  "Raised try slightly: HomeSwarm offers one booking portal as an alternative to hiring separate cleaners and handymen. The brief gives no evidence that robots perform reliably enough to raise adoption or payment."
-                                                            }
-                                          },
-                                          {
-                                              "rep":  2,
-                                              "p50":  0.19,
-                                              "action":  "WAIT BEFORE PIVOT",
-                                              "aiAddsPts":  0,
-                                              "changed":  2,
-                                              "calls":  4,
-                                              "rationale":  {
-                                                                "Core Urban":  "Raised try: HomeSwarm directly replaces the segmentâ€™s existing paid cleaning and handyman services with one booking portal. Current spending and home-access trust risk are already counted.",
-                                                                "Power User":  "No transitions changed: the target and paid cleaning/chores workaround are specified, but no concrete evidence shows the robot service reliably replaces them beyond the already-counted price, frequency, spend, and home-access risk.",
-                                                                "Budget":  "Adopt +0.1: one portal combines cleaning and small-fix services now booked through separate providers, a concrete workaround the offer could replace. The stated price and current spend are already counted.",
-                                                                "Late Majority":  "No transition changes: the brief gives no concrete evidence beyond the counted price, frequency, spending, and home-access trust risk."
-                                                            }
-                                          },
-                                          {
-                                              "rep":  3,
-                                              "p50":  0.22,
-                                              "action":  "WAIT BEFORE PIVOT",
-                                              "aiAddsPts":  3,
-                                              "changed":  2,
-                                              "calls":  4,
-                                              "rationale":  {
-                                                                "Core Urban":  "No transition changes: the brief identifies existing paid services but gives no concrete advantage over them or other new evidence beyond the counted answers.",
-                                                                "Power User":  "Raised try slightly: one booking portal combines cleaning, laundry, and small fixes that this segment currently arranges through separate service providers. No other transition changes.",
-                                                                "Budget":  "Raised try: the offer directly targets households already hiring cleaners and handymen, a specific paid workaround not captured by current spend alone.",
-                                                                "Late Majority":  "No transition changes: the brief gives no concrete advantage beyond the counted price, frequency, spending, and home-access risk; robot novelty alone is not a reason to adjust."
-                                                            }
-                                          }
-                                      ],
-                        "audits":  {
-                                       "rule":  {
-                                                    "namesAction":  true,
-                                                    "suggestions":  [
-                                                                        "[fix] Define a first-service menu limited to two repeatable chores, and list which small fixes are out of scope.",
-                                                                        "[evidence] Create a one-page home-access and robot-safety protocol covering entry, customer belongings, and what happens when a task fails.",
-                                                                        "[price] Offer a single-visit booking option alongside the subscription, with the same clearly bounded task menu."
-                                                                    ],
-                                                    "everySuggestionCites":  true,
-                                                    "concreteTest":  false,
-                                                    "checkFirst":  3,
-                                                    "unmatchedNumbers":  [
-
-                                                                         ],
-                                                    "droppedSuggestions":  0,
-                                                    "overclaims":  null,
-                                                    "simulatedCaveat":  true,
-                                                    "contextChars":  6788,
-                                                    "summary":  "Day-30 active share is 19% P50, with a range of 18.4%â€“22.2%, and the recommendation is WAIT BEFORE PIVOT. Workaround Gap helps most at +11.6 pts; Onboarding Friction hurts most at -6.4 pts. The run found no market evidence; its simulated adoption is still climbing at the end of the window (+5.0 pts/week).",
-                                                    "take":  "This result says the hand-set rules produce continued simulated adoption, not that real households will buy or that the service can operate safely and profitably. Whether the idea is worth testing depends on proving a reliable, trusted first set of chores and a workable operating model in San Francisco.",
-                                                    "blindSpots":  [
-                                                                       "[legal] Check whether the vanâ€™s autonomous operation on San Francisco streets requires California permits or other approvals.",
-                                                                       "[safety] Check how you would manage damage, injury, security, and access when robots enter customersâ€™ homes.",
-                                                                       "[other] Check whether depot, charging, maintenance, and van operations work at the proposed service density and subscription price."
-                                                                   ]
-                                                },
-                                       "ai":  {
-                                                  "namesAction":  true,
-                                                  "suggestions":  [
-                                                                      "[fix] Limit the first offer to one repeatable cleaning task and publish a clear list of tasks the robots will not attempt.",
-                                                                      "[fix] Add customer-controlled arrival windows, live status, and a pause button to the booking flow.",
-                                                                      "[price] Offer a cleaning-only monthly plan alongside the full bundle, with a simple way to add chores later."
-                                                                  ],
-                                                  "everySuggestionCites":  true,
-                                                  "concreteTest":  false,
-                                                  "checkFirst":  3,
-                                                  "unmatchedNumbers":  [
-
-                                                                       ],
-                                                  "droppedSuggestions":  0,
-                                                  "overclaims":  null,
-                                                  "simulatedCaveat":  true,
-                                                  "contextChars":  7739,
-                                                  "summary":  "Day 30 active share has a P50 of 20%, with a range from 18.4% to 21.6%; the recommendation is WAIT BEFORE PIVOT. Workaround Gap helps most at +11.4 pts, while Onboarding Friction hurts most at -6 pts. The AI review moved P50 from 19% to 20% (+1 pts) and left the recommendation unchanged. The run found no real-world market evidence; its results come from fictional profiles following model rules.",
-                                                  "take":  "This run says the modeled adoption is still rising, so it supports running a real test rather than pivoting now. It does not show real demand or that the robots can deliver safely and reliably; whether this is worth testing depends first on proving a narrow service works in real homes and earns trust.",
-                                                  "blindSpots":  [
-                                                                     "[legal] Check whether California rules for autonomous vehicles and any San Francisco local requirements apply to the vanâ€™s planned routes and operation.",
-                                                                     "[legal] Check whether the planned small-fix services require a licensed contractor or other local permissions.",
-                                                                     "[safety] Check insurance, liability, and safety requirements for robots entering homes and handling cleaning, laundry, and repair tasks."
-                                                                 ]
-                                              },
-                                       "customer_data":  {
-                                                             "namesAction":  true,
-                                                             "suggestions":  [
-                                                                                 "[fix] Offer a cleaning-only booking option and remove laundry and repair choices from the first screen.",
-                                                                                 "[fix] Add a home-readiness checklist covering pets, stairs, clutter, and rooms the robots must avoid.",
-                                                                                 "[evidence] Create a one-page weekly task plan showing exactly what the service will and will not do for $300/month."
-                                                                             ],
-                                                             "everySuggestionCites":  true,
-                                                             "concreteTest":  true,
-                                                             "checkFirst":  3,
-                                                             "unmatchedNumbers":  [
-
-                                                                                  ],
-                                                             "droppedSuggestions":  0,
-                                                             "overclaims":  null,
-                                                             "simulatedCaveat":  true,
-                                                             "contextChars":  6805,
-                                                             "summary":  "Day-30 active share is 16% P50, with a 14.8%â€“17.6% range; the recommendation is HOLD. Core Value helps most at +3.8 pts, while Onboarding Friction hurts most at -6.6 pts. The run found no real market evidence; its results come from simulated customers, not observed demand.",
-                                                             "take":  "This run suggests the offer can hold some simulated interest but reaches a moderate plateau; it does not show real demand or prove that the service can operate safely and reliably. Whether HomeSwarm is worth testing depends on proving a narrow set of useful tasks, addressing in-home trust and onboarding, and checking the operating requirements.",
-                                                             "blindSpots":  [
-                                                                                "[legal] Check which permits or operating rules may apply to self-driving vans and robots moving through San Francisco streets and sidewalks.",
-                                                                                "[safety] Check product-safety, insurance, and liability requirements for robots operating around people, pets, appliances, and household hazards.",
-                                                                                "[legal] Check whether California privacy requirements, including the California Consumer Privacy Act where applicable, affect collection of in-home video, audio, or other personal information.",
-                                                                                "[other] Check whether the proposed small fixes require qualified or licensed workers, and whether a robot-only service can perform them safely."
-                                                                            ]
-                                                         }
-                                   },
-                        "plans":  {
-                                      "rule":  {
-                                                   "headline":  "Still growing at day 30. Donâ€™t judge it too early.",
-                                                   "goAt":  4,
-                                                   "stopBelow":  2,
-                                                   "marksValid":  true,
-                                                   "namesWho":  true,
-                                                   "hasBlockerFix":  true,
-                                                   "priceNote":  null
-                                               },
-                                      "ai":  {
-                                                 "headline":  "Still growing at day 30. Donâ€™t judge it too early.",
-                                                 "goAt":  4,
-                                                 "stopBelow":  2,
-                                                 "marksValid":  true,
-                                                 "namesWho":  true,
-                                                 "hasBlockerFix":  true,
-                                                 "priceNote":  null
-                                             },
-                                      "customer_data":  {
-                                                            "headline":  "Steady but stuck. Keep the offer and fix the biggest blocker.",
-                                                            "goAt":  9,
-                                                            "stopBelow":  6,
-                                                            "marksValid":  true,
-                                                            "namesWho":  true,
-                                                            "hasBlockerFix":  true,
-                                                            "priceNote":  null
-                                                        }
-                                  }
-                    },
-                    {
-                        "idea":  "b2b-saas",
-                        "modes":  {
-                                      "rule":  {
-                                                   "p10":  0.274,
-                                                   "p50":  0.29,
-                                                   "p90":  0.33399999999999996,
-                                                   "start":  0,
-                                                   "action":  "PROTOTYPE",
-                                                   "topBlocker":  "Onboarding Friction"
-                                               },
-                                      "ai":  {
-                                                 "p10":  0.33,
-                                                 "p50":  0.36,
-                                                 "p90":  0.40599999999999997,
-                                                 "start":  0,
-                                                 "action":  "PROTOTYPE",
-                                                 "topBlocker":  "Onboarding Friction"
-                                             },
-                                      "customer_data":  {
-                                                            "p10":  0.154,
-                                                            "p50":  0.25,
-                                                            "p90":  0.268,
-                                                            "start":  0.1,
-                                                            "action":  "PROTOTYPE",
-                                                            "topBlocker":  "Onboarding Friction"
-                                                        }
-                                  },
-                        "aiRepeats":  [
-                                          {
-                                              "rep":  1,
-                                              "p50":  0.36,
-                                              "action":  "PROTOTYPE",
-                                              "aiAddsPts":  7.000000000000001,
-                                              "changed":  9,
-                                              "calls":  4,
-                                              "rationale":  {
-                                                                "Core Urban":  "Raised try and adopt because Xero/QuickBooks-linked escalating reminders directly replace ownersâ€™ manual emails, calls, and spreadsheet tracking. Raised pay modestly because this recurring task is automated; no further market or pain claims were added.",
-                                                                "Power User":  "Raised adopt and pay: LedgerLoop replaces ownersâ€™ manual reminder emails, calls, and spreadsheet tracking with automated reminders and an invoice dashboard, a concrete alternative to their stated workaround.",
-                                                                "Budget":  "Adopt +0.15: it automates the ownersâ€™ specific manual reminder emails, calls, and spreadsheet tracking. Pay +0.1: that recurring workflow replacement offers a concrete time-saving reason to subscribe.",
-                                                                "Late Majority":  "Raised adopt and pay: LedgerLoop directly replaces ownersâ€™ manual reminder emails, phone calls, and spreadsheet tracking with automated reminders and an invoice dashboard."
-                                                            }
-                                          },
-                                          {
-                                              "rep":  2,
-                                              "p50":  0.33,
-                                              "action":  "PROTOTYPE",
-                                              "aiAddsPts":  4.0000000000000036,
-                                              "changed":  5,
-                                              "calls":  4,
-                                              "rationale":  {
-                                                                "Core Urban":  "Raised adopt: LedgerLoop directly replaces ownersâ€™ manual reminder emails, calls, and spreadsheet tracking with automated reminders and an invoice dashboard.",
-                                                                "Power User":  "Raised adopt: Xero/QuickBooks-linked escalating reminders directly replace ownersâ€™ manual emails, calls, and spreadsheet tracking. No separate evidence supports higher willingness to pay.",
-                                                                "Budget":  "Raised adopt: LedgerLoop directly replaces ownersâ€™ manual reminder emails, calls and spreadsheet tracking. Raised pay slightly: automating that recurring invoice-chasing work offers a concrete business benefit for agencies.",
-                                                                "Late Majority":  "Raised adopt: LedgerLoop replaces ownersâ€™ manual reminder emails, calls, and spreadsheet tracking with automated reminders and an overdue-invoice dashboard."
-                                                            }
-                                          },
-                                          {
-                                              "rep":  3,
-                                              "p50":  0.34,
-                                              "action":  "PROTOTYPE",
-                                              "aiAddsPts":  5.000000000000004,
-                                              "changed":  7,
-                                              "calls":  4,
-                                              "rationale":  {
-                                                                "Core Urban":  "Raised adopt because automated escalating reminders and an overdue-invoice dashboard directly replace ownersâ€™ manual emails, calls and spreadsheet. Raised pay because this concrete owner-time-saving workflow gives a reason to pay beyond the counted price and problem frequency.",
-                                                                "Power User":  "Raised adopt and pay: LedgerLoop directly replaces ownersâ€™ manual reminder emails, calls, and spreadsheet tracking with automated escalating reminders and an invoice dashboard.",
-                                                                "Budget":  "Raised adopt: LedgerLoop directly replaces ownersâ€™ manual invoice reminders and spreadsheet tracking with accounting-linked automation.",
-                                                                "Late Majority":  "Raised adopt and pay slightly: Xero/QuickBooks-linked escalating reminders and an overdue-invoice dashboard directly replace ownersâ€™ manual emails, calls and spreadsheet tracking."
-                                                            }
-                                          }
-                                      ],
-                        "audits":  {
-                                       "rule":  {
-                                                    "namesAction":  true,
-                                                    "suggestions":  [
-                                                                        "[fix] Add a review-before-send setting with agency-specific tone and escalation controls.",
-                                                                        "[fix] Offer a guided CSV invoice import as a limited alternative to connecting accounting software."
-                                                                    ],
-                                                    "everySuggestionCites":  true,
-                                                    "concreteTest":  false,
-                                                    "checkFirst":  3,
-                                                    "unmatchedNumbers":  [
-
-                                                                         ],
-                                                    "droppedSuggestions":  0,
-                                                    "overclaims":  null,
-                                                    "simulatedCaveat":  true,
-                                                    "contextChars":  6759,
-                                                    "summary":  "The simulation gives a day-30 active-share P50 of 29%, with a P10â€“P90 range of 27.4%â€“33.4%, and recommends PROTOTYPE. Workaround Gap helps most at +13.2 pts; Onboarding Friction hurts most at -11.6 pts. The run found no market evidence. These simulated results are a bar to beat, not a forecast.",
-                                                    "take":  "This result supports testing a small version; it does not show real demand, retention, or willingness to pay. Whether LedgerLoop is worth testing depends on owners trusting its access to invoice data and accepting its reminders without risking client relationships.",
-                                                    "blindSpots":  [
-                                                                       "[legal] Check UK GDPR and the Data Protection Act 2018 requirements for handling invoice and client contact data.",
-                                                                       "[platform] Check the Xero and QuickBooks API and app marketplace requirements for the intended integration and reminder workflow."
-                                                                   ]
-                                                },
-                                       "ai":  {
-                                                  "namesAction":  true,
-                                                  "suggestions":  [
-                                                                      "[fix] Add a one-click pause and a dispute flag to the reminder timeline.",
-                                                                      "[fix] Offer a read-only invoice preview before owners enable automated reminders.",
-                                                                      "[fix] Add a per-client tone and escalation preset for agency accounts."
-                                                                  ],
-                                                  "everySuggestionCites":  true,
-                                                  "concreteTest":  false,
-                                                  "checkFirst":  3,
-                                                  "unmatchedNumbers":  [
-
-                                                                       ],
-                                                  "droppedSuggestions":  0,
-                                                  "overclaims":  null,
-                                                  "simulatedCaveat":  true,
-                                                  "contextChars":  7785,
-                                                  "summary":  "The run recommends PROTOTYPE: day-30 active share has a P50 of 36% and a P10â€“P90 range of 33%â€“40.6%. Workaround Gap helps most (+14.6 pts); Onboarding Friction hurts most (-11.4 pts). The AI review raised the P50 from 29% to 36%, a change of +7 pts, while the recommendation stayed PROTOTYPE. Market evidence found nothing: this run uses fictional profiles and has no measured evidence.",
-                                                  "take":  "This result supports building a thin prototype, but it does not show real demand or prove that owners will pay or keep using it. Whether LedgerLoop is worth testing depends on real agency owners trusting the accounting connection and finding setup and reminder controls easy enough to replace their current manual process.",
-                                                  "blindSpots":  [
-                                                                     "[legal] Check UK data protection and privacy requirements before connecting to accounting accounts or sending reminders on a customer\u0027s behalf.",
-                                                                     "[platform] Check Xero and QuickBooks integration terms and approval requirements.",
-                                                                     "[other] Check whether reminder wording and escalation could create customer relationship or payment-dispute problems."
-                                                                 ]
-                                              },
-                                       "customer_data":  {
-                                                             "namesAction":  true,
-                                                             "suggestions":  [
-                                                                                 "[fix] Prototype a draft-only reminder flow with a clear preview and owner approval before sending.",
-                                                                                 "[test] Add a simple CSV invoice import and show the first overdue-invoice dashboard before asking users to connect an account.",
-                                                                                 "[fix] Offer agency-specific reminder templates that let owners choose a gentle or firmer tone and set the escalation pace."
-                                                                             ],
-                                                             "everySuggestionCites":  true,
-                                                             "concreteTest":  false,
-                                                             "checkFirst":  3,
-                                                             "unmatchedNumbers":  [
-
-                                                                                  ],
-                                                             "droppedSuggestions":  0,
-                                                             "overclaims":  null,
-                                                             "simulatedCaveat":  true,
-                                                             "contextChars":  6783,
-                                                             "summary":  "At day 30, the simulated active-share P50 is 25%, with a range of 15.4%â€“26.8%; the recommendation is PROTOTYPE. Core Value helps most (+4.6 pts), while Onboarding Friction hurts most (-7 pts). The run found no market evidence; its results are simulated, not evidence of real demand.",
-                                                             "take":  "This result says the hand-set rules support building a small prototype; it does not show that UK agency owners will adopt or pay for LedgerLoop. Worth testing depends on real owners trusting the reminders, seeing enough time saved, and accepting the data access and setup required.",
-                                                             "blindSpots":  [
-                                                                                "[legal] Check how UK GDPR and the Data Protection Act 2018 apply to invoice and client-contact data, including the access the app needs and how it protects, stores and deletes that data.",
-                                                                                "[platform] Check Xero and QuickBooks developer terms, app review requirements and API permissions before relying on either integration.",
-                                                                                "[legal] Check whether the proposed reminder emails are limited to payment administration or include marketing, and what UK rules apply to each."
-                                                                            ]
-                                                         }
-                                   },
-                        "plans":  {
-                                      "rule":  {
-                                                   "headline":  "Promising. Build a small version and test it with paying customers.",
-                                                   "goAt":  6,
-                                                   "stopBelow":  4,
-                                                   "marksValid":  true,
-                                                   "namesWho":  true,
-                                                   "hasBlockerFix":  true,
-                                                   "priceNote":  null
-                                               },
-                                      "ai":  {
-                                                 "headline":  "Promising. Build a small version and test it with paying customers.",
-                                                 "goAt":  8,
-                                                 "stopBelow":  6,
-                                                 "marksValid":  true,
-                                                 "namesWho":  true,
-                                                 "hasBlockerFix":  true,
-                                                 "priceNote":  null
-                                             },
-                                      "customer_data":  {
-                                                            "headline":  "Promising. Build a small version and test it with paying customers.",
-                                                            "goAt":  10,
-                                                            "stopBelow":  6,
-                                                            "marksValid":  true,
-                                                            "namesWho":  true,
-                                                            "hasBlockerFix":  true,
-                                                            "priceNote":  null
-                                                        }
-                                  }
-                    },
-                    {
-                        "idea":  "cheap-consumer",
-                        "modes":  {
-                                      "rule":  {
-                                                   "p10":  0.388,
-                                                   "p50":  0.44,
-                                                   "p90":  0.586,
-                                                   "start":  0,
-                                                   "action":  "TEST FIRST",
-                                                   "topBlocker":  "Onboarding Friction"
-                                               },
-                                      "ai":  {
-                                                 "p10":  0.368,
-                                                 "p50":  0.42,
-                                                 "p90":  0.546,
-                                                 "start":  0,
-                                                 "action":  "TEST FIRST",
-                                                 "topBlocker":  "Onboarding Friction"
-                                             },
-                                      "customer_data":  {
-                                                            "p10":  0.202,
-                                                            "p50":  0.22,
-                                                            "p90":  0.27799999999999997,
-                                                            "start":  0.14,
-                                                            "action":  "HOLD",
-                                                            "topBlocker":  "Onboarding Friction"
-                                                        }
-                                  },
-                        "aiRepeats":  [
-                                          {
-                                              "rep":  1,
-                                              "p50":  0.42,
-                                              "action":  "TEST FIRST",
-                                              "aiAddsPts":  -2.0000000000000018,
-                                              "changed":  8,
-                                              "calls":  4,
-                                              "rationale":  {
-                                                                "Core Urban":  "Lowered try and pay: free flashcard apps, YouTube and study chats are existing alternatives, and the brief gives no specific reason students would pay for the app.",
-                                                                "Power User":  "No transition changes: streaks with friends and quizzes from notes are features, but the brief gives no evidence they outperform the free flashcard apps, YouTube, or study group chats.",
-                                                                "Budget":  "Try and adopt are lower because free flashcard apps, YouTube, and study chats are existing alternatives. Pay is lower because the brief gives no specific reason students would pay over those free options.",
-                                                                "Late Majority":  "Lowered try, adopt, and pay because students already have free flashcard apps, YouTube, and study-group chats as alternatives."
-                                                            }
-                                          },
-                                          {
-                                              "rep":  2,
-                                              "p50":  0.48,
-                                              "action":  "PROTOTYPE",
-                                              "aiAddsPts":  3.9999999999999982,
-                                              "changed":  9,
-                                              "calls":  4,
-                                              "rationale":  {
-                                                                "Core Urban":  "Lowered adopt and pay: free flashcard apps, YouTube and study chats are existing alternatives, and the brief does not explain why students would pay for the app.",
-                                                                "Power User":  "Lowered pay: free flashcard apps, YouTube and study chats are existing alternatives, and the brief gives no concrete reason users would pay for the premium tier.",
-                                                                "Budget":  "Reduced try and adopt because free flashcard apps, YouTube, and study chats are existing alternatives; reduced pay because those free workarounds may be good enough to displace a paid plan.",
-                                                                "Late Majority":  "Try and adopt are lower because free flashcard apps, YouTube and study chats are existing alternatives, while streaks and quizzes give no clear replacement advantage. Pay is lower because the brief gives no specific reason students would pay."
-                                                            }
-                                          },
-                                          {
-                                              "rep":  3,
-                                              "p50":  0.43,
-                                              "action":  "TEST FIRST",
-                                              "aiAddsPts":  -1.0000000000000009,
-                                              "changed":  6,
-                                              "calls":  4,
-                                              "rationale":  {
-                                                                "Core Urban":  "Lowered pay: the brief gives no concrete reason users would pay for the appâ€™s premium tier.",
-                                                                "Power User":  "Lower pay: free flashcard apps, YouTube, and study group chats are existing alternatives, so students may find them good enough without a paid plan.",
-                                                                "Budget":  "Lowered try and pay: the brief lists free flashcard apps, YouTube and study chats as existing workarounds, and gives no specific reason students would pay.",
-                                                                "Late Majority":  "Try âˆ’0.2: free flashcard apps, YouTube and study chats are existing alternatives. Pay âˆ’0.2: the brief gives no specific reason students would pay beyond the free tier."
-                                                            }
-                                          }
-                                      ],
-                        "audits":  {
-                                       "rule":  {
-                                                    "namesAction":  true,
-                                                    "suggestions":  [
-                                                                        "[fix] Build a one-screen note import that creates a short quiz before asking users to set up a streak or invite friends.",
-                                                                        "[fix] Add an opt-in, private study circle with a shared weekly quiz goal and no public leaderboard.",
-                                                                        "[evidence] Create a small set of exam-topic quiz templates that students can compare against quizzes generated from their notes."
-                                                                    ],
-                                                    "everySuggestionCites":  true,
-                                                    "concreteTest":  false,
-                                                    "checkFirst":  3,
-                                                    "unmatchedNumbers":  [
-
-                                                                         ],
-                                                    "droppedSuggestions":  0,
-                                                    "overclaims":  null,
-                                                    "simulatedCaveat":  true,
-                                                    "contextChars":  6662,
-                                                    "summary":  "Day-30 active share has a P50 of 44%, with a range of 38.8%â€“58.6%; the recommendation is TEST FIRST. Workaround Gap helps most at +16.4 pts, while Onboarding Friction hurts most at -13.2 pts. The run found no market evidence; these results come from simulated profiles, not real demand.",
-                                                    "take":  "This run suggests the idea may merit a small real-world test, but it does not forecast retention or prove demand. Whether it is worth testing depends on whether students find the note-based quizzes useful enough to return, and whether the onboarding and acquisition approach work in practice.",
-                                                    "blindSpots":  [
-                                                                       "[legal] Check how the app will handle personal data in studentsâ€™ notes and account details in Malaysia.",
-                                                                       "[other] Check whether the appâ€™s note-to-quiz feature raises copyright or content-permission issues.",
-                                                                       "[market] Check whether paid acquisition can work for this freemium offer and its 4.9 MYR/month paid plan."
-                                                                   ]
-                                                },
-                                       "ai":  {
-                                                  "namesAction":  true,
-                                                  "suggestions":  [
-                                                                      "[fix] Build a paste-first quiz flow that creates a short quiz from one paragraph of notes before asking students to set up a streak.",
-                                                                      "[fix] Add a small-group study mode where friends answer the same quiz and compare completion, without exposing the source notes.",
-                                                                      "[fix] Let students save a quiz set for a named exam and schedule a short daily review from that set."
-                                                                  ],
-                                                  "everySuggestionCites":  true,
-                                                  "concreteTest":  false,
-                                                  "checkFirst":  3,
-                                                  "unmatchedNumbers":  [
-
-                                                                       ],
-                                                  "droppedSuggestions":  0,
-                                                  "overclaims":  null,
-                                                  "simulatedCaveat":  true,
-                                                  "contextChars":  7540,
-                                                  "summary":  "Day 30 active share has a P50 of 42%, with a P10â€“P90 range of 36.8%â€“54.6%; the recommendation is TEST FIRST. Workaround Gap helps most at +18.6 pts, while Onboarding Friction hurts most at -10.8 pts. The AI review lowered the P50 from 44% to 42% (-2 pts) and left the recommendation at TEST FIRST. The run found no market evidence; it models fictional profiles, not real demand.",
-                                                  "take":  "This run says the idea is worth a small real-world test, not that it will retain students or produce paid demand. The outcome depends on whether students can get useful quizzes from their own notes with little setup, and see a reason to return beyond the streak.",
-                                                  "blindSpots":  [
-                                                                     "[legal] Check whether Malaysia\u0027s Personal Data Protection Act applies to the app\u0027s collection and use of students\u0027 notes, account details, and social activity.",
-                                                                     "[legal] Check copyright risks before generating quizzes from students\u0027 notes, especially if notes include lecture materials or other content they do not own.",
-                                                                     "[platform] Check Apple and Google app-store rules for subscriptions, user content, privacy disclosures, and social features before choosing the app\u0027s payment and sharing flows."
-                                                                 ]
-                                              },
-                                       "customer_data":  {
-                                                             "namesAction":  true,
-                                                             "suggestions":  [
-                                                                                 "[fix] Add a paste-notes path that generates one short quiz before asking students to set up a streak.",
-                                                                                 "[fix] Make solo streaks the default and let students invite friends after completing their first quiz.",
-                                                                                 "[fix] Offer a focused exam-week mode with short daily quizzes and a simple countdown to the studentâ€™s chosen exam."
-                                                                             ],
-                                                             "everySuggestionCites":  true,
-                                                             "concreteTest":  false,
-                                                             "checkFirst":  3,
-                                                             "unmatchedNumbers":  [
-
-                                                                                  ],
-                                                             "droppedSuggestions":  0,
-                                                             "overclaims":  null,
-                                                             "simulatedCaveat":  true,
-                                                             "contextChars":  6705,
-                                                             "summary":  "Day-30 active share is 22% P50, with a range of 20.2%â€“27.8%; the recommendation is HOLD. Core Value and Habit Formation help most, at +2 pts each, while Onboarding Friction hurts most, at -7 pts. The run found no market evidence; it reports simulated behavior, not real demand.",
-                                                             "take":  "This run suggests the current offer may hold a moderate level of simulated activity, but it does not establish real adoption or demand. Whether StudyStreak is worth testing depends on whether students get value quickly from their own notes and keep returning through their exam cycle.",
-                                                             "blindSpots":  [
-                                                                                "[legal] Check how Malaysia\u0027s Personal Data Protection Act applies to collecting, storing, and processing studentsâ€™ notes and account data.",
-                                                                                "[legal] Check copyright permissions before users upload notes or the app creates and shares quizzes from them.",
-                                                                                "[platform] Check Apple App Store and Google Play rules for user data, uploaded content, and paid subscriptions."
-                                                                            ]
-                                                         }
-                                   },
-                        "plans":  {
-                                      "rule":  {
-                                                   "headline":  "Too uncertain to call. Run a small real test before building anything.",
-                                                   "goAt":  8,
-                                                   "stopBelow":  4,
-                                                   "marksValid":  true,
-                                                   "namesWho":  true,
-                                                   "hasBlockerFix":  true,
-                                                   "priceNote":  "Your price works out well below a typical consumer price each month. You may be leaving money on the table. Run â€œCheck 7 pricesâ€."
-                                               },
-                                      "ai":  {
-                                                 "headline":  "Too uncertain to call. Run a small real test before building anything.",
-                                                 "goAt":  8,
-                                                 "stopBelow":  3,
-                                                 "marksValid":  true,
-                                                 "namesWho":  true,
-                                                 "hasBlockerFix":  true,
-                                                 "priceNote":  "Your price works out well below a typical consumer price each month. You may be leaving money on the table. Run â€œCheck 7 pricesâ€."
-                                             },
-                                      "customer_data":  {
-                                                            "headline":  "Steady but stuck. Keep the offer and fix the biggest blocker.",
-                                                            "goAt":  12,
-                                                            "stopBelow":  9,
-                                                            "marksValid":  true,
-                                                            "namesWho":  true,
-                                                            "hasBlockerFix":  true,
-                                                            "priceNote":  "Your price works out well below a typical consumer price each month. You may be leaving money on the table. Run â€œCheck 7 pricesâ€."
-                                                        }
-                                  }
-                    }
-                ],
-    "rescored":  "overclaims re-checked by sentence; the first check flagged two caveats (\"not that real households will buy\", \"does not ... prove that owners will pay\")"
+{
+  "ranAt": "2026-12-08T07:31:08.687Z",
+  "repeats": 3,
+  "results": [
+    {
+      "idea": "homeswarm",
+      "modes": {
+        "rule": {
+          "p10": 0.184,
+          "p50": 0.19,
+          "p90": 0.222,
+          "start": 0,
+          "action": "WAIT BEFORE PIVOT",
+          "topBlocker": "Onboarding Friction"
+        },
+        "ai": {
+          "p10": 0.18200000000000002,
+          "p50": 0.22,
+          "p90": 0.22,
+          "start": 0,
+          "action": "WAIT BEFORE PIVOT",
+          "topBlocker": "Onboarding Friction"
+        },
+        "customer_data": {
+          "p10": 0.14800000000000002,
+          "p50": 0.16,
+          "p90": 0.176,
+          "start": 0.13,
+          "action": "HOLD",
+          "topBlocker": "Onboarding Friction"
+        }
+      },
+      "aiRepeats": [
+        {
+          "rep": 1,
+          "p50": 0.22,
+          "action": "WAIT BEFORE PIVOT",
+          "aiAddsPts": 3,
+          "changed": 3,
+          "calls": 4,
+          "rationale": {
+            "Core Urban": "Raised try slightly: one booking portal bundles cleaning, laundry, and small fixes, potentially replacing coordination across the named service providers. No evidence establishes robot reliability or willingness to pay more.",
+            "Power User": "Raised adopt: one booking portal bundles cleaning, laundry, and small fixes, potentially replacing separate cleaner and handyman bookings.",
+            "Budget": "Raised adopt slightly: the robot service specifically covers cleaning, laundry, and small fixes, directly substituting for the cleaners and handymen this segment already hires.",
+            "Late Majority": "No transitions changed. The segment and paid workaround are specific, but the brief gives no concrete advantage over existing cleaners and handymen; novelty and matching current spend add no evidence."
+          }
+        },
+        {
+          "rep": 2,
+          "p50": 0.19,
+          "action": "WAIT BEFORE PIVOT",
+          "aiAddsPts": 0,
+          "changed": 0,
+          "calls": 4,
+          "rationale": {
+            "Core Urban": "No transitions changed: the brief adds no specific evidence beyond the already-counted weekly need, current spend, price, and home-access trust risk.",
+            "Power User": "No transitions changed: the brief adds no concrete advantage beyond the counted price, frequency, spend, and home-access trust risk.",
+            "Budget": "No specific evidence beyond the counted $300 monthly spend, weekly need, and home-access trust risk shows the robot service reliably replaces current cleaners or handymen.",
+            "Late Majority": "No transitions changed. The offer targets existing cleaning and handyman services, but the brief gives no concrete evidence that its robots can replace them; price, frequency, spending, and home-access risk are already counted."
+          }
+        },
+        {
+          "rep": 3,
+          "p50": 0.22,
+          "action": "WAIT BEFORE PIVOT",
+          "aiAddsPts": 3,
+          "changed": 2,
+          "calls": 4,
+          "rationale": {
+            "Core Urban": "Raised adopt slightly: HomeSwarm explicitly aims to replace cleaners and handymen the segment already hires, a concrete workaround beyond the counted price and frequency.",
+            "Power User": "Raised adopt slightly: HomeSwarm explicitly bundles cleaning and small chores currently outsourced to cleaners and handymen. Existing spend and trust risk are already counted.",
+            "Budget": "No concrete evidence beyond the counted price, frequency, current spend, and home-access trust risk shows that the robot service reliably replaces existing providers.",
+            "Late Majority": "No transitions changed. The brief’s spend, weekly frequency, and home-access trust risk are already counted; the robotic service’s claimed convenience has no concrete evidence beyond the baseline."
+          }
+        }
+      ],
+      "audits": {
+        "rule": {
+          "namesAction": true,
+          "suggestions": [
+            "[fix] Limit the first offer to a short menu of repeatable cleaning tasks suited to compact urban homes.",
+            "[fix] Add a booking choice that lets customers set room boundaries and exclude fragile or private areas.",
+            "[reach] Offer a simple shareable service summary customers can send to a household member before booking."
+          ],
+          "everySuggestionCites": true,
+          "concreteTest": false,
+          "checkFirst": 3,
+          "unmatchedNumbers": [],
+          "droppedSuggestions": 0,
+          "overclaims": null,
+          "simulatedCaveat": true,
+          "contextChars": 6788,
+          "summary": "At day 30, the simulated active share has a P50 of 19%, with a range of 18.4%–22.2%. The recommendation is WAIT BEFORE PIVOT: adoption is still climbing at the end of the window. Workaround Gap helps most (+11.6 pts), while Onboarding Friction hurts most (-6.4 pts). Market evidence found nothing; this run is a simulation, not evidence of real demand.",
+          "take": "This result shows how the hand-set rules behave, not what real households will do or whether the service can be operated. The idea is worth testing only if the team can establish a safe, permitted, reliable way to do a narrow set of home tasks and customers trust it enough to switch.",
+          "blindSpots": [
+            "[legal] Check what approvals and operating limits would apply to self-driving vans in San Francisco and California.",
+            "[safety] Check how the robots would enter homes, handle laundry and small fixes, and respond to damage or injury.",
+            "[other] Check whether a depot, van fleet, maintenance process, and enough robots can support the promised service."
+          ]
+        },
+        "ai": {
+          "namesAction": true,
+          "suggestions": [
+            "[evidence] Publish a task-by-task capability card showing what the robots can and cannot do.",
+            "[fix] Offer a building-specific access and robot-safety checklist for apartment residents.",
+            "[fix] Define a small, fixed list of included chores and clear limits for the monthly subscription."
+          ],
+          "everySuggestionCites": true,
+          "concreteTest": false,
+          "checkFirst": 3,
+          "unmatchedNumbers": [],
+          "droppedSuggestions": 0,
+          "overclaims": null,
+          "simulatedCaveat": false,
+          "contextChars": 7712,
+          "summary": "Day-30 active share is P50 22%, with a range of 18.2%–22%; the recommendation is WAIT BEFORE PIVOT. Workaround Gap helps most (+11.2 pts), while Onboarding Friction hurts most (-5.4 pts). The AI review raised the P50 by +3 pts versus the baseline without AI (19%); it credited the bundled offer, but found no evidence of robot reliability or willingness to pay more. Market evidence found nothing: no real customer data or measured results were used.",
+          "take": "This result shows how hand-set rules play out, not real adoption or proof that the robots can do the work. Whether the idea is worth testing depends on reliable task performance, safe home access, and whether customers will pay for the service once its limits and operating costs are clear.",
+          "blindSpots": [
+            "[legal] Check which permits, registrations, and insurance requirements would apply to a San Francisco service that sends self-driving vans and robots into homes.",
+            "[safety] Check how the service would protect residents, workers, pets, and property when robots operate in occupied homes.",
+            "[other] Check whether the subscription can reliably cover van trips, depot operations, repairs, and human support at the stated price."
+          ]
+        },
+        "customer_data": {
+          "namesAction": true,
+          "suggestions": [
+            "[fix] Offer a laundry-only starter booking with a clear list of included tasks and exclusions.",
+            "[fix] Add a pre-booking home-access checklist covering entry, pets, fragile items, and where robots may operate.",
+            "[price] Create a lower-commitment single-visit option alongside the monthly plan."
+          ],
+          "everySuggestionCites": true,
+          "concreteTest": false,
+          "checkFirst": 3,
+          "unmatchedNumbers": [],
+          "droppedSuggestions": 0,
+          "overclaims": null,
+          "simulatedCaveat": true,
+          "contextChars": 6805,
+          "summary": "Day-30 active share is 16% at P50, with a range of 14.8%–17.6%; the recommendation is HOLD. Core Value helps most (+3.8 pts), while Onboarding Friction hurts most (-6.6 pts). The run says adoption plateaus at a moderate level. It found no market evidence, so these simulated results are not evidence of real demand.",
+          "take": "This run shows how fictional customers following the model rules respond to the stated offer; it does not forecast adoption or prove demand. Whether HomeSwarm is worth testing depends on confirming that the robots can safely deliver a specific useful service and that households will accept the price and home access.",
+          "blindSpots": [
+            "[legal] Check what permits or operating approvals may apply to self-driving vans in San Francisco and California.",
+            "[legal] Check California contractor licensing requirements before offering small home repairs.",
+            "[safety] Check how the service will protect homes, occupants, pets, and belongings, and handle damage or injury claims.",
+            "[other] Check privacy obligations if robots or the booking portal collect images, audio, or other information inside homes."
+          ]
+        }
+      },
+      "plans": {
+        "rule": {
+          "headline": "Still growing at day 30. Don’t judge it too early.",
+          "goAt": 4,
+          "stopBelow": 2,
+          "marksValid": true,
+          "namesWho": true,
+          "hasBlockerFix": true,
+          "priceNote": null
+        },
+        "ai": {
+          "headline": "Still growing at day 30. Don’t judge it too early.",
+          "goAt": 4,
+          "stopBelow": 2,
+          "marksValid": true,
+          "namesWho": true,
+          "hasBlockerFix": true,
+          "priceNote": null
+        },
+        "customer_data": {
+          "headline": "Steady but stuck. Keep the offer and fix the biggest blocker.",
+          "goAt": 9,
+          "stopBelow": 6,
+          "marksValid": true,
+          "namesWho": true,
+          "hasBlockerFix": true,
+          "priceNote": null
+        }
+      }
+    },
+    {
+      "idea": "b2b-saas",
+      "modes": {
+        "rule": {
+          "p10": 0.274,
+          "p50": 0.29,
+          "p90": 0.33399999999999996,
+          "start": 0,
+          "action": "PROTOTYPE",
+          "topBlocker": "Onboarding Friction"
+        },
+        "ai": {
+          "p10": 0.29200000000000004,
+          "p50": 0.37,
+          "p90": 0.40599999999999997,
+          "start": 0,
+          "action": "PROTOTYPE",
+          "topBlocker": "Onboarding Friction"
+        },
+        "customer_data": {
+          "p10": 0.154,
+          "p50": 0.25,
+          "p90": 0.268,
+          "start": 0.1,
+          "action": "PROTOTYPE",
+          "topBlocker": "Onboarding Friction"
+        }
+      },
+      "aiRepeats": [
+        {
+          "rep": 1,
+          "p50": 0.37,
+          "action": "PROTOTYPE",
+          "aiAddsPts": 8.000000000000002,
+          "changed": 8,
+          "calls": 4,
+          "rationale": {
+            "Core Urban": "Raised try for direct Xero/QuickBooks integrations that ease setup, and adopt because escalating reminders and the dashboard replace owners’ manual emails, calls, and spreadsheet tracking.",
+            "Power User": "Raised try and adopt because Xero/QuickBooks-connected reminders directly replace owners’ manual emails, calls, and spreadsheet tracking. Raised pay modestly because automating that recurring work gives agencies a concrete reason to pay.",
+            "Budget": "Raised adopt and pay slightly: LedgerLoop directly automates owners’ manual invoice reminders and spreadsheet tracking, giving agency owners a concrete time-saving replacement.",
+            "Late Majority": "Raised adopt: LedgerLoop directly replaces agency owners’ manual reminder emails, calls, and spreadsheet tracking, with Xero/QuickBooks integration. Other transitions have no distinct new support beyond counted inputs."
+          }
+        },
+        {
+          "rep": 2,
+          "p50": 0.32,
+          "action": "PROTOTYPE",
+          "aiAddsPts": 3.0000000000000027,
+          "changed": 4,
+          "calls": 4,
+          "rationale": {
+            "Core Urban": "Raised adopt: the Xero/QuickBooks-linked reminders and dashboard directly replace owners’ manual follow-ups and spreadsheet tracking, a specific workaround beyond the counted answers.",
+            "Power User": "Raised adopt because LedgerLoop replaces the owners’ specific manual reminder emails, calls, and spreadsheet tracking with automated reminders and an invoice dashboard.",
+            "Budget": "Raised adopt: LedgerLoop directly replaces owners’ manual reminder emails, phone calls, and spreadsheet tracking. Other listed factors are already counted, and no additional reason supports changing other transitions.",
+            "Late Majority": "Adopt +0.2: Xero/QuickBooks integration and escalating reminders directly replace owners’ manual email, phone, and spreadsheet invoice-chasing workflow."
+          }
+        },
+        {
+          "rep": 3,
+          "p50": 0.32,
+          "action": "PROTOTYPE",
+          "aiAddsPts": 3.0000000000000027,
+          "changed": 7,
+          "calls": 4,
+          "rationale": {
+            "Core Urban": "Raised adopt: LedgerLoop directly replaces owners’ manual reminder emails, calls, and spreadsheet tracking with automated reminders and an invoice dashboard.",
+            "Power User": "Raised adopt and pay slightly: LedgerLoop connects to Xero or QuickBooks and replaces owners’ manual reminder emails, calls, and spreadsheet tracking.",
+            "Budget": "Raised adopt and pay: LedgerLoop directly replaces agency owners’ manual invoice reminders and spreadsheet tracking with accounting integrations and automated follow-ups, a concrete time-saving alternative to their current workaround.",
+            "Late Majority": "Raised adopt and pay: LedgerLoop connects to accounting software and replaces owners’ manual reminder emails, calls, and spreadsheet tracking with automated follow-up."
+          }
+        }
+      ],
+      "audits": {
+        "rule": {
+          "namesAction": true,
+          "suggestions": [
+            "[fix] Add a review queue that lets owners approve or edit each reminder before it is sent.",
+            "[fix] Prototype a pause-and-tag option for invoices where the client disputes the amount or promises a payment date.",
+            "[evidence] Create a sample dashboard using a small set of fictional agency invoices and show the setup steps on one page."
+          ],
+          "everySuggestionCites": true,
+          "concreteTest": false,
+          "checkFirst": 3,
+          "unmatchedNumbers": [],
+          "droppedSuggestions": 0,
+          "overclaims": null,
+          "simulatedCaveat": true,
+          "contextChars": 6759,
+          "summary": "The run gives a day-30 P50 of 29%, with a P10–P90 range of 27.4%–33.4%, and recommends PROTOTYPE. Workaround Gap helps most (+13.2 pts); Onboarding Friction hurts most (-11.6 pts). The run found no market evidence; these are simulated results, not evidence of real demand.",
+          "take": "This result supports building a thin prototype, but it does not show real adoption, willingness to pay, or reliable integration. Whether LedgerLoop is worth testing depends on whether agency owners trust it with client-facing reminders and find setup easy enough to use.",
+          "blindSpots": [
+            "[legal] Check how UK GDPR and the Data Protection Act 2018 apply to connecting to accounting accounts and processing invoice and contact data.",
+            "[legal] Check whether PECR applies to the reminder emails and how to distinguish payment administration from direct marketing.",
+            "[platform] Confirm Xero and QuickBooks integration permissions, security requirements, and approval processes before relying on either connection."
+          ]
+        },
+        "ai": {
+          "namesAction": true,
+          "suggestions": [
+            "[fix] Add a one-click pause for disputed invoices and require owner approval before the first escalation.",
+            "[fix] Create a read-only setup path that previews one account’s invoices before asking for broader access.",
+            "[fix] Add agency-branded sender details and a few editable reminder-tone presets."
+          ],
+          "everySuggestionCites": true,
+          "concreteTest": false,
+          "checkFirst": 3,
+          "unmatchedNumbers": [],
+          "droppedSuggestions": 0,
+          "overclaims": null,
+          "simulatedCaveat": true,
+          "contextChars": 7798,
+          "summary": "Day-30 active share has a P50 of 37% and a P10–P90 range of 29.2%–40.6%; the recommendation is PROTOTYPE. Workaround Gap helps most at +14.2 pts, while Onboarding Friction hurts most at -12.8 pts. With AI review, the P50 changed from 29% (range 27.4%–33.4%) by +8 pts; the recommendation stayed PROTOTYPE. The run found no market evidence; these are simulated results.",
+          "take": "This result shows how the hand-set rules respond to the brief, not real demand or a reliable forecast. The idea is worth testing only if real agency owners will grant the needed accounting access, trust the reminders, and keep using the product.",
+          "blindSpots": [
+            "[legal] Check how LedgerLoop will handle personal data about agency clients and their debtors, including its role, security measures, and data-processing terms.",
+            "[legal] Check whether any reminder messages could be treated as direct marketing and what rules apply to their content and sending.",
+            "[other] Confirm the required permissions and terms for connecting to Xero and QuickBooks, and what happens if access is revoked or an integration fails."
+          ]
+        },
+        "customer_data": {
+          "namesAction": true,
+          "suggestions": [
+            "[fix] Add a per-client tone control with a neutral default and a pause option for disputed invoices.",
+            "[fix] Offer a read-only preview that shows each connected invoice and the exact next reminder before enabling sending.",
+            "[fix] Build an agency-facing weekly digest that groups overdue invoices by client and flags the oldest unresolved items."
+          ],
+          "everySuggestionCites": true,
+          "concreteTest": false,
+          "checkFirst": 3,
+          "unmatchedNumbers": [],
+          "droppedSuggestions": 0,
+          "overclaims": null,
+          "simulatedCaveat": true,
+          "contextChars": 6783,
+          "summary": "The run gives a day-30 P50 of 25%, with a P10–P90 range of 15.4%–26.8%, and recommends PROTOTYPE. Core Value helps most (+4.6 pts); Onboarding Friction hurts most (-7 pts). No market evidence was found. This is a simulation of fictional customers, not evidence of real demand.",
+          "take": "The result supports building a thin prototype, but it does not show real adoption, willingness to pay, or whether the integrations and data handling will work in practice. Whether this is worth testing depends on proving that agency owners trust the permissions and reminder controls, and that setup is easy enough for the product’s value to be clear.",
+          "blindSpots": [
+            "[legal] Check UK data-protection duties before connecting to accounting systems or handling invoice and client data.",
+            "[legal] Check whether the reminder messages and escalation process comply with relevant UK rules and the agency’s client agreements.",
+            "[platform] Check Xero and QuickBooks integration approval, API permissions, and ongoing access requirements before relying on either connection."
+          ]
+        }
+      },
+      "plans": {
+        "rule": {
+          "headline": "Promising. Build a small version and test it with paying customers.",
+          "goAt": 6,
+          "stopBelow": 4,
+          "marksValid": true,
+          "namesWho": true,
+          "hasBlockerFix": true,
+          "priceNote": null
+        },
+        "ai": {
+          "headline": "Promising. Build a small version and test it with paying customers.",
+          "goAt": 8,
+          "stopBelow": 6,
+          "marksValid": true,
+          "namesWho": true,
+          "hasBlockerFix": true,
+          "priceNote": null
+        },
+        "customer_data": {
+          "headline": "Promising. Build a small version and test it with paying customers.",
+          "goAt": 10,
+          "stopBelow": 6,
+          "marksValid": true,
+          "namesWho": true,
+          "hasBlockerFix": true,
+          "priceNote": null
+        }
+      }
+    },
+    {
+      "idea": "cheap-consumer",
+      "modes": {
+        "rule": {
+          "p10": 0.388,
+          "p50": 0.44,
+          "p90": 0.586,
+          "start": 0,
+          "action": "TEST FIRST",
+          "topBlocker": "Onboarding Friction"
+        },
+        "ai": {
+          "p10": 0.404,
+          "p50": 0.46,
+          "p90": 0.588,
+          "start": 0,
+          "action": "TEST FIRST",
+          "topBlocker": "Onboarding Friction"
+        },
+        "customer_data": {
+          "p10": 0.202,
+          "p50": 0.22,
+          "p90": 0.27799999999999997,
+          "start": 0.14,
+          "action": "HOLD",
+          "topBlocker": "Onboarding Friction"
+        }
+      },
+      "aiRepeats": [
+        {
+          "rep": 1,
+          "p50": 0.46,
+          "action": "TEST FIRST",
+          "aiAddsPts": 2.0000000000000018,
+          "changed": 4,
+          "calls": 4,
+          "rationale": {
+            "Core Urban": "Lowered pay because free flashcard apps, YouTube, and study group chats are existing alternatives, with no specific reason given to pay for StudyStreak.",
+            "Power User": "Lowered pay because free flashcard apps, YouTube and study chats are existing alternatives, and the brief gives no specific reason users would pay for the premium tier.",
+            "Budget": "Lowered pay: free flashcard apps, YouTube, and study chats are existing alternatives, and the brief gives no specific reason students would pay instead.",
+            "Late Majority": "Lowered pay: the brief gives no reason to pay for the premium tier when free flashcard apps, YouTube and study chats are existing alternatives."
+          }
+        },
+        {
+          "rep": 2,
+          "p50": 0.45,
+          "action": "PROTOTYPE",
+          "aiAddsPts": 1.0000000000000009,
+          "changed": 7,
+          "calls": 4,
+          "rationale": {
+            "Core Urban": "Reduced try, adopt, and pay because free flashcard apps, YouTube, and study-group chats are existing alternatives that may be good enough.",
+            "Power User": "Lowered try and pay: free flashcard apps, YouTube, and study chats are existing alternatives, and the brief gives no clear reason to pay for the app.",
+            "Budget": "Raised adopt: quizzes made from users’ own notes offer a concrete study workflow beyond the listed free flashcard apps, videos, and group chats. Paid conversion remains unsupported against free alternatives.",
+            "Late Majority": "Lowered pay: free flashcard apps, YouTube, and study-group chats are existing alternatives to a paid plan. Other brief details add no distinct evidence beyond ALREADY_COUNTED."
+          }
+        },
+        {
+          "rep": 3,
+          "p50": 0.47,
+          "action": "TEST FIRST",
+          "aiAddsPts": 2.9999999999999973,
+          "changed": 5,
+          "calls": 4,
+          "rationale": {
+            "Core Urban": "Lowered pay: the brief gives no specific reason students would pay when free flashcard apps, YouTube and study chats are available.",
+            "Power User": "No transition changes: daily use, mild pain, price, and paid-ad reach are already counted. Streaks and quizzes from notes are not enough to establish a distinct advantage over the listed free study tools.",
+            "Budget": "Lowered try and adopt because free flashcard apps, YouTube and study chats are existing alternatives with no clear replacement advantage. Lowered pay because the brief gives no specific reason students would pay.",
+            "Late Majority": "Lowered pay: the brief gives no specific reason students would pay when free flashcard apps, YouTube and study chats are available."
+          }
+        }
+      ],
+      "audits": {
+        "rule": {
+          "namesAction": true,
+          "suggestions": [
+            "[fix] Prototype a one-screen note import that creates a five-question quiz, then time how long students take to reach their first answer.",
+            "[fix] Add a low-bandwidth, offline quiz mode using a small sample of locally stored notes and questions.",
+            "[evidence] Make a simple bilingual sample quiz in Malay and English for one common exam topic."
+          ],
+          "everySuggestionCites": true,
+          "concreteTest": false,
+          "checkFirst": 3,
+          "unmatchedNumbers": [],
+          "droppedSuggestions": 0,
+          "overclaims": null,
+          "simulatedCaveat": true,
+          "contextChars": 6662,
+          "summary": "Day-30 active P50 is 44%, with a range of 38.8%–58.6%; the recommendation is TEST FIRST because seeded runs disagree. Workaround Gap helps most (+16.4 pts), while Onboarding Friction hurts most (-13.2 pts). The market evidence found nothing: this run uses fictional profiles and has no measured evidence. There is no baselineWithoutAi result, so no AI-review comparison is available.",
+          "take": "This result shows how the hand-set rules behave, not likely real-world retention or demand. The idea is worth testing only if students can get value from their own notes with little setup and return to study with friends; real usage and paid-channel economics should decide whether to proceed.",
+          "blindSpots": [
+            "[legal] Check whether Malaysia's Personal Data Protection Act applies to the app's handling of student notes, account details, and social activity.",
+            "[platform] Check the app-store rules for user-generated content and social features.",
+            "[other] Check whether the product's use of users' own notes creates copyright or permission issues when generating or sharing quizzes."
+          ]
+        },
+        "ai": {
+          "namesAction": true,
+          "suggestions": [
+            "[fix] Add a sample-notes path that lets students try one quiz before creating an account or setting up a streak.",
+            "[evidence] Offer a small set of exam-specific quiz templates for common university subjects in Malaysia.",
+            "[fix] Let a study group set one shared weekly goal alongside individual streaks."
+          ],
+          "everySuggestionCites": true,
+          "concreteTest": false,
+          "checkFirst": 3,
+          "unmatchedNumbers": [],
+          "droppedSuggestions": 0,
+          "overclaims": null,
+          "simulatedCaveat": true,
+          "contextChars": 7472,
+          "summary": "Day-30 active share has a P50 of 46%, with a range of 40.4%–58.8%; the recommendation is TEST FIRST. Workaround Gap helps most (+17.8 pts), while Onboarding Friction hurts most (-13.2 pts). The AI review raised the P50 by 2 pts from the baseline of 44%, without changing the recommendation. The run found no market evidence; its results come from simulated profiles, not real demand.",
+          "take": "This result says the rules produce a wide range of simulated day-30 activity, not that students will use or pay for the app. Whether it is worth testing depends on whether students get useful quizzes quickly and see a distinct reason to pay or return with friends.",
+          "blindSpots": [
+            "[legal] Check whether Malaysia's Personal Data Protection Act 2010 applies to the app's collection and use of student data.",
+            "[legal] Check copyright and permission requirements before letting students upload notes or turning their contents into quizzes.",
+            "[platform] Check Apple App Store and Google Play policies for user-uploaded content, privacy disclosures, and any paid features."
+          ]
+        },
+        "customer_data": {
+          "namesAction": true,
+          "suggestions": [
+            "[fix] Add a one-screen sample quiz so students can see the format before importing notes.",
+            "[fix] Let students complete their first quiz alone, then offer a simple invite link to compare streaks with one friend.",
+            "[test] Add a Bahasa Melayu or English choice to the first quiz flow and test it with a small student group."
+          ],
+          "everySuggestionCites": true,
+          "concreteTest": false,
+          "checkFirst": 3,
+          "unmatchedNumbers": [],
+          "droppedSuggestions": 0,
+          "overclaims": null,
+          "simulatedCaveat": true,
+          "contextChars": 6705,
+          "summary": "Day-30 active share has a P50 of 22%, with a range of 20.2%–27.8%; the recommendation is HOLD. Onboarding Friction hurts most at -7 pts, while Core Value and Habit Formation help most, tied at +2 pts each. The run found no market evidence; its results come from simulated profiles, not real demand.",
+          "take": "This result shows how the hand-set rules behave, not how real Malaysian students will adopt or pay for StudyStreak. The idea is worth testing only if students can get to a useful quiz with little setup and find enough ongoing value to return.",
+          "blindSpots": [
+            "[legal] Check how the app handles personal data in students’ uploaded notes and account information under Malaysia’s Personal Data Protection Act 2010.",
+            "[platform] Check the relevant app store rules for user-uploaded study material, social features, and account deletion.",
+            "[other] Check that users have permission to upload and use their notes to generate quizzes."
+          ]
+        }
+      },
+      "plans": {
+        "rule": {
+          "headline": "Too uncertain to call. Run a small real test before building anything.",
+          "goAt": 8,
+          "stopBelow": 4,
+          "marksValid": true,
+          "namesWho": true,
+          "hasBlockerFix": true,
+          "priceNote": "Your price works out well below a typical consumer price each month. You may be leaving money on the table. Run “Check 7 prices”."
+        },
+        "ai": {
+          "headline": "Too uncertain to call. Run a small real test before building anything.",
+          "goAt": 8,
+          "stopBelow": 4,
+          "marksValid": true,
+          "namesWho": true,
+          "hasBlockerFix": true,
+          "priceNote": "Your price works out well below a typical consumer price each month. You may be leaving money on the table. Run “Check 7 prices”."
+        },
+        "customer_data": {
+          "headline": "Steady but stuck. Keep the offer and fix the biggest blocker.",
+          "goAt": 12,
+          "stopBelow": 9,
+          "marksValid": true,
+          "namesWho": true,
+          "hasBlockerFix": true,
+          "priceNote": "Your price works out well below a typical consumer price each month. You may be leaving money on the table. Run “Check 7 prices”."
+        }
+      }
+    }
+  ]
 }

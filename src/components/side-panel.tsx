@@ -11,9 +11,9 @@ import { GroundingError, STATUS_HELP, customerCsvTemplate, reduceCustomerFile } 
 import { ActionHelp } from '@/components/action-help'
 import { askRunGuide } from '@/engine/run-guide'
 import { assumptionsFor, PROVENANCE_LABEL, type Provenance } from '@/engine/assumptions'
-import { DEFAULT_MARKET } from '@/engine/market'
+import { DEFAULT_MARKET, currencyOf, money, pricingOf } from '@/engine/market'
 import { MarketFields } from '@/components/market-fields'
-import { DAYS, PEOPLE, plan, validPassRule } from '@/engine/advice'
+import { DAYS, DEFAULT_MONTHS_KEPT, PEOPLE, breakEvenRule, plan, validPassRule } from '@/engine/advice'
 import { ActionChangesBody, PlanBody } from '@/components/plan-card'
 import { AiAudit } from '@/components/ai-audit'
 import { EvidencePanel } from '@/components/evidence-panel'
@@ -211,7 +211,7 @@ function IdeaTab({ wb }: { wb: Workbench }) {
           <EvidencePanel wb={wb} />
         </Step>
 
-        <Step n={4} title="Decide what counts as a pass" optional hint="Suggested marks are filled in already. Change them before you test, so the result can't move the bar.">
+        <Step n={4} title="Decide what counts as a pass" optional hint="Add your cost per person to get a break-even mark, or set your own. Do it before you test, so the result can't move the bar.">
           <PassRuleField wb={wb} />
         </Step>
 
@@ -494,26 +494,63 @@ function PassRuleField({ wb }: { wb: Workbench }) {
   const { s, set } = wb
   const r = s.result
   const own = s.brief.passRule
+  const market = s.brief.market ?? DEFAULT_MARKET
+  const cur = currencyOf(market)
+  const econ = s.brief.economics
+  const be = econ ? breakEvenRule(market, econ.costPerPerson, econ.monthsKept) : undefined
+  const free = pricingOf(market).model === 'free'
   // The model's day-14 range among reached people, as counts out of the test group.
   const day = r?.series[Math.min(DAYS, r.series.length - 1)]
   const band = day ? (day.reached ?? day) : undefined
   const expect = band && { lo: Math.floor(band.p10 * PEOPLE), mid: Math.round(band.p50 * PEOPLE), hi: Math.ceil(band.p90 * PEOPLE) }
-  const presets = passPresets(band)
-  const goAt = own?.goAt ?? presets[0].goAt
-  const stopBelow = own?.stopBelow ?? presets[0].stopBelow
-  // The preset these marks match, if any. With nothing set, the founder is on the suggested one.
-  const active = own ? presets.find((x) => x.goAt === own.goAt && x.stopBelow === own.stopBelow)?.id : 'suggested'
+  const modelPresets = passPresets(band)
+  // Break-even comes first when the founder has given a cost: it is what the business needs, not a guess.
+  const presets = [
+    ...(be?.rule ? [{ id: 'breakeven', label: 'Break-even', title: `Go when enough pay to cover what reaching all ${PEOPLE} costs (${be.rule.goAt}). Stop below half of that (${be.rule.stopBelow}). Used when you set your own costs.`, ...be.rule }] : []),
+    ...modelPresets,
+  ]
+  // With nothing set, the founder is on break-even if it exists, else the model's suggested marks.
+  const fallback = be?.rule ? 'breakeven' : 'suggested'
+  const base = presets.find((x) => x.id === fallback)!
+  const goAt = own?.goAt ?? base.goAt
+  const stopBelow = own?.stopBelow ?? base.stopBelow
+  const active = own ? presets.find((x) => x.goAt === own.goAt && x.stopBelow === own.stopBelow)?.id : fallback
   const setRule = (g: number, st: number) => set('brief', { ...s.brief, passRule: { goAt: g, stopBelow: st } })
+  const setEcon = (e: { costPerPerson: number; monthsKept?: number }) => set('brief', { ...s.brief, economics: e.costPerPerson > 0 ? e : undefined })
   const invalid = own && !validPassRule(own)
+  const payWord = free ? 'be active' : 'pay'
   return (
     <section className="grid gap-2 rounded-md border border-tv-border bg-white p-2.5">
       <div className="flex items-center justify-between gap-2">
         <span className="text-[12px] font-semibold text-tv-ink">Your pass rule</span>
-        <span className="text-[11px] text-tv-ink-3">{own ? 'Your marks' : 'Using the suggested marks'}</span>
+        <span className="text-[11px] text-tv-ink-3">{own ? 'Your marks' : be?.rule ? 'Using break-even' : 'Using the suggested marks'}</span>
       </div>
       <p className="text-[11px] leading-snug text-tv-ink-2">
         <span className="font-medium text-tv-ink">The test:</span> offer the idea to {PEOPLE} real people who match your first users. After {DAYS} days, count how many are still using it or paying.
       </p>
+      <div className="grid gap-1 rounded-sm bg-tv-panel p-2">
+        <span className="text-[11px] font-medium text-tv-ink">Your numbers (optional, recommended)</span>
+        <div className="flex flex-wrap items-end gap-2">
+          <NumberField label={`Cost to reach one person (${cur})`} value={econ?.costPerPerson ?? 0} min={0} max={100_000} step={0.01} onChange={(v) => setEcon({ costPerPerson: v, monthsKept: econ?.monthsKept })} />
+          <NumberField label="Months a customer stays" value={econ?.monthsKept ?? DEFAULT_MONTHS_KEPT} min={1} max={120} onChange={(v) => setEcon({ costPerPerson: econ?.costPerPerson ?? 0, monthsKept: v })} />
+        </div>
+        <p className="text-[11px] leading-snug text-tv-ink-2">
+          {!econ ? (
+            'Ads, outreach time or samples, per person you offer it to. With it, the pass mark comes from what the business needs instead of the model’s guess.'
+          ) : !be ? (
+            free ? 'Set a revenue per active user under Price to work out break-even.' : 'Set a price above zero to work out break-even.'
+          ) : be.rule ? (
+            <>
+              Each customer brings about <span className="num font-semibold text-tv-ink">{money(be.lifetimeRevenue, cur)}</span>, so{' '}
+              <span className="num font-semibold text-tv-ink">{pct(be.rate, 1)}</span> of people reached must {payWord} to cover the cost: <span className="num font-semibold text-tv-ink">{be.rule.goAt}</span> of {PEOPLE}.
+            </>
+          ) : (
+            <span className="text-tv-down">
+              Each customer brings about {money(be.lifetimeRevenue, cur)}, less than reaching one person costs. Even all {PEOPLE} paying wouldn’t cover it. Lower the cost or raise the price before testing.
+            </span>
+          )}
+        </p>
+      </div>
       <p className="text-[11px] leading-snug text-tv-ink-2">
         <span className="font-medium text-tv-ink">The model expects:</span>{' '}
         {expect ? (
@@ -531,8 +568,9 @@ function PassRuleField({ wb }: { wb: Workbench }) {
           value={active ?? 'custom'}
           onChange={(id) => {
             const x = presets.find((y) => y.id === id)
-            // Suggested is stored as "nothing set", so it keeps following the model after each run.
-            if (x) set('brief', { ...s.brief, passRule: x.id === 'suggested' ? undefined : { goAt: x.goAt, stopBelow: x.stopBelow } })
+            // The default (break-even, else suggested) is stored as "nothing set", so it keeps following
+            // the costs or the model after each change.
+            if (x) set('brief', { ...s.brief, passRule: x.id === fallback ? undefined : { goAt: x.goAt, stopBelow: x.stopBelow } })
           }}
           className="w-full"
           options={[

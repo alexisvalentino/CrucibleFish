@@ -276,7 +276,7 @@ export function ReportView({
             {passRule && (
               <p className="mt-1 text-[12px] text-tv-ink-2">
                 Pass rule frozen at publish: go at <span className="num font-semibold">{passRule.goAt}</span> of {passRule.people}, stop below{' '}
-                <span className="num font-semibold">{passRule.stopBelow}</span> ({passRule.source === 'founder' ? 'your own marks' : 'suggested from the model'}).
+                <span className="num font-semibold">{passRule.stopBelow}</span> ({{ founder: 'your own marks', breakeven: 'break-even from your cost per person and price', model: 'suggested from the model' }[passRule.source]}).
               </p>
             )}
             {outcomes.length ? (
@@ -296,6 +296,7 @@ export function ReportView({
                       <td className="py-1">
                         {o.converted}/{o.exposed} · day {o.windowDays}
                         {!isMeasured(o) && ' · estimated'}
+                        {o.daysSincePublish !== undefined && ` · logged on day ${o.daysSincePublish}`}
                         {o.priceSurvey && ` · price survey ${surveyMoney(o.priceSurvey.lower, o.priceSurvey.currency)}–${surveyMoney(o.priceSurvey.upper, o.priceSurvey.currency)} (${o.priceSurvey.responses} people)`}
                         {o.decision && (
                           <div className="font-sans text-tv-ink-3">

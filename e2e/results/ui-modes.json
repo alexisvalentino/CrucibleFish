@@ -1,5 +1,5 @@
 {
-  "ranAt": "2026-12-07T08:43:28.941Z",
+  "ranAt": "2026-12-08T07:32:04.162Z",
   "rows": 300,
   "cleaned": {
     "duplicateEvents": 23,
@@ -21,7 +21,7 @@
     {
       "name": "AI-Assisted shows its baseline and the AI effect",
       "ok": true,
-      "note": "21.0%, WAIT BEFORE PIVOT, baseline 19.0%, AI +2.0 pts"
+      "note": "20.0%, WAIT BEFORE PIVOT, baseline 19.0%, AI +1.0 pts"
     },
     {
       "name": "Customer Data upload from Stripe and usage logs: PII removed, counts shown",

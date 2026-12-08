@@ -1,6 +1,6 @@
-# Design note: a staged test (not built)
+﻿# Design note: a staged test (not built)
 
-Status: **proposal only.** Nothing here is in the app. It is on the [Roadmap](<../README.md#8-roadmap>) and should be built only after real founders have used the current single test and logged outcomes.
+Status: **proposal only.** Nothing here is in the app. It is on the [Roadmap](<../README.md#roadmap>) and should be built only after real founders have used the current single test and logged outcomes.
 
 [Back to the README](<../README.md>)
 

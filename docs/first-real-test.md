@@ -1,8 +1,8 @@
-# Your first real test
+﻿# Your first real test
 
 A checklist for running the 14-day test from a run's plan and logging it in CrucibleFish. Print it, or copy the tracking sheet into a spreadsheet.
 
-The simulator's numbers are hand-set rules. This test is the part that checks them. One test grades the idea **GO**, **FIX** or **STOP**. Five measured tests of the same idea let the app correct its trial-to-use rate.
+The simulator's numbers are hand-set rules. This test is the part that checks them. One test grades the idea **GO**, **FIX** or **STOP**. Each measured test also lets the app correct its trial-to-use rate toward what real people did, a little after one test and more after several.
 
 ## Before you start (day 0)
 

@@ -219,6 +219,8 @@ const r1 = await threeModes('idea1', agileRows, 'sprintdeck-customers', async ()
   const range = await dlg.getByText(/Acceptable range \$\d/).innerText().catch(() => 'no range shown')
   say('  PRICE SURVEY:', range)
   await dlg.getByRole('button', { name: 'Save and score' }).click()
+  // Logged straight after publishing, so the app asks to confirm the day-14 window first.
+  await dlg.getByRole('button', { name: 'Save anyway' }).click()
   const note = await dlg.getByText(/^Saved\. /).innerText()
   say('  LOGGED 5 of 40 at day 14 ->', note.replace(/\s+/g, ' '))
   await dlg.screenshot({ path: `${OUT}/idea1-outcome.png` })

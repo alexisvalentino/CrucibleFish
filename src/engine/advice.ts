@@ -1,4 +1,4 @@
-import { referencePrice, referenceSource, DEFAULT_MARKET, isFree, monthlyUsd, priceText } from './market'
+import { referencePrice, referenceSource, DEFAULT_MARKET, isFree, monthlyUsd, priceText, pricingOf, revenuePerBuyer, type MarketInputs } from './market'
 import type { Brief, EnsembleResult, PassRule, Verdict } from './types'
 import { VERDICT_RULES } from './simulate'
 
@@ -189,13 +189,56 @@ export function modelPassRule(r: EnsembleResult) {
   return { goAt, stopBelow }
 }
 
+/** Months a paying customer is assumed to stay when the founder leaves it empty. Hand-set. */
+export const DEFAULT_MONTHS_KEPT = 6
+
+export interface BreakEven {
+  /** Revenue one paying customer brings over `monthsKept`, in the founder's currency. */
+  lifetimeRevenue: number
+  /** Share of people reached who must pay for the revenue to cover the cost of reaching everyone. */
+  rate: number
+  /** The marks out of PEOPLE, or undefined when even all of them paying would not cover the cost. */
+  rule?: { goAt: number; stopBelow: number }
+}
+
+/**
+ * Pass marks from the founder's own business numbers instead of the model. Reaching one person
+ * costs `costPerPerson`; one payer brings `revenuePerBuyer × monthsKept`. Break-even is the share of
+ * reached people who must pay for that to add up. Go at break-even, stop below half of it: at half,
+ * even doubling the conversion in later tests would only just pay back.
+ * Commission uses the take, not the order value; free products use revenue per active user.
+ */
+export function breakEvenRule(m: MarketInputs, costPerPerson: number, monthsKept = DEFAULT_MONTHS_KEPT): BreakEven | undefined {
+  const p = pricingOf(m)
+  // One-time revenue is already the whole purchase, so it isn't multiplied by months.
+  const perBuyer = revenuePerBuyer(p)
+  const lifetimeRevenue = p.model === 'one_time' ? perBuyer : perBuyer * Math.max(1, monthsKept)
+  if (!(lifetimeRevenue > 0) || !(costPerPerson > 0)) return undefined
+  const rate = costPerPerson / lifetimeRevenue
+  const goAt = Math.max(1, Math.ceil(rate * PEOPLE - 1e-9))
+  if (goAt > PEOPLE) return { lifetimeRevenue, rate }
+  return { lifetimeRevenue, rate, rule: { goAt, stopBelow: Math.max(1, Math.min(goAt, Math.ceil(goAt / 2))) } }
+}
+
 export const validPassRule = (p: { goAt: number; stopBelow: number }) =>
   Number.isInteger(p.goAt) && Number.isInteger(p.stopBelow) && p.goAt >= 1 && p.goAt <= PEOPLE && p.stopBelow >= 0 && p.stopBelow <= p.goAt
 
+/**
+ * Which marks apply: the founder's own, else break-even from their cost and price, else the model's
+ * range. Break-even comes before the model because the model ranks ideas at chance on the backtest,
+ * while break-even says what the business needs whatever the model thinks.
+ */
+function chosenRule(brief: Brief, r: EnsembleResult): { goAt: number; stopBelow: number; source: PassRule['source'] } {
+  if (brief.passRule && validPassRule(brief.passRule)) return { ...brief.passRule, source: 'founder' }
+  const be = brief.economics && breakEvenRule(brief.market ?? DEFAULT_MARKET, brief.economics.costPerPerson, brief.economics.monthsKept)
+  if (be?.rule) return { ...be.rule, source: 'breakeven' }
+  return { ...modelPassRule(r), source: 'model' }
+}
+
 /** The pass rule to freeze into a published run. */
 export function passRuleFor(brief: Brief, r: EnsembleResult): PassRule {
-  const own = brief.passRule && validPassRule(brief.passRule) ? brief.passRule : undefined
-  return { people: PEOPLE, days: DAYS, ...(own ?? modelPassRule(r)), source: own ? 'founder' : 'model' }
+  const { goAt, stopBelow, source } = chosenRule(brief, r)
+  return { people: PEOPLE, days: DAYS, goAt, stopBelow, source }
 }
 
 export function plan(brief: Brief, r: EnsembleResult): Plan {
@@ -213,9 +256,7 @@ export function plan(brief: Brief, r: EnsembleResult): Plan {
     .map((d) => ({ label: d.label, points: d.impact * 100, text: text(d.id, d.label).hurts, fix: text(d.id, d.label).fix }))
 
   const model = modelPassRule(r)
-  const own = brief.passRule && validPassRule(brief.passRule) ? brief.passRule : undefined
-  const { goAt, stopBelow } = own ?? model
-  const source: PassRule['source'] = own ? 'founder' : 'model'
+  const { goAt, stopBelow, source } = chosenRule(brief, r)
 
   const who = brief.targetUsers.trim() || 'your target users'
   const today = brief.currentWorkaround.trim() || 'their current option'
@@ -253,18 +294,12 @@ export function plan(brief: Brief, r: EnsembleResult): Plan {
       stopBelow,
       source,
       model,
-      go:
-        source === 'founder'
-          ? `${goAt} or more of ${PEOPLE}: your own pass mark. Build the smallest real version and charge for it.`
-          : `${goAt} or more of ${PEOPLE}: at or above the model's middle case. Build the smallest real version and charge for it.`,
+      go: `${goAt} or more of ${PEOPLE}: ${{ founder: 'your own pass mark', breakeven: 'enough paying to cover what reaching them costs', model: "at or above the model's middle case" }[source]}. Build the smallest real version and charge for it.`,
       middle:
         goAt - 1 >= stopBelow
-          ? `${stopBelow === goAt - 1 ? stopBelow : `${stopBelow} to ${goAt - 1}`}: ${source === 'founder' ? 'between your marks' : "inside the model's range but below its middle case"}. Fix ${worst ? worst.label.toLowerCase() : 'the biggest blocker'} and run the test again.`
+          ? `${stopBelow === goAt - 1 ? stopBelow : `${stopBelow} to ${goAt - 1}`}: ${{ founder: 'between your marks', breakeven: 'some demand, but not yet paying for itself', model: "inside the model's range but below its middle case" }[source]}. Fix ${worst ? worst.label.toLowerCase() : 'the biggest blocker'} and run the test again.`
           : undefined,
-      stop:
-        source === 'founder'
-          ? `Fewer than ${stopBelow}: below your stop mark. Change who it’s for, the offer or the price before going further.`
-          : `Fewer than ${stopBelow}: worse than the model’s low case. Change who it’s for, the offer or the price before going further.`,
+      stop: `Fewer than ${stopBelow}: ${{ founder: 'below your stop mark', breakeven: 'under half of break-even', model: 'worse than the model’s low case' }[source]}. Change who it’s for, the offer or the price before going further.`,
     },
     priceNote,
   }

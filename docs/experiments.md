@@ -1,6 +1,6 @@
-# Experiments and results
+﻿# Experiments and results
 
-The five experiments behind CrucibleFish V4: what we tested, what went wrong, what we changed and what each result tells us. They are summarised in the README under [Experiments and results](<../README.md#5-experiments-and-results>).
+The five experiments behind CrucibleFish V4: what we tested, what went wrong, what we changed and what each result tells us. They are summarised in the README under [Experiments and results](<research-study.md#5-experiments-and-results>).
 
 [Back to the README](<../README.md>)
 

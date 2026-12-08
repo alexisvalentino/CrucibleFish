@@ -44,6 +44,12 @@ export interface Brief {
    */
   passRule?: { goAt: number; stopBelow: number }
   /**
+   * The founder's business numbers for a break-even pass mark: what reaching one person costs, and
+   * how many months a paying customer stays. When set and no own marks are given, the pass rule
+   * comes from these instead of the model. Same currency as the price.
+   */
+  economics?: { costPerPerson: number; monthsKept?: number }
+  /**
    * Stable identity for this idea's tests, set when it is first published and kept through
    * renames. Missing on runs saved before it existed; those are grouped by name.
    */
@@ -224,8 +230,8 @@ export interface PassRule {
   days: number
   goAt: number
   stopBelow: number
-  /** Who set the marks: the founder, or suggested from the model's range. */
-  source: 'founder' | 'model'
+  /** Who set the marks: the founder, break-even from the founder's cost and price, or the model's range. */
+  source: 'founder' | 'breakeven' | 'model'
 }
 
 export interface OutcomeRecord {
@@ -240,6 +246,11 @@ export interface OutcomeRecord {
   exposed: number
   converted: number
   windowDays: number
+  /**
+   * Whole days from publishing to logging, kept when that was shorter than `windowDays` and the
+   * founder saved anyway. Missing means enough time had passed, or the result predates this check.
+   */
+  daysSincePublish?: number
   predicted: number
   brier: number
   logLoss: number

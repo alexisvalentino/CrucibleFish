@@ -12,7 +12,7 @@ import { fitCorrection } from '@/engine/correction'
 import { isLocalQuestion, runContext } from '@/engine/run-context'
 import { askRunGuide } from '@/engine/run-guide'
 import { api, type ApiStatus, type Audit, type GuideAnswer } from '@/lib/api'
-import { backupOf, mergeRuns, newExperimentId, newRunId, parseBackup, runStore } from '@/lib/run-store'
+import { backupOf, lastBackupAt, markBackedUp, mergeRuns, newExperimentId, newRunId, parseBackup, runStore, unbackedResults } from '@/lib/run-store'
 
 export const SAMPLE_BRIEF: Brief = {
   ideaName: 'FixFinder',
@@ -478,7 +478,15 @@ export function useWorkbench() {
     run({ correction })
   }, [run])
 
-  const exportBackup = useCallback(() => backupOf(stateRef.current.savedRuns), [])
+  const [backedUpAt, setBackedUpAt] = useState(lastBackupAt)
+  const exportBackup = useCallback(() => {
+    const text = backupOf(stateRef.current.savedRuns)
+    const at = new Date().toISOString()
+    markBackedUp(at)
+    setBackedUpAt(at)
+    return text
+  }, [])
+  const unbacked = unbackedResults(s.savedRuns, backedUpAt)
   const importBackup = useCallback(async (text: string) => {
     const incoming = parseBackup(text)
     const { runs, added, updated } = mergeRuns(stateRef.current.savedRuns, incoming)
@@ -550,7 +558,7 @@ export function useWorkbench() {
 
   return {
     s, inputsChanged, aiReviewNeeded, runAll, runBaseline, set, run, setSensitivity, resetSensitivity, save, load, newIdea, loadExample, logOutcome, removeOutcome, setDecision, applyCorrection,
-    exportBackup, importBackup, fetchAiReview, fetchEvidence, autofill, decideFact, refreshStatus, askGuide, fetchAudit, checkPrices,
+    exportBackup, unbacked, importBackup, fetchAiReview, fetchEvidence, autofill, decideFact, refreshStatus, askGuide, fetchAudit, checkPrices,
   }
 }
 

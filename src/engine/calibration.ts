@@ -16,6 +16,12 @@ export function logLoss(p: number, k: number, n: number): number {
   return -(k * Math.log(q) + (n - k) * Math.log(1 - q)) / n
 }
 
+/** Whole days from `from` to `to` (ISO times), never negative. A test logged on day 14 shows 14. */
+export function daysBetween(from: string, to: string): number {
+  const ms = Date.parse(to) - Date.parse(from)
+  return Number.isFinite(ms) ? Math.max(0, Math.floor(ms / 86_400_000)) : 0
+}
+
 /** Whether the observed rate fell inside the predicted P10–P90 band. */
 export const covered = (observed: number, p10: number, p90: number) => observed >= p10 && observed <= p90
 
@@ -34,6 +40,49 @@ export function gradeOutcome(rule: PassRule, converted: number, exposed: number)
   if (converted >= rule.goAt * scale) return 'GO'
   if (converted < rule.stopBelow * scale) return 'STOP'
   return 'FIX'
+}
+
+/** z for an 80% interval. Wide enough to flag one-person differences at 40, narrow enough that clear results stay clear. */
+const Z80 = 1.2816
+
+/** Wilson score interval for k successes in n trials. */
+export function wilson(k: number, n: number, z = Z80): [number, number] {
+  const p = k / n
+  const d = 1 + (z * z) / n
+  const mid = (p + (z * z) / (2 * n)) / d
+  const half = (z / d) * Math.sqrt((p * (1 - p)) / n + (z * z) / (4 * n * n))
+  return [Math.max(0, mid - half), Math.min(1, mid + half)]
+}
+
+export interface GradeCertainty {
+  /** The result's 80% interval reaches across a mark, so the grade could be luck. */
+  close: boolean
+  /** The mark the result is nearest to. */
+  mark: 'go' | 'stop'
+  /** Roughly how many people a test at this rate needs before the 80% interval clears that mark. Undefined when it is already clear or would need more than 2,000. */
+  peopleNeeded?: number
+}
+
+/**
+ * Whether a graded result is clear of the marks or within sampling noise of one. At 40 people a
+ * 20% rate swings by about ±2.5 people from luck alone, so 7 against a go mark of 8 is not a real
+ * difference. The grade stays as recorded; this only says how much to trust it.
+ */
+export function gradeCertainty(rule: PassRule, converted: number, exposed: number): GradeCertainty {
+  const go = rule.goAt / rule.people
+  const stop = rule.stopBelow / rule.people
+  const p = converted / exposed
+  const [lo, hi] = wilson(converted, exposed)
+  const straddles = (m: number) => m > 0 && lo < m && hi >= m
+  const mark: 'go' | 'stop' = Math.abs(p - go) <= Math.abs(p - stop) || stop <= 0 ? 'go' : 'stop'
+  const close = straddles(go) || straddles(stop)
+  if (!close) return { close, mark }
+  const m = mark === 'go' ? go : stop
+  // n with z·√(p(1−p)/n) below the gap to the mark; a 0 or 100% result uses a floor so the estimate stays finite.
+  const q = Math.min(0.99, Math.max(0.01, p))
+  const gap = Math.abs(p - m)
+  const n = gap > 0 ? Math.ceil((Z80 * Z80 * q * (1 - q)) / (gap * gap)) : Infinity
+  return { close, mark, ...(n > exposed && n <= 2000 ? { peopleNeeded: n } : {}) }
 }
 
 export interface LedgerStats {
@@ -83,21 +132,25 @@ export function ledgerOf(runs: SavedRun[]): LedgerStats {
 
 /* ---------------------------------------------------------------- Correction */
 
-/** Measured tests needed before the model's rates are corrected. Fewer than this is too noisy to act on. */
-export const MIN_TESTS_FOR_CORRECTION = 5
 /**
- * How far 5 tests may move the model: a 4× cut or a 4× rise, the same distance either way on a log
+ * Measured tests needed before the model's rates are corrected. One is enough because the factor is
+ * shrunk toward 1 by PRIOR_EXPECTED: a single small test moves the model a little, more tests more.
+ */
+export const MIN_TESTS_FOR_CORRECTION = 1
+/**
+ * How strongly the model's own rate is trusted, counted in expected conversions. The factor is
+ * (observed + PRIOR_EXPECTED) ÷ (expected + PRIOR_EXPECTED), summed over tests: one 40-person test
+ * the model expected 8 from, with 2 observed, gives (2 + 4) ÷ (8 + 4) = 0.5 instead of the raw 0.25.
+ * Hand-set, about half of one typical 40-person test. On the hidden-answer test (e2e/accuracy) 2, 4
+ * and 8 all cut error from 12 to under 6 points after 1 test; 9 cases can't tell them apart.
+ */
+export const PRIOR_EXPECTED = 4
+/**
+ * How far the tests may move the model: a 4× cut or a 4× rise, the same distance either way on a log
  * scale. The upper limit used to be 1.5×, which stopped the correction short in 6 of 9 hidden-answer
- * cases (HomeSwarm stayed 21 points low). 5 tests of 40 people are enough to show a 4× gap: 3.8 of
- * 40 expected against 12 observed is far outside the noise. The engine also limits the shift to ±3.
+ * cases (HomeSwarm stayed 21 points low). The engine also limits the shift to ±3.
  */
 export const FACTOR_RANGE = [0.25, 4] as const
-
-const median = (xs: number[]) => {
-  const s = [...xs].sort((a, b) => a - b)
-  const m = s.length >> 1
-  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2
-}
 
 const normName = (s: string) => s.trim().toLowerCase()
 
@@ -135,18 +188,40 @@ export function experimentTests(runs: SavedRun[], brief: Pick<Brief, 'ideaName' 
 }
 
 /**
- * Observed ÷ predicted for one experiment at its current market inputs. Returns undefined until
- * there are at least MIN_TESTS_FOR_CORRECTION. The median resists one odd test; the clamp keeps a
- * few tests from moving the model further than they can support. Tests of other experiments, or of
- * this one at a different price, buyer or other modelled input, never count.
+ * Observed ÷ predicted for one experiment, pooled over every measured test and shrunk toward 1.
+ *
+ * Each test is compared with the prediction made at its own inputs, so the ratio measures how far
+ * the model is off for this idea, not the inputs themselves. That lets a test at an earlier price
+ * or channel still count after the founder changes them, which a FIX or STOP grade asks them to do.
+ * Pooling weights each test by how many conversions the model expected from it, so a 200-person
+ * test counts more than a 20-person one. Tests of other experiments never count.
  */
-export function correctionFactor(runs: SavedRun[], brief: Pick<Brief, 'ideaName' | 'experimentId' | 'market'>): { factor: number; tests: number } | undefined {
-  const ratios = experimentTests(runs, brief)
-    .matching.filter((o) => o.predicted > 0)
-    .map((o) => o.converted / o.exposed / o.predicted)
-  if (ratios.length < MIN_TESTS_FOR_CORRECTION) return undefined
-  const factor = Math.min(FACTOR_RANGE[1], Math.max(FACTOR_RANGE[0], median(ratios)))
-  return { factor, tests: ratios.length }
+export function correctionFactor(
+  runs: SavedRun[],
+  brief: Pick<Brief, 'ideaName' | 'experimentId' | 'market'>,
+): { factor: number; tests: number; sameInputs: number } | undefined {
+  const { matching } = experimentTests(runs, brief)
+  const all = runs
+    .filter((r) => sameExperiment(r, brief))
+    .flatMap((r) => {
+      // A test logged against a corrected run was predicted by the corrected model. Undo that
+      // correction so every ratio is against the same uncorrected rules the new correction is fitted to.
+      const c = r.result.config.correction
+      const undo = c ? (c.reached ?? c.factor) : 1
+      return outcomesOf(r)
+        .filter((o) => isMeasured(o) && o.predicted > 0 && o.exposed > 0)
+        .map((o) => ({ converted: o.converted, exposed: o.exposed, predicted: o.predicted / (undo > 0 ? undo : 1) }))
+    })
+  if (all.length < MIN_TESTS_FOR_CORRECTION) return undefined
+  return { factor: pooledFactor(all), tests: all.length, sameInputs: matching.filter((o) => o.predicted > 0).length }
+}
+
+/** (observed + prior) ÷ (expected + prior) over the tests, clamped to FACTOR_RANGE. */
+export function pooledFactor(tests: Array<Pick<OutcomeRecord, 'converted' | 'exposed' | 'predicted'>>, prior = PRIOR_EXPECTED): number {
+  const observed = tests.reduce((a, o) => a + o.converted, 0)
+  const expected = tests.reduce((a, o) => a + o.exposed * o.predicted, 0)
+  const raw = (observed + prior) / (expected + prior)
+  return Math.min(FACTOR_RANGE[1], Math.max(FACTOR_RANGE[0], raw))
 }
 
 /**
@@ -194,6 +269,7 @@ const CSV_COLUMNS = [
   'runId', 'experimentId', 'idea', 'publishedAt', 'action', 'loggedAt', 'quality', 'cohort', 'offer', 'price',
   'exposed', 'converted', 'windowDays', 'observed', 'predicted', 'inBand', 'brier', 'logLoss', 'grade',
   'priceSurveyLow', 'priceSurveyHigh', 'priceSurveyResponses', 'decision', 'decisionNote', 'decidedAt',
+  'loggedOnDay',
 ] as const
 
 /** One row per logged outcome, for a spreadsheet. */
@@ -203,6 +279,7 @@ export function ledgerCsv(runs: SavedRun[]): string {
       r.id, r.brief.experimentId ?? '', r.brief.ideaName, r.createdAt, r.result.verdict.action, o.loggedAt, o.quality ?? 'measured', o.cohort, o.offer, o.price,
       o.exposed, o.converted, o.windowDays, (o.converted / o.exposed).toFixed(4), o.predicted.toFixed(4), o.covered, o.brier.toFixed(4), o.logLoss.toFixed(4), o.grade ?? '',
       o.priceSurvey?.lower ?? '', o.priceSurvey?.upper ?? '', o.priceSurvey?.responses ?? '', o.decision?.choice ?? '', o.decision?.note ?? '', o.decision?.decidedAt ?? '',
+      o.daysSincePublish ?? '',
     ]),
   )
   return [CSV_COLUMNS.join(','), ...rows.map((r) => r.map(csvCell).join(','))].join('\n')
