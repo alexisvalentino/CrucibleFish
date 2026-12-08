@@ -130,6 +130,7 @@ export function DriverDag({
           ))}
         </svg>
       </div>
+      {(selected || (changed && onReset)) && (
       <div className="flex h-9 shrink-0 items-center gap-3 border-t border-tv-border px-3 text-[11px]">
         {selected ? (
           <>
@@ -147,15 +148,14 @@ export function DriverDag({
             <span className="num w-8 text-tv-ink-3">{selected.sensitivity.toFixed(1)}×</span>
             <span className={cn('num ml-auto font-semibold', selected.impact >= 0 ? 'text-tv-up' : 'text-tv-down')}>{signedPts(selected.impact)}</span>
           </>
-        ) : (
-          <span className="truncate text-tv-ink-3">Click a driver to adjust it.</span>
-        )}
+        ) : null}
         {changed && onReset && (
           <button type="button" onClick={onReset} className="ml-1 flex shrink-0 items-center gap-1 rounded px-1.5 py-1 text-tv-blue hover:bg-tv-blue-tint" aria-label="Reset all sensitivities" title="Reset all sensitivities">
             <RotateCcw className="size-3" /> Reset
           </button>
         )}
       </div>
+      )}
     </div>
   )
 }
