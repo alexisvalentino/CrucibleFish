@@ -49,6 +49,16 @@ export interface Audit {
   unmatched: string[]
 }
 
+/** The AI rewrite of the report summary. Written only from the rule-based summary's lines. */
+export interface AiSummary {
+  headline: string
+  happened: string
+  next: string[]
+  caveat: string
+  /** Numbers in the text that the rule-based summary doesn't contain. */
+  unmatched: string[]
+}
+
 const TOKEN_KEY = 'cruciblefish.apiToken'
 export const getApiToken = () => sessionStorage.getItem(TOKEN_KEY) ?? ''
 export const setApiToken = (t: string) => (t ? sessionStorage.setItem(TOKEN_KEY, t) : sessionStorage.removeItem(TOKEN_KEY))
@@ -86,13 +96,20 @@ export interface AutofillResult {
   injectionWarning: boolean
 }
 
+/**
+ * The brief as sent to the AI. "Change to test" was removed from the form, so a brief saved with
+ * one would otherwise send text the founder can no longer see or edit.
+ */
+const sendable = ({ proposedChange: _hidden, ...brief }: Brief) => brief
+
 export const api = {
   status: () => call<ApiStatus>('/api/status'),
   aiAssist: (brief: Brief, depth: DepthTier, maxCalls: number, facts: Array<{ claim: string; quote: string }>) =>
-    call<{ segmentAdjust: SegmentAdjust; rationale: Record<string, string>; calls: number; cap: number }>('/api/ai-assist', { brief, depth, maxCalls, facts }),
-  evidence: (brief: Brief, readPages: boolean) => call<MarketEvidence>('/api/evidence', { brief, readPages }),
+    call<{ segmentAdjust: SegmentAdjust; rationale: Record<string, string>; calls: number; cap: number }>('/api/ai-assist', { brief: sendable(brief), depth, maxCalls, facts }),
+  evidence: (brief: Brief, readPages: boolean) => call<MarketEvidence>('/api/evidence', { brief: sendable(brief), readPages }),
   autofill: (url: string) => call<AutofillResult>('/api/autofill', { url }),
   guide: (question: string, history: Array<{ q: string; a: string }>, asked: number, context: unknown) =>
     call<GuideAnswer>('/api/guide', { question, history, asked, context }),
   audit: (context: unknown) => call<Audit>('/api/audit', { context }),
+  summary: (facts: { idea: string; region?: string; users?: string; offer?: string; happened: string[]; evidence: string[]; next: string[]; trust: string }) => call<AiSummary>('/api/summary', facts),
 }

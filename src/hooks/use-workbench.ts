@@ -11,7 +11,8 @@ import { correctionFactor, experimentIdFor, gradeOutcome, outcomesOf, sameExperi
 import { fitCorrection } from '@/engine/correction'
 import { isLocalQuestion, runContext } from '@/engine/run-context'
 import { askRunGuide } from '@/engine/run-guide'
-import { api, type ApiStatus, type Audit, type GuideAnswer } from '@/lib/api'
+import { api, type AiSummary, type ApiStatus, type Audit, type GuideAnswer } from '@/lib/api'
+import { runSummary } from '@/engine/summary'
 import { backupOf, keepStorage, lastBackupAt, markBackedUp, mergeRuns, newExperimentId, newRunId, parseBackup, runStore, unbackedResults } from '@/lib/run-store'
 
 export const SAMPLE_BRIEF: Brief = {
@@ -19,7 +20,6 @@ export const SAMPLE_BRIEF: Brief = {
   targetUsers: 'Homeowners who need repairs, cleaning or renovation work',
   coreOffer: 'Marketplace that matches homeowners with background-checked local service providers, with upfront quotes, booking and in-app payment',
   currentWorkaround: 'Asking neighbours, Facebook groups and calling contractors from Google search',
-  proposedChange: '',
   region: 'Singapore',
   market: { buyer: 'consumer', pricePerMonth: 15, frequency: 'monthly', trustRisk: true },
 }
@@ -64,6 +64,8 @@ export interface WorkbenchState {
   autofilled?: { url: string; fields: string[]; injectionWarning: boolean }
   /** The AI audit for one result. `forRun` ties it to that result, so a new run hides it. */
   audit?: Audit & { forRun: EnsembleResult }
+  /** The AI summary for one result and its logged outcomes. key ties it to both, so a new run or result hides it. */
+  aiSummary?: AiSummary & { forRun: EnsembleResult; key: string }
 }
 
 export interface GuideTurn {
@@ -79,7 +81,7 @@ export interface GuideTurn {
   stale?: boolean
 }
 
-type Busy = 'ai' | 'evidence' | 'guide' | 'autofill' | 'audit'
+type Busy = 'ai' | 'evidence' | 'guide' | 'autofill' | 'audit' | 'summary'
 
 /** The simulation config for the current workbench state. */
 function configFrom(cur: WorkbenchState): RunConfig {
@@ -546,6 +548,27 @@ export function useWorkbench() {
       setS((p) => ({ ...p, busy: undefined }))
     }
   }, [])
+  /**
+   * One AI call that rewrites the report summary in fewer words. It is sent only the rule-based
+   * summary's lines, so it can't add anything the rules didn't find.
+   */
+  const fetchSummary = useCallback(async () => {
+    const cur = stateRef.current
+    const r = cur.result
+    if (!r || cur.busy || !cur.apiStatus?.ai) return
+    const rec = cur.savedRuns.find((x) => x.id === cur.activeRunId)
+    const facts = runSummary(cur.brief, r, { outcomes: rec ? outcomesOf(rec) : [], passRule: rec?.passRule, runs: cur.savedRuns, runId: rec?.id })
+    const key = summaryKey(facts)
+    setS((p) => ({ ...p, busy: 'summary', apiError: undefined }))
+    try {
+      const out = await api.summary({ idea: cur.brief.ideaName, region: cur.brief.region, users: cur.brief.targetUsers.slice(0, 400), offer: cur.brief.coreOffer.slice(0, 800), ...facts })
+      setS((p) => ({ ...p, aiSummary: { ...out, forRun: r, key } }))
+    } catch (e) {
+      setS((p) => ({ ...p, apiError: e instanceof Error ? e.message : String(e) }))
+    } finally {
+      setS((p) => ({ ...p, busy: undefined }))
+    }
+  }, [])
   // True when the inputs no longer match the shown result, so the panel can say "run to update".
   const inputsChanged = useMemo(() => {
     if (!s.result || s.running) return false
@@ -560,8 +583,11 @@ export function useWorkbench() {
 
   return {
     s, inputsChanged, aiReviewNeeded, runAll, runBaseline, set, run, setSensitivity, resetSensitivity, save, load, newIdea, loadExample, logOutcome, removeOutcome, setDecision, applyCorrection,
-    exportBackup, unbacked, importBackup, fetchAiReview, fetchEvidence, autofill, decideFact, refreshStatus, askGuide, fetchAudit, checkPrices,
+    exportBackup, unbacked, importBackup, fetchAiReview, fetchEvidence, autofill, decideFact, refreshStatus, askGuide, fetchAudit, fetchSummary, checkPrices,
   }
 }
 
 export type Workbench = ReturnType<typeof useWorkbench>
+
+/** Ties an AI summary to the facts it was written from: a new outcome or decision makes it stale. */
+export const summaryKey = (f: { happened: string[]; evidence: string[]; next: string[]; trust: string }) => JSON.stringify(f)

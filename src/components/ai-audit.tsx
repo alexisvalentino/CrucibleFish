@@ -1,4 +1,4 @@
-import { Loader2, Sparkles } from 'lucide-react'
+import { ClipboardCheck, Loader2 } from 'lucide-react'
 import type { Audit, BlindSpot, Suggestion } from '@/lib/api'
 
 const KIND_LABEL: Record<Suggestion['kind'], string> = { test: 'Test', fix: 'Fix', price: 'Price', reach: 'Reach', evidence: 'Evidence' }
@@ -96,7 +96,7 @@ export function AiAudit({ aiOn, busy, disabled, audit, onAsk }: { aiOn: boolean;
     <section aria-label="AI audit" className="rounded-md border border-tv-border bg-white p-2.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="flex items-center gap-1.5 text-[12px] font-semibold text-tv-ink">
-          <Sparkles className="size-3.5 text-tv-blue" /> AI audit
+          <ClipboardCheck className="size-3.5 text-tv-blue" /> AI audit
         </h3>
         <button
           type="button"

@@ -71,6 +71,11 @@ export function PlanBody({ plan: p, compact = false }: { plan: Plan; compact?: b
         <h3 className={`${h} font-semibold text-tv-ink`}>
           Your next step: a {p.test.days}-day test with {p.test.people} people
         </h3>
+        {p.sizeReason && (
+          <p className="mt-1 text-tv-ink" data-testid="size-reason">
+            {p.sizeReason}
+          </p>
+        )}
         <ol className="mt-1 list-decimal space-y-1 pl-4">
           {p.test.steps.map((s) => (
             <li key={s}>{s}</li>
@@ -92,6 +97,11 @@ export function PlanBody({ plan: p, compact = false }: { plan: Plan; compact?: b
             <span className="font-semibold text-tv-down">Stop or rethink.</span> {p.test.stop}
           </li>
         </ul>
+        {p.sizeNote && (
+          <p className="mt-1.5 rounded-md border border-[#F0C36D] bg-[#FFF9EE] px-2.5 py-1.5 text-tv-ink" data-testid="size-note">
+            {p.sizeNote}
+          </p>
+        )}
         <p className="mt-1.5 text-[11px] text-tv-ink-3">
           The numbers come from simulated customers, not real ones. Treat them as a bar to beat, not a forecast.
         </p>

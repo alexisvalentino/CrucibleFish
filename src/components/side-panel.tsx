@@ -12,8 +12,8 @@ import { ActionHelp } from '@/components/action-help'
 import { askRunGuide } from '@/engine/run-guide'
 import { assumptionsFor, PROVENANCE_LABEL, type Provenance } from '@/engine/assumptions'
 import { DEFAULT_MARKET, currencyOf, money, pricingOf } from '@/engine/market'
-import { MarketFields } from '@/components/market-fields'
-import { DAYS, DEFAULT_MONTHS_KEPT, PEOPLE, breakEvenRule, plan, validPassRule } from '@/engine/advice'
+import { MarketFields, RegulatedKinds } from '@/components/market-fields'
+import { DAYS, DEFAULT_MONTHS_KEPT, breakEvenRule, plan, testSize, validPassRule } from '@/engine/advice'
 import { ActionChangesBody, PlanBody } from '@/components/plan-card'
 import { AiAudit } from '@/components/ai-audit'
 import { EvidencePanel } from '@/components/evidence-panel'
@@ -197,10 +197,9 @@ function IdeaTab({ wb }: { wb: Workbench }) {
           <Field id="targetUsers" label="First users" value={b.targetUsers} onChange={upd('targetUsers')} placeholder="Who you will reach first" required showErrors={showMissing} maxLength={400} />
           <Field id="coreOffer" label="Core offer" value={b.coreOffer} onChange={upd('coreOffer')} placeholder="What it does for them" multiline required showErrors={showMissing} maxLength={800} />
           <Field id="currentWorkaround" label="Current workaround" value={b.currentWorkaround} onChange={upd('currentWorkaround')} placeholder="How they solve it today" required showErrors={showMissing} maxLength={400} />
-          <div className="grid grid-cols-2 gap-2">
-            <Field id="region" label="Launch region" value={b.region ?? ''} onChange={upd('region')} placeholder="Global" maxLength={120} />
-            <Field id="proposedChange" label="Change to test" value={b.proposedChange ?? ''} onChange={upd('proposedChange')} placeholder="What you might change" maxLength={400} />
-          </div>
+          <Field id="region" label="Launch region" value={b.region ?? ''} onChange={upd('region')} placeholder="Global" maxLength={120} />
+          {/* Like the text above, this doesn't change the numbers: the AI audit and report use it. */}
+          <RegulatedKinds m={b.market ?? DEFAULT_MARKET} onChange={(market) => set('brief', { ...b, market })} />
         </Step>
 
         <Step n={2} title="Set the market inputs" hint="These change the simulation.">
@@ -474,11 +473,11 @@ function Autofill({ wb }: { wb: Workbench }) {
  * the founder sets nothing. "Strict" and "Lenient" move the bar up or down from there. Before the
  * first run there is no model range, so fixed marks of 8 and 4 out of 40 stand in.
  */
-function passPresets(band?: { p10: number; p50: number; p90: number }) {
-  const mid = band ? Math.max(1, Math.round(band.p50 * PEOPLE)) : 8
-  const low = band ? Math.max(1, Math.min(mid, Math.floor(band.p10 * PEOPLE))) : 4
-  const high = band ? Math.max(mid, Math.ceil(band.p90 * PEOPLE)) : 12
-  const clamp = (go: number, stop: number) => ({ goAt: Math.min(PEOPLE, Math.max(1, go)), stopBelow: Math.max(0, Math.min(stop, go)) })
+function passPresets(band: { p10: number; p50: number; p90: number } | undefined, people: number) {
+  const mid = band ? Math.max(1, Math.round(band.p50 * people)) : 8
+  const low = band ? Math.max(1, Math.min(mid, Math.floor(band.p10 * people))) : 4
+  const high = band ? Math.max(mid, Math.ceil(band.p90 * people)) : 12
+  const clamp = (go: number, stop: number) => ({ goAt: Math.min(people, Math.max(1, go)), stopBelow: Math.max(0, Math.min(stop, go)) })
   return [
     { id: 'suggested', label: 'Suggested', title: `Go at the model's middle case (${mid}), stop below its low case (${low}). Used when you set nothing.`, ...clamp(mid, low) },
     { id: 'strict', label: 'Strict', title: `Go only at the model's high case (${high}), stop below its middle case (${mid}).`, ...clamp(high, mid) },
@@ -497,16 +496,18 @@ function PassRuleField({ wb }: { wb: Workbench }) {
   const market = s.brief.market ?? DEFAULT_MARKET
   const cur = currencyOf(market)
   const econ = s.brief.economics
-  const be = econ ? breakEvenRule(market, econ.costPerPerson, econ.monthsKept) : undefined
+  // The test size: the founder's own marks keep theirs, otherwise it grows until the go mark is readable.
+  const people = testSize(s.brief, r)
+  const be = econ ? breakEvenRule(market, econ.costPerPerson, econ.monthsKept, people) : undefined
   const free = pricingOf(market).model === 'free'
   // The model's day-14 range among reached people, as counts out of the test group.
   const day = r?.series[Math.min(DAYS, r.series.length - 1)]
   const band = day ? (day.reached ?? day) : undefined
-  const expect = band && { lo: Math.floor(band.p10 * PEOPLE), mid: Math.round(band.p50 * PEOPLE), hi: Math.ceil(band.p90 * PEOPLE) }
-  const modelPresets = passPresets(band)
+  const expect = band && { lo: Math.floor(band.p10 * people), mid: Math.round(band.p50 * people), hi: Math.ceil(band.p90 * people) }
+  const modelPresets = passPresets(band, people)
   // Break-even comes first when the founder has given a cost: it is what the business needs, not a guess.
   const presets = [
-    ...(be?.rule ? [{ id: 'breakeven', label: 'Break-even', title: `Go when enough pay to cover what reaching all ${PEOPLE} costs (${be.rule.goAt}). Stop below half of that (${be.rule.stopBelow}). Used when you set your own costs.`, ...be.rule }] : []),
+    ...(be?.rule ? [{ id: 'breakeven', label: 'Break-even', title: `Go when enough pay to cover what reaching all ${people} costs (${be.rule.goAt}). Stop below half of that (${be.rule.stopBelow}). Used when you set your own costs.`, ...be.rule }] : []),
     ...modelPresets,
   ]
   // With nothing set, the founder is on break-even if it exists, else the model's suggested marks.
@@ -515,7 +516,7 @@ function PassRuleField({ wb }: { wb: Workbench }) {
   const goAt = own?.goAt ?? base.goAt
   const stopBelow = own?.stopBelow ?? base.stopBelow
   const active = own ? presets.find((x) => x.goAt === own.goAt && x.stopBelow === own.stopBelow)?.id : fallback
-  const setRule = (g: number, st: number) => set('brief', { ...s.brief, passRule: { goAt: g, stopBelow: st } })
+  const setRule = (g: number, st: number) => set('brief', { ...s.brief, passRule: { goAt: g, stopBelow: st, people } })
   const setEcon = (e: { costPerPerson: number; monthsKept?: number }) => set('brief', { ...s.brief, economics: e.costPerPerson > 0 ? e : undefined })
   const invalid = own && !validPassRule(own)
   const payWord = free ? 'be active' : 'pay'
@@ -526,7 +527,7 @@ function PassRuleField({ wb }: { wb: Workbench }) {
         <span className="text-[11px] text-tv-ink-3">{own ? 'Your marks' : be?.rule ? 'Using break-even' : 'Using the suggested marks'}</span>
       </div>
       <p className="text-[11px] leading-snug text-tv-ink-2">
-        <span className="font-medium text-tv-ink">The test:</span> offer the idea to {PEOPLE} real people who match your first users. After {DAYS} days, count how many are still using it or paying.
+        <span className="font-medium text-tv-ink">The test:</span> offer the idea to {people} real people who match your first users. After {DAYS} days, count how many are still using it or paying.
       </p>
       <div className="grid gap-1 rounded-sm bg-tv-panel p-2">
         <span className="text-[11px] font-medium text-tv-ink">Your numbers (optional, recommended)</span>
@@ -542,11 +543,11 @@ function PassRuleField({ wb }: { wb: Workbench }) {
           ) : be.rule ? (
             <>
               Each customer brings about <span className="num font-semibold text-tv-ink">{money(be.lifetimeRevenue, cur)}</span>, so{' '}
-              <span className="num font-semibold text-tv-ink">{pct(be.rate, 1)}</span> of people reached must {payWord} to cover the cost: <span className="num font-semibold text-tv-ink">{be.rule.goAt}</span> of {PEOPLE}.
+              <span className="num font-semibold text-tv-ink">{pct(be.rate, 1)}</span> of people reached must {payWord} to cover the cost: <span className="num font-semibold text-tv-ink">{be.rule.goAt}</span> of {people}.
             </>
           ) : (
             <span className="text-tv-down">
-              Each customer brings about {money(be.lifetimeRevenue, cur)}, less than reaching one person costs. Even all {PEOPLE} paying wouldn’t cover it. Lower the cost or raise the price before testing.
+              Each customer brings about {money(be.lifetimeRevenue, cur)}, less than reaching one person costs. Even all {people} paying wouldn’t cover it. Lower the cost or raise the price before testing.
             </span>
           )}
         </p>
@@ -555,7 +556,7 @@ function PassRuleField({ wb }: { wb: Workbench }) {
         <span className="font-medium text-tv-ink">The model expects:</span>{' '}
         {expect ? (
           <>
-            about <span className="num font-semibold text-tv-ink">{expect.mid}</span> of {PEOPLE}, likely between <span className="num">{expect.lo}</span> and <span className="num">{expect.hi}</span>.
+            about <span className="num font-semibold text-tv-ink">{expect.mid}</span> of {people}, likely between <span className="num">{expect.lo}</span> and <span className="num">{expect.hi}</span>.
             {wb.inputsChanged && <span className="text-[#8A5300]"> From the last run; run again to update.</span>}
           </>
         ) : (
@@ -570,7 +571,7 @@ function PassRuleField({ wb }: { wb: Workbench }) {
             const x = presets.find((y) => y.id === id)
             // The default (break-even, else suggested) is stored as "nothing set", so it keeps following
             // the costs or the model after each change.
-            if (x) set('brief', { ...s.brief, passRule: x.id === fallback ? undefined : { goAt: x.goAt, stopBelow: x.stopBelow } })
+            if (x) set('brief', { ...s.brief, passRule: x.id === fallback ? undefined : { goAt: x.goAt, stopBelow: x.stopBelow, people } })
           }}
           className="w-full"
           options={[
@@ -581,8 +582,8 @@ function PassRuleField({ wb }: { wb: Workbench }) {
         <p className="text-[11px] text-tv-ink-3">{presets.find((x) => x.id === active)?.title ?? 'Your own marks.'}</p>
       </div>
       <div className="flex items-end gap-2">
-        <NumberField label="Go at" suffix={`of ${PEOPLE}`} value={goAt} min={1} max={PEOPLE} onChange={(v) => setRule(v, Math.min(v, stopBelow))} />
-        <NumberField label="Stop below" value={stopBelow} min={0} max={PEOPLE} onChange={(v) => setRule(Math.max(v, goAt), v)} />
+        <NumberField label="Go at" suffix={`of ${people}`} value={goAt} min={1} max={people} onChange={(v) => setRule(v, Math.min(v, stopBelow))} />
+        <NumberField label="Stop below" value={stopBelow} min={0} max={people} onChange={(v) => setRule(Math.max(v, goAt), v)} />
       </div>
       {invalid && <p className="text-[11px] text-tv-down">Stop must be at or below go.</p>}
       <ul className="grid gap-0.5 text-[11px] leading-snug text-tv-ink-2">

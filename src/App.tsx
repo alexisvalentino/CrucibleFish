@@ -22,9 +22,10 @@ import { EmptyFrame } from '@/components/charts/empty-frame'
 import { DEPTH_LABEL, driversForDepth } from '@/engine/drivers'
 import type { DepthTier } from '@/engine/types'
 import type { SeedRange } from '@/engine/types'
-import { useWorkbench } from '@/hooks/use-workbench'
+import { summaryKey, useWorkbench } from '@/hooks/use-workbench'
 import { signalOf } from '@/engine/simulate'
 import { outcomesOf } from '@/engine/calibration'
+import { runSummary } from '@/engine/summary'
 import { correctionLabel } from '@/engine/correction'
 import { backupFileName, cn, download, pct, signedPts } from '@/lib/utils'
 
@@ -170,6 +171,14 @@ export default function App() {
           }}
           evidence={s.evidence}
           audit={s.audit?.forRun === r ? s.audit : undefined}
+          run={active}
+          runs={s.savedRuns}
+          summary={{
+            ai: s.aiSummary?.forRun === r && s.aiSummary.key === summaryKey(runSummary(s.brief, r, { outcomes: active ? outcomesOf(active) : [], passRule: active?.passRule, runs: s.savedRuns, runId: active?.id })) ? s.aiSummary : undefined,
+            aiOn: !!s.apiStatus?.ai,
+            busy: s.busy === 'summary',
+            onAsk: wb.fetchSummary,
+          }}
         />
         {outcomeOpen && (
           <OutcomeDialog open={outcomeOpen} onOpenChange={setOutcomeOpen} wb={wb} />
@@ -446,7 +455,6 @@ export default function App() {
                     ) : (
                       <DriverDag
                         drivers={r.drivers.map((d) => ({ ...d, sensitivity: s.sensitivity[d.id] ?? 1 }))}
-                        hasChange={!!s.brief.proposedChange?.trim()}
                         onSensitivity={wb.setSensitivity}
                         onReset={wb.resetSensitivity}
                       />

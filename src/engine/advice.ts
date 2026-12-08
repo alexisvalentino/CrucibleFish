@@ -1,4 +1,4 @@
-import { referencePrice, referenceSource, DEFAULT_MARKET, isFree, monthlyUsd, priceText, pricingOf, revenuePerBuyer, type MarketInputs } from './market'
+import { referencePrice, referenceSource, currencyOf, DEFAULT_MARKET, isFree, money, monthlyUsd, priceText, pricingOf, revenuePerBuyer, type Buyer, type MarketInputs } from './market'
 import type { Brief, EnsembleResult, PassRule, Verdict } from './types'
 import { VERDICT_RULES } from './simulate'
 
@@ -101,6 +101,56 @@ const fallback = (label: string): DriverText => ({
   fix: `Look for a cheap way to reduce ${label.toLowerCase()} and test it.`,
 })
 
+/**
+ * Lines that read differently for who pays. The base text above was written for consumers, many of
+ * them buying a home service; where that wording doesn't fit a business or developer buyer, these
+ * replace it. Only the wording changes; the drivers and numbers are the same.
+ */
+const BUYER_TEXT: Partial<Record<Buyer, Record<string, Partial<DriverText>>>> = {
+  developer: {
+    onboarding_friction: { fix: 'Make the first useful result take one command or one copy-paste, with no account or config needed to try it.' },
+    trust_blocker: {
+      hurts: 'Developers hesitate to give it access to their code, keys or data until they trust it.',
+      fix: 'Publish the source or a security note, say exactly what it can read and send, and let it run locally first.',
+    },
+    switching_cost: { fix: 'Make it work next to what they already use, and import their existing setup or config in one step.' },
+    trigger_events: {
+      helps: 'Moments in their work (a new project, a launch, a bug report) prompt developers to try it.',
+      fix: 'Show up where the need appears: docs, GitHub issues, and the posts where people ask how to solve this.',
+    },
+    support_load: { fix: 'Watch five developers install and use it for the first time, and fix every error message they hit.' },
+    habit_formation: { fix: 'Fit it into a step they already repeat, such as each commit, release or planning session.' },
+    price_friction: { fix: 'Keep a free tier that does real work, and test a lower paid plan alongside the current one.' },
+    referral_incentive: { fix: 'Make results easy to share, such as a link or badge, and give free usage to both people on a referral.' },
+  },
+  smb: {
+    onboarding_friction: { fix: 'Set it up for them on a short call so the first result happens the same day.' },
+    trust_blocker: { fix: 'Show proof up front: case studies from similar businesses, a named contact, and a clear refund or cancel policy.' },
+    switching_cost: { fix: 'Move their data over for them and let them run it beside the old option for a month.' },
+    trigger_events: {
+      helps: 'Business moments (a busy season, a new hire, a lost customer) prompt owners to try it.',
+      fix: 'Reach owners when the problem costs them money, such as at month end or before their busy season.',
+    },
+    habit_formation: { fix: 'Tie it to a weekly task they already do, such as payroll, ordering or the weekly report.' },
+  },
+  enterprise: {
+    onboarding_friction: { fix: 'Run a short pilot with one team, set up by you, with one result agreed before it starts.' },
+    trust_blocker: { fix: 'Have security answers ready (data handling, access control, a security questionnaire) before the first call.' },
+    switching_cost: { fix: 'Start beside their current tools on one team, and plan the data move and sign-off with them.' },
+    trigger_events: {
+      helps: 'Company moments (a new budget, a reorg, a failed audit) open the door to buying.',
+      fix: 'Time outreach to budget cycles and to news like a new leader or a failed project in the team you sell to.',
+    },
+    habit_formation: { fix: 'Make it part of a recurring team process, such as a weekly review or monthly report.' },
+  },
+}
+
+/** The wording for a driver, for this kind of buyer. */
+export function driverText(id: string, label: string, buyer: Buyer = 'consumer'): DriverText {
+  const base = DRIVER_TEXT[id] ?? fallback(label)
+  return { ...base, ...BUYER_TEXT[buyer]?.[id] }
+}
+
 export const VERDICT_PLAIN: Record<Verdict, { headline: string; meaning: string }> = {
   PROTOTYPE: {
     headline: 'Promising. Build a small version and test it with paying customers.',
@@ -172,20 +222,45 @@ export interface Plan {
   }
   /** Notes about price, if the inputs suggest one. */
   priceNote?: string
+  /** Set when the go mark is so small that one person more or less changes the grade. */
+  sizeNote?: string
+  /** With sizeNote: people needed for a readable go mark, when that is a sensible number. */
+  readablePeople?: number
+  /** Why the test is bigger than PEOPLE, and what reaching that many costs when the founder gave a cost. */
+  sizeReason?: string
 }
 
+/** The smallest real test, and the size used before there is a rate to size it from. */
 export const PEOPLE = 40
 export const DAYS = 14
+/** The largest test the plan sizes up to on its own. Past this, the offer or price should change first. */
+export const MAX_TEST_PEOPLE = 400
+/** A go mark at or below this many can't be told apart from luck, so the plan says so. */
+export const SMALL_GO_MARK = 2
+/** The go mark a test should reach to be readable, used to say how many people that needs. */
+export const READABLE_GO_MARK = 5
+/** Above this the plan says the test is too big for a first try instead of giving a number. */
+export const MAX_PEOPLE_ADVISED = 2000
+
+/**
+ * People needed for the go mark to be READABLE_GO_MARK at this go rate, rounded up to a tidy 10.
+ * Undefined when the rate is 0 or the number would pass MAX_PEOPLE_ADVISED.
+ */
+export function peopleForReadableTest(goRate: number): number | undefined {
+  if (!(goRate > 0)) return undefined
+  const n = Math.ceil(READABLE_GO_MARK / goRate / 10) * 10
+  return n <= MAX_PEOPLE_ADVISED ? n : undefined
+}
 
 /**
  * Suggested pass marks from the same number Log outcome scores against:
  * share of reached people who are active or paying on the test's last day.
  */
-export function modelPassRule(r: EnsembleResult) {
+export function modelPassRule(r: EnsembleResult, people = PEOPLE) {
   const day = r.series[Math.min(DAYS, r.series.length - 1)]
   const band = day.reached ?? day
-  const goAt = Math.max(1, Math.round(band.p50 * PEOPLE))
-  const stopBelow = Math.max(1, Math.min(goAt, Math.floor(band.p10 * PEOPLE)))
+  const goAt = Math.max(1, Math.round(band.p50 * people))
+  const stopBelow = Math.max(1, Math.min(goAt, Math.floor(band.p10 * people)))
   return { goAt, stopBelow }
 }
 
@@ -197,7 +272,7 @@ export interface BreakEven {
   lifetimeRevenue: number
   /** Share of people reached who must pay for the revenue to cover the cost of reaching everyone. */
   rate: number
-  /** The marks out of PEOPLE, or undefined when even all of them paying would not cover the cost. */
+  /** The marks out of the test size, or undefined when even all of them paying would not cover the cost. */
   rule?: { goAt: number; stopBelow: number }
 }
 
@@ -208,42 +283,58 @@ export interface BreakEven {
  * even doubling the conversion in later tests would only just pay back.
  * Commission uses the take, not the order value; free products use revenue per active user.
  */
-export function breakEvenRule(m: MarketInputs, costPerPerson: number, monthsKept = DEFAULT_MONTHS_KEPT): BreakEven | undefined {
+export function breakEvenRule(m: MarketInputs, costPerPerson: number, monthsKept = DEFAULT_MONTHS_KEPT, people = PEOPLE): BreakEven | undefined {
   const p = pricingOf(m)
   // One-time revenue is already the whole purchase, so it isn't multiplied by months.
   const perBuyer = revenuePerBuyer(p)
   const lifetimeRevenue = p.model === 'one_time' ? perBuyer : perBuyer * Math.max(1, monthsKept)
   if (!(lifetimeRevenue > 0) || !(costPerPerson > 0)) return undefined
   const rate = costPerPerson / lifetimeRevenue
-  const goAt = Math.max(1, Math.ceil(rate * PEOPLE - 1e-9))
-  if (goAt > PEOPLE) return { lifetimeRevenue, rate }
+  const goAt = Math.max(1, Math.ceil(rate * people - 1e-9))
+  if (goAt > people) return { lifetimeRevenue, rate }
   return { lifetimeRevenue, rate, rule: { goAt, stopBelow: Math.max(1, Math.min(goAt, Math.ceil(goAt / 2))) } }
 }
 
-export const validPassRule = (p: { goAt: number; stopBelow: number }) =>
-  Number.isInteger(p.goAt) && Number.isInteger(p.stopBelow) && p.goAt >= 1 && p.goAt <= PEOPLE && p.stopBelow >= 0 && p.stopBelow <= p.goAt
+export const validPassRule = (p: { goAt: number; stopBelow: number; people?: number }) =>
+  Number.isInteger(p.goAt) && Number.isInteger(p.stopBelow) && p.goAt >= 1 && p.goAt <= (p.people ?? PEOPLE) && p.stopBelow >= 0 && p.stopBelow <= p.goAt
+
+/**
+ * How many people the real test needs. The founder's own marks keep the size they were set at. Otherwise
+ * the test is the smallest one, from PEOPLE up to MAX_TEST_PEOPLE, whose go mark is at least
+ * READABLE_GO_MARK: the break-even rate when there is one, else the model's day-14 rate. A go mark of
+ * 1 or 2 is luck, so a bigger test is the only way such a result means anything.
+ */
+export function testSize(brief: Brief, r?: EnsembleResult): number {
+  if (brief.passRule && validPassRule(brief.passRule)) return brief.passRule.people ?? PEOPLE
+  const be = brief.economics && breakEvenRule(brief.market ?? DEFAULT_MARKET, brief.economics.costPerPerson, brief.economics.monthsKept)
+  // Break-even is used only while it is reachable; past 100% the model's rate decides the size.
+  const rate = be && be.rate <= 1 ? be.rate : r ? goRateOf(r) : 0
+  if (!(rate > 0)) return PEOPLE
+  return Math.min(MAX_TEST_PEOPLE, Math.max(PEOPLE, peopleForReadableTest(rate) ?? MAX_TEST_PEOPLE))
+}
 
 /**
  * Which marks apply: the founder's own, else break-even from their cost and price, else the model's
  * range. Break-even comes before the model because the model ranks ideas at chance on the backtest,
  * while break-even says what the business needs whatever the model thinks.
  */
-function chosenRule(brief: Brief, r: EnsembleResult): { goAt: number; stopBelow: number; source: PassRule['source'] } {
-  if (brief.passRule && validPassRule(brief.passRule)) return { ...brief.passRule, source: 'founder' }
-  const be = brief.economics && breakEvenRule(brief.market ?? DEFAULT_MARKET, brief.economics.costPerPerson, brief.economics.monthsKept)
-  if (be?.rule) return { ...be.rule, source: 'breakeven' }
-  return { ...modelPassRule(r), source: 'model' }
+function chosenRule(brief: Brief, r: EnsembleResult): { people: number; goAt: number; stopBelow: number; source: PassRule['source'] } {
+  const people = testSize(brief, r)
+  if (brief.passRule && validPassRule(brief.passRule)) return { people, goAt: brief.passRule.goAt, stopBelow: brief.passRule.stopBelow, source: 'founder' }
+  const be = brief.economics && breakEvenRule(brief.market ?? DEFAULT_MARKET, brief.economics.costPerPerson, brief.economics.monthsKept, people)
+  if (be?.rule) return { people, ...be.rule, source: 'breakeven' }
+  return { people, ...modelPassRule(r, people), source: 'model' }
 }
 
 /** The pass rule to freeze into a published run. */
 export function passRuleFor(brief: Brief, r: EnsembleResult): PassRule {
-  const { goAt, stopBelow, source } = chosenRule(brief, r)
-  return { people: PEOPLE, days: DAYS, goAt, stopBelow, source }
+  const { people, goAt, stopBelow, source } = chosenRule(brief, r)
+  return { people, days: DAYS, goAt, stopBelow, source }
 }
 
 export function plan(brief: Brief, r: EnsembleResult): Plan {
   const v = VERDICT_PLAIN[r.verdict.action]
-  const text = (id: string, label: string) => DRIVER_TEXT[id] ?? fallback(label)
+  const text = (id: string, label: string) => driverText(id, label, (brief.market ?? DEFAULT_MARKET).buyer)
   const sorted = [...r.drivers].sort((a, b) => b.impact - a.impact)
   const works = sorted
     .filter((d) => d.impact > 0.005)
@@ -255,8 +346,8 @@ export function plan(brief: Brief, r: EnsembleResult): Plan {
     .slice(0, 2)
     .map((d) => ({ label: d.label, points: d.impact * 100, text: text(d.id, d.label).hurts, fix: text(d.id, d.label).fix }))
 
-  const model = modelPassRule(r)
-  const { goAt, stopBelow, source } = chosenRule(brief, r)
+  const { people, goAt, stopBelow, source } = chosenRule(brief, r)
+  const model = modelPassRule(r, people)
 
   const who = brief.targetUsers.trim() || 'your target users'
   const today = brief.currentWorkaround.trim() || 'their current option'
@@ -265,11 +356,11 @@ export function plan(brief: Brief, r: EnsembleResult): Plan {
   const worst = blocks[0]
 
   const steps = [
-    `Find ${PEOPLE} people who match “${who}”. Today they rely on: ${today}.`,
-    `Offer them the service at ${price}. Deliver it by hand or with a simple stand-in if the product isn’t built yet. What matters is whether they want the result.`,
+    `Find ${people} people who match “${who}”. Today they rely on: ${today}.`,
+    offerStep((brief.market ?? DEFAULT_MARKET).buyer, price),
     worst ? `Tackle the biggest blocker from day one: ${worst.fix.charAt(0).toLowerCase() + worst.fix.slice(1)}` : 'Keep the offer the same for everyone so the result is easy to read.',
     `After ${DAYS} days, count how many are still using it or paying.`,
-    `Enter the numbers with Log outcome (people exposed ${PEOPLE}, window ${DAYS} days) to see how close this prediction was.`,
+    `Enter the numbers with Log outcome (people exposed ${people}, window ${DAYS} days) to see how close this prediction was.`,
   ]
 
   let priceNote: string | undefined
@@ -287,14 +378,14 @@ export function plan(brief: Brief, r: EnsembleResult): Plan {
     works,
     blocks,
     test: {
-      people: PEOPLE,
+      people,
       days: DAYS,
       steps,
       goAt,
       stopBelow,
       source,
       model,
-      go: `${goAt} or more of ${PEOPLE}: ${{ founder: 'your own pass mark', breakeven: 'enough paying to cover what reaching them costs', model: "at or above the model's middle case" }[source]}. Build the smallest real version and charge for it.`,
+      go: `${goAt} or more of ${people}: ${{ founder: 'your own pass mark', breakeven: 'enough paying to cover what reaching them costs', model: "at or above the model's middle case" }[source]}. Build the smallest real version and charge for it.`,
       middle:
         goAt - 1 >= stopBelow
           ? `${stopBelow === goAt - 1 ? stopBelow : `${stopBelow} to ${goAt - 1}`}: ${{ founder: 'between your marks', breakeven: 'some demand, but not yet paying for itself', model: "inside the model's range but below its middle case" }[source]}. Fix ${worst ? worst.label.toLowerCase() : 'the biggest blocker'} and run the test again.`
@@ -302,5 +393,43 @@ export function plan(brief: Brief, r: EnsembleResult): Plan {
       stop: `Fewer than ${stopBelow}: ${{ founder: 'below your stop mark', breakeven: 'under half of break-even', model: 'worse than the model’s low case' }[source]}. Change who it’s for, the offer or the price before going further.`,
     },
     priceNote,
+    sizeNote: smallMarkNote(goAt, people, source === 'model' ? goRateOf(r) : goAt / people, source),
+    readablePeople: goAt <= SMALL_GO_MARK ? peopleForReadableTest(source === 'model' ? goRateOf(r) : goAt / people) : undefined,
+    sizeReason: people > PEOPLE && source !== 'founder' ? sizeReason(people, source, brief, source === 'breakeven' ? goAt / people : goRateOf(r)) : undefined,
   }
+}
+
+const goRateOf = (r: EnsembleResult) => {
+  const day = r.series[Math.min(DAYS, r.series.length - 1)]
+  return (day.reached ?? day).p50
+}
+
+/**
+ * At 1 or 2 of 40 one person flips the grade, so a GO there says little, and a run marked TRIM can
+ * show "Go" at a single person. Say so, and say how big a test makes the marks readable.
+ */
+function smallMarkNote(goAt: number, people: number, goRate: number, source: PassRule['source']): string | undefined {
+  if (goAt > SMALL_GO_MARK) return undefined
+  const n = peopleForReadableTest(goRate)
+  const size = n
+    ? `To get a go mark of about ${READABLE_GO_MARK}, test with about ${n.toLocaleString('en-US')} people.`
+    : `Even ${MAX_PEOPLE_ADVISED.toLocaleString('en-US')} people would not give a go mark of ${READABLE_GO_MARK}, so change the offer or price before testing.`
+  const other = source === 'model' ? ' Or set a break-even mark in step 4 from what reaching each person costs.' : ''
+  return `A go mark of ${goAt} of ${people} is too small to read: one person more or less changes the grade. ${size}${other}`
+}
+
+/** One line on why the test needs more than PEOPLE people, with the cost of reaching them when known. */
+function sizeReason(people: number, source: PassRule['source'], brief: Brief, rate: number): string {
+  const why = source === 'breakeven' ? `break-even (${(rate * 100).toFixed(1)}% must pay)` : `the model's expected rate (${(rate * 100).toFixed(1)}% by day ${DAYS})`
+  const capped = people >= MAX_TEST_PEOPLE ? ` That is the most the plan suggests for a first test.` : ''
+  const cost = brief.economics?.costPerPerson
+  const spend = cost ? ` Reaching them costs about ${money(cost * people, currencyOf(brief.market ?? DEFAULT_MARKET))} at ${money(cost, currencyOf(brief.market ?? DEFAULT_MARKET))} each.` : ''
+  return `The test uses ${people} people, not ${PEOPLE}: at ${why}, ${PEOPLE} people would give a go mark of only ${Math.max(1, Math.ceil(rate * PEOPLE - 1e-9))}, which a person or two more or less can flip. ${people} gives a go mark of ${READABLE_GO_MARK} or more.${capped}${spend}`
+}
+
+/** How to offer it before it's built. A hand-run stand-in is fine for a service; software buyers need something that runs. */
+function offerStep(buyer: Buyer, price: string): string {
+  if (buyer === 'developer') return `Offer it at ${price}. Give them the smallest working version, even a rough script or a hosted demo; developers judge it by running it. What matters is whether they come back to it.`
+  if (buyer === 'enterprise') return `Offer a pilot at ${price}. Run it for one team, doing by hand what the product can't do yet. What matters is whether the team uses it without being pushed.`
+  return `Offer them the service at ${price}. Deliver it by hand or with a simple stand-in if the product isn’t built yet. What matters is whether they want the result.`
 }

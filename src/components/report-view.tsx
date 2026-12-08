@@ -15,9 +15,13 @@ import { DECISION_LABEL, isMeasured } from '@/engine/calibration'
 import { REGULATED_LABEL, surveyMoney } from '@/engine/market'
 import { signalOf } from '@/engine/simulate'
 import { customerStories, findings } from '@/engine/stories'
-import type { Brief, EnsembleResult, EvidenceFact, MarketEvidence, OutcomeRecord, PassRule, SeedRange } from '@/engine/types'
+import type { Brief, EnsembleResult, EvidenceFact, MarketEvidence, OutcomeRecord, PassRule, SavedRun, SeedRange } from '@/engine/types'
 import { cn, pct, signedPts } from '@/lib/utils'
 import { ActionHelp } from '@/components/action-help'
+import { ReportSummary } from '@/components/report-summary'
+import { runSummary } from '@/engine/summary'
+import type { AiSummary } from '@/lib/api'
+import { useEffect } from 'react'
 
 const MODE_LABEL = { rule: 'Baseline', ai: 'AI-assisted', customer_data: 'Customer-data grounded' } as const
 const STANCE_LABEL = { supports: 'Supports the idea', contradicts: 'Against the idea', neutral: 'Neutral' } as const
@@ -38,7 +42,16 @@ export function ReportView({
   onSeeDay,
   evidence,
   audit,
+  run,
+  runs = [],
+  summary,
 }: {
+  /** The saved run behind this report, when it was published. */
+  run?: { id: string; createdAt: string }
+  /** Every saved run, so the summary can say what changed since the last run of this idea. */
+  runs?: SavedRun[]
+  /** The AI summary and how to ask for one. i is set only when it matches the facts shown. */
+  summary?: { ai?: AiSummary; aiOn: boolean; busy: boolean; onAsk: () => void }
   /** The AI audit of this result, if the founder asked for one. */
   audit?: Audit
   brief: Brief
@@ -60,6 +73,17 @@ export function ReportView({
   const found = findings(result)
   const facts = evidence?.facts ?? []
   const byStance = (s: NonNullable<EvidenceFact['stance']>) => facts.filter((f) => (f.stance ?? 'neutral') === s)
+  const sum = runSummary(brief, result, { outcomes, passRule, runs, runId: run?.id })
+  const made = run ? new Date(run.createdAt) : new Date()
+  const dateText = made.toISOString().slice(0, 10)
+  // The saved PDF is named after the page title, so name it after the idea and the date.
+  useEffect(() => {
+    const was = document.title
+    document.title = `${brief.ideaName || 'Untitled idea'} decision report ${dateText}`
+    return () => {
+      document.title = was
+    }
+  }, [brief.ideaName, dateText])
   return (
     <div className="h-full overflow-y-auto bg-tv-panel print:h-auto print:overflow-visible print:bg-white">
       <div className="no-print sticky top-0 z-10 flex h-12 items-center gap-2 border-b border-tv-border bg-white px-2 sm:px-4">
@@ -83,6 +107,15 @@ export function ReportView({
           <p className="text-[12px] text-tv-ink-3">
             {brief.ideaName} · {brief.targetUsers} · {brief.region?.trim() || 'Global'}
           </p>
+          <p className="num mt-0.5 text-[11px] text-tv-ink-3" data-testid="report-stamp">
+            {run ? (
+              <>
+                Published {dateText} · {run.id} · prediction and pass marks frozen at publish
+              </>
+            ) : (
+              <>Not published · {dateText} · publish before you test so the prediction can't move</>
+            )}
+          </p>
           <h1 className="mt-1 text-[22px] font-semibold tracking-[-0.02em] text-tv-ink text-balance">
             <span className="text-tv-blue">{result.verdict.action}</span>: {p.headline}
             <ActionHelp current={result.verdict.action} className="ml-1 align-middle" />
@@ -100,6 +133,8 @@ export function ReportView({
             {c.correction && <Metric k="Corrected from tests" v={`${correctionLabel(c.correction)} · ${c.correction.tests} tests`} />}
           </dl>
         </header>
+
+        <ReportSummary facts={sum} ai={summary?.ai} aiOn={!!summary?.aiOn} busy={!!summary?.busy} onAsk={summary?.onAsk} />
 
         <section className="rounded-md border border-tv-border bg-white p-4">
           <PlanBody plan={p} />
@@ -158,12 +193,19 @@ export function ReportView({
             <div className="h-64 p-2">
               <AdoptionChart result={result} window={30} showBands />
             </div>
+            {/* On screen these show on hover; paper has no hover. */}
+            <p className="px-4 pb-2 text-[11px] text-tv-ink-3">
+              Line: middle case (P50). Band: P10 to P90 across seeds.
+              {result.markers.map((m) => `  ${m.kind}: ${m.label.toLowerCase()} (day ${m.day}).`).join('')}
+            </p>
           </section>
           <section className="flex flex-col rounded-md border border-tv-border bg-white">
-            <h2 className="border-b border-tv-border px-4 py-2.5 text-[13px] font-semibold text-tv-ink">Causal driver notes ({result.drivers.length})</h2>
-            <div className="h-64">
-              <DriverImpact drivers={result.drivers} onSensitivity={() => {}} onReset={() => {}} disabled />
+            <h2 className="border-b border-tv-border px-4 py-2.5 text-[13px] font-semibold text-tv-ink">What each driver adds ({result.drivers.length})</h2>
+            {/* On paper the list grows to fit instead of scrolling, and the sliders give way to a plain number. */}
+            <div className="h-64 print:h-auto">
+              <DriverImpact drivers={result.drivers} onSensitivity={() => {}} onReset={() => {}} disabled printable />
             </div>
+            <p className="px-4 pb-2 pt-1 text-[11px] text-tv-ink-3">Each number is day-30 active with that driver switched off, one at a time. They don't add up to the P50.</p>
           </section>
         </div>
 
@@ -197,7 +239,7 @@ export function ReportView({
                 <ul className="mt-2 grid gap-1.5 text-[12px] text-tv-ink-2">
                   {found.map((f) => (
                     <li key={f.kind}>
-                      {f.text} <span className="num text-[11px] text-tv-ink-3">({f.profiles.join(', ')})</span>
+                      {f.text} <span className="num text-[11px] text-tv-ink-3">({f.profiles.join(', ')})</span>{' '}
                       {f.day !== undefined &&
                         (onSeeDay ? (
                           <button type="button" onClick={() => onSeeDay(f.day!)} className="no-print ml-1 text-[11px] text-tv-blue hover:underline">
@@ -206,7 +248,7 @@ export function ReportView({
                         ) : (
                           <span className="num ml-1 text-[11px] text-tv-ink-3">day {f.day}</span>
                         ))}
-                      {f.day !== undefined && onSeeDay && <span className="num hidden text-[11px] text-tv-ink-3 print:inline">day {f.day}</span>}
+                      {f.day !== undefined && onSeeDay && <span className="num hidden text-[11px] text-tv-ink-3 print:inline">· day {f.day}</span>}
                     </li>
                   ))}
                 </ul>

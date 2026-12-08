@@ -158,7 +158,7 @@ export function OutcomeDialog({ open, onOpenChange, wb }: { open: boolean; onOpe
               <Input id="windowDays" type="number" value={f.windowDays} onChange={upd('windowDays')} className={`${cls} num`} />
             </Labeled>
             <Labeled id="exposed" label="People exposed">
-              <Input id="exposed" type="number" value={f.exposed} onChange={upd('exposed')} placeholder="40" className={`${cls} num`} />
+              <Input id="exposed" type="number" value={f.exposed} onChange={upd('exposed')} placeholder={String(rule?.people ?? 40)} className={`${cls} num`} />
             </Labeled>
             <Labeled id="converted" label="Became active / paying">
               <Input id="converted" type="number" value={f.converted} onChange={upd('converted')} placeholder="9" className={`${cls} num`} />

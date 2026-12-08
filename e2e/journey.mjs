@@ -20,7 +20,6 @@ const IDEA = {
   coreOffer: 'A marketplace of background-checked handymen with fixed prices and same-day booking',
   currentWorkaround: 'Asking in Facebook and WhatsApp groups, then waiting for quotes',
   region: 'Singapore',
-  proposedChange: 'Offer a 30-day workmanship guarantee',
 }
 const SEGMENTS = ['Core Urban', 'Power User', 'Budget', 'Late Majority']
 const ADJUST = { aware: 0, try: 0.3, adopt: 0, dropTrial: 0, pay: 0, lapse: 0, churn: -0.2, leave: 0, winback: 0 }
@@ -90,6 +89,12 @@ await page.route('**/api/audit', (r) => {
     },
   })
 })
+let summaryBody
+await page.route('**/api/summary', (r) => {
+  calls.summary = (calls.summary ?? 0) + 1
+  summaryBody = r.request().postDataJSON()
+  r.fulfill({ json: { headline: 'Your first real test landed between the marks.', happened: '5 of 40 people converted.', next: ['Fix trust and test again.'], caveat: 'One test can still be luck.', unmatched: [] } })
+})
 const main = () => page.locator('main').first()
 const p50 = async () => (await main().innerText()).match(/P50 active\s+([\d.]+%)/)?.[1]
 const idle = () => page.getByRole('button', { name: 'Run', exact: true }).waitFor({ timeout: 30_000 })
@@ -126,6 +131,12 @@ await step('New idea clears the brief and marks required fields', async () => {
 await step('Fill the brief', async () => {
   for (const [k, v] of Object.entries(IDEA)) await page.locator(`#${k}`).fill(v)
   assert((await page.locator('[id$="-error"]').count()) === 0, 'required messages still shown')
+  // Removed from the form: it never changed the numbers.
+  assert((await page.locator('#proposedChange').count()) === 0, 'Change to test is still on the form')
+  // Display only, so it sits with the idea description, not under Market inputs.
+  await page.getByRole('checkbox', { name: 'Alcohol' }).check()
+  const inStep1 = await page.locator('details, section, fieldset').filter({ has: page.getByLabel('Launch region') }).filter({ has: page.getByRole('checkbox', { name: 'Alcohol' }) }).count()
+  assert(inStep1 > 0, 'regulated products not next to launch region')
 })
 
 await step('Market inputs: SME buyer, commission in SGD, weekly', async () => {
@@ -157,8 +168,9 @@ await step('More detail: every answer set, providers included', async () => {
   else await page.getByRole('checkbox', { name: /provider|supply/i }).first().check()
   await commit('Providers needed', 30)
   await commit('Signed up at start', 10)
-  // Display only: ticking a regulated product must not mark the run out of date or change the numbers.
-  await page.getByRole('checkbox', { name: 'Alcohol' }).check()
+  // "Not sure" gave the same result as no answer, so it is no longer offered.
+  const reach = await page.getByRole('radiogroup', { name: "How you'll reach the first users" }).getByRole('radio').allInnerTexts()
+  assert(!reach.includes('Not sure') && reach.length === 4, `reach options: ${reach.join(', ')}`)
   const set = await page.locator('summary', { hasText: 'More detail' }).innerText()
   assert(/\d set/.test(set), `More detail count missing: ${set}`)
   return set.replace(/\s+/g, ' ')
@@ -295,7 +307,16 @@ await step('Report shows the price, evidence, outcome and SGD survey', async () 
   await page.getByRole('button', { name: 'Export PDF' }).click()
   await page.getByText(/Decision report · FixFinder/).waitFor({ timeout: 10_000 })
   const body = await page.locator('article').innerText()
-  for (const w of [/S\$80/, /Singapore/, /Commission/, /5\/40 · day 14/, /price survey S\$\d+/, /Assumptions behind these numbers/, /Market evidence: 2 quoted facts/, /AI-assisted/, /AI audit/, /Add a job guarantee/, /Regulated: Alcohol/]) assert(w.test(body), `report missing ${w}`)
+  for (const w of [/S\$80/, /Singapore/, /Commission/, /5\/40 · day 14/, /price survey S\$\d+/, /Assumptions behind these numbers/, /Market evidence: 2 quoted facts/, /AI-assisted/, /AI audit/, /Add a job guarantee/, /Regulated: Alcohol/, /^Summary\n/m, /What happened/, /Real results\n5 of 40 people after 14 days/, /What to do next/, /How far to trust it/, /Published \d{4}-\d{2}-\d{2} · run_/, /What each driver adds/]) assert(w.test(body), `report missing ${w}`)
+  assert(/FixFinder decision report \d{4}-\d{2}-\d{2}/.test(await page.title()), `PDF file name: ${await page.title()}`)
+  // The AI summary is written from the rule-based lines only, on request.
+  const before = calls.summary ?? 0
+  await page.getByRole('button', { name: 'Write it up with AI' }).click()
+  await page.getByTestId('ai-summary').waitFor({ timeout: 10_000 })
+  assert((calls.summary ?? 0) - before === 1, 'summary not one call')
+  assert(summaryBody.happened.length > 0 && summaryBody.next.length > 0 && !('daily' in summaryBody), 'summary sent more than the rule-based lines')
+  assert(/5 of 40 people/.test(summaryBody.evidence.join(' ')), 'summary facts missing the logged result')
+  assert(/Written by AI from the lines below/.test(await page.getByTestId('ai-summary').innerText()), 'AI summary not labelled')
   await page.screenshot({ path: `${OUT}/journey-report.png`, fullPage: true })
   await page.getByRole('button', { name: 'Workbench' }).click()
   await page.getByText(/^ACTION: /).first().waitFor()

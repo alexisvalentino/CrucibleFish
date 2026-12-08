@@ -12,11 +12,14 @@ export function DriverImpact({
   onSensitivity,
   onReset,
   disabled,
+  printable,
 }: {
   drivers: DI[]
   onSensitivity: (id: string, v: number) => void
   onReset: () => void
   disabled?: boolean
+  /** In the report: on paper the list grows to fit and the sliders print as a plain number. */
+  printable?: boolean
 }) {
   const sorted = [...drivers].sort((a, b) => Math.abs(b.impact) - Math.abs(a.impact))
   const max = Math.max(0.01, ...drivers.map((d) => Math.abs(d.impact)))
@@ -42,7 +45,7 @@ export function DriverImpact({
           )}
         </span>
       </div>
-      <ul className="min-h-0 flex-1 overflow-y-auto">
+      <ul className={cn('min-h-0 flex-1 overflow-y-auto', printable && 'print:overflow-visible')}>
         {sorted.map((d) => {
           const w = (Math.abs(d.impact) / max) * 50
           const pos = d.impact >= 0
@@ -66,6 +69,7 @@ export function DriverImpact({
               </span>
               <span className="flex items-center gap-1.5">
                 <Slider
+                  className={cn('[&_[data-slot=slider-thumb]]:size-3 [&_[data-slot=slider-track]]:h-1', printable && 'print:hidden')}
                   value={[d.sensitivity]}
                   min={0}
                   max={2}
@@ -73,7 +77,6 @@ export function DriverImpact({
                   disabled={disabled}
                   onValueChange={([v]) => onSensitivity(d.id, v)}
                   aria-label={`${d.label} sensitivity`}
-                  className="[&_[data-slot=slider-thumb]]:size-3 [&_[data-slot=slider-track]]:h-1"
                 />
                 <span className={cn('num w-8 text-right text-[11px]', d.sensitivity === 1 ? 'text-tv-ink-3' : 'font-semibold text-tv-blue')}>{d.sensitivity.toFixed(1)}×</span>
               </span>

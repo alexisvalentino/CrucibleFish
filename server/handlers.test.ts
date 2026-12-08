@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { AI_CALL_CAP, GUIDE_LIMITS, MAX_ADJUSTED_TRANSITIONS, RATE_LIMITS, AUDIT_LIMITS, aiAssist, alreadyCounted, audit, checkAudit, checkSuggestions, evidence, limitAdjust, guide, resetRateLimits, status } from './handlers'
+import { AI_CALL_CAP, GUIDE_LIMITS, MAX_ADJUSTED_TRANSITIONS, RATE_LIMITS, AUDIT_LIMITS, SUMMARY_LIMITS, aiAssist, alreadyCounted, audit, checkAudit, checkSuggestions, checkSummary, evidence, limitAdjust, guide, resetRateLimits, status, summary } from './handlers'
 import { handle, redact, safeEqual, type Deps } from './http'
 import { DEFAULT_MODELS, REASONING_TOKEN_ALLOWANCE, isReasoningModel, modelFor } from './openai'
 
@@ -189,6 +189,60 @@ describe('api handlers', () => {
     it('treats junk as an empty audit', () => {
       expect(checkAudit('nope', context, '')).toMatchObject({ summary: '', blindSpots: [], checkFirst: [], suggestions: [], take: '' })
       expect(checkSuggestions([{ action: '', refs: [{ kind: 'driver', value: 'Trust Gap' }] }], context, '').kept).toEqual([])
+    })
+  })
+  describe('ai summary', () => {
+    const facts = {
+      idea: 'FixFinder',
+      region: 'Singapore',
+      happened: ['The simulation says TRIM: 8.0% of simulated customers are active on day 30 (range 5.4% to 12.6%).'],
+      evidence: ['6 of 40 people after 14 days (15.0%, the model expected 5.0%), graded GO.'],
+      next: ['The last test passed. Build the smallest real version and charge for it.'],
+      trust: 'This rests mostly on hand-set rules and 1 real test.',
+    }
+    const reply = (over: Record<string, unknown> = {}) => ({
+      headline: 'Your real test beat the model: 6 of 40 against an expected 5.0%.',
+      happened: 'Real people converted at 15.0%, three times the 5.0% the model expected. It reaches 9000 homes.',
+      next: ['Build the smallest real version and charge for it.', '', 'Test again.', 'Fourth step is dropped.'],
+      caveat: 'One test can still be luck.',
+      ...over,
+    })
+    const ask = (d: Deps, body: unknown = facts, headers: Record<string, string> = {}) => handle((r) => summary(r, d))(post('/api/summary', body, headers))
+
+    it('writes from the facts only and flags numbers that are not in them', async () => {
+      const d = deps({ OPENAI_API_KEY: 'k' }, () => openaiReply(reply()))
+      const res = await ask(d)
+      const out = await res.json()
+      expect(res.status).toBe(200)
+      expect(d.calls).toHaveLength(1)
+      expect(out.headline).toMatch(/^Your real test beat the model/)
+      expect(out.next).toEqual(['Build the smallest real version and charge for it.', 'Test again.', 'Fourth step is dropped.'].slice(0, SUMMARY_LIMITS.steps))
+      expect(out.unmatched).toEqual(['9000'])
+      const sent = JSON.parse(d.calls[0].body)
+      expect(sent.model).toBe(DEFAULT_MODELS.strong)
+      expect(sent.messages[0].content).toContain('Use only FACTS')
+      expect(sent.messages[0].content).toContain('The simulation says TRIM')
+      expect(sent.max_completion_tokens).toBe(SUMMARY_LIMITS.maxOutputTokens + REASONING_TOKEN_ALLOWANCE)
+    })
+
+    it('caps every part, needs a key, rejects bad input and empty replies, and is rate limited', async () => {
+      const long = 'x'.repeat(2000)
+      const capped = await (await ask(deps({ OPENAI_API_KEY: 'k' }, () => openaiReply(reply({ headline: long, happened: long, caveat: long, next: Array(9).fill(long) }))))).json()
+      expect(capped.headline).toHaveLength(SUMMARY_LIMITS.headlineChars)
+      expect(capped.happened).toHaveLength(SUMMARY_LIMITS.happenedChars)
+      expect(capped.caveat).toHaveLength(SUMMARY_LIMITS.caveatChars)
+      expect(capped.next).toHaveLength(SUMMARY_LIMITS.steps)
+      expect(capped.next[0]).toHaveLength(SUMMARY_LIMITS.stepChars)
+      expect((await ask(deps({}, () => new Response()))).status).toBe(400)
+      const ok = deps({ OPENAI_API_KEY: 'k' }, () => openaiReply(reply()))
+      expect((await ask(ok, { ...facts, happened: Array(SUMMARY_LIMITS.facts + 1).fill('x') })).status).toBe(400)
+      expect((await ask(ok, { ...facts, trust: 'x'.repeat(SUMMARY_LIMITS.factChars + 1) })).status).toBe(400)
+      expect((await ask(deps({ OPENAI_API_KEY: 'k' }, () => openaiReply(reply({ headline: ' ' }))))).status).toBe(502)
+      expect(checkSummary('junk', '')).toEqual({ headline: '', happened: '', next: [], caveat: '', unmatched: [] })
+      resetRateLimits()
+      const ip = { 'x-forwarded-for': '203.0.113.30' }
+      for (let i = 0; i < RATE_LIMITS.summary; i++) expect((await ask(ok, facts, ip)).status).toBe(200)
+      expect((await ask(ok, facts, ip)).status).toBe(429)
     })
   })
   describe('run guide', () => {

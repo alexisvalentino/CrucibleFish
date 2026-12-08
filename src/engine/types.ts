@@ -39,10 +39,10 @@ export interface Brief {
   /** Structured answers that drive the model. Optional so older saved runs still load. */
   market?: MarketInputs
   /**
-   * The founder's own pass marks for the real test, out of `PEOPLE` people. When missing,
+   * The founder's own pass marks for the real test, out of `people` (`PEOPLE` when missing). When missing,
    * the plan suggests marks from the model's range. Frozen into the saved run at publish.
    */
-  passRule?: { goAt: number; stopBelow: number }
+  passRule?: { goAt: number; stopBelow: number; people?: number }
   /**
    * The founder's business numbers for a break-even pass mark: what reaching one person costs, and
    * how many months a paying customer stays. When set and no own marks are given, the pass rule

@@ -106,8 +106,11 @@ Then answer the **Market inputs**. They are the only part of the brief the rules
   | Freemium / trial | paid plan per month, free tier or free trial | the paid plan; more people start, fewer pay (a free tier more so than a trial) |
   | Free / ads | optional ad revenue per active user | nobody pays; ads count only toward revenue |
 
+- **They pay today / month** (optional, right under the price): what customers spend on their current option. Every price is judged against it when it's set.
 - **How often the problem comes up:** daily, weekly, monthly or rarely.
-- **More detail** (optional; empty means the middle answer): how painful the problem is, the effort to switch, how you'll reach the first users, what customers trust you with (money, home access, children, health, personal data), what they pay today, for marketplaces the provider side (providers needed, signed up at the start, how easy they are to sign up), and any **regulated products** you sell, advertise or help people use (tobacco or vapes, alcohol, gambling, medicine, finance, weapons, adult content). The regulated answer doesn't change the numbers. It tells the AI audit to check legal, app store and ad rules, and the report shows a warning.
+- **More detail** (optional; empty means the middle answer): how painful the problem is, the effort to switch, how you'll reach the first users (own network, communities, paid ads or direct sales), what customers trust you with (money, home access, children, health, personal data), and for marketplaces the provider side (providers needed, signed up at the start, how easy they are to sign up).
+
+Step 1 also asks about any **regulated products** you sell, advertise or help people use (tobacco or vapes, alcohol, gambling, medicine, finance, weapons, adult content). Like the idea description, this doesn't change the numbers. It tells the AI audit to check legal, app store and ad rules, and the report shows a warning.
 
 A line under the price shows what the model compares, for example "15% of each S$80 order, paid by the provider works out to S$80/month per buyer, compared with S$80/month (the order spend without your fee)". Each price is judged against what they pay today if you give it, otherwise the order value for a commission, otherwise a typical price for the buyer type. Every rule behind these answers is hand-set and listed in the Assumptions tab.
 
@@ -120,7 +123,7 @@ A line under the price shows what the model compares, for example "15% of each S
 
 ### 2. Set your pass rule
 
-Under **Your pass rule**, decide before testing what counts as a pass in a 14-day test with 40 people: **go at** N or more, **stop below** M. Enter what reaching one person costs you (ads, outreach time, samples) and how many months a customer stays (default 6), and the marks come from break-even: go when enough pay to cover the cost of reaching all 40, stop below half of that. This is the recommended default, because it says what the business needs rather than what the model guesses. Without a cost, the model suggests marks from its own range. You can always set your own. Publishing freezes the rule, so the result can't move the bar.
+Under **Your pass rule**, decide before testing what counts as a pass in a 14-day test: **go at** N or more, **stop below** M. The test has 40 people unless 40 would put the go mark at 1 or 2, which a person or two either way could flip. Then it grows to the smallest size, in steps of 10 up to 400, where the go mark is 5 or more, and the plan says why and what reaching that many people costs. Marks you type yourself keep the test size they were set at. Enter what reaching one person costs you (ads, outreach time, samples) and how many months a customer stays (default 6), and the marks come from break-even: go when enough pay to cover the cost of reaching everyone in the test, stop below half of that. This is the recommended default, because it says what the business needs rather than what the model guesses. Without a cost, the model suggests marks from its own range. You can always set your own. Publishing freezes the rule, so the result can't move the bar.
 
 ### 3. Run it
 
@@ -186,7 +189,7 @@ Every number above comes from simulated customers following rules we set by hand
 
 ### 5. Read the plan
 
-Every run gets a plain-language plan at the top of the Run Guide tab and the report. It covers what the result means, the two drivers that help most and the two that hurt most (each with a concrete fix), and one 14-day test with 40 real people built from your target users, workaround and price. It ends with the go and stop counts from your pass rule.
+Every run gets a plain-language plan at the top of the Run Guide tab and the report. It covers what the result means, the two drivers that help most and the two that hurt most (each with a concrete fix), and one 14-day test built from your target users, workaround and price. The fixes and the way to offer the test depend on **Who pays**: a developer tool is told to make the first result take one command and to say what it can read, a small business to set it up for them on a call, an enterprise to run a pilot with one team. Consumer ideas keep the original wording. The test size comes from your pass rule (see above), and the plan ends with its go and stop counts. If the go mark is still 1 or 2 at 400 people, or you typed small marks yourself, a yellow note says one person more or less would change the grade and how many people would make the go mark about 5 (up to 2,000).
 
 Under the plan, **What would change** shows how far the result is from each threshold that would change the action, and any single price or channel change that gives a different action on the same seeds. For HomeSwarm no single change does, which the block says plainly ([how it works](#recommendation-rules)).
 
@@ -244,7 +247,7 @@ Any number that isn't in the run is flagged in red. The audit is advice only: it
    </td></tr></table>
 5. **Back up runs** (JSON) and **Outcomes CSV** protect your results. Runs live only in this browser. **Restore** merges a backup without deleting anything. After you publish or restore, the app asks the browser to keep its storage when disk space runs low. Browsers may say no, and clearing browser data still deletes everything, so keep the backup file.
 6. **Compare runs**, in the saved-runs menu or the command palette (Ctrl K), shows two saved runs side by side. It lists only the inputs that differ (price, channel, correction, mode and so on), then the action, the day-30 P50, P10 and P90, each customer group's day-30 share and the five driver contributions that moved most. It opens on the run in view and the run it came from, such as a corrected re-run and its original. The earlier run is always Run A, and changes under half a point show as no change.
-7. **Export PDF** opens the report: the plan first, a warning when you ticked a regulated product, the AI audit if you asked for one, then more tests, the chart, drivers, example customer paths, patterns in the run, evidence, real outcomes and the assumptions table. Each pattern that points at a day has a **See day N** link, which returns to the workbench with the chart zoomed around that day.
+7. **Export PDF** opens the report. A line under the title gives the date and run ID and says whether the prediction was published before the test. The **Summary** comes first: what happened (the simulation's call, where the simulated customers ended up on day 30, the strongest pull each way, which customer group responded best and least, what would change the call, and what moved since the last run of this idea), real results with their grades and your decisions, whether the model has been too optimistic or pessimistic for this idea, up to four next steps (the first one says how many of the test group the model expects to convert), and how far to trust it. Fixed rules write it from the run and your saved runs, so it is the same every time and works without AI. **Write it up with AI** (when the server has a key) makes one call that rewrites those same lines into a headline, two or three sentences and the top steps. It works with no real tests logged: it then leads with what the simulation found and ends by saying the customers are simulated and the numbers are a bar to beat, not a forecast. The AI gets only those lines plus your first-users and offer text, which it may use only to word the steps for your product. It never sees the run, and any number it writes that isn't in the lines is flagged. Then the plan, a warning when you ticked a regulated product, the AI audit if you asked for one, then more tests, the chart with a key for its markers, what each driver adds (the full list; it scrolls on screen), example customer paths, patterns in the run, evidence, real outcomes and the assumptions table. Each pattern that points at a day has a **See day N** link, which returns to the workbench with the chart zoomed around that day.
 
 ### On phones and tablets
 
@@ -388,6 +391,9 @@ One rule shapes the order: **real observations come before model complexity.** W
 - [x] **What would change the action.** The distance to each threshold, and single price or channel changes that give a different action on the same seeds ([levers.ts](<src/engine/levers.ts>)).
 - [x] **Decision log.** After each graded result the founder records Continue, Change something or Stop, with a reason. It is saved in backups and the CSV.
 - [x] **Correction limit matched in both directions.** The correction could cut the model's rate 4× but raise it only 1.5×, which stopped it short in 6 of 9 hidden-answer cases. It now allows 4× either way. Mean error after 5 tests fell from 5.9 to 4.7 points, and the cap now applies in 2 of 9 cases ([calibration.ts](<src/engine/calibration.ts>)).
+- [x] **Test size from your numbers.** The real test grows from 40 people, up to 400, until the go mark is at least 5, from break-even or the model's expected rate, and the plan says why and what it costs ([advice.ts](<src/engine/advice.ts>)).
+- [x] **Advice worded for who pays.** Fixes and the way to offer the test differ for developer, small business and enterprise buyers. Consumer wording is unchanged, and so are the numbers.
+- [x] **Report summary.** Fixed rules write what happened and what to do next. An optional AI rewrite may use only those lines.
 - [x] **Compare two runs.** Inputs that differ, the action, headline numbers, customer groups and the drivers that moved most, side by side ([compare.ts](<src/engine/compare.ts>)).
 
 ### Next: fix what the current loop gets wrong
@@ -411,6 +417,7 @@ These are known flaws in features that already exist. They are small and add no 
 
 Each of these adds parameters or infrastructure that only pays off once there is data or users to justify it.
 
+- [ ] **CrucibleFish as an MCP server: test before you have customers.** An MCP server that lets your AI assistant run simulated customer tests on your idea or a planned product change from inside the chat. It shows who drops off, why, and what to fix before you build, and logs your real test results so the next prediction starts from what really happened. The simulation in [src/engine](<src/engine/>) is plain TypeScript with no browser dependencies, so it can run inside the server as it is. Logging results from the chat needs runs stored outside the browser first (see shared storage below). Validate demand before building: the same idea, run through CrucibleFish in Baseline mode (developer buyer, freemium at $20/month, communities), gives PROTOTYPE at 40.0% day-30 active, with onboarding friction as the main blocker, so the first version should install with one command.
 - [ ] **Business-model-specific behaviour**, such as marketplace supply and liquidity, B2B decision cycles and SaaS activation, fitted from logged outcomes rather than hand-set.
 - [ ] **More market dimensions:** acquisition cost, competition, funding, conversion friction, retention, operational capacity and unit economics. The backtest showed the five current inputs can't tell most apps apart, so new inputs should be ones that differ between real launches.
 - [ ] **Shared storage and accounts.** A database-backed `RunStore` ([run-store.ts](<src/lib/run-store.ts>)) with per-user access, replacing browser-only storage.
@@ -467,6 +474,7 @@ flowchart TB
         Autofill[POST /api/autofill]
         Guide[POST /api/guide]
         Audit[POST /api/audit]
+        Summary[POST /api/summary]
         Guard[Zod validation, size cap, token check, rate limit, redaction, web safety]
     end
 
@@ -487,6 +495,7 @@ flowchart TB
     Autofill --> OpenAI
     Guard --> Guide --> OpenAI
     Guard --> Audit --> OpenAI
+    Guard --> Summary --> OpenAI
 ```
 
 The simulation never runs on the server. API keys stay on the server.
@@ -666,6 +675,7 @@ All variables are server-side only.
 | `/api/autofill` | POST | `{ url }` | `{ url, fields, market, readAt, injectionWarning }` |
 | `/api/guide` | POST | `{ question, history, asked, context }` | `{ answer, inScope, refs, unmatched, used, cap }` |
 | `/api/audit` | POST | `{ context }` | `{ summary, blindSpots: [{ area, risk, why }], checkFirst, suggestions: [{ action, why, kind, refs, unmatched }], take, dropped, unmatched }` |
+| `/api/summary` | POST | `{ idea, region?, happened, evidence, next, trust }` (the rule-based summary's lines) | `{ headline, happened, next, caveat, unmatched }` |
 
 Errors return `{ error }` with status 400, 401, 405, 413, 429, 502 or 504.
 

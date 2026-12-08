@@ -40,7 +40,6 @@ export function runContext(brief: Brief, r: EnsembleResult, outcomes: OutcomeRec
       coreOffer: brief.coreOffer,
       currentWorkaround: brief.currentWorkaround,
       launchRegion: brief.region?.trim() || 'Global',
-      proposedChange: brief.proposedChange || undefined,
       // Without the internal USD summary: the model read it as a second price ("A$29, or 18.85?"). `price` below is the readable one.
       marketInputs: withoutUsdSummary(brief.market ?? DEFAULT_MARKET),
       // Readable price so answers quote it in the founder's model and currency, not the USD summary field.

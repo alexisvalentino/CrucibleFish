@@ -243,7 +243,7 @@ const askAndWait = async (q) => {
 
 await step('Run Guide: profile lookup is free and exact', async () => {
   await page.getByRole('tab', { name: 'Run Guide' }).click()
-  await page.getByText(/Your next step: a 14-day test with 40 people/).first().waitFor({ timeout: 5000 })
+  await page.getByText(/Your next step: a 14-day test with \d+ people/).first().waitFor({ timeout: 5000 })
   await page.screenshot({ path: `${OUT}/06-plan.png` })
   const counter = await page.getByText(/AI questions left for this idea|No AI calls/).innerText()
   const a = await askAndWait('what happened to P-003?')
@@ -482,7 +482,7 @@ await step('Report opens with region, next steps, assumptions and outcomes', asy
   assert(body.includes('San Francisco'), 'region missing from report')
   assert(/More tests to try/.test(body) && /Switch interview/.test(body), 'extra tests missing')
   assert(/Why it could work/.test(body) && /What holds it back/.test(body), 'plain-language reasons missing')
-  assert(/Your next step: a 14-day test with 40 people/.test(body) && /Go\./.test(body) && /Stop or rethink\./.test(body), 'test plan missing')
+  assert(/Your next step: a 14-day test with \d+ people/.test(body) && /Go\./.test(body) && /Stop or rethink\./.test(body), 'test plan missing')
   assert(/Assumptions behind these numbers/.test(body), 'assumptions table missing')
   assert(/9\/120 · day 14/.test(body), 'logged outcome missing from report')
   assert(/What would change (PROTOTYPE|TRIM|HOLD|TEST FIRST|WAIT BEFORE PIVOT)/.test(body), '"what would change" missing from report')

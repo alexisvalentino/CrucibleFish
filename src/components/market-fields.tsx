@@ -42,6 +42,9 @@ function startPricing(model: PricingModel, cur: Pricing): Pricing {
   }
 }
 
+type ChosenChannel = Exclude<Channel, 'unsure'>
+const CHANNEL_CHOICES = Object.fromEntries(Object.entries(CHANNEL_LABEL).filter(([k]) => k !== 'unsure')) as Record<ChosenChannel, string>
+
 const select = 'h-[30px] w-full rounded-md border border-tv-border bg-white px-2 text-[12px] text-tv-ink focus-visible:border-tv-blue focus-visible:outline-none'
 
 /** The structured answers that change the simulation: basics up front, the rest under More detail. */
@@ -52,7 +55,7 @@ export function MarketFields({ market: m, onChange, wb }: { market: MarketInputs
   const free = isFree(m)
   const refUsd = referencePrice(m)
   const monthly = monthlyUsd(m)
-  const detailCount = [m.pain, m.switching, m.channel, m.trustKinds?.length ? 1 : undefined, m.supply, m.currentSpend, m.regulated?.length ? 1 : undefined].filter(Boolean).length
+  const detailCount = [m.pain, m.switching, m.channel === 'unsure' ? undefined : m.channel, m.trustKinds?.length ? 1 : undefined, m.supply].filter(Boolean).length
   const [open, setOpen] = useState(detailCount > 0)
 
   return (
@@ -100,6 +103,16 @@ export function MarketFields({ market: m, onChange, wb }: { market: MarketInputs
 
       <PriceInputs p={p} c={c} setPricing={setPricing} />
 
+      {/* Every price is judged against this when it's set, so it sits with the price, not under More detail. */}
+      {p.model !== 'free' && (
+        <MoneyField
+          label={`They pay today / month (${c}, optional)`}
+          value={m.currentSpend}
+          placeholder={`${Math.round(fromUsd(REFERENCE_PRICE[m.buyer], c))} (typical)`}
+          onCommit={(v) => onChange({ ...m, currentSpend: v > 0 ? v : undefined })}
+        />
+      )}
+
       <div className="grid gap-1">
         <span className="text-[11px] font-medium text-tv-ink-2">How often the problem comes up</span>
         <Segmented<Frequency>
@@ -127,18 +140,18 @@ export function MarketFields({ market: m, onChange, wb }: { market: MarketInputs
           <span className="text-[11px] font-normal text-tv-ink-3">Optional. Empty means the middle answer.</span>
         </summary>
         <div className="grid gap-2.5 border-t border-tv-border p-2">
-          <MoneyField
-            label={`They pay today / month (${c}, optional)`}
-            value={m.currentSpend}
-            placeholder={`${Math.round(fromUsd(REFERENCE_PRICE[m.buyer], c))} (typical)`}
-            onCommit={(v) => onChange({ ...m, currentSpend: v > 0 ? v : undefined })}
-          />
           <Choice<Pain> label="How painful the problem is" value={m.pain} labels={PAIN_LABEL} onChange={(pain) => onChange({ ...m, pain })} />
           <Choice<Switching> label="Effort to switch from what they use now" value={m.switching} labels={SWITCHING_LABEL} onChange={(switching) => onChange({ ...m, switching })} />
-          <Choice<Channel> label="How you'll reach the first users" value={m.channel} labels={CHANNEL_LABEL} onChange={(channel) => onChange({ ...m, channel })} wrap />
+          {/* "Not sure" gives the same result as no answer, so only the real channels are offered. Older briefs saved with it show as empty. */}
+          <Choice<ChosenChannel>
+            label="How you'll reach the first users"
+            value={m.channel === 'unsure' ? undefined : m.channel}
+            labels={CHANNEL_CHOICES}
+            onChange={(channel) => onChange({ ...m, channel })}
+            wrap
+          />
           <TrustKinds m={m} onChange={onChange} />
           <SupplyFields m={m} onChange={onChange} />
-          <RegulatedKinds m={m} onChange={onChange} />
         </div>
       </details>
 
@@ -251,8 +264,11 @@ function TrustKinds({ m, onChange }: { m: MarketInputs; onChange: (m: MarketInpu
   )
 }
 
-/** Regulated products. Display only: the rules ignore it, the AI audit and report flag the risks. */
-function RegulatedKinds({ m, onChange }: { m: MarketInputs; onChange: (m: MarketInputs) => void }) {
+/**
+ * Regulated products. Display only: the rules ignore it, the AI audit and report flag the risks.
+ * Shown with the idea description, not the market inputs, because it doesn't change the simulation.
+ */
+export function RegulatedKinds({ m, onChange }: { m: MarketInputs; onChange: (m: MarketInputs) => void }) {
   const kinds = m.regulated ?? []
   const toggle = (k: Regulated) => {
     const next = kinds.includes(k) ? kinds.filter((x) => x !== k) : [...kinds, k]
@@ -260,7 +276,7 @@ function RegulatedKinds({ m, onChange }: { m: MarketInputs; onChange: (m: Market
   }
   return (
     <fieldset className="grid gap-1">
-      <legend className="mb-1 text-[11px] font-medium text-tv-ink-2">Regulated products you sell, advertise or help people use</legend>
+      <legend className="mb-1 text-[11px] font-medium text-tv-ink-2">Regulated products you sell, advertise or help people use (optional)</legend>
       <div className="flex flex-wrap gap-x-3 gap-y-1">
         {(Object.keys(REGULATED_LABEL) as Regulated[]).map((k) => (
           <label key={k} className="flex min-h-6 cursor-pointer items-center gap-1.5 text-[12px] text-tv-ink-2">

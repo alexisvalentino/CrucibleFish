@@ -19,18 +19,16 @@ const COL = { src: 46, drv: 238, out: 446 }
 const NODE_H = 20
 
 /**
- * Offer/Change → driver → cohort movement. Edge width is proportional to
+ * Offer → driver → cohort movement. Edge width is proportional to
  * |effect × sensitivity|; blue edges help adoption, grey/red edges hurt it.
  */
 export function DriverDag({
   drivers,
-  hasChange,
   onSensitivity,
   onReset,
   disabled,
 }: {
   drivers: DriverImpact[]
-  hasChange: boolean
   onSensitivity: (id: string, v: number) => void
   onReset?: () => void
   disabled?: boolean
@@ -45,15 +43,15 @@ export function DriverDag({
     const H = Math.max(200, n * (NODE_H + 6) + 24)
     const yDrv = (i: number) => 14 + i * ((H - 28 - NODE_H) / Math.max(1, n - 1))
     const yOut = (i: number) => 22 + i * ((H - 44 - NODE_H) / (OUTCOMES.length - 1))
-    const ySrc = hasChange ? [H * 0.33 - NODE_H / 2, H * 0.67 - NODE_H / 2] : [H / 2 - NODE_H / 2]
+    const ySrc = [H / 2 - NODE_H / 2]
     const ordered = [...drivers].sort((a, b) => b.impact - a.impact)
     const edges: Array<{ d: string; from: string; to: string; w: number; good: boolean }> = []
     ordered.forEach((dr, i) => {
       const def = DRIVERS.find((x) => x.id === dr.id)!
       // Source → driver edges carry the realised impact.
-      ySrc.forEach((sy, si) => {
+      ySrc.forEach((sy) => {
         edges.push({
-          from: si === 0 ? 'offer' : 'change',
+          from: 'offer',
           to: dr.id,
           d: curve(COL.src + 44, sy + NODE_H / 2, COL.drv - 76, yDrv(i) + NODE_H / 2),
           w: 0.6 + Math.min(4, Math.abs(dr.impact) * 40),
@@ -75,7 +73,7 @@ export function DriverDag({
       })
     })
     return { H, yDrv, yOut, ySrc, ordered, edges }
-  }, [drivers, hasChange])
+  }, [drivers])
 
   const selected = drivers.find((d) => d.id === sel)
   const lit = (e: { from: string; to: string }) => !focus || e.from === focus || e.to === focus
@@ -96,7 +94,7 @@ export function DriverDag({
             />
           ))}
           {layout.ySrc.map((y, i) => (
-            <Node key={i} x={COL.src} y={y} w={88} label={i === 0 ? 'Offer' : 'Change'} kind="src" dim={!!focus && focus !== (i === 0 ? 'offer' : 'change')} />
+            <Node key={i} x={COL.src} y={y} w={88} label="Offer" kind="src" dim={!!focus && focus !== 'offer'} />
           ))}
           {layout.ordered.map((d, i) => (
             <g

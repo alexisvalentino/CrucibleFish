@@ -1,21 +1,22 @@
 # Test results
 
-Every test suite and its latest result, plus the live runs in each mode. Latest run: 7 December 2026, against the dev server with live OpenAI keys. How to run each suite is in the README under [Testing](<../README.md#testing>).
+Every test suite and its latest result, plus the live runs in each mode. Latest run: 8 December 2026 for the offline suites below; the live AI rows are from 7 December 2026, against the dev server with live OpenAI keys. How to run each suite is in the README under [Testing](<../README.md#testing>).
 
 [Back to the README](<../README.md>)
 
 | Suite | What it checks | Result |
 | --- | --- | --- |
-| `npm test` | Engine and server rules, with providers mocked | 133 of 133 passed |
+| `npm test` | Engine and server rules, with providers mocked | 161 of 161 passed |
 | `npm run check` | Type check | No errors |
 | `npm run backtest` | 34 Southeast Asian launches with frozen predictions | 6 of 6 checks passed. The model itself scores at chance: 8 of 18 calls right, AUC 0.42 ([Experiment 3](<experiments.md#experiment-3-backtest-on-34-southeast-asian-launches>)) |
-| `npm run e2e` | HomeSwarm end to end, including live AI and market evidence, the decision log, renaming a published idea and "what would change the action" | 29 of 29 steps passed, including the 5 live steps |
+| `npm run e2e` | HomeSwarm end to end, including live AI and market evidence, the decision log, renaming a published idea and "what would change the action" | 25 of 25 offline steps passed (8 December, live steps skipped). 29 of 29 with the 5 live steps on 7 December |
 | `journey.mjs` | A commission in SGD with every detail answer, with fixed AI replies | 16 of 16 steps passed |
 | `npm run e2e:live` | The two live runs below | All three modes ran for both ideas, 0 console errors |
 | `evidence.mjs`, `controls.mjs`, `token.mjs` | Market evidence, chart and dialog controls, the API token | 8 of 8, 12 of 12 and 4 of 4 passed |
+| `day14.mjs` | Day-14 loop: logging, correction, compare, backup and restore | 16 of 16 steps passed |
 | `responsive.mjs` | 12 screen sizes from 375px to 2560px | No overflow or off-screen controls at any size, and no errors |
 | `csp-check.mjs` | Security headers on the production build | 0 CSP violations |
-| `npm run accuracy` | Hidden-answer and sanity tests on synthetic logs | 21 of 21 passed ([below](#accuracy-and-usefulness-tests)) |
+| `npm run accuracy` | Hidden-answer and sanity tests on synthetic logs | 22 of 22 passed ([below](#accuracy-and-usefulness-tests)) |
 | `npm run accuracy:live` | Three ideas in all three modes, AI 3 times each, audits scored | 9 runs and 9 audits completed |
 | `npm run accuracy:ui` | HomeSwarm in all three modes in the browser | 6 of 6 steps passed |
 
@@ -107,4 +108,4 @@ The audits (one per mode per idea) were scored on a checklist. All 9 cited the r
 - **Plural personal columns passed as ordinary extra columns.** `notes`, `emails` and `comments` were dropped but not reported as personal data. Plurals now match ([privacy.ts](<../src/engine/privacy.ts>)).
 - **A correction could leave the run unchanged.** For HomeSwarm, 5 tests asking for ×1.5 moved the run ×1.00, because the run's median moves in whole-profile steps. The fit now checks the run the founder sees and steps the shift on until the median moves ([correction.ts](<../src/engine/correction.ts>)). Mean error after correcting fell from 7.1 to 5.9 points.
 
-All three have unit tests in `npm test`, which now has 133 tests.
+All three have unit tests in `npm test`, which now has 161 tests.
