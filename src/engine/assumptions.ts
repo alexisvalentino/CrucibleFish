@@ -7,7 +7,7 @@ import {
   referencePrice, referenceSource, trustOffsets,
   type Buyer, type Channel, type Frequency, type Pain, type Switching, type TrustKind,
 } from './market'
-import { NEIGHBOURS, SEGMENT_MIX, TARGET, VERDICT_RULES, WOM_WEIGHTS } from './simulate'
+import { ASSUMPTION_DRAWS, NEIGHBOURS, RATE_UNCERTAINTY, SEGMENT_MIX, TARGET, VERDICT_RULES, WOM_WEIGHTS } from './simulate'
 import { SEGMENTS, TRANSITIONS, type Correction, type RunConfig, type Transition } from './types'
 
 /**
@@ -74,6 +74,13 @@ export function assumptionsFor(config: Omit<RunConfig, 'priors'> & { correction?
       note: 'Average chance per day at default settings, before word of mouth and market inputs.',
     })
   }
+  out.push({
+    group: 'Daily base rates',
+    name: 'How unsure these rates are',
+    value: `±${RATE_UNCERTAINTY} log-odds each, ${ASSUMPTION_DRAWS} redraws`,
+    source: 'assumption',
+    note: 'Each rate is redrawn this many times within this margin (about ×0.67 to ×1.5 on the odds) to give the "if the rates are off" range. The margin itself is a guess.',
+  })
   if (config.correction) {
     out.push({
       group: 'Daily base rates',
@@ -209,4 +216,66 @@ export const PROVENANCE_LABEL: Record<Provenance, string> = {
   input: 'Your input',
   ai: 'AI review',
   measured: 'Measured',
+}
+
+export interface EvidenceLabel {
+  /** The strongest source behind the number: measured beats AI, AI beats hand-set. */
+  source: Provenance
+  /** Short label shown beside the number. */
+  label: string
+  /** One or two sentences on what the number rests on, for a tooltip. */
+  detail: string
+}
+
+/**
+ * What the headline result (P50, its range and the action) rests on. Every run uses the hand-set
+ * rates and your answers; an AI review or a correction from your tests is added on top. The label
+ * names the strongest of those, and the detail says the rest is still hand-set.
+ */
+export function headlineEvidence(config: { segmentAdjust?: RunConfig['segmentAdjust']; correction?: Correction }): EvidenceLabel {
+  const ai = Object.values(config.segmentAdjust ?? {}).some((t) => t && Object.values(t).some((v) => v))
+  const c = config.correction
+  if (c && c.tests > 0)
+    return {
+      source: 'measured',
+      label: `Corrected by ${c.tests} test${c.tests === 1 ? '' : 's'}`,
+      detail: `The trial-to-use rate was fitted to ${c.tests} of your measured tests. Every other rate is still hand-set${ai ? ', and the AI review moved some of them' : ''}.`,
+    }
+  if (ai)
+    return {
+      source: 'ai',
+      label: 'Hand-set + AI review',
+      detail: 'Hand-set rules with changes proposed by the AI review (at most 3 per group, each within ±1). Nothing here is measured. Log a real test to correct it.',
+    }
+  return {
+    source: 'assumption',
+    label: 'Hand-set rules',
+    detail: 'Hand-set rules plus your answers. Nothing here is measured. Log a real test to correct it.',
+  }
+}
+
+/**
+ * One line on the assumption range: the day-30 range when the hand-set rates are redrawn, and how often
+ * the action stays the same. Undefined for runs saved before the range existed.
+ */
+export function rangeText(r: { verdict: { action: string }; assumptionRange?: { p10: number; p90: number; draws: number; actions: Partial<Record<string, number>> } }): string | undefined {
+  const a = r.assumptionRange
+  if (!a) return undefined
+  const pc = (v: number) => `${(v * 100).toFixed(1)}%`
+  const same = a.actions[r.verdict.action] ?? 0
+  const other = Object.entries(a.actions)
+    .filter(([k]) => k !== r.verdict.action)
+    .sort((x, y) => (y[1] ?? 0) - (x[1] ?? 0))[0]
+  const flip =
+    same === a.draws
+      ? 'the action stays the same in all of them'
+      : `the action stays ${r.verdict.action} in only ${same} of ${a.draws}${other ? ` and is ${other[0]} in ${other[1]}` : ''}`
+  return `If the hand-set rates are each off by up to about ×1.5, day-30 active lands between ${pc(a.p10)} and ${pc(a.p90)} across ${a.draws} redraws, and ${flip}.`
+}
+
+/** Driver effects are always hand-set: no test or AI review changes how strong a driver is. */
+export const DRIVER_EVIDENCE: EvidenceLabel = {
+  source: 'assumption',
+  label: 'Hand-set',
+  detail: 'Each driver’s strength is hand-set, not measured. Logged tests correct the overall rate, not single drivers.',
 }

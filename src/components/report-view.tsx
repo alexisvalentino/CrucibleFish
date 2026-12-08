@@ -7,6 +7,8 @@ import { DEPTH_LABEL } from '@/engine/drivers'
 import { nextSteps } from '@/engine/next-steps'
 import { plan } from '@/engine/advice'
 import { correctionLabel } from '@/engine/correction'
+import { headlineEvidence } from '@/engine/assumptions'
+import { EvidenceTag } from '@/components/evidence-tag'
 import { ActionChangesBody, PlanBody } from '@/components/plan-card'
 import { AuditBody } from '@/components/ai-audit'
 import type { Audit } from '@/lib/api'
@@ -122,8 +124,14 @@ export function ReportView({
           </h1>
           <p className="mt-2 max-w-[70ch] text-[13px] leading-relaxed text-tv-ink-2">{p.meaning}</p>
           <dl className="num mt-4 flex flex-wrap gap-x-6 gap-y-1 text-[12px] text-tv-ink-2">
-            <Metric k="P50 active D30" v={pct(result.final.p50)} />
+            <Metric k="P50 active D30" v={pct(result.final.p50)} tag={<EvidenceTag e={headlineEvidence(c)} />} />
             <Metric k="P10–P90" v={`${pct(result.final.p10)} – ${pct(result.final.p90)}`} />
+            {result.assumptionRange && (
+              <Metric
+                k="If the hand-set rates are off"
+                v={`${pct(result.assumptionRange.p10)} – ${pct(result.assumptionRange.p90)} · ${result.verdict.action} in ${result.assumptionRange.actions[result.verdict.action] ?? 0} of ${result.assumptionRange.draws}`}
+              />
+            )}
             {result.baseline && (
               <Metric k="Baseline (no AI)" v={`${pct(result.baseline.p50)} · AI ${signedPts(result.final.p50 - result.baseline.p50)}${noise(result.baseline.pairs)}`} />
             )}
@@ -375,11 +383,14 @@ export function ReportView({
   )
 }
 
-function Metric({ k, v }: { k: string; v: string }) {
+function Metric({ k, v, tag }: { k: string; v: string; tag?: React.ReactNode }) {
   return (
     <div>
       <dt className="font-sans text-[11px] text-tv-ink-3">{k}</dt>
-      <dd className="font-semibold text-tv-ink">{v}</dd>
+      <dd className="flex items-baseline gap-1.5 font-semibold text-tv-ink">
+        {v}
+        {tag}
+      </dd>
     </div>
   )
 }

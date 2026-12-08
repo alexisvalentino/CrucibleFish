@@ -102,11 +102,25 @@ const fallback = (label: string): DriverText => ({
 })
 
 /**
- * Lines that read differently for who pays. The base text above was written for consumers, many of
- * them buying a home service; where that wording doesn't fit a business or developer buyer, these
- * replace it. Only the wording changes; the drivers and numbers are the same.
+ * Lines that read differently for who pays. The base text above was written for consumers buying an
+ * in-person service, such as home repairs. Where that wording doesn't fit a consumer app, or a business
+ * or developer buyer, these replace it. Only the wording changes; the drivers and numbers are the same.
  */
-const BUYER_TEXT: Partial<Record<Buyer, Record<string, Partial<DriverText>>>> = {
+const BUYER_TEXT: Partial<Record<Audience, Record<string, Partial<DriverText>>>> = {
+  consumer_app: {
+    onboarding_friction: { fix: 'Cut the first use down to one simple step, with no sign-up needed to see the first result.' },
+    social_contagion: { helps: 'Happy users tell friends, which brings in new ones.' },
+    trust_blocker: {
+      hurts: 'People hesitate because they don’t trust it yet, especially with their money or personal data.',
+      fix: 'Show proof up front: reviews, a plain privacy note, and a free way to try it before they pay or share anything.',
+    },
+    switching_cost: { fix: 'Make switching free: import their data in one step, or let them try it without leaving what they use now.' },
+    trigger_events: {
+      helps: 'Everyday moments (a new goal, a bad experience, a change in routine) prompt people to try it.',
+      fix: 'Show up at the moment of need, for example in search and app store results for the problem it solves.',
+    },
+    price_friction: { fix: 'Offer a free first week or month, or test a lower plan alongside the current one.' },
+  },
   developer: {
     onboarding_friction: { fix: 'Make the first useful result take one command or one copy-paste, with no account or config needed to try it.' },
     trust_blocker: {
@@ -145,10 +159,29 @@ const BUYER_TEXT: Partial<Record<Buyer, Record<string, Partial<DriverText>>>> = 
   },
 }
 
-/** The wording for a driver, for this kind of buyer. */
-export function driverText(id: string, label: string, buyer: Buyer = 'consumer'): DriverText {
+/** Who the advice is worded for. Consumers split into an in-person service and an app or product. */
+export type Audience = Buyer | 'consumer_app'
+
+/** Words in the offer that point to an in-person service rather than an app. Wording only, never numbers. */
+const SERVICE_WORDS = /\b(home|homes|house|repairs?|renovat\w*|clean\w*|tutor\w*|childcare|nann\w*|pet[- ]?sitt\w*|groom\w*|salon|clinic|massage|deliver\w*|laundry|moving|movers|plumb\w*|electrician|handyman|contractors?|providers?|on-site|in-person|visits?|bookings?)\b/i
+
+/**
+ * Consumer ideas are worded as an in-person service when the answers say so: a supply side of providers,
+ * a trust risk about home access or children, or offer text that names such a service. Otherwise they are
+ * worded as an app or product. Other buyer types are worded by buyer.
+ */
+export function audienceOf(brief: Pick<Brief, 'market' | 'coreOffer' | 'targetUsers'>): Audience {
+  const m = brief.market ?? DEFAULT_MARKET
+  if (m.buyer !== 'consumer') return m.buyer
+  if (m.supply) return 'consumer'
+  if (m.trustKinds?.some((k) => k === 'home' || k === 'children')) return 'consumer'
+  return SERVICE_WORDS.test(`${brief.coreOffer ?? ''} ${brief.targetUsers ?? ''}`) ? 'consumer' : 'consumer_app'
+}
+
+/** The wording for a driver, for this audience. */
+export function driverText(id: string, label: string, audience: Audience = 'consumer'): DriverText {
   const base = DRIVER_TEXT[id] ?? fallback(label)
-  return { ...base, ...BUYER_TEXT[buyer]?.[id] }
+  return { ...base, ...BUYER_TEXT[audience]?.[id] }
 }
 
 export const VERDICT_PLAIN: Record<Verdict, { headline: string; meaning: string }> = {
@@ -334,7 +367,8 @@ export function passRuleFor(brief: Brief, r: EnsembleResult): PassRule {
 
 export function plan(brief: Brief, r: EnsembleResult): Plan {
   const v = VERDICT_PLAIN[r.verdict.action]
-  const text = (id: string, label: string) => driverText(id, label, (brief.market ?? DEFAULT_MARKET).buyer)
+  const audience = audienceOf(brief)
+  const text = (id: string, label: string) => driverText(id, label, audience)
   const sorted = [...r.drivers].sort((a, b) => b.impact - a.impact)
   const works = sorted
     .filter((d) => d.impact > 0.005)
@@ -357,7 +391,7 @@ export function plan(brief: Brief, r: EnsembleResult): Plan {
 
   const steps = [
     `Find ${people} people who match “${who}”. Today they rely on: ${today}.`,
-    offerStep((brief.market ?? DEFAULT_MARKET).buyer, price),
+    offerStep(audience, price),
     worst ? `Tackle the biggest blocker from day one: ${worst.fix.charAt(0).toLowerCase() + worst.fix.slice(1)}` : 'Keep the offer the same for everyone so the result is easy to read.',
     `After ${DAYS} days, count how many are still using it or paying.`,
     `Enter the numbers with Log outcome (people exposed ${people}, window ${DAYS} days) to see how close this prediction was.`,
@@ -428,7 +462,8 @@ function sizeReason(people: number, source: PassRule['source'], brief: Brief, ra
 }
 
 /** How to offer it before it's built. A hand-run stand-in is fine for a service; software buyers need something that runs. */
-function offerStep(buyer: Buyer, price: string): string {
+function offerStep(buyer: Audience, price: string): string {
+  if (buyer === 'consumer_app') return `Offer it at ${price}. Give them the smallest working version, even a clickable prototype or a no-code build. What matters is whether they come back to it.`
   if (buyer === 'developer') return `Offer it at ${price}. Give them the smallest working version, even a rough script or a hosted demo; developers judge it by running it. What matters is whether they come back to it.`
   if (buyer === 'enterprise') return `Offer a pilot at ${price}. Run it for one team, doing by hand what the product can't do yet. What matters is whether the team uses it without being pushed.`
   return `Offer them the service at ${price}. Deliver it by hand or with a simple stand-in if the product isn’t built yet. What matters is whether they want the result.`

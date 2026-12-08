@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { assumptionsFor } from './assumptions'
+import { assumptionsFor, DRIVER_EVIDENCE, headlineEvidence, rangeText } from './assumptions'
 import { breakEvenRule, modelPassRule, passRuleFor, plan } from './advice'
 import { MIN_TESTS_FOR_CORRECTION, PRIOR_EXPECTED, correctionFactor, csvCell, daysBetween, decisionStats, experimentIdFor, experimentTests, gradeCertainty, gradeOutcome, ledgerCsv, ledgerOf, outcomesOf, wilson } from './calibration'
 import { correctionLabel, fitCorrection, predictedAt } from './correction'
 import { defaultSensitivity } from './drivers'
 import { actionChanges, thresholdNotes } from './levers'
 import { BASE_SEED, DEFAULT_MARKET, withPricing } from './market'
-import { runEnsemble, seedRange, signalOf, VERDICT_RULES } from './simulate'
+import { ASSUMPTION_DRAWS, runEnsemble, seedRange, signalOf, VERDICT_RULES } from './simulate'
 import { customerStories, findings } from './stories'
 import type { OutcomeRecord, RunConfig, SavedRun } from './types'
 import { BackupError, backupOf, mergeRuns, parseBackup, unbackedResults } from '@/lib/run-store'
@@ -61,7 +61,8 @@ describe('noise labels', () => {
 describe('assumptions table', () => {
   it('lists every base rate as an assumption and marks inputs, AI and corrections', () => {
     const rows = assumptionsFor({ ...r.config, segmentAdjust: { Budget: { pay: -0.5 } }, correction: { adoptShift: -0.4, factor: 0.6, tests: 5 } })
-    expect(rows.filter((x) => x.group === 'Daily base rates' && x.source === 'assumption')).toHaveLength(9)
+    // 9 daily rates plus the margin used for the "if the rates are off" range.
+    expect(rows.filter((x) => x.group === 'Daily base rates' && x.source === 'assumption')).toHaveLength(10)
     expect(rows.some((x) => x.source === 'input' && x.name === 'Price')).toBe(true)
     expect(rows.some((x) => x.source === 'ai' && x.name.includes('Budget'))).toBe(true)
     expect(rows.some((x) => x.source === 'measured')).toBe(true)
@@ -336,5 +337,33 @@ describe('what would change the action', () => {
     const a = runEnsemble(withMarket)
     actionChanges(withMarket, a)
     expect(runEnsemble(withMarket).final).toEqual(a.final)
+  })
+})
+
+describe('evidence labels', () => {
+  it('names the strongest source behind the headline number, and says the rest is hand-set', () => {
+    expect(headlineEvidence({})).toMatchObject({ source: 'assumption', label: 'Hand-set rules' })
+    expect(headlineEvidence({ segmentAdjust: { Budget: { aware: 0 } } }).source).toBe('assumption')
+    expect(headlineEvidence({ segmentAdjust: { Budget: { aware: 0.5 } } })).toMatchObject({ source: 'ai', label: 'Hand-set + AI review' })
+    const c = { adoptShift: 0.4, factor: 1.5, tests: 3 }
+    expect(headlineEvidence({ correction: c })).toMatchObject({ source: 'measured', label: 'Corrected by 3 tests' })
+    expect(headlineEvidence({ correction: { ...c, tests: 1 }, segmentAdjust: { Budget: { aware: 0.5 } } }).detail).toMatch(/1 of your measured tests.*still hand-set, and the AI review moved some/)
+    expect(DRIVER_EVIDENCE.source).toBe('assumption')
+  })
+})
+
+describe('assumption range', () => {
+  const r = runEnsemble(cfg())
+  it('redraws the hand-set rates, reproducibly, and leaves the main result alone', () => {
+    const a = r.assumptionRange!
+    expect(a.draws).toBe(ASSUMPTION_DRAWS)
+    expect(Object.values(a.actions).reduce((x, y) => x + (y ?? 0), 0)).toBe(ASSUMPTION_DRAWS)
+    expect(a.p10).toBeLessThanOrEqual(a.p50)
+    expect(a.p50).toBeLessThanOrEqual(a.p90)
+    // Not knowing the rates adds spread on top of the seeds.
+    expect(a.p90 - a.p10).toBeGreaterThan(r.final.p90 - r.final.p10)
+    expect(runEnsemble(cfg()).assumptionRange).toEqual(a)
+    expect(rangeText(r)).toMatch(/^If the hand-set rates are each off by up to about ×1\.5, day-30 active lands between [\d.]+% and [\d.]+% across 24 redraws, and the action stays/)
+    expect(rangeText({ verdict: r.verdict })).toBeUndefined()
   })
 })

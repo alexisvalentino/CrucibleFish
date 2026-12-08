@@ -220,6 +220,11 @@ export interface EnsembleResult {
    * Shown next to the AI result so the AI's share of the number is visible.
    */
   baseline?: { p10: number; p50: number; p90: number; action: Verdict; pairs: SeedRange }
+  /**
+   * Day-30 active share when the hand-set daily rates are redrawn within ±uncertainty log-odds, and how
+   * many draws give each action. Missing on runs saved before it existed.
+   */
+  assumptionRange?: { p10: number; p50: number; p90: number; draws: number; uncertainty: number; actions: Partial<Record<Verdict, number>> }
   /** What would change the action. Missing on runs saved before it existed. */
   changes?: ActionChanges
 }

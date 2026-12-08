@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { driverText, MAX_TEST_PEOPLE, peopleForReadableTest, plan, testSize, VERDICT_ORDER, VERDICT_PLAIN, VERDICT_WHEN } from './advice'
+import { audienceOf, driverText, MAX_TEST_PEOPLE, peopleForReadableTest, plan, testSize, VERDICT_ORDER, VERDICT_PLAIN, VERDICT_WHEN } from './advice'
 import { defaultSensitivity, DRIVERS } from './drivers'
 import { BASE_SEED } from './market'
 import { runEnsemble } from './simulate'
@@ -88,6 +88,19 @@ describe('plain-language plan', () => {
     expect(p.test.steps[1]).toMatch(/^Offer it at .*developers judge it by running it/)
     expect(p.blocks.map((b) => b.fix)).toEqual(p.blocks.map((b) => driverText(r.drivers.find((d) => d.label === b.label)!.id, b.label, 'developer').fix))
     expect(plan({ ...SAMPLE_BRIEF, market: { ...SAMPLE_BRIEF.market!, buyer: 'enterprise' as const } }, r).test.steps[1]).toMatch(/^Offer a pilot/)
+  })
+
+  it('words consumer advice as an in-person service or an app, from the answers and offer text', () => {
+    const app = { ...SAMPLE_BRIEF, coreOffer: 'A budgeting app that sorts your spending automatically', targetUsers: 'Young professionals', market: { ...SAMPLE_BRIEF.market!, trustRisk: false, trustKinds: [] } }
+    expect(audienceOf(SAMPLE_BRIEF)).toBe('consumer') // background-checked providers, booking
+    expect(audienceOf(app)).toBe('consumer_app')
+    expect(audienceOf({ ...app, market: { ...app.market, trustKinds: ['home' as const] } })).toBe('consumer')
+    expect(audienceOf({ ...app, market: { ...app.market, supply: { needed: 10, atStart: 2, readiness: 'some' as const } } })).toBe('consumer')
+    expect(audienceOf({ ...app, market: { ...app.market, buyer: 'developer' as const } })).toBe('developer')
+    expect(driverText('trust_blocker', 'Trust Blocker', 'consumer_app').fix).not.toMatch(/background checks|supervised/)
+    expect(driverText('trust_blocker', 'Trust Blocker', 'consumer').fix).toMatch(/supervised first visit/)
+    expect(plan(app, r).test.steps[1]).toMatch(/^Offer it at .*clickable prototype/)
+    expect(plan(SAMPLE_BRIEF, r).test.steps[1]).toMatch(/^Offer them the service at/)
   })
 
   it('flags a price far above what customers pay today', () => {

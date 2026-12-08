@@ -1,4 +1,5 @@
 import { plan } from './advice'
+import { rangeText } from './assumptions'
 import { DECISION_LABEL, isMeasured, sameExperiment } from './calibration'
 import { compareRuns } from './compare'
 import type { Brief, EnsembleResult, OutcomeRecord, PassRule, SavedRun } from './types'
@@ -87,6 +88,9 @@ export function runSummary(brief: Brief, r: EnsembleResult, opts: { outcomes?: O
   const lever = r.changes?.levers[0]
   if (lever) happened.push(`One change would flip the call: ${lever.input} ${lever.to} gives ${lever.action} (${pct(lever.p50)} active on day 30).`)
   else if (r.changes?.thresholds[0]) happened.push(r.changes.thresholds[0])
+  // How much the call rests on the hand-set rates.
+  const range = rangeText(r)
+  if (range) happened.push(range)
 
   // History: how this run compares with the one before it of the same idea.
   const runs = opts.runs ?? []

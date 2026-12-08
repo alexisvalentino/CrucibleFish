@@ -11,6 +11,7 @@ import { GroundingError, STATUS_HELP, customerCsvTemplate, reduceCustomerFile } 
 import { ActionHelp } from '@/components/action-help'
 import { askRunGuide } from '@/engine/run-guide'
 import { assumptionsFor, PROVENANCE_LABEL, type Provenance } from '@/engine/assumptions'
+import { SOURCE_TAG } from '@/components/evidence-tag'
 import { DEFAULT_MARKET, currencyOf, money, pricingOf } from '@/engine/market'
 import { MarketFields, RegulatedKinds } from '@/components/market-fields'
 import { DAYS, DEFAULT_MONTHS_KEPT, breakEvenRule, plan, testSize, validPassRule } from '@/engine/advice'
@@ -612,12 +613,6 @@ function weakestSegment(r: NonNullable<Workbench['s']['result']>) {
 
 /* ---------------------------------------------------------------- Assumptions */
 
-const SOURCE_TAG: Record<Provenance, string> = {
-  assumption: 'bg-[#F0F3FA] text-tv-ink-2',
-  input: 'bg-tv-blue-tint text-tv-blue',
-  ai: 'bg-[#EEF0FE] text-tv-indigo',
-  measured: 'bg-[#E6F4EA] text-tv-up',
-}
 
 export function AssumptionsTable({ config, compact = false }: { config: Parameters<typeof assumptionsFor>[0]; compact?: boolean }) {
   const rows = assumptionsFor(config)

@@ -65,6 +65,14 @@ export const SEGMENT_MIX: Record<Segment, { share: number; t: Omit<ProfileTraits
   'Late Majority': { share: 0.25, t: { need: 0.4, priceSensitivity: 0.55, trustNeed: 0.75, connectedness: 0.35, engagement: 0.35 } },
 }
 
+/**
+ * How unsure we are of each hand-set daily rate, as ± log-odds. 0.4 moves a rate's odds by up to about
+ * ×0.67 or ×1.5, so 6% a day spans roughly 4% to 9%. This is itself a judgement, not a fitted number.
+ */
+export const RATE_UNCERTAINTY = 0.4
+/** Runs with the rates redrawn, used for the assumption range. */
+export const ASSUMPTION_DRAWS = 24
+
 export const NEIGHBOURS = 6
 /** Log-odds per share of active (positive) or stopped (friction) neighbours. */
 export const WOM_WEIGHTS = { aware: 2.5, tryPositive: 1.5, tryFriction: 1.5, lossFriction: 1.0 } as const
@@ -203,7 +211,7 @@ function wom(p: ProfileTraits, sensitivity: Record<string, number>) {
 /* Single seeded run                                                          */
 /* ------------------------------------------------------------------------- */
 
-export function simulateOnce(config: RunConfig, seed: number, keepDetail = false): SingleRun {
+export function simulateOnce(config: RunConfig, seed: number, keepDetail = false, rateShift?: Partial<Record<Transition, number>>): SingleRun {
   const rand = mulberry32(seed)
   const n = config.profiles
   const { profiles, initial } = generateProfiles(n, rand, config.priors)
@@ -227,7 +235,7 @@ export function simulateOnce(config: RunConfig, seed: number, keepDetail = false
     TRANSITIONS.forEach((t, j) => {
       const a = adj?.[t] ?? 0
       staticLogit[i * T + j] =
-        BASE_LOGIT[t] + driverOffset(p, t, sens) + (mkt[t] ?? 0) + Math.max(-1, Math.min(1, a)) + (t === 'adopt' ? adoptShift : 0)
+        BASE_LOGIT[t] + (rateShift?.[t] ?? 0) + driverOffset(p, t, sens) + (mkt[t] ?? 0) + Math.max(-1, Math.min(1, a)) + (t === 'adopt' ? adoptShift : 0)
     })
     const w = wom(p, sens)
     womPos[i] = w.pos
@@ -371,7 +379,7 @@ export function runEnsemble(config: RunConfig, onProgress?: (done: number, total
   validateConfig(config)
   const n = config.profiles
   const drivers = driversForDepth(config.depth)
-  const total = 1 + drivers.length
+  const total = 2 + drivers.length
   let done = 0
   const tick = () => onProgress?.(++done, total)
 
@@ -432,6 +440,8 @@ export function runEnsemble(config: RunConfig, onProgress?: (done: number, total
 
 
   const final = { p10: last.p10, p50: last.p50, p90: last.p90, day7, slope }
+  const assumptionRange = assumptionRangeOf(config, final, driverImpacts)
+  tick()
   const baseline = hasAdjust(config.segmentAdjust) ? baselineOf(config, n, driverImpacts, baseRuns) : undefined
   const { priors, ...rest } = config
   return {
@@ -445,6 +455,7 @@ export function runEnsemble(config: RunConfig, onProgress?: (done: number, total
     markers,
     verdict: decideVerdict(final, driverImpacts),
     baseline,
+    assumptionRange,
   }
 }
 
@@ -505,6 +516,31 @@ function cohortRows(runs: SingleRun[]): CohortRow[] {
 
 /* ------------------------------------------------------------------------- */
 /* Verdict                                                                    */
+
+/**
+ * The same idea re-run ASSUMPTION_DRAWS times with every hand-set daily rate moved by a random amount
+ * within ±RATE_UNCERTAINTY log-odds. Each draw uses its own seed, so the range covers both run-to-run
+ * noise and not knowing the rates. The action rule is applied to each draw with the main run's band
+ * width moved to the draw's result. Reproducible: the draws come from the base seed.
+ */
+function assumptionRangeOf(config: RunConfig, final: EnsembleResult['final'], drivers: EnsembleResult['drivers']): NonNullable<EnsembleResult['assumptionRange']> {
+  const n = config.profiles
+  const rand = mulberry32((config.baseSeed ^ 0x5eed) >>> 0)
+  const shares: number[] = []
+  const actions: Partial<Record<Verdict, number>> = {}
+  for (let i = 0; i < ASSUMPTION_DRAWS; i++) {
+    const shift = Object.fromEntries(TRANSITIONS.map((t) => [t, (rand() * 2 - 1) * RATE_UNCERTAINTY])) as Record<Transition, number>
+    const run = simulateOnce(config, seedFor(config.baseSeed, 1000 + i), false, shift)
+    const d = config.days
+    const share = activeShare(run.counts[d], n)
+    const slope = (share - activeShare(run.counts[Math.max(0, d - 7)], n)) / 7
+    const move = share - final.p50
+    const v = decideVerdict({ p10: final.p10 + move, p50: share, p90: final.p90 + move, day7: final.day7, slope }, drivers).action
+    shares.push(share)
+    actions[v] = (actions[v] ?? 0) + 1
+  }
+  return { p10: quantile(shares, 0.1), p50: quantile(shares, 0.5), p90: quantile(shares, 0.9), draws: ASSUMPTION_DRAWS, uncertainty: RATE_UNCERTAINTY, actions }
+}
 /* ------------------------------------------------------------------------- */
 
 export const VERDICT_RULES = {

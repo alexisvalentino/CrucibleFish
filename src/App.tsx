@@ -27,6 +27,8 @@ import { signalOf } from '@/engine/simulate'
 import { outcomesOf } from '@/engine/calibration'
 import { runSummary } from '@/engine/summary'
 import { correctionLabel } from '@/engine/correction'
+import { headlineEvidence, rangeText } from '@/engine/assumptions'
+import { EvidenceTag } from '@/components/evidence-tag'
 import { backupFileName, cn, download, pct, signedPts } from '@/lib/utils'
 
 export default function App() {
@@ -540,8 +542,18 @@ function Readout({ wb }: { wb: ReturnType<typeof useWorkbench> }) {
             ACTION: {r.verdict.action}
           </span>
           <ActionHelp current={r.verdict.action} className="-ml-3" />
+          <EvidenceTag e={headlineEvidence(r.config)} className="-ml-2" />
           <Kv k="P50 active" v={pct(r.final.p50)} extra={`${signedPts(r.final.p50 - r.final.day7)} since D7`} extraTitle="Median share of profiles using or paying on day 30, across seeds. The bracket is the change since day 7, in percentage points." up={r.final.p50 >= r.final.day7} />
           <Kv k="P10–P90" v={`${pct(r.final.p10)} – ${pct(r.final.p90)}`} extraTitle="80% of seeds end inside this range. It shows run-to-run variation, not whether the hand-set rates are right." />
+          {r.assumptionRange && (
+            <Kv
+              k="If rates are off"
+              v={`${pct(r.assumptionRange.p10)} – ${pct(r.assumptionRange.p90)}`}
+              extra={`${r.verdict.action} in ${r.assumptionRange.actions[r.verdict.action] ?? 0}/${r.assumptionRange.draws}`}
+              extraTitle={rangeText(r)}
+              tag="assumptions"
+            />
+          )}
           {r.baseline && (
             <Kv
               k="Baseline"
