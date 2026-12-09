@@ -105,7 +105,7 @@ flowchart LR
 3. **Run it:** **AI-Assisted** (4 model calls, each limited to 3 small changes, with the rules-only baseline shown beside it), **Baseline** (rules only, no AI) or **Customer Data** (your own customer file, reduced to group counts in the browser). [More](<docs/user-guide.md#3-run-it>)
 4. **Read the result:** one of five actions, with the day-30 P50, the P10 to P90 range, the **If rates are off** range and a label saying what the numbers rest on. [More](<docs/user-guide.md#4-read-the-result>)
 5. **Read the plan:** the drivers that help and hurt most, each with a fix, one 14-day test, what would change the action and an optional AI audit of the risks the simulation can't see. [More](<docs/user-guide.md#5-read-the-plan>)
-6. **Dig in:** customer groups and profiles, the **risk register** (which hand-set rate the call leans on most, and the cheapest test for it), every assumption, a Run Guide chat limited to this run, and market evidence from the web that changes nothing until you accept it. [More](<docs/user-guide.md#6-dig-in>)
+6. **Dig in:** customer groups and each simulated customer, with the contacts behind every move and a way to ask them about their 30 days, the **risk register** (which hand-set rate the call leans on most, and the cheapest test for it), every assumption, a Run Guide chat limited to this run, a **what if from day N** check, and market evidence from the web or your own interview notes that changes nothing until you accept it. [More](<docs/user-guide.md#6-dig-in>)
 7. **Publish, test, log:** log the real result, get a GO, FIX or STOP grade and a Brier score, and re-run with a correction from your tests. Compare runs, back them up and export a PDF report. [More](<docs/user-guide.md#7-publish-test-log-report>)
 
 The five actions say what to do next, not whether the idea will succeed:
@@ -161,6 +161,11 @@ One rule shapes the order: **real observations come before model complexity.** W
 - [x] **Advice worded for who pays.** Fixes and the way to offer the test differ for developer, small business and enterprise buyers. Consumer wording is unchanged, and so are the numbers.
 - [x] **Report summary.** Fixed rules write what happened and what to do next. An optional AI rewrite may use only those lines.
 - [x] **Compare two runs.** Inputs that differ, the action, headline numbers, customer groups and the drivers that moved most, side by side ([compare.ts](<src/engine/compare.ts>)).
+- [x] **Customers tab.** Replaces the Watchlist. Each simulated customer gets a plain description, the rule reason for every move, and links to the contacts who were active or had stopped the day before it, the same states the simulation counted ([customers.ts](<src/engine/customers.ts>)). Customers named in a report finding are tagged.
+- [x] **Ask a simulated customer.** With AI on, one Run Guide question answers in that customer's voice, from their own record only, tagged as fiction. Without AI, it gives their exact record.
+- [x] **What if from day N.** One price or channel change switched on at day 0, 7, 14 or 21, on the same seeds as the run, so the first days are identical. It shows the per-seed difference at day 30, a dashed line on the chart, and which customers ended differently ([whatif.ts](<src/engine/whatif.ts>)).
+- [x] **Facts from your own interview notes.** Paste call or support notes into step 3; one model call pulls quoted facts that go through the same quote check and Use button as web evidence.
+- [x] **Results over time.** Each logged test of a run shown against its prediction, with the real rate's range from the sample size, in the Log outcome dialog.
 
 ### Next: fix what the current loop gets wrong
 
@@ -416,6 +421,8 @@ src/
     calibration.ts       Brier, log loss, grades, ledger, experiment grouping, correction factor, decisions, CSV
     correction.ts        Fits the trial-to-use shift for a correction
     levers.ts            What would change the action: threshold distances and single-input changes
+    whatif.ts            What if from day N: one price or channel change partway through, on the same seeds
+    customers.ts         Customer card: plain description, contacts behind each move, rule reasons, AI context
     price-survey.ts      Four-question price survey range
     stories.ts           Example customer paths and rule-based findings
     evidence.ts          Accept, ignore and undo market facts
@@ -468,7 +475,7 @@ npm run accuracy:live  # three ideas in all modes, AI 3 times each, about 45 Ope
 npm run accuracy:ui    # HomeSwarm in all three modes in the browser, 4 OpenAI calls
 node e2e/journey.mjs      # 16-step founder journey: SGD commission, every detail answer, AI audit
 node e2e/evidence.mjs     # 8 market evidence flows with a fixed response
-node e2e/controls.mjs     # 12 checks on chart, panel and dialog controls
+node e2e/controls.mjs     # 12 checks on chart, panel, dialog and results-over-time controls
 node e2e/day14.mjs        # 16-step day-14 loop: logging, correction, compare, backup and restore
 node e2e/screenshots.mjs  # regenerates the screenshots in docs/ (README and user guide)
 node e2e/token.mjs        # 4 API token flows with a routed server
@@ -516,7 +523,9 @@ Where a limitation has a planned fix, the link points to its place in the [Roadm
 - **The app or service wording is a guess from your answers and offer text.** A consumer idea with no providers, no home or children trust risk and no service words gets app advice. Only the wording changes, never the numbers.
 - **The noise label is a rule of thumb** (seed agreement and a 1-point floor), not a significance test.
 - **The correction moves one rate** (trial to regular use). It assumes the model is off by the same factor at every price, which is untested on real data. The shrink of 4 expected conversions is hand-set: on the hidden-answer test, 2, 4 and 8 all cut error from 12 to under 6 points after one test. Runs published before experiment IDs existed are grouped by name, so two different ideas saved under one name before then can still mix.
-- **"What would change the action" tries only price and channel**, one at a time. Two changes together, or other inputs, can also change the action, and the lines describe the rules, not real customers.
+- **"What would change the action" tries only price and channel**, one at a time. Two changes together, or other inputs, can also change the action, and the lines describe the rules, not real customers. **What if from day N** has the same limit.
+- **Talking to a simulated customer is fiction.** The AI writes from that customer's traits and moves only, and the server keeps only the days and ID it really has. It can still word things more vividly than a rule deserves. It never changes the numbers, and it is no substitute for talking to real customers.
+- **Interview notes are a few conversations.** Facts from them pass the same quote check as web evidence, but one person saying something is one data point. The notes are not saved; only the facts you see are.
 - **Decisions are recorded but not yet scored.** Whether following the grade works better needs 10 or more logged decisions. Roadmap: [score decisions](#then-collect-real-evidence).
 - **Break-even ignores everything but the cost to reach people.** Delivery cost, refunds and churn inside the months you enter are left out, so the mark is a floor, not a profit target.
 - **The price survey shows stated prices**, not observed buying.

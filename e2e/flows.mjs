@@ -220,10 +220,63 @@ await step('Command palette opens with Ctrl+K and runs a command', async () => {
   return `assumptions tab shows ${n} hand-set numbers`
 })
 
-await step('Watchlist shows segment ranges', async () => {
-  await page.getByRole('tab', { name: 'Watchlist' }).click()
+await step('Customers shows segment ranges', async () => {
+  await page.getByRole('tab', { name: 'Customers' }).click()
   await page.getByText('Core Urban').first().waitFor()
   assert(await page.getByRole('columnheader', { name: 'Seed range' }).isVisible(), 'no seed range column')
+})
+
+await step('Customer card: description, rule reasons and clickable contacts', async () => {
+  const list = page.getByRole('list', { name: 'Customers' })
+  await list.locator('li[data-profile] > button').first().click()
+  const card = page.getByTestId('customer-card')
+  await card.waitFor({ timeout: 3000 })
+  const text = await card.innerText()
+  assert(/need for it/.test(text), 'no plain description')
+  assert(/Rules weigh|base daily chance/.test(text), 'no rule reason')
+  const contact = card.locator('p', { hasText: 'Contacts:' }).getByRole('button').first()
+  const id = (await contact.innerText()).replace(/×\d+$/, '')
+  await contact.click()
+  await page.locator(`li[data-profile="${id}"] [data-testid="customer-card"]`).waitFor({ timeout: 3000 })
+  return `opened contact ${id}`
+})
+
+await step('Ask a customer without AI gives their exact record, in Run Guide', async () => {
+  if (LIVE) return 'skipped with live AI (covered in live suite)'
+  const card = page.getByTestId('customer-card')
+  const id = await card.locator('xpath=..').getAttribute('data-profile')
+  const box = card.getByRole('textbox', { name: `Ask ${id}` })
+  await box.fill('Why did you end up here?')
+  await box.press('Enter')
+  await page.getByRole('tab', { name: 'Run Guide', selected: true }).waitFor({ timeout: 3000 })
+  await page.getByText(new RegExp(`^${id} · `)).last().waitFor({ timeout: 3000 })
+  return id
+})
+
+await step('What if from day 14: same first days, a dashed line, and who ended differently', async () => {
+  await page.getByRole('tab', { name: 'Run Guide' }).click()
+  const sec = page.getByRole('region', { name: 'What if from a later day' })
+  // The plan card collapses once the thread has answers; open it the way the command palette does.
+  await page.evaluate(() => document.getElementById('what-if')?.closest('details')?.setAttribute('open', ''))
+  await sec.waitFor({ timeout: 3000 })
+  await sec.getByRole('combobox', { name: 'From day' }).selectOption('14')
+  await sec.getByRole('button', { name: 'Try' }).click()
+  const res = page.getByTestId('what-if-result')
+  await res.waitFor({ timeout: 15_000 })
+  const text = await res.innerText()
+  assert(/from day 14/.test(text), `label: ${text.slice(0, 80)}`)
+  assert(/across \d+ seeds/.test(text), 'no per-seed range')
+  await page.getByText(/^What if: /).waitFor({ timeout: 3000 })
+  const flip = res.getByRole('button', { name: /^P-\d{3}$/ }).first()
+  if (await flip.count()) {
+    const id = await flip.innerText()
+    await flip.click()
+    await page.getByRole('tab', { name: 'Customers', selected: true }).waitFor({ timeout: 3000 })
+    await page.locator(`li[data-profile="${id}"] [data-testid="customer-card"]`).waitFor({ timeout: 3000 })
+    await page.getByRole('tab', { name: 'Run Guide' }).click()
+  }
+  await page.getByRole('button', { name: 'Clear what-if' }).click()
+  return text.split('\n')[0].slice(0, 90)
 })
 
 const guideBox = () => page.getByRole('textbox', { name: 'Ask Run Guide' })

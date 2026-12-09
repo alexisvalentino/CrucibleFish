@@ -26,7 +26,14 @@ const C = {
   border: '#E0E3EB',
 }
 
-type Row = { day: number; p50: number; band: [number, number] }
+type Row = { day: number; p50: number; band: [number, number]; alt?: number }
+
+/** A what-if drawn over the run: median per day, from the day the change starts. */
+export interface ChartWhatIf {
+  fromDay: number
+  label: string
+  series: Array<{ day: number; p50: number }>
+}
 
 export function AdoptionChart({
   result,
@@ -34,24 +41,29 @@ export function AdoptionChart({
   showBands,
   zoom,
   onZoom,
+  whatIf,
 }: {
   result: EnsembleResult
   window: number
   showBands: boolean
   zoom?: [number, number]
   onZoom?: (z: [number, number]) => void
+  whatIf?: ChartWhatIf
 }) {
   const [lo, hi] = zoom ?? [0, window]
   const data: Row[] = useMemo(
     () =>
       result.series
         .filter((p) => p.day >= lo && p.day <= Math.min(hi, window))
-        .map((p) => ({ day: p.day, p50: p.p50, band: [p.p10, p.p90] })),
-    [result, window, lo, hi],
+        .map((p) => {
+          const alt = whatIf && p.day >= whatIf.fromDay ? whatIf.series.find((x) => x.day === p.day)?.p50 : undefined
+          return { day: p.day, p50: p.p50, band: [p.p10, p.p90], ...(alt !== undefined ? { alt } : {}) }
+        }),
+    [result, window, lo, hi, whatIf],
   )
   const last = data[data.length - 1]
   // Fit the visible data (7D, 14D and zoomed views would otherwise sit flat at the bottom).
-  const peak = Math.max(0, ...data.map((d) => d.band[1]))
+  const peak = Math.max(0, ...data.map((d) => Math.max(d.band[1], d.alt ?? 0)))
   const yStep = peak <= 0.04 ? 0.01 : peak <= 0.09 ? 0.02 : peak <= 0.3 ? 0.05 : 0.1
   const yMax = Math.max(yStep * 2, Math.ceil((peak * 1.15) / yStep) * yStep)
   // Leave out axis labels the end-value tags would cover.
@@ -150,6 +162,20 @@ export function AdoptionChart({
           isAnimationActive={false}
           activeDot={{ r: 4, fill: C.blue, stroke: '#fff', strokeWidth: 2 }}
         />
+        {whatIf && (
+          <Line
+            dataKey="alt"
+            name={whatIf.label}
+            stroke={C.indigo}
+            strokeWidth={2}
+            strokeDasharray="5 4"
+            dot={false}
+            type="monotone"
+            connectNulls={false}
+            isAnimationActive={false}
+            activeDot={{ r: 3, fill: C.indigo, stroke: '#fff', strokeWidth: 2 }}
+          />
+        )}
         {markers.map((m) => (
           <ReferenceLine key={`${m.kind}${m.day}`} x={m.day} stroke={m.kind === 'S' ? C.blue : C.indigo} strokeOpacity={0.35} />
         ))}
@@ -224,6 +250,12 @@ function Crosshair({ active, payload, label }: Partial<Pick<TooltipContentProps<
         <dd className="text-right">
           {pct(row.band[0])} – {pct(row.band[1])}
         </dd>
+        {row.alt !== undefined && (
+          <>
+            <dt>What if</dt>
+            <dd className="text-right font-semibold text-tv-indigo">{pct(row.alt)}</dd>
+          </>
+        )}
       </dl>
     </div>
   )

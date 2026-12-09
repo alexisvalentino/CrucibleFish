@@ -225,6 +225,10 @@ describe('market evidence', () => {
       expect((await handle((r) => evidence(r, d))(post({ brief, notes: 'x'.repeat(NOTES_MAX_CHARS + 1) }))).status).toBe(400)
       expect(calls).toHaveLength(0)
     })
+    it('uses the same size limit as the browser', async () => {
+      const client = await import('../src/components/evidence-panel')
+      expect(client.NOTES_MAX_CHARS).toBe(NOTES_MAX_CHARS)
+    })
     it('needs only the OpenAI key', async () => {
       const { d } = deps({}, { facts: [] })
       expect((await handle((r) => evidence(r, d))(post({ brief, notes: NOTES }))).status).toBe(400)

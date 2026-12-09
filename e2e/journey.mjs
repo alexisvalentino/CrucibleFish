@@ -1,6 +1,6 @@
 // One founder journey through the whole app with the newer inputs: a Singapore marketplace priced as a
 // commission in SGD, every "More detail" answer set, the price check, market evidence, ONE Run press, then
-// every output: charts, readout, watchlist, assumptions, Run Guide, publish, log outcome and the report.
+// every output: charts, readout, customers, assumptions, Run Guide, publish, log outcome and the report.
 // AI and web calls are routed to fixed replies so the run is repeatable and spends no credit.
 // Usage: node e2e/journey.mjs   (dev server must be running on :4740)
 import { chromium } from 'playwright-core'
@@ -234,8 +234,8 @@ await step('Charts render with data', async () => {
   await page.getByRole('region', { name: 'Driver impact' }).getByRole('button', { name: 'Impact' }).click()
 })
 
-await step('Watchlist shows every customer group', async () => {
-  await page.getByRole('tab', { name: 'Watchlist' }).click()
+await step('Customers shows every customer group', async () => {
+  await page.getByRole('tab', { name: 'Customers' }).click()
   const text = await page.locator('#side-panel').innerText()
   for (const s of SEGMENTS) assert(text.includes(s), `${s} missing`)
 })

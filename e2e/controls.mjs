@@ -138,14 +138,14 @@ await step('Enter in Seeds runs with the typed value', async () => {
   const summary = await page.locator('details summary').filter({ hasText: 'Advanced' }).innerText()
   assert(/8 seeds/.test(summary), `summary: ${summary}`)
   // Advanced stays open after switching tabs.
-  await page.getByRole('tab', { name: 'Watchlist' }).click()
+  await page.getByRole('tab', { name: 'Customers' }).click()
   await page.getByRole('tab', { name: 'Idea & Data' }).click()
   assert(await page.getByRole('spinbutton', { name: 'Seeds' }).isVisible(), 'Advanced closed after switching tabs')
   return summary.trim()
 })
 
-await step('Watchlist question goes to the Run Guide thread', async () => {
-  await page.getByRole('tab', { name: 'Watchlist' }).click()
+await step('Customers question goes to the Run Guide thread', async () => {
+  await page.getByRole('tab', { name: 'Customers' }).click()
   const box = page.getByPlaceholder(/Ask Run Guide/).first()
   await box.fill('day 12')
   await box.press('Enter')
@@ -169,6 +169,18 @@ await step('Log outcome: empty converted is refused; estimates are not graded', 
   await dlg.getByText(/saved as an estimate/).waitFor({ timeout: 3000 })
   const row = await dlg.locator('li').filter({ hasText: '3/40' }).innerText()
   assert(!/\b(GO|FIX|STOP)\b/.test(row), `estimate row graded: ${row}`)
+  // A second result draws the results-over-time strip, one column per test.
+  await dlg.getByLabel('People exposed').fill('50')
+  await dlg.getByLabel('Became active / paying').fill('6')
+  await dlg.getByRole('radio', { name: 'Estimated' }).click()
+  await dlg.getByRole('button', { name: 'Save and score' }).click()
+  await dlg.getByRole('figure', { name: 'Results over time' }).waitFor({ timeout: 3000 })
+  const cols = await dlg.getByRole('figure', { name: 'Results over time' }).getByRole('img').count()
+  assert(cols === 2, `strip has ${cols} columns`)
+  await page.screenshot({ path: '.shots/e2e/results-over-time.png' })
+  await dlg.getByRole('button', { name: /^Remove result/ }).last().click()
+  await dlg.getByRole('button', { name: /^Confirm removing/ }).click()
+  await dlg.locator('li').filter({ hasText: '6/50' }).waitFor({ state: 'detached', timeout: 3000 })
   // Remove needs a second click.
   await dlg.getByRole('button', { name: /^Remove result/ }).click()
   await dlg.getByRole('button', { name: /^Confirm removing/ }).click()

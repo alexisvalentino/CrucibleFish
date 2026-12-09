@@ -9,7 +9,6 @@ import { Segmented } from '@/components/segmented'
 import { DEPTH_LABEL } from '@/engine/drivers'
 import { GroundingError, STATUS_HELP, customerCsvTemplate, reduceCustomerFile } from '@/engine/privacy'
 import { ActionHelp } from '@/components/action-help'
-import { askRunGuide } from '@/engine/run-guide'
 import { assumptionsFor, PROVENANCE_LABEL, riskRegister, type Provenance, type Risk } from '@/engine/assumptions'
 import { SOURCE_TAG } from '@/components/evidence-tag'
 import { DEFAULT_MARKET, currencyOf, money, pricingOf } from '@/engine/market'
@@ -18,10 +17,13 @@ import { DAYS, DEFAULT_MONTHS_KEPT, breakEvenRule, plan, testSize, validPassRule
 import { ActionChangesBody, PlanBody } from '@/components/plan-card'
 import { AiAudit } from '@/components/ai-audit'
 import { EvidencePanel } from '@/components/evidence-panel'
-import type { Brief, DepthTier, ProfileRecord, RunMode, State } from '@/engine/types'
+import type { Brief, DepthTier, RunMode } from '@/engine/types'
 import { AI_MAX_PROFILES, GUIDE_QUESTION_CHARS, type Workbench } from '@/hooks/use-workbench'
 import { getApiToken, setApiToken } from '@/lib/api'
 import { cn, pct } from '@/lib/utils'
+import { CustomersTab, StateTag, weakestSegment } from '@/components/customers-tab'
+import { WhatIf } from '@/components/what-if'
+export { StateTag }
 
 export function SidePanel({ wb, tab, onTab }: { wb: Workbench; tab: string; onTab: (t: string) => void }) {
   return (
@@ -29,7 +31,7 @@ export function SidePanel({ wb, tab, onTab }: { wb: Workbench; tab: string; onTa
       <TabsList className="h-10 w-full shrink-0 justify-start gap-4 rounded-none border-b border-tv-border bg-white px-3 py-0">
         {[
           ['idea', 'Idea & Data'],
-          ['watch', 'Watchlist'],
+          ['watch', 'Customers'],
           ['assumptions', 'Assumptions'],
           ['guide', 'Run Guide'],
         ].map(([v, l]) => (
@@ -46,13 +48,19 @@ export function SidePanel({ wb, tab, onTab }: { wb: Workbench; tab: string; onTa
         <IdeaTab wb={wb} />
       </TabsContent>
       <TabsContent value="watch" forceMount className="data-[state=inactive]:hidden flex min-h-0 flex-1 flex-col">
-        <Watchlist wb={wb} onOpenGuide={() => onTab('guide')} />
+        <CustomersTab wb={wb} onOpenGuide={() => onTab('guide')} />
       </TabsContent>
       <TabsContent value="assumptions" forceMount className="data-[state=inactive]:hidden flex min-h-0 flex-1 flex-col">
         <Assumptions wb={wb} />
       </TabsContent>
       <TabsContent value="guide" forceMount className="data-[state=inactive]:hidden flex min-h-0 flex-1 flex-col">
-        <Guide wb={wb} />
+        <Guide
+          wb={wb}
+          onOpenCustomer={(id) => {
+            wb.focusProfile(id)
+            onTab('watch')
+          }}
+        />
       </TabsContent>
     </Tabs>
   )
@@ -207,7 +215,7 @@ function IdeaTab({ wb }: { wb: Workbench }) {
           <MarketFields wb={wb} market={b.market ?? DEFAULT_MARKET} onChange={(market) => set('brief', { ...b, market })} />
         </Step>
 
-        <Step n={3} title="Check the market" optional hint="Search the web for prices, complaints and demand. A fact changes your inputs only when you click Use.">
+        <Step n={3} title="Check the market" optional hint="Search the web, or paste your own interview notes, for prices, complaints and demand. A fact changes your inputs only when you click Use.">
           <EvidencePanel wb={wb} />
         </Step>
 
@@ -605,11 +613,6 @@ function PassRuleField({ wb }: { wb: Workbench }) {
   )
 }
 
-/** A segment is the weakest only when its best seed is below every other segment's worst seed. */
-function weakestSegment(r: NonNullable<Workbench['s']['result']>) {
-  const sorted = [...r.cohorts].sort((a, b) => a.activeShare - b.activeShare)
-  return sorted.length > 1 && sorted[0].high !== undefined && sorted.slice(1).every((c) => sorted[0].high! < c.low!) ? sorted[0].segment : undefined
-}
 
 /* ---------------------------------------------------------------- Assumptions */
 
@@ -812,170 +815,9 @@ function Grounding({ wb }: { wb: Workbench }) {
   )
 }
 
-/* ----------------------------------------------------------------- Watchlist */
-
-const STATE_TAG: Record<State, string> = {
-  unaware: 'bg-[#F0F3FA] text-tv-ink-3',
-  heard: 'bg-[#F0F3FA] text-tv-ink-2',
-  trying: 'bg-tv-blue-tint text-tv-blue',
-  using: 'bg-tv-blue text-white',
-  paying: 'bg-tv-ink text-white',
-  stopped: 'bg-[#FDECEE] text-tv-down',
-  left: 'bg-[#FDECEE] text-tv-down',
-}
-
-export function StateTag({ state }: { state: State }) {
-  return <span className={cn('num rounded-sm px-1.5 py-px text-[10px] font-medium', STATE_TAG[state])}>{state}</span>
-}
-
-function Watchlist({ wb, onOpenGuide }: { wb: Workbench; onOpenGuide?: () => void }) {
-  const r = wb.s.result
-  const [sel, setSel] = useState<ProfileRecord>()
-  const [filter, setFilter] = useState<'moved' | 'all'>('moved')
-  if (!r) return <Empty text="Run a simulation to populate the watchlist." />
-  const profiles = r.profiles.filter((p) => filter === 'all' || p.log.length > 0)
-  const wom = new Set(r.events.map((e) => e.profileId))
-  const weakest = weakestSegment(r)
-
-  return (
-    <>
-      <table className="w-full shrink-0 text-[12px]">
-        <thead>
-          <tr className="border-b border-tv-border text-[11px] text-tv-ink-3">
-            <th className="px-3 py-1.5 text-left font-medium">Segment</th>
-            <th className="px-2 py-1.5 text-right font-medium">Profiles</th>
-            <th className="px-2 py-1.5 text-right font-medium">D30 active</th>
-            <th className="px-3 py-1.5 text-right font-medium" title="Lowest and highest across seeds">Seed range</th>
-          </tr>
-        </thead>
-        <tbody>
-          {r.cohorts.map((c) => (
-            <tr key={c.segment} className="border-b border-[#F0F3FA]">
-              <td className="px-3 py-1.5 font-medium text-tv-ink">{c.segment}</td>
-              <td className="num px-2 py-1.5 text-right text-tv-ink-2">{c.profiles}</td>
-              <td className="num px-2 py-1.5 text-right text-tv-ink">
-                {pct(c.activeShare)}
-                {weakest === c.segment && <span className="ml-1 font-sans text-[10px] text-tv-down">weakest</span>}
-              </td>
-              <td className="num px-3 py-1.5 text-right text-[11px] text-tv-ink-3">{c.low !== undefined ? `${pct(c.low, 0)}–${pct(c.high, 0)}` : '—'}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      <div className="flex shrink-0 items-center justify-between border-b border-tv-border px-3 py-1.5">
-        <span className="text-[11px] font-semibold text-tv-ink">Profiles · seed 1{!weakest && r.cohorts.length > 1 ? ' · segment ranges overlap, so none is clearly weakest' : ''}</span>
-        <Segmented
-          label="Profile filter"
-          value={filter}
-          onChange={setFilter}
-          options={[
-            { value: 'moved', label: 'Moved' },
-            { value: 'all', label: 'All' },
-          ]}
-          className="[&_button]:px-2 [&_button]:py-0.5 [&_button]:text-[11px]"
-        />
-      </div>
-      <ul className="min-h-0 flex-1 overflow-y-auto">
-        {profiles.map((p) => (
-          <li key={p.id}>
-            <button
-              type="button"
-              onClick={() => setSel(sel?.id === p.id ? undefined : p)}
-              className={cn('grid w-full grid-cols-[3.25rem_1fr_auto] items-center gap-2 border-b border-[#F0F3FA] px-3 py-1.5 text-left hover:bg-white', sel?.id === p.id && 'bg-tv-blue-tint hover:bg-tv-blue-tint')}
-            >
-              <span className="num text-[11px] font-semibold text-tv-ink">{p.id}</span>
-              <span className="truncate text-[12px] text-tv-ink-2">
-                {p.segment}
-                {wom.has(p.id) && <span className="ml-1.5 text-[10px] text-tv-indigo">· peer-influenced</span>}
-              </span>
-              <span className="flex items-center gap-1">
-                {p.initial !== p.final && (
-                  <>
-                    <StateTag state={p.initial} />
-                    <span className="text-[10px] text-tv-ink-3">→</span>
-                  </>
-                )}
-                <StateTag state={p.final} />
-              </span>
-            </button>
-            {sel?.id === p.id && <ProfileLog p={p} />}
-          </li>
-        ))}
-        {profiles.length === 0 && <Empty text="No profile changed state in this seed." />}
-      </ul>
-      <AskBar wb={wb} onAsk={(q) => { void wb.askGuide(q); onOpenGuide?.() }} />
-    </>
-  )
-}
-
-function ProfileLog({ p }: { p: ProfileRecord }) {
-  return (
-    <div className="border-b border-tv-border bg-white px-3 py-2">
-      <dl className="num mb-2 grid grid-cols-5 gap-1 text-[10px] text-tv-ink-3">
-        {(
-          [
-            ['Need', p.need],
-            ['Price', p.priceSensitivity],
-            ['Trust', p.trustNeed],
-            ['Peers', p.connectedness],
-            ['Engage', p.engagement],
-          ] as const
-        ).map(([k, v]) => (
-          <div key={k}>
-            <dt>{k}</dt>
-            <dd className="text-[11px] font-medium text-tv-ink">{Math.round(v * 100)}</dd>
-          </div>
-        ))}
-      </dl>
-      {p.log.length === 0 ? (
-        <p className="text-[11px] text-tv-ink-3">Stayed {p.initial} for all 30 days.</p>
-      ) : (
-        <ol className="grid gap-0.5">
-          {p.log.map((l, i) => (
-            <li key={i} className="flex items-center gap-1.5 text-[11px]">
-              <span className="num w-8 text-tv-ink-3">D{String(l.day).padStart(2, '0')}</span>
-              <StateTag state={l.from} />
-              <span className="text-tv-ink-3">→</span>
-              <StateTag state={l.to} />
-              {l.peers.positive >= 2 && <span className="text-[10px] text-tv-indigo">{l.peers.positive} active peers</span>}
-              {l.to === 'stopped' && l.peers.friction >= 2 && <span className="text-[10px] text-tv-down">{l.peers.friction} churned peers</span>}
-            </li>
-          ))}
-        </ol>
-      )}
-    </div>
-  )
-}
-
 /* ----------------------------------------------------------------- Run Guide */
 
-function AskBar({ wb, onAsk }: { wb: Workbench; onAsk?: (q: string) => void }) {
-  const [q, setQ] = useState('')
-  const [a, setA] = useState<string>()
-  const r = wb.s.result
-  return (
-    <form
-      className="shrink-0 border-t border-tv-border bg-white p-2"
-      onSubmit={(e) => {
-        e.preventDefault()
-        if (!r || !q.trim()) return
-        if (onAsk) onAsk(q)
-        else setA(askRunGuide(q, r))
-        setQ('')
-      }}
-    >
-      {a && !onAsk && <p className="mb-2 rounded-sm bg-tv-panel p-2 text-[11px] leading-relaxed text-tv-ink-2">{a}</p>}
-      <div className="flex items-center gap-1.5">
-        <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ask Run Guide… e.g. day 12, P-014 (answer opens in Run Guide)" disabled={!r} className="h-8 border-tv-border text-[12px] shadow-none focus-visible:ring-0 focus-visible:border-tv-blue" />
-        <Button type="submit" size="icon-sm" disabled={!r || !q.trim()} className="bg-tv-blue hover:bg-tv-blue-hover" aria-label="Ask">
-          <SendHorizontal />
-        </Button>
-      </div>
-    </form>
-  )
-}
-
-function Guide({ wb }: { wb: Workbench }) {
+function Guide({ wb, onOpenCustomer }: { wb: Workbench; onOpenCustomer: (id: string) => void }) {
   const { s, askGuide } = wb
   const r = s.result
   const [q, setQ] = useState('')
@@ -996,7 +838,7 @@ function Guide({ wb }: { wb: Workbench }) {
   // The audit belongs to one result; a new run hides the old one.
   const aud = s.audit?.forRun === r ? s.audit : undefined
   const worst = [...r.drivers].sort((a, b) => a.impact - b.impact)[0]
-  // Same test as the Watchlist, so the two tabs never disagree about the weakest segment.
+  // Same test as the Customers tab, so the two tabs never disagree about the weakest segment.
   const lowSeg = weakestSegment(r)
   const suggestions = aiOn
     ? [
@@ -1033,6 +875,11 @@ function Guide({ wb }: { wb: Workbench }) {
               <ActionChangesBody changes={r.changes} current={r.verdict.action} compact />
             </div>
           )}
+          {r.config.market && (
+            <div className="mt-2 border-t border-tv-border pt-2" id="what-if">
+              <WhatIf wb={wb} onOpenCustomer={onOpenCustomer} />
+            </div>
+          )}
         </details>
         <AiAudit aiOn={aiOn} busy={s.busy === 'audit'} disabled={!!s.busy || wb.inputsChanged} audit={aud} onAsk={() => void wb.fetchAudit()} />
         {wb.inputsChanged && aiOn && <p className="-mt-2 text-[11px] text-tv-ink-3">Run again to audit the current inputs.</p>}
@@ -1061,7 +908,10 @@ function Guide({ wb }: { wb: Workbench }) {
         )}
         {s.guideThread.map((m, i) => (
           <div key={i} className={cn('grid gap-1', m.stale && 'opacity-60')}>
-            <p className="max-w-[85%] justify-self-end whitespace-pre-wrap rounded-md bg-tv-blue px-2.5 py-1.5 text-[12px] text-white">{m.q}</p>
+            <p className="max-w-[85%] justify-self-end whitespace-pre-wrap rounded-md bg-tv-blue px-2.5 py-1.5 text-[12px] text-white">
+              {m.customer && <span className="num mr-1 opacity-80">To {m.customer}:</span>}
+              {m.q}
+            </p>
             <div
               className={cn(
                 'rounded-md border bg-white px-2.5 py-2 text-[12px] leading-relaxed',
@@ -1081,10 +931,24 @@ function Guide({ wb }: { wb: Workbench }) {
               {m.unmatched && m.unmatched.length > 0 && (
                 <p className="mt-1 text-[10px] text-tv-down">Not in this run’s data: {m.unmatched.join(', ')}. Check these numbers before using them.</p>
               )}
-              <p className="mt-1 text-[10px] text-tv-ink-3">
-                {m.source === 'ai' ? 'AI answer from this run’s data' : m.source === 'local' ? 'Exact lookup, no AI call' : 'Not answered'}
+              <p className="mt-1 flex flex-wrap items-center gap-1 text-[10px] text-tv-ink-3">
+                {m.customer && m.source === 'ai' && (
+                  <span className={cn('rounded-sm px-1 py-px font-medium', SOURCE_TAG.ai)} data-testid="fiction-tag" title="Written by AI in this customer’s voice, from their traits and moves only. It never changes the numbers.">
+                    Fiction · {m.customer}
+                  </span>
+                )}
+                {m.customer && m.source === 'ai'
+                  ? `Written from ${m.customer}’s simulated path, not a real customer`
+                  : m.source === 'ai'
+                    ? 'AI answer from this run’s data'
+                    : m.source === 'local'
+                      ? 'Exact lookup, no AI call'
+                      : 'Not answered'}
                 {m.stale && ' · from an earlier run, numbers may have changed'}
               </p>
+              {m.customer && m.source === 'ai' && !m.stale && (
+                <p className="mt-0.5 text-[10px] text-tv-ink-3">To learn what real customers think, run the test in the plan above.</p>
+              )}
             </div>
           </div>
         ))}

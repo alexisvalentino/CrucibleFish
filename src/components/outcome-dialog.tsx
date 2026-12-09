@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Segmented } from '@/components/segmented'
+import { OutcomeStrip } from '@/components/outcome-strip'
 import { passRuleFor } from '@/engine/advice'
 import { DEFAULT_MARKET, currencyOf, isFree, money, priceText, surveyMoney } from '@/engine/market'
 import { MIN_PRICE_ANSWERS, parsePriceAnswers, priceSurvey } from '@/engine/price-survey'
@@ -216,6 +217,7 @@ export function OutcomeDialog({ open, onOpenChange, wb }: { open: boolean; onOpe
           {err && <p className="text-[12px] text-tv-down">{err}</p>}
           {note && !err && !early && <p className="text-[12px] text-tv-up">{note}</p>}
 
+          <OutcomeStrip outcomes={past} />
           {past.length > 0 && (
             <div>
               <div className="mb-1 text-[11px] font-semibold text-tv-ink">Results logged for this run</div>

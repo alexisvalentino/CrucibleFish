@@ -88,6 +88,8 @@ export default function App() {
   const currentPanelWidth = () => document.getElementById('side-panel')?.getBoundingClientRect().width ?? PANEL_MIN
 
   const r = s.result
+  // The what-if belongs to one result; a new run hides it.
+  const whatIf = s.whatIf && s.whatIf.forRun === r ? s.whatIf : undefined
   const active = s.savedRuns.find((x) => x.id === s.activeRunId)
   /** No result and nothing running: the charts show empty frames. */
   const empty = !r && !s.running
@@ -364,6 +366,7 @@ export default function App() {
                 <span className="font-semibold text-tv-ink">Active share (using + paying)</span>
                 <Legend color="bg-tv-blue" label="P50" />
                 <Legend color="bg-tv-blue/20" label="P10–P90" box />
+                {whatIf && <Legend color="border-tv-indigo" label={`What if: ${whatIf.label}`} dashed />}
               </div>
               {r ? (
                 <div className={cn('h-full pt-6 transition-opacity', s.running && 'opacity-60')}>
@@ -374,6 +377,7 @@ export default function App() {
                     showBands
                     zoom={zoom}
                     onZoom={setZoom}
+                    whatIf={whatIf}
                   />
                 </div>
               ) : empty ? (
@@ -512,7 +516,34 @@ export default function App() {
               { id: 'compare', label: 'Compare runs', hint: 'Two saved runs side by side', disabled: s.savedRuns.length >= 2 ? undefined : 'Publish two runs first', run: () => setCompareOpen(true) },
         { id: 'report', label: 'Open report / Export PDF', disabled: r ? undefined : 'Run first', run: () => setView('report') },
               { id: 'guide', label: 'Ask Run Guide', run: () => (setTab('guide'), showPanel()) },
-              { id: 'watch', label: 'Open watchlist', run: () => (setTab('watch'), showPanel()) },
+              { id: 'watch', label: 'Open customers', hint: 'Each simulated customer, their moves and contacts', run: () => (setTab('watch'), showPanel()) },
+              {
+                id: 'talk',
+                label: 'Talk to a customer',
+                hint: 'Opens a customer who changed state; ask them about their 30 days',
+                disabled: r ? undefined : 'Run first',
+                run: () => {
+                  const p = r?.profiles.find((x) => x.log.length > 1) ?? r?.profiles[0]
+                  if (p) wb.focusProfile(p.id)
+                  setTab('watch')
+                  showPanel()
+                },
+              },
+              {
+                id: 'whatif',
+                label: 'What if from day…',
+                hint: 'Change price or channel partway through, on the same seeds',
+                disabled: !r ? 'Run first' : !r.config.market ? 'This run has no market inputs' : undefined,
+                run: () => {
+                  setTab('guide')
+                  showPanel()
+                  requestAnimationFrame(() => {
+                    const el = document.getElementById('what-if')
+                    el?.closest('details')?.setAttribute('open', '')
+                    el?.scrollIntoView({ block: 'nearest' })
+                  })
+                },
+              },
               ...[7, 14, 30].map((w) => ({ id: `w${w}`, label: `Show ${w} days`, run: () => (setWindow(w), setZoom(undefined)) })),
               { id: 'layout-split', label: 'Layout: charts and panel', hint: 'Ctrl+Alt+1', run: () => lay.setMode('split') },
               { id: 'layout-charts', label: 'Layout: charts only', hint: 'Ctrl+Alt+2', run: () => (lay.setMode('charts'), setPane('results')) },
