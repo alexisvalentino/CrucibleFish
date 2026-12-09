@@ -9,7 +9,7 @@ import { plan } from '@/engine/advice'
 import { correctionLabel } from '@/engine/correction'
 import { headlineEvidence } from '@/engine/assumptions'
 import { EvidenceTag } from '@/components/evidence-tag'
-import { ActionChangesBody, PlanBody } from '@/components/plan-card'
+import { ActionChangesBody, GoChanges, PlanBody, PlanDetails } from '@/components/plan-card'
 import { AuditBody } from '@/components/ai-audit'
 import type { Audit } from '@/lib/api'
 import { describeSuggestion } from '@/engine/evidence'
@@ -23,7 +23,7 @@ import { ActionHelp } from '@/components/action-help'
 import { ReportSummary } from '@/components/report-summary'
 import { runSummary } from '@/engine/summary'
 import type { AiSummary } from '@/lib/api'
-import { useEffect } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 const MODE_LABEL = { rule: 'Baseline', ai: 'AI-assisted', customer_data: 'Customer-data grounded' } as const
 const STANCE_LABEL = { supports: 'Supports the idea', contradicts: 'Against the idea', neutral: 'Neutral' } as const
@@ -86,6 +86,13 @@ export function ReportView({
       document.title = was
     }
   }, [brief.ideaName, dateText])
+  // Section names for the jump menu, read from the rendered headings so it lists only what this report shows.
+  const articleRef = useRef<HTMLElement>(null)
+  const [sections, setSections] = useState<string[]>([])
+  useEffect(() => {
+    const names = [...(articleRef.current?.querySelectorAll(':scope > section h2, :scope > section h3, :scope > div h2') ?? [])].map((h) => h.textContent?.trim() ?? '').filter(Boolean)
+    setSections((was) => (was.join('\n') === names.join('\n') ? was : names))
+  })
   return (
     <div className="h-full overflow-y-auto bg-tv-panel print:h-auto print:overflow-visible print:bg-white">
       <div className="no-print sticky top-0 z-10 flex h-12 items-center gap-2 border-b border-tv-border bg-white px-2 sm:px-4">
@@ -94,6 +101,25 @@ export function ReportView({
         </Button>
         <span className="min-w-0 truncate text-[13px] font-semibold text-tv-ink">Decision report · {brief.ideaName || 'Untitled idea'}</span>
         <div className="ml-auto flex shrink-0 gap-2">
+          {/* The report runs 5 to 9 screens; this jumps to a section by its heading. */}
+          {sections.length > 2 && (
+            <select
+              aria-label="Jump to section"
+              value=""
+              onChange={(e) => {
+                const h = [...(articleRef.current?.querySelectorAll('h2, h3') ?? [])].find((x) => x.textContent === e.target.value)
+                h?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+              }}
+              className="h-8 max-w-[8.5rem] rounded-md border border-tv-border bg-white px-1.5 text-[12px] text-tv-ink-2 sm:max-w-[12rem]"
+            >
+              <option value="">Jump to…</option>
+              {sections.map((n) => (
+                <option key={n} value={n}>
+                  {n.length > 48 ? `${n.slice(0, 47)}…` : n}
+                </option>
+              ))}
+            </select>
+          )}
           <Button variant="outline" size="sm" className="border-tv-border shadow-none" onClick={() => window.print()} aria-label="Export PDF">
             <Printer /> <span className="hidden sm:inline">Export PDF</span>
           </Button>
@@ -104,7 +130,7 @@ export function ReportView({
         </div>
       </div>
 
-      <article className="mx-auto grid max-w-5xl grid-cols-[minmax(0,1fr)] gap-4 p-3 sm:p-6 print:max-w-none print:p-0">
+      <article ref={articleRef} className="mx-auto [&_h2]:scroll-mt-16 [&_h3]:scroll-mt-16 grid max-w-5xl grid-cols-[minmax(0,1fr)] gap-4 p-3 sm:p-6 print:max-w-none print:p-0">
         <header className="rounded-md border border-tv-blue bg-white p-4 sm:p-5">
           <p className="text-[12px] text-tv-ink-3">
             {brief.ideaName} · {brief.targetUsers} · {brief.region?.trim() || 'Global'}
@@ -123,7 +149,53 @@ export function ReportView({
             <ActionHelp current={result.verdict.action} className="ml-1 align-middle" />
           </h1>
           <p className="mt-2 max-w-[70ch] text-[13px] leading-relaxed text-tv-ink-2">{p.meaning}</p>
-          <dl className="num mt-4 flex flex-wrap gap-x-6 gap-y-1 text-[12px] text-tv-ink-2">
+          {/* The headline number in plain words. The P50, range and run settings are in the technical part. */}
+          <p className="mt-3 max-w-[70ch] text-[14px] leading-relaxed text-tv-ink" data-testid="report-plain-number">
+            About <span className="num font-semibold">{Math.round(result.final.p50 * 100)} in 100</span> simulated customers are still using it after 30 days
+            {' '}(likely {Math.round(result.final.p10 * 100)} to {Math.round(result.final.p90 * 100)}).
+          </p>
+          <p className="mt-1 max-w-[70ch] text-[12px] leading-relaxed text-tv-ink-2">
+            <span className="font-semibold text-tv-ink">How far to trust it. </span>
+            {sum.trust}
+          </p>
+        </header>
+
+        <ReportSummary facts={sum} aiOn={false} busy={false} part="results" />
+
+        <ReportSummary facts={sum} ai={summary?.ai} aiOn={!!summary?.aiOn} busy={!!summary?.busy} onAsk={summary?.onAsk} part="ai" />
+
+        <section className="rounded-md border border-tv-border bg-white p-4" aria-label="Plan">
+          <PlanBody plan={p} details={false} />
+        </section>
+
+        {regulated.length > 0 && (
+          <section aria-label="Regulated products" className="rounded-md border border-[#F0C36D] bg-[#FFF9EE] p-4">
+            <h2 className="text-[13px] font-semibold text-tv-ink">Regulated: {regulated.join(', ')}</h2>
+            <p className="mt-0.5 text-[12px] text-tv-ink-2">
+              The simulation ignores this answer, so the numbers above don't include legal, app store or advertising limits. Check the rules for {brief.region?.trim() || 'each market'} before you run the test.
+            </p>
+          </section>
+        )}
+
+        {result.changes?.options && (
+          <section className="rounded-md border border-tv-border bg-white p-4">
+            <GoChanges changes={result.changes} current={result.verdict.action} p50={result.final.p50} band={result.final.p90 - result.final.p10} />
+          </section>
+        )}
+
+        {audit && (
+          <section aria-label="AI audit" className="rounded-md border border-tv-border bg-white p-4">
+            <h2 className="text-[13px] font-semibold text-tv-ink">AI second opinion</h2>
+            <p className="mb-2 mt-0.5 text-[11px] text-tv-ink-3">Written by AI from this run. Advice only; it did not change the simulation.</p>
+            <AuditBody audit={audit} big />
+          </section>
+        )}
+
+        {/* Everything below is for a technical reader: how the numbers were made and every rule behind them. */}
+        <header className="mt-2 border-t-2 border-tv-border pt-4 print:break-before-page" data-testid="report-technical">
+          <h2 className="text-[16px] font-semibold text-tv-ink">For the technical reader</h2>
+          <p className="mt-0.5 max-w-[70ch] text-[12px] text-tv-ink-3">How the numbers above were made: the run settings, the exact thresholds, every driver and every hand-set rate. You don't need this to act on the plan.</p>
+          <dl className="num mt-3 flex flex-wrap gap-x-6 gap-y-1 text-[12px] text-tv-ink-2">
             <Metric k="P50 active D30" v={pct(result.final.p50)} tag={<EvidenceTag e={headlineEvidence(c)} />} />
             <Metric k="P10–P90" v={`${pct(result.final.p10)} – ${pct(result.final.p90)}`} />
             {result.assumptionRange && (
@@ -142,33 +214,19 @@ export function ReportView({
           </dl>
         </header>
 
-        <ReportSummary facts={sum} ai={summary?.ai} aiOn={!!summary?.aiOn} busy={!!summary?.busy} onAsk={summary?.onAsk} />
+        <ReportSummary facts={sum} aiOn={false} busy={false} part="facts" hide={result.changes?.thresholds ?? []} />
 
         <section className="rounded-md border border-tv-border bg-white p-4">
-          <PlanBody plan={p} />
+          <h2 className="text-[13px] font-semibold text-tv-ink">Where the plan's numbers come from</h2>
+          <div className="mt-1">
+            <PlanDetails plan={p} />
+          </div>
           {result.changes && (
-            <div className="mt-4 border-t border-tv-border pt-3">
+            <div className="mt-3 border-t border-tv-border pt-3">
               <ActionChangesBody changes={result.changes} current={result.verdict.action} />
             </div>
           )}
         </section>
-
-        {regulated.length > 0 && (
-          <section aria-label="Regulated products" className="rounded-md border border-[#F0C36D] bg-[#FFF9EE] p-4">
-            <h2 className="text-[13px] font-semibold text-tv-ink">Regulated: {regulated.join(', ')}</h2>
-            <p className="mt-0.5 text-[12px] text-tv-ink-2">
-              The simulation ignores this answer, so the numbers above don't include legal, app store or advertising limits. Check the rules for {brief.region?.trim() || 'each market'} before you run the test.
-            </p>
-          </section>
-        )}
-
-        {audit && (
-          <section aria-label="AI audit" className="rounded-md border border-tv-border bg-white p-4">
-            <h2 className="text-[13px] font-semibold text-tv-ink">AI audit</h2>
-            <p className="mb-2 mt-0.5 text-[11px] text-tv-ink-3">From AI, based on this run. Advice only; it did not change the simulation.</p>
-            <AuditBody audit={audit} big />
-          </section>
-        )}
 
         <section className="rounded-md border border-tv-border bg-white">
           <h2 className="border-b border-tv-border px-4 py-2.5 text-[13px] font-semibold text-tv-ink">More tests to try</h2>
@@ -250,7 +308,7 @@ export function ReportView({
                       {f.text} <span className="num text-[11px] text-tv-ink-3">({f.profiles.join(', ')})</span>{' '}
                       {f.day !== undefined &&
                         (onSeeDay ? (
-                          <button type="button" onClick={() => onSeeDay(f.day!)} className="no-print ml-1 text-[11px] text-tv-blue hover:underline">
+                          <button type="button" onClick={() => onSeeDay(f.day!)} className="no-print ml-1 inline-flex min-h-6 items-center text-[11px] text-tv-blue hover:underline">
                             See day {f.day}
                           </button>
                         ) : (

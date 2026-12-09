@@ -85,25 +85,38 @@ export function looksLikeShopping(url: string, text: string): boolean {
 export const isProductOffer = (offer: string) =>
   /\b(e-?commerce|online (shop|store)|shop|store|retail|products?|goods|merch(andise)?|sell(s|ing)? [a-z-]+ (products?|goods|items)|subscription box|kits?|refills?|devices?|gadgets?|apparel|clothing|furniture|skincare|cosmetics)\b/i.test(offer)
 
-/** Fetch with a timeout and a response size cap. Provider error bodies are never passed through. */
+/** Waits before each retry after a 429. Retry-After is honoured up to the same 8-second cap. */
+export const RETRY_WAITS_MS = [1500, 4000] as const
+const MAX_RETRY_WAIT_MS = 8000
+const realSleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
+
+/**
+ * Fetch with a timeout and a response size cap. Provider error bodies are never passed through.
+ * A 429 is retried up to twice, after a short wait, before it reaches the founder.
+ */
 export async function guardedJson<T>(
   fetchFn: typeof fetch,
   url: string,
   init: RequestInit,
-  opts: { provider: string; timeoutMs?: number; maxChars?: number },
+  opts: { provider: string; timeoutMs?: number; maxChars?: number; sleep?: (ms: number) => Promise<void> },
 ): Promise<T> {
-  const { provider, timeoutMs = 30_000, maxChars = 2_000_000 } = opts
+  const { provider, timeoutMs = 30_000, maxChars = 2_000_000, sleep = realSleep } = opts
   let res: Response
-  try {
-    res = await fetchFn(url, { ...init, signal: AbortSignal.timeout(timeoutMs) })
-  } catch (e) {
-    if (e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError')) throw new HttpError(504, `${provider} did not answer within ${Math.round(timeoutMs / 1000)} seconds. Try again.`)
-    throw e
+  for (let attempt = 0; ; attempt++) {
+    try {
+      res = await fetchFn(url, { ...init, signal: AbortSignal.timeout(timeoutMs) })
+    } catch (e) {
+      if (e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError')) throw new HttpError(504, `${provider} did not answer within ${Math.round(timeoutMs / 1000)} seconds. Try again.`)
+      throw e
+    }
+    if (res.status !== 429 || attempt >= RETRY_WAITS_MS.length) break
+    const after = Number(res.headers.get('retry-after'))
+    await sleep(Math.min(MAX_RETRY_WAIT_MS, after > 0 ? after * 1000 : RETRY_WAITS_MS[attempt]))
   }
   if (!res.ok) {
     if (res.status === 401) throw new HttpError(502, `${provider} rejected the server API key. Check it on the server.`)
     if (res.status === 402) throw new HttpError(502, `${provider} has no credit left on this account.`)
-    if (res.status === 429) throw new HttpError(429, `${provider} is rate limiting requests. Wait a moment and try again.`)
+    if (res.status === 429) throw new HttpError(429, `${provider} is busy (rate limit). Wait a minute and try again.`)
     throw new Error(`${provider} ${res.status}`)
   }
   const text = await res.text()

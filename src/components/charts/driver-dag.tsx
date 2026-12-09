@@ -193,7 +193,7 @@ function Node({
         {label}
       </text>
       {value && (
-        <text x={w - 6} y={13.5} textAnchor="end" fontSize={10.5} fontFamily="JetBrains Mono Variable" fontWeight={600} fill={good ? '#089981' : '#F23645'}>
+        <text x={w - 6} y={13.5} textAnchor="end" fontSize={11} fontFamily="JetBrains Mono Variable" fontWeight={600} fill={good ? '#089981' : '#F23645'}>
           {value}
         </text>
       )}

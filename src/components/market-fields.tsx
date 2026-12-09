@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { ChevronRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Segmented } from '@/components/segmented'
@@ -61,10 +62,7 @@ export function MarketFields({ market: m, onChange, wb }: { market: MarketInputs
   return (
     // minmax(0,1fr): long button rows such as "Who pays" shrink with the panel instead of pushing it wider.
     <section className="grid grid-cols-[minmax(0,1fr)] gap-2.5 rounded-md border border-tv-border bg-white p-2.5">
-      <div>
-        <span className="text-[12px] font-semibold text-tv-ink">Market inputs</span>
-        <p className="text-[11px] text-tv-ink-3">These answers change the simulation. The text fields above do not.</p>
-      </div>
+      <span className="text-[12px] font-semibold text-tv-ink">Market inputs</span>
 
       <div className="grid gap-1">
         <span className="text-[11px] font-medium text-tv-ink-2">Who pays</span>
@@ -131,7 +129,12 @@ export function MarketFields({ market: m, onChange, wb }: { market: MarketInputs
             : 'No price yet: enter one so the model can judge it.'
           : monthly <= 0
             ? 'Enter the typical order value so the model can judge the price.'
-            : `${priceText(m)} works out to ${money(fromUsd(monthly, c), c)}/month per buyer, compared with ${money(fromUsd(refUsd, c), c)}/month (${referenceSource(m)}).`}
+            : (() => {
+                const perMonth = `${money(fromUsd(monthly, c), c)}/month`
+                const vs = `compared with ${money(fromUsd(refUsd, c), c)}/month (${referenceSource(m)}).`
+                // "$15/month works out to $15/month" says nothing; only convert when the price isn't already monthly.
+                return priceText(m) === perMonth ? `${perMonth} per buyer, ${vs}` : `${priceText(m)} works out to ${perMonth} per buyer, ${vs}`
+              })()}
       </p>
 
       <details className="group rounded-md border border-tv-border" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
@@ -275,8 +278,15 @@ export function RegulatedKinds({ m, onChange }: { m: MarketInputs; onChange: (m:
     onChange({ ...m, regulated: next.length ? next : undefined })
   }
   return (
-    <fieldset className="grid gap-1">
-      <legend className="mb-1 text-[11px] font-medium text-tv-ink-2">Regulated products you sell, advertise or help people use (optional)</legend>
+    // Most ideas tick none, so the list starts closed and opens when one is ticked.
+    <details className="group" open={kinds.length > 0 || undefined}>
+      <summary className="flex min-h-6 cursor-pointer list-none items-center gap-1 text-[11px] font-medium text-tv-ink-2 [&::-webkit-details-marker]:hidden">
+        <ChevronRight className="size-3.5 transition-transform group-open:rotate-90" />
+        Sells or advertises alcohol, tobacco, gambling, medicine, loans or similar?
+        {kinds.length > 0 && <span className="font-normal text-tv-ink-3">({kinds.length} ticked)</span>}
+      </summary>
+    <fieldset className="mt-1 grid gap-1 pl-4">
+      <legend className="sr-only">Regulated products you sell, advertise or help people use (optional)</legend>
       <div className="flex flex-wrap gap-x-3 gap-y-1">
         {(Object.keys(REGULATED_LABEL) as Regulated[]).map((k) => (
           <label key={k} className="flex min-h-6 cursor-pointer items-center gap-1.5 text-[12px] text-tv-ink-2">
@@ -287,6 +297,7 @@ export function RegulatedKinds({ m, onChange }: { m: MarketInputs; onChange: (m:
       </div>
       <p className="text-[11px] text-tv-ink-3">Doesn't change the numbers. The AI audit and the report flag legal, app store and ad rules to check.</p>
     </fieldset>
+    </details>
   )
 }
 
@@ -374,13 +385,13 @@ function PriceCheck({ m, onChange, wb }: { m: MarketInputs; onChange: (m: Market
                   <tr key={v} className={cn(isBest && 'font-semibold text-tv-blue', !isBest && 'text-tv-ink-2')}>
                     <td className="py-0.5">
                       {v}
-                      {isMine && <span className="ml-1 font-sans text-[10px] text-tv-ink-3">yours</span>}
+                      {isMine && <span className="ml-1 font-sans text-[11px] text-tv-ink-3">yours</span>}
                     </td>
                     <td className="text-right">{(row.payingShare * 100).toFixed(1)}%</td>
                     <td className="text-right">{money(row.revenuePer1000, c)}</td>
                     <td className="w-14 text-right">
                       {!isMine && (
-                        <button type="button" className="font-sans text-[10px] text-tv-blue hover:underline" onClick={() => onChange(withPricing(m, withSweepValue(p, v)))} aria-label={`Set my price to ${fmt(v)}`}>
+                        <button type="button" className="font-sans text-[11px] text-tv-blue hover:underline" onClick={() => onChange(withPricing(m, withSweepValue(p, v)))} aria-label={`Set my price to ${fmt(v)}`}>
                           Set price
                         </button>
                       )}

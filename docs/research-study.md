@@ -1,4 +1,4 @@
-﻿# Research study
+# Research study
 
 How CrucibleFish got to V4: the question, the four versions, the theories we tried, what the experiments showed and the decisions that followed. Moved out of the [README](<../README.md>) so the README covers using the app. The roadmap stays in the README.
 
@@ -170,7 +170,7 @@ An agent swarm, where each simulated customer is an AI deciding its own day, is 
 - **Same bias, more of it.** Agents inherit the model's habits. More agents give a bigger sample of the model's opinion, not of your market.
 - **Harder to check.** A swarm result can't be traced back to an assumption you can change, so a wrong answer teaches you nothing.
 
-Agents are a good fit for one thing: talking to a simulated customer to rehearse an interview. That's on the [Roadmap](<../README.md#later-only-once-real-data-supports-it>), labelled as fiction and kept out of the numbers.
+We also tried letting an AI speak as one simulated customer. It was removed: it could only reword that customer's rule-made record, which the Customers tab now states in plain words without AI.
 
 ### Why not use internet signals and trends?
 

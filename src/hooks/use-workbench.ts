@@ -5,8 +5,7 @@ import type { Brief, Correction, SegmentAdjust, DepthTier, EnsembleResult, Marke
 import { acceptFact, acceptedFacts, rejectFact, resetFact, type EvidenceInputs } from '@/engine/evidence'
 import type { WorkerRequest, WorkerResponse } from '@/engine/worker'
 import type { WhatIfChange, WhatIfResult } from '@/engine/whatif'
-import { customerContext } from '@/engine/customers'
-import { BASE_SEED, DEFAULT_MARKET, priceText, simMarket, withPricing, type MarketInputs } from '@/engine/market'
+import { BASE_SEED, DEFAULT_MARKET, simMarket, withPricing, type MarketInputs } from '@/engine/market'
 import { candidatePrices, priceSweep, type PriceRow } from '@/engine/pricing'
 import { passRuleFor } from '@/engine/advice'
 import { correctionFactor, experimentIdFor, gradeOutcome, outcomesOf, sameExperiment } from '@/engine/calibration'
@@ -89,8 +88,6 @@ export interface GuideTurn {
   unmatched?: string[]
   /** Results changed after this answer, so it may describe an earlier run. */
   stale?: boolean
-  /** Set when the question was put to one simulated customer. Its AI answer is fiction in that customer's voice. */
-  customer?: string
 }
 
 type Busy = 'ai' | 'evidence' | 'notes' | 'guide' | 'autofill' | 'audit' | 'summary'
@@ -560,8 +557,7 @@ export function useWorkbench() {
     setS((p) => ({ ...p, busy: 'guide', apiError: undefined }))
     try {
       const rec = cur.savedRuns.find((x) => x.id === cur.activeRunId)
-      // Customer answers are fiction in another voice; keep them out of the Run Guide's own history.
-      const history = cur.guideThread.filter((t) => t.source === 'ai' && !t.stale && !t.customer).map(({ q, a }) => ({ q, a }))
+      const history = cur.guideThread.filter((t) => t.source === 'ai' && !t.stale).map(({ q, a }) => ({ q, a }))
       const out = await api.guide(q, history, cur.guideUsed, runContext(cur.brief, r, rec ? outcomesOf(rec) : [], cur.evidence))
       setS((p) => ({ ...p, guideUsed: out.used, guideThread: [...p.guideThread, { q, a: out.answer, source: 'ai' as const, refs: out.refs, unmatched: out.unmatched }].slice(-GUIDE_THREAD_MAX) }))
     } catch (e) {
@@ -594,39 +590,6 @@ export function useWorkbench() {
     run({ brief: { ...cur.brief, market: w.market }, activeRunId: undefined, whatIf: undefined })
   }, [run])
   const focusProfile = useCallback((id: string | undefined) => setS((p) => ({ ...p, focusProfile: id })), [])
-
-  /**
-   * Ask one simulated customer. With AI on, one capped Run Guide call answers in the customer's
-   * voice from that customer's traits and moves only, and is shown as fiction. Without AI, or once
-   * the cap is used, the exact profile lookup answers instead. Shares the Run Guide thread and cap.
-   */
-  const askCustomer = useCallback(async (id: string, question: string) => {
-    const cur = stateRef.current
-    const r = cur.result
-    const q = question.trim().slice(0, GUIDE_QUESTION_CHARS)
-    const p = r?.profiles.find((x) => x.id === id)
-    if (!r || !p || !q || cur.busy === 'guide') return
-    const add = (t: GuideTurn) => setS((s2) => ({ ...s2, guideThread: [...s2.guideThread, t].slice(-GUIDE_THREAD_MAX) }))
-    const cap = cur.apiStatus?.guideCap ?? 20
-    if (!cur.apiStatus?.ai || cur.guideUsed >= cap) {
-      const prefix = cur.apiStatus?.ai ? `AI question limit reached (${cap} for this idea), so this is the exact record. ` : ''
-      add({ q, a: prefix + askRunGuide(id, r), source: 'local', customer: id })
-      return
-    }
-    setS((s2) => ({ ...s2, busy: 'guide', apiError: undefined }))
-    try {
-      const history = cur.guideThread.filter((t) => t.source === 'ai' && !t.stale && t.customer === id).map(({ q: hq, a }) => ({ q: hq, a }))
-      const m = cur.brief.market ?? DEFAULT_MARKET
-      const out = await api.guide(q, history, cur.guideUsed, customerContext(p, r, { ideaName: cur.brief.ideaName, coreOffer: cur.brief.coreOffer, price: priceText(m) }), 'customer')
-      setS((s2) => ({ ...s2, guideUsed: out.used, guideThread: [...s2.guideThread, { q, a: out.answer, source: 'ai' as const, refs: out.refs, unmatched: out.unmatched, customer: id }].slice(-GUIDE_THREAD_MAX) }))
-    } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e)
-      if (/used all/.test(msg)) setS((s2) => ({ ...s2, guideUsed: cap }))
-      add({ q, a: `Not answered: ${msg}`, source: 'error', customer: id })
-    } finally {
-      setS((s2) => ({ ...s2, busy: undefined }))
-    }
-  }, [])
 
   /** One AI call that writes up this run: summary, blind spots, checks, next actions. Advice only; the simulation is unchanged. */
   const fetchAudit = useCallback(async () => {
@@ -675,11 +638,20 @@ export function useWorkbench() {
     // In AI mode, a review made for an older brief also makes the result out of date.
     return key(next, !!next.priors) !== key(was, !!was.hasPriors) || (s.mode === 'ai' && !!s.aiReview && s.aiReview.key !== aiKey(s))
   }, [s])
+  // Same check without the run mode: a what-if reruns the shown result's own config, so a Baseline
+  // result shown while AI-Assisted is selected (the page opens that way) is still a valid start.
+  const marketChanged = useMemo(() => {
+    if (!s.result || s.running) return false
+    const next = configFrom(s)
+    const was = s.result.config
+    const key = (c: Partial<RunConfig>) => JSON.stringify([c.depth, c.seeds, c.profiles, c.market, c.sensitivity])
+    return key(next) !== key(was) || !!next.priors !== !!was.hasPriors
+  }, [s])
   const aiReviewNeeded = needsAiReview(s)
 
   return {
-    s, inputsChanged, aiReviewNeeded, runAll, runBaseline, set, run, setSensitivity, resetSensitivity, save, load, newIdea, loadExample, logOutcome, removeOutcome, setDecision, applyCorrection,
-    exportBackup, unbacked, importBackup, fetchAiReview, fetchEvidence, fetchNoteEvidence, autofill, decideFact, refreshStatus, askGuide, askCustomer, fetchAudit, fetchSummary, checkPrices,
+    s, inputsChanged, marketChanged, aiReviewNeeded, runAll, runBaseline, set, run, setSensitivity, resetSensitivity, save, load, newIdea, loadExample, logOutcome, removeOutcome, setDecision, applyCorrection,
+    exportBackup, unbacked, importBackup, fetchAiReview, fetchEvidence, fetchNoteEvidence, autofill, decideFact, refreshStatus, askGuide, fetchAudit, fetchSummary, checkPrices,
     runWhatIf, clearWhatIf, runWithWhatIf, focusProfile,
   }
 }

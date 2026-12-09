@@ -9,40 +9,45 @@ function Heading({ children, big }: { children: React.ReactNode; big?: boolean }
   return <h4 className={big ? 'text-[13px] font-semibold text-tv-ink' : 'text-[12px] font-semibold text-tv-ink'}>{children}</h4>
 }
 
-/** The audit's sections. Shared by the Run Guide card and the report. */
+/**
+ * The audit's sections, plain first: the bottom line, what to do, what to check and the risks the
+ * simulation can't see. The summary of the numbers and where each action comes from are folded.
+ * Shared by the Run Guide card and the report.
+ */
 export function AuditBody({ audit: a, big }: { audit: Audit; big?: boolean }) {
-  const body = big ? 'text-[13px] leading-relaxed text-tv-ink-2' : 'text-[12px] text-tv-ink-2'
+  const body = big ? 'text-[13px] leading-relaxed text-tv-ink-2' : 'text-[12px] leading-snug text-tv-ink-2'
+  const flagged = a.unmatched.length > 0 || a.suggestions.some((x) => x.unmatched.length > 0)
   return (
     <div className="grid gap-3">
-      <div className="grid gap-1">
-        <Heading big={big}>What the run says</Heading>
-        <p className={body}>{a.summary}</p>
-        {a.unmatched.length > 0 && <p className="text-[11px] text-tv-down">Check: {a.unmatched.join(', ')} is not in this run's numbers.</p>}
-      </div>
+      {a.take && (
+        <div className="grid gap-1 rounded-sm bg-tv-blue-tint/50 p-2" data-testid="audit-take">
+          <Heading big={big}>The bottom line</Heading>
+          <p className={`${body} text-tv-ink`}>{a.take}</p>
+        </div>
+      )}
 
       <div className="grid gap-1">
-        <Heading big={big}>What the simulation can't see</Heading>
-        {a.blindSpots.length ? (
-          <>
-            <ul className="grid gap-1.5">
-              {a.blindSpots.map((b, i) => (
-                <li key={i} className={body}>
-                  <span className="mr-1.5 rounded bg-[#FFF4E0] px-1.5 py-px text-[10px] font-semibold uppercase tracking-wide text-[#8A5300]">{AREA_LABEL[b.area]}</span>
-                  <span className="font-semibold text-tv-ink">{b.risk}</span>
-                  {b.why && <span> {b.why}</span>}
-                </li>
-              ))}
-            </ul>
-            <p className="text-[11px] text-tv-ink-3">From AI, not checked against the law or platform rules. Confirm each one before you rely on it.</p>
-          </>
+        <Heading big={big}>Do these next</Heading>
+        {a.suggestions.length ? (
+          <ol className="grid gap-2">
+            {a.suggestions.map((x, i) => (
+              <li key={i} className="grid gap-0.5">
+                <p className={`${big ? 'text-[13px]' : 'text-[12px]'} text-tv-ink`}>
+                  <span className="mr-1.5 rounded bg-tv-blue-tint px-1.5 py-px text-[11px] font-semibold uppercase tracking-wide text-tv-blue">{KIND_LABEL[x.kind]}</span>
+                  <span className="font-semibold">{x.action}</span>
+                </p>
+                {x.why && <p className={body}>{x.why}</p>}
+              </li>
+            ))}
+          </ol>
         ) : (
-          <p className={body}>Nothing stood out beyond what the inputs already cover.</p>
+          <p className={body}>The AI had nothing to add beyond the plan. Follow the plan.</p>
         )}
       </div>
 
       {a.checkFirst.length > 0 && (
         <div className="grid gap-1">
-          <Heading big={big}>Check before you test</Heading>
+          <Heading big={big}>Check before you spend money</Heading>
           <ol className={`grid list-decimal gap-0.5 pl-5 ${body}`}>
             {a.checkFirst.map((q, i) => (
               <li key={i}>{q}</li>
@@ -51,40 +56,48 @@ export function AuditBody({ audit: a, big }: { audit: Audit; big?: boolean }) {
         </div>
       )}
 
-      <div className="grid gap-1">
-        <Heading big={big}>Next actions</Heading>
-        {a.suggestions.length ? (
-          <ol className="grid gap-2">
-            {a.suggestions.map((x, i) => (
-              <li key={i} className="grid gap-0.5">
-                <p className="text-[12px] text-tv-ink">
-                  <span className="mr-1.5 rounded bg-tv-blue-tint px-1.5 py-px text-[10px] font-semibold uppercase tracking-wide text-tv-blue">{KIND_LABEL[x.kind]}</span>
-                  <span className="font-semibold">{x.action}</span>
-                </p>
-                {x.why && <p className="text-[12px] text-tv-ink-2">{x.why}</p>}
-                <p className="text-[11px] text-tv-ink-3">
-                  From this run: {x.refs.map(refText).join(', ')}
-                  {x.unmatched.length > 0 && <span className="text-tv-down"> · Check: {x.unmatched.join(', ')} is not in this run's numbers</span>}
-                </p>
+      {a.blindSpots.length > 0 && (
+        <div className="grid gap-1">
+          <Heading big={big}>Risks the simulation can’t see</Heading>
+          <ul className="grid gap-1.5">
+            {a.blindSpots.map((b, i) => (
+              <li key={i} className={body}>
+                <span className="mr-1.5 rounded bg-[#FFF4E0] px-1.5 py-px text-[11px] font-semibold uppercase tracking-wide text-[#8A5300]">{AREA_LABEL[b.area]}</span>
+                <span className="font-semibold text-tv-ink">{b.risk}</span>
+                {b.why && <span> {b.why}</span>}
               </li>
             ))}
-          </ol>
-        ) : (
-          <p className={body}>The AI had no action to add that this run supports. Use the plan above.</p>
-        )}
-        {a.dropped > 0 && (
-          <p className="text-[11px] text-tv-ink-3">
-            {a.dropped} more {a.dropped === 1 ? 'action was' : 'actions were'} dropped because {a.dropped === 1 ? 'it cited' : 'they cited'} nothing in this run.
-          </p>
-        )}
-      </div>
-
-      {a.take && (
-        <div className="grid gap-1 rounded-sm bg-tv-panel p-2">
-          <Heading big={big}>Overall</Heading>
-          <p className={body}>{a.take}</p>
+          </ul>
+          <p className="text-[11px] text-tv-ink-3">Written by AI and not checked against the law or platform rules. Treat each as a question to confirm.</p>
         </div>
       )}
+
+      {flagged && <p className="rounded-sm bg-[#FDECEE] px-2 py-1 text-[11px] text-tv-down">Some numbers in this audit are not in the run. They are listed under Details; check them before you rely on them.</p>}
+
+      {/* In the report (big) it stays open, because a closed fold prints as nothing. */}
+      <details className="rounded-sm border border-tv-border px-2 py-1 text-[11px] text-tv-ink-3" open={big || flagged || undefined}>
+        <summary className="min-h-6 cursor-pointer font-medium text-tv-ink-2">Details: what the run says, and where each action comes from</summary>
+        <div className="mt-1 grid gap-1.5 leading-snug">
+          {a.summary && <p className={body}>{a.summary}</p>}
+          {a.unmatched.length > 0 && <p className="text-tv-down">Not in this run’s numbers: {a.unmatched.join(', ')}.</p>}
+          {a.suggestions.length > 0 && (
+            <ul className="grid gap-0.5">
+              {a.suggestions.map((x, i) => (
+                <li key={i}>
+                  {i + 1}. From this run: {x.refs.map(refText).join(', ')}
+                  {x.unmatched.length > 0 && <span className="text-tv-down"> · not in this run’s numbers: {x.unmatched.join(', ')}</span>}
+                </li>
+              ))}
+            </ul>
+          )}
+          {a.blindSpots.length === 0 && <p>No risks stood out beyond what the inputs already cover.</p>}
+          {a.dropped > 0 && (
+            <p>
+              {a.dropped} more {a.dropped === 1 ? 'action was' : 'actions were'} dropped because {a.dropped === 1 ? 'it cited' : 'they cited'} nothing in this run or repeated the plan.
+            </p>
+          )}
+        </div>
+      </details>
     </div>
   )
 }
@@ -96,7 +109,7 @@ export function AiAudit({ aiOn, busy, disabled, audit, onAsk }: { aiOn: boolean;
     <section aria-label="AI audit" className="rounded-md border border-tv-border bg-white p-2.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="flex items-center gap-1.5 text-[12px] font-semibold text-tv-ink">
-          <ClipboardCheck className="size-3.5 text-tv-blue" /> AI audit
+          <ClipboardCheck className="size-3.5 text-tv-blue" /> AI second opinion
         </h3>
         <button
           type="button"
@@ -105,12 +118,14 @@ export function AiAudit({ aiOn, busy, disabled, audit, onAsk }: { aiOn: boolean;
           className="flex min-h-8 items-center gap-1.5 rounded border border-tv-border px-2.5 text-[12px] font-medium text-tv-blue hover:border-tv-blue disabled:opacity-50"
         >
           {busy && <Loader2 className="size-3.5 animate-spin" />}
-          {audit ? 'Audit again' : 'Audit this run'}
+          {audit ? 'Ask again' : 'Get a second opinion'}
         </button>
       </div>
-      <p className="mt-1 text-[11px] text-tv-ink-3">
-        One AI write-up of this run: what it says, the risks it can't see, what to check first and what to do next. Advice only; it doesn't change the simulation.
-      </p>
+      {!audit && (
+        <p className="mt-1 text-[11px] text-tv-ink-3">
+          An AI reads this run like an advisor would: the bottom line, what to do next, what to check before spending money, and risks the simulation can’t see, such as laws or app store rules. It doesn’t change the numbers.
+        </p>
+      )}
       {audit && (
         <div className="mt-2 border-t border-tv-border pt-2">
           <AuditBody audit={audit} />

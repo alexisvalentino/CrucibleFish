@@ -213,6 +213,10 @@ await step('Command palette opens with Ctrl+K and runs a command', async () => {
   await box.waitFor({ timeout: 5000 })
   await box.fill('assumptions')
   await box.press('Enter')
+  await page.getByTestId('risk-register').waitFor({ timeout: 5000 })
+  // The full list starts closed under the ranked risks.
+  assert(!(await page.getByRole('table', { name: 'Daily base rates' }).isVisible()), 'full list open by default')
+  await page.locator('summary', { hasText: 'Every number the simulation uses' }).click()
   await page.getByRole('table', { name: 'Daily base rates' }).waitFor({ timeout: 5000 })
   const n = await page.getByText('Assumption', { exact: true }).count()
   assert(n >= 9, `only ${n} assumption tags`)
@@ -234,6 +238,9 @@ await step('Customer card: description, rule reasons and clickable contacts', as
   const text = await card.innerText()
   assert(/need for it/.test(text), 'no plain description')
   assert(/Rules weigh|base daily chance/.test(text), 'no rule reason')
+  const summary = await card.getByTestId('path-summary').innerText()
+  assert(/On day 30: |for all 30 days/.test(summary), `no plain path summary: ${summary}`)
+  assert(!(await card.getByRole('textbox').count()), 'card still has an ask box')
   const contact = card.locator('p', { hasText: 'Contacts:' }).getByRole('button').first()
   const id = (await contact.innerText()).replace(/×\d+$/, '')
   await contact.click()
@@ -241,23 +248,10 @@ await step('Customer card: description, rule reasons and clickable contacts', as
   return `opened contact ${id}`
 })
 
-await step('Ask a customer without AI gives their exact record, in Run Guide', async () => {
-  if (LIVE) return 'skipped with live AI (covered in live suite)'
-  const card = page.getByTestId('customer-card')
-  const id = await card.locator('xpath=..').getAttribute('data-profile')
-  const box = card.getByRole('textbox', { name: `Ask ${id}` })
-  await box.fill('Why did you end up here?')
-  await box.press('Enter')
-  await page.getByRole('tab', { name: 'Run Guide', selected: true }).waitFor({ timeout: 3000 })
-  await page.getByText(new RegExp(`^${id} · `)).last().waitFor({ timeout: 3000 })
-  return id
-})
-
 await step('What if from day 14: same first days, a dashed line, and who ended differently', async () => {
   await page.getByRole('tab', { name: 'Run Guide' }).click()
   const sec = page.getByRole('region', { name: 'What if from a later day' })
-  // The plan card collapses once the thread has answers; open it the way the command palette does.
-  await page.evaluate(() => document.getElementById('what-if')?.closest('details')?.setAttribute('open', ''))
+  await page.getByRole('radiogroup', { name: 'Run Guide section' }).getByRole('radio', { name: /^Make it a go/ }).locator('visible=true').first().click(); await page.getByTestId('try-details').locator('visible=true').first().evaluate((d) => (d.open = true))
   await sec.waitFor({ timeout: 3000 })
   await sec.getByRole('combobox', { name: 'From day' }).selectOption('14')
   await sec.getByRole('button', { name: 'Try' }).click()
@@ -282,6 +276,7 @@ await step('What if from day 14: same first days, a dashed line, and who ended d
 const guideBox = () => page.getByRole('textbox', { name: 'Ask Run Guide' })
 const answers = () => page.getByText(/^(AI answer from this run’s data|Exact lookup, no AI call|Not answered)/)
 const askAndWait = async (q) => {
+  await page.getByRole('radiogroup', { name: 'Run Guide section' }).getByRole('radio', { name: /^Ask/ }).locator('visible=true').first().click()
   const before = await answers().count()
   await guideBox().fill(q)
   await guideBox().press('Enter')
@@ -296,8 +291,10 @@ const askAndWait = async (q) => {
 
 await step('Run Guide: profile lookup is free and exact', async () => {
   await page.getByRole('tab', { name: 'Run Guide' }).click()
-  await page.getByText(/Your next step: a 14-day test with \d+ people/).first().waitFor({ timeout: 5000 })
+  await page.getByRole('radiogroup', { name: 'Run Guide section' }).getByRole('radio', { name: /^Plan/ }).locator('visible=true').first().click()
+  await page.getByText(/What to do next: test it with \d+ real people for 14 days/).first().waitFor({ timeout: 5000 })
   await page.screenshot({ path: `${OUT}/06-plan.png` })
+  await page.getByRole('radiogroup', { name: 'Run Guide section' }).getByRole('radio', { name: /^Ask/ }).locator('visible=true').first().click()
   const counter = await page.getByText(/AI questions left for this idea|No AI calls/).innerText()
   const a = await askAndWait('what happened to P-003?')
   assert(/^P-003 ·/.test(a.text), `unexpected answer: ${a.text.slice(0, 80)}`)
@@ -337,6 +334,7 @@ await step('Run Guide: re-running marks older answers as stale', async () => {
   await page.getByRole('tab', { name: 'Idea & Data' }).click()
   await runSim()
   await page.getByRole('tab', { name: 'Run Guide' }).click()
+  await page.getByRole('radiogroup', { name: 'Run Guide section' }).getByRole('radio', { name: /^Ask/ }).locator('visible=true').first().click()
   await page.getByText(/from an earlier run, numbers may have changed/).first().waitFor({ timeout: 5000 })
   await page.screenshot({ path: `${OUT}/04-guide.png` })
   await page.getByRole('tab', { name: 'Idea & Data' }).click()
@@ -365,6 +363,7 @@ await step('Customer Data mode with a JSON upload (PII stripped)', async () => {
 if (LIVE) {
   await step('Find market evidence (Firecrawl + OpenAI, live)', async () => {
     const before = await p50Text()
+    await page.locator('details[aria-label="Check the market"]').evaluateAll((ds) => ds.forEach((d) => { d.open = true }))
     await page.getByRole('button', { name: 'Find market evidence' }).click()
     await page.getByText(/^\d+ of \d+ used$/).or(page.getByText(/^No quoted facts found/)).first().waitFor({ timeout: 90_000 })
     assert((await p50Text()) === before, 'result changed before any fact was accepted')
@@ -401,11 +400,7 @@ await step('Publish saves the run', async () => {
 
 await step('Plan shows what would change the action', async () => {
   await page.getByRole('tab', { name: 'Run Guide' }).click()
-  // The plan section is collapsed once the guide has been asked something.
-  // CSS, not getByRole: role queries skip content inside a closed <details>.
-  const plan = page.locator('details:has([aria-label="What would change the action"])').first()
-  await plan.waitFor({ timeout: 5000 })
-  if (!(await plan.evaluate((d) => d.open))) await plan.locator('summary').click()
+  await page.getByRole('radiogroup', { name: 'Run Guide section' }).getByRole('radio', { name: /^Make it a go/ }).locator('visible=true').first().click(); await page.getByTestId('try-details').locator('visible=true').first().evaluate((d) => (d.open = true))
   const box = page.getByRole('region', { name: 'What would change the action' }).first()
   await box.waitFor({ timeout: 5000 })
   const text = await box.innerText()
@@ -535,7 +530,7 @@ await step('Report opens with region, next steps, assumptions and outcomes', asy
   assert(body.includes('San Francisco'), 'region missing from report')
   assert(/More tests to try/.test(body) && /Switch interview/.test(body), 'extra tests missing')
   assert(/Why it could work/.test(body) && /What holds it back/.test(body), 'plain-language reasons missing')
-  assert(/Your next step: a 14-day test with \d+ people/.test(body) && /Go\./.test(body) && /Stop or rethink\./.test(body), 'test plan missing')
+  assert(/What to do next: test it with \d+ real people for 14 days/.test(body) && /Go\./.test(body) && /Rethink\./.test(body), 'test plan missing')
   assert(/Assumptions behind these numbers/.test(body), 'assumptions table missing')
   assert(/9\/120 · day 14/.test(body), 'logged outcome missing from report')
   assert(/What would change (PROTOTYPE|TRIM|HOLD|TEST FIRST|WAIT BEFORE PIVOT)/.test(body), '"what would change" missing from report')

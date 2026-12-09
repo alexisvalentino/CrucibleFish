@@ -321,32 +321,13 @@ describe('api handlers', () => {
       expect(out.unmatched).toEqual(['27.5'])
     })
 
-    describe('customer voice', () => {
-      const customer = { note: 'Fictional customer', customer: { id: 'P-014', group: 'Budget', moves: [{ day: 6, from: 'heard', to: 'trying' }, { day: 9, from: 'trying', to: 'stopped' }] } }
-      const askC = (d: Deps, extra: Record<string, unknown> = {}) =>
-        handle((r) => guide(r, d))(post('/api/guide', { question: 'Why did you stop?', asked: 2, context: customer, voice: 'customer', ...extra }))
-
-      it('answers in one capped call with the customer prompt, citing only its own days and id', async () => {
-        const refs = [{ kind: 'day', value: '9' }, { kind: 'day', value: '12' }, { kind: 'profile', value: 'P-14' }, { kind: 'profile', value: 'P-020' }, { kind: 'segment', value: 'Budget' }]
-        const d = deps({ OPENAI_API_KEY: 'k' }, () => openaiReply({ answer: 'On day 9 I stopped; the price worried me.', inScope: true, refs }))
-        const out = await (await askC(d)).json()
-        expect(d.calls).toHaveLength(1)
-        const sent = JSON.parse(d.calls[0].body)
-        expect(sent.messages[0].content).toMatch(/You speak as ONE fictional customer/)
-        expect(sent.messages[0].content).not.toMatch(/RUN_CONTEXT/)
-        expect(sent.max_tokens).toBe(GUIDE_LIMITS.maxOutputTokens)
-        expect(out.refs).toEqual([{ kind: 'day', value: '9' }, { kind: 'profile', value: 'P-014' }])
-        expect(out.used).toBe(3)
-      })
-
-      it('shares the Run Guide cap and needs a customer record of limited size', async () => {
-        const d = deps({ OPENAI_API_KEY: 'k' }, () => openaiReply({ answer: 'x', inScope: true }))
-        expect((await askC(d, { asked: GUIDE_LIMITS.questionsPerIdea })).status).toBe(429)
-        expect((await askC(d, { context: { result: {} } })).status).toBe(400)
-        expect((await askC(d, { context: { customer: { id: 'P-001', blob: 'x'.repeat(GUIDE_LIMITS.customerContextChars) } } })).status).toBe(413)
-        expect((await askC(d, { voice: 'narrator' })).status).toBe(400)
-        expect(d.calls).toHaveLength(0)
-      })
+    it('has no customer voice: an old voice field is ignored and the Run Guide prompt is used', async () => {
+      const d = deps({ OPENAI_API_KEY: 'k' }, () => openaiReply({ answer: 'x', inScope: true }))
+      const res = await handle((r) => guide(r, d))(post('/api/guide', { question: 'Why did P-014 stop?', asked: 0, context: { daily: [] }, voice: 'customer' }))
+      expect(res.status).toBe(200)
+      const sent = JSON.parse(d.calls[0].body)
+      expect(sent.messages[0].content).toMatch(/You are Run Guide/)
+      expect(sent.messages[0].content).not.toMatch(/fictional customer from a rule-based|You speak as/)
     })
 
     it('passes through an off-topic refusal', async () => {
@@ -412,8 +393,8 @@ describe('api handlers', () => {
     for (let i = 0; i < RATE_LIMITS.evidence; i++) expect((await call(ip)).status).toBe(200)
     const blocked = await call(ip)
     expect(blocked.status).toBe(429)
-    // Three searches per request, no model call when every search comes back empty.
-    expect(d.calls).toHaveLength(RATE_LIMITS.evidence * 3)
+    // One search-terms call and three searches per request, no facts call when every search comes back empty.
+    expect(d.calls).toHaveLength(RATE_LIMITS.evidence * 4)
     // Interview notes share the evidence limit.
     expect((await handle((r) => evidence(r, d))(post('/api/evidence', { brief, notes: 'n'.repeat(60) }, ip))).status).toBe(429)
     // Limits are per endpoint and per address.

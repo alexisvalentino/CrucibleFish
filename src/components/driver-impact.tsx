@@ -32,7 +32,7 @@ export function DriverImpact({
         <span className="flex items-center gap-1">
           Driver <EvidenceTag e={DRIVER_EVIDENCE} />
         </span>
-        <span className="truncate text-center" title="How much lower or higher day-30 active would be without this driver. Each is tested on its own, so effects don't add up to P50.">Effect if turned off</span>
+        <span className="text-center" title="How much lower or higher day-30 active would be without this driver. Each is tested on its own, so effects don't add up to P50.">Effect</span>
         <span className="text-right">pts</span>
         <span className="flex items-center justify-end gap-1">
           Sensitivity
@@ -40,7 +40,7 @@ export function DriverImpact({
             <button
               type="button"
               onClick={onReset}
-              className="rounded p-0.5 text-tv-blue hover:bg-tv-blue-tint"
+              className="grid size-6 place-items-center rounded text-tv-blue hover:bg-tv-blue-tint"
               aria-label="Reset all sensitivities"
               title="Reset all sensitivities"
             >

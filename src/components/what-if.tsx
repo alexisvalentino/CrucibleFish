@@ -33,7 +33,7 @@ export function WhatIf({ wb, onOpenCustomer }: { wb: Workbench; onOpenCustomer: 
   const pickPrice = price ?? opts.prices.find((v) => v < opts.now.price) ?? opts.prices[0]
   const pickChannel = channel ?? opts.channels[0]
   const change: WhatIfChange | undefined = kind === 'price' ? (pickPrice !== undefined ? { input: 'price', value: pickPrice } : undefined) : pickChannel ? { input: 'channel', value: pickChannel } : undefined
-  const blocked = wb.inputsChanged ? 'Run again first: your inputs no longer match this result.' : s.running ? 'Running…' : undefined
+  const blocked = wb.marketChanged ? 'Run again first: your inputs no longer match this result.' : s.running ? 'Running…' : undefined
   const sel = 'h-7 rounded-md border border-tv-border bg-white px-1.5 text-[12px] text-tv-ink focus-visible:border-tv-blue focus-visible:outline-none'
 
   return (
@@ -83,7 +83,7 @@ export function WhatIf({ wb, onOpenCustomer }: { wb: Workbench; onOpenCustomer: 
           {s.whatIfRunning ? <Loader2 className="animate-spin" /> : <Play />} Try
         </Button>
       </div>
-      {blocked && wb.inputsChanged && <p className="mt-1 text-[11px] text-tv-ink-3">{blocked}</p>}
+      {blocked && wb.marketChanged && <p className="mt-1 text-[11px] text-tv-ink-3">{blocked}</p>}
 
       {w && (
         <div className="mt-2 rounded-md border border-dashed border-tv-indigo/60 bg-white px-2.5 py-2" data-testid="what-if-result">
@@ -108,7 +108,7 @@ export function WhatIf({ wb, onOpenCustomer }: { wb: Workbench; onOpenCustomer: 
               </p>
               <ul className="mt-0.5 flex flex-wrap gap-x-2 gap-y-0.5">
                 {w.flipped.slice(0, 12).map((f) => (
-                  <li key={f.id} className="flex items-center gap-1 text-[10px]">
+                  <li key={f.id} className="flex items-center gap-1 text-[11px]">
                     <button type="button" onClick={() => onOpenCustomer(f.id)} className="num font-semibold text-tv-blue hover:underline" title={`Open ${f.id} in Customers`}>
                       {f.id}
                     </button>
@@ -117,7 +117,7 @@ export function WhatIf({ wb, onOpenCustomer }: { wb: Workbench; onOpenCustomer: 
                     <StateTag state={f.to} />
                   </li>
                 ))}
-                {w.flipped.length > 12 && <li className="text-[10px] text-tv-ink-3">and {w.flipped.length - 12} more</li>}
+                {w.flipped.length > 12 && <li className="text-[11px] text-tv-ink-3">and {w.flipped.length - 12} more</li>}
               </ul>
             </div>
           ) : (
@@ -127,9 +127,9 @@ export function WhatIf({ wb, onOpenCustomer }: { wb: Workbench; onOpenCustomer: 
             <Button type="button" size="sm" variant="outline" disabled={s.running || !!s.busy} onClick={wb.runWithWhatIf} className="h-7 border-tv-border text-[12px] text-tv-blue shadow-none">
               Run with {w.change.input === 'price' ? priceText(w.market) : CHANNEL_LABEL[w.market.channel ?? 'unsure']} from day 0
             </Button>
-            <span className="text-[10px] text-tv-ink-3">Changes your input and runs in full, so you can publish it and compare.</span>
+            <span className="text-[11px] text-tv-ink-3">Changes your input and runs in full, so you can publish it and compare.</span>
           </div>
-          <p className="mt-1 text-[10px] text-tv-ink-3">It shows how the rules respond, not what real customers would do.</p>
+          <p className="mt-1 text-[11px] text-tv-ink-3">It shows how the rules respond, not what real customers would do.</p>
         </div>
       )}
     </section>

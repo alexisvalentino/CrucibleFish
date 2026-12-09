@@ -111,6 +111,7 @@ await page.getByRole('group', { name: /^(New active|Where profiles) .* view$/ })
 await page.getByRole('group', { name: /^Driver .* view$/ }).getByRole('button', { name: 'Impact', exact: true }).click()
 
 // Market evidence: one fact used, the others pending. Captured as the panel alone.
+await page.locator('details[aria-label="Check the market"]').evaluateAll((ds) => ds.forEach((d) => { d.open = true }))
 await page.getByRole('button', { name: 'Find market evidence' }).click()
 const ev = page.getByRole('region', { name: 'Market evidence' })
 await ev.getByText('Source F1').waitFor()
@@ -123,10 +124,18 @@ await ev.getByRole('button', { name: /Undo/ }).first().click()
 await runSim(page)
 await page.waitForTimeout(800)
 await page.getByRole('tab', { name: 'Run Guide' }).click()
-await scrollPanelTo(page, page.getByText(/^Your next step/).first())
+await page.getByRole('radiogroup', { name: 'Run Guide section' }).getByRole('radio', { name: /^Plan/ }).locator('visible=true').first().click()
+await scrollPanelTo(page, page.getByText(/^What to do next/).first())
 await shot(page, 'plan')
 
 // What would change the action, captured as the block alone.
+await page.getByRole('radiogroup', { name: 'Run Guide section' }).getByRole('radio', { name: /^Make it a go/ }).locator('visible=true').first().click()
+// "What would make this a go?", the plain view, captured as the block alone.
+const goBox = page.locator('[aria-label="What would make this a go"]').locator('visible=true').first()
+await scrollPanelTo(page, goBox)
+await shot(page, 'make-it-a-go', { clip: await goBox.boundingBox().then((b) => ({ x: b.x - 8, y: Math.max(0, b.y - 8), width: b.width + 16, height: b.height + 16 })) })
+check('make-it-a-go', await goBox.innerText(), [/^What would make this a go\?/, /about 25 in 100/, /in 100 · /])
+await page.getByTestId('try-details').locator('visible=true').first().evaluate((d) => (d.open = true))
 const changes = page.locator('[aria-label="What would change the action"]').locator('visible=true').first()
 console.log(`plan shot: "What would change" heading at y ${Math.round((await changes.boundingBox()).y)} of 1000`)
 await scrollPanelTo(page, changes)
@@ -146,9 +155,10 @@ await shot(page, 'risk-register', { clip: { x: regBox.x - 8, y: Math.max(0, regB
 await page.getByRole('tab', { name: 'Run Guide' }).click()
 
 // AI audit, captured as the card alone.
-await page.getByRole('button', { name: 'Audit this run' }).click()
+await page.getByRole('radiogroup', { name: 'Run Guide section' }).getByRole('radio', { name: /^Audit/ }).locator('visible=true').first().click()
+await page.getByRole('button', { name: 'Get a second opinion' }).click()
 const audit = page.getByRole('region', { name: 'AI audit' })
-await audit.getByText('Overall').waitFor()
+await audit.getByText('The bottom line').waitFor()
 await scrollPanelTo(page, audit)
 await shot(page, 'audit', { clip: await audit.boundingBox().then((b) => ({ x: b.x - 8, y: Math.max(0, b.y - 8), width: b.width + 16, height: Math.min(b.height + 16, 1000 - Math.max(0, b.y - 8)) })) })
 
@@ -165,9 +175,15 @@ await page.keyboard.press('Escape')
 await page.getByRole('button', { name: 'Export PDF' }).click()
 await page.getByText(/Decision report/).first().waitFor()
 check('report', await page.locator('article').first().innerText(), [/If the hand-set rates are/, /Which assumptions matter most/])
-const inReport = page.locator('article [aria-label="What would change the action"]')
-console.log(`report shot: "What would change" block at y ${Math.round((await inReport.boundingBox()).y)} of 1000`)
+const tech = page.getByTestId('report-technical')
+console.log(`report shot: technical part starts at y ${Math.round((await tech.boundingBox()).y)}`)
 await shot(page, 'report')
+// The printed PDF, so the plain first page and the page break before the technical part can be checked.
+if (process.env.SHOT_PDF) {
+  await page.emulateMedia({ media: 'print' })
+  await page.pdf({ path: process.env.SHOT_PDF, format: 'A4', printBackground: true })
+  await page.emulateMedia({ media: 'screen' })
+}
 
 // Charts-only layout, chosen from the layout switch in the top bar. Switched back afterwards.
 await page.getByRole('button', { name: 'Workbench' }).click().catch(() => {})

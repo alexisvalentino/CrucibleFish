@@ -1,0 +1,22 @@
+import { describe, expect, it } from 'vitest'
+import { plainShares } from './plain'
+
+describe('plainShares', () => {
+  it('turns ranges of shares into "about N to M in 100"', () => {
+    expect(plainShares('likely between 32.4% and 43.8%;')).toBe('likely about 32 to 44 in 100;')
+    expect(plainShares('range 10.8% to 17.6% of simulated customers')).toBe('range about 11 to 18 in 100 simulated customers')
+    expect(plainShares('18.4%–22.2%')).toBe('about 18 to 22 in 100')
+  })
+
+  it('turns a share of people into "about N in 100"', () => {
+    expect(plainShares('The run says 34% of simulated customers still use it')).toBe('The run says about 34 in 100 simulated customers still use it')
+    expect(plainShares('at 13.0% on day 30')).toBe('at about 13 in 100 on day 30')
+    expect(plainShares('roughly 19.0% stay')).toBe('about 19 in 100 stay')
+  })
+
+  it('rounds decimal points and leaves price changes and plain text alone', () => {
+    expect(plainShares('Workaround Gap helps most (+11.6 pts)')).toBe('Workaround Gap helps most (about 12 points)')
+    expect(plainShares('Charge 25% less for the first month')).toBe('Charge 25% less for the first month')
+    expect(plainShares('Run the test with 60 people for 14 days.')).toBe('Run the test with 60 people for 14 days.')
+  })
+})

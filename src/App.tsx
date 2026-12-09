@@ -12,7 +12,7 @@ const ReportView = lazy(() => import('@/components/report-view').then((m) => ({ 
 const OutcomeDialog = lazy(() => import('@/components/outcome-dialog').then((m) => ({ default: m.OutcomeDialog })))
 const CompareDialog = lazy(() => import('@/components/compare-dialog').then((m) => ({ default: m.CompareDialog })))
 const CommandPalette = lazy(() => import('@/components/command-palette').then((m) => ({ default: m.CommandPalette })))
-import { SidePanel } from '@/components/side-panel'
+import { SidePanel, type GuideView } from '@/components/side-panel'
 import { ActionHelp } from '@/components/action-help'
 import { InfoTip } from '@/components/ui/info-tip'
 import { Splitter } from '@/components/splitter'
@@ -36,6 +36,7 @@ export default function App() {
   const { s } = wb
   const [view, setView] = useState<'workbench' | 'report'>('workbench')
   const [tab, setTab] = useState('idea')
+  const [guideView, setGuideView] = useState<GuideView>('plan')
   const [window, setWindow] = useState(30)
   const [outcomeOpen, setOutcomeOpen] = useState(false)
   const [ideasOpen, setIdeasOpen] = useState(false)
@@ -493,7 +494,7 @@ export default function App() {
                 onReset={() => lay.setPanelWidth(undefined)}
               />
             )}
-            <SidePanel wb={wb} tab={tab} onTab={setTab} />
+            <SidePanel wb={wb} tab={tab} onTab={setTab} guideView={guideView} onGuideView={setGuideView} />
           </aside>
         </div>
       </div>
@@ -509,13 +510,13 @@ export default function App() {
               { id: 'run', label: 'Run simulation', hint: 'Run once with the current inputs', run: () => wb.runAll() },
               { id: 'new', label: 'New idea', run: () => void startNewIdea() },
               { id: 'prices', label: 'Check 7 prices', run: () => (wb.checkPrices(), setTab('idea'), showPanel()) },
-              { id: 'evidence', label: 'Find market evidence', disabled: s.apiStatus?.firecrawl && s.apiStatus.ai ? undefined : 'Needs server keys', run: () => void wb.fetchEvidence(false) },
+              { id: 'evidence', label: 'Find market evidence', disabled: s.apiStatus?.firecrawl && s.apiStatus.ai ? undefined : 'Needs server keys', run: () => (void wb.fetchEvidence(false), setTab('idea'), showPanel()) },
               { id: 'graph', label: 'Show causal driver graph', hint: 'Offer → drivers → awareness, trial, activation, paid, retention', disabled: r ? undefined : 'Run first', run: () => (setRightPane('dag'), showResults()) },
       { id: 'assumptions', label: 'Show assumptions', hint: 'Every number and where it comes from', run: () => (setTab('assumptions'), showPanel()) },
               { id: 'publish', label: s.activeRunId ? 'Log outcome' : 'Publish / Log outcome', disabled: r ? undefined : 'Run first', run: () => void openOutcome() },
               { id: 'compare', label: 'Compare runs', hint: 'Two saved runs side by side', disabled: s.savedRuns.length >= 2 ? undefined : 'Publish two runs first', run: () => setCompareOpen(true) },
         { id: 'report', label: 'Open report / Export PDF', disabled: r ? undefined : 'Run first', run: () => setView('report') },
-              { id: 'guide', label: 'Ask Run Guide', run: () => (setTab('guide'), showPanel()) },
+              { id: 'guide', label: 'Ask Run Guide', run: () => (setTab('guide'), setGuideView('ask'), showPanel()) },
               { id: 'watch', label: 'Open customers', hint: 'Each simulated customer, their moves and contacts', run: () => (setTab('watch'), showPanel()) },
               {
                 id: 'talk',
@@ -536,10 +537,13 @@ export default function App() {
                 disabled: !r ? 'Run first' : !r.config.market ? 'This run has no market inputs' : undefined,
                 run: () => {
                   setTab('guide')
+                  setGuideView('try')
                   showPanel()
                   requestAnimationFrame(() => {
                     const el = document.getElementById('what-if')
-                    el?.closest('details')?.setAttribute('open', '')
+                    // It sits under Details in "Make it a go"; open that first.
+                    const fold = el?.closest('details')
+                    if (fold) fold.open = true
                     el?.scrollIntoView({ block: 'nearest' })
                   })
                 },
@@ -565,6 +569,11 @@ function Readout({ wb }: { wb: ReturnType<typeof useWorkbench> }) {
   const active = s.savedRuns.find((x) => x.id === s.activeRunId)
   const scored = active ? outcomesOf(active).filter((o) => (o.quality ?? 'measured') === 'measured') : []
   const brier = scored.length ? scored.reduce((a, o) => a + o.brier, 0) / scored.length : undefined
+  // Below 1024px the strip took five rows before the chart. The action, P50 and range stay; the rest
+  // sits behind one button. Wide screens show everything.
+  const [more, setMore] = useState(false)
+  const extraCount = r ? 1 + (r.assumptionRange ? 1 : 0) + (r.baseline ? 1 : 0) + (r.config.correction ? 1 : 0) : 0
+  const extra = cn(!more && 'max-lg:hidden')
   return (
     <div className="flex min-h-10 flex-wrap items-center gap-x-4 gap-y-1 border-b border-tv-border px-3 py-1.5 text-[12px]">
       {r ? (
@@ -578,6 +587,7 @@ function Readout({ wb }: { wb: ReturnType<typeof useWorkbench> }) {
           <Kv k="P10–P90" v={`${pct(r.final.p10)} – ${pct(r.final.p90)}`} extraTitle="80% of seeds end inside this range. It shows run-to-run variation, not whether the hand-set rates are right." />
           {r.assumptionRange && (
             <Kv
+              className={extra}
               k="If rates are off"
               v={`${pct(r.assumptionRange.p10)} – ${pct(r.assumptionRange.p90)}`}
               extra={`${r.verdict.action} in ${r.assumptionRange.actions[r.verdict.action] ?? 0}/${r.assumptionRange.draws}`}
@@ -587,6 +597,7 @@ function Readout({ wb }: { wb: ReturnType<typeof useWorkbench> }) {
           )}
           {r.baseline && (
             <Kv
+              className={extra}
               k="Baseline"
               v={pct(r.baseline.p50)}
               extra={`AI ${signedPts(r.final.p50 - r.baseline.p50)}`}
@@ -595,8 +606,16 @@ function Readout({ wb }: { wb: ReturnType<typeof useWorkbench> }) {
               tag={r.baseline.pairs ? signalTag(r.baseline.pairs) : undefined}
             />
           )}
-          {r.config.correction && <Kv k="Corrected" v={correctionLabel(r.config.correction)} extraTitle={`Fitted from ${r.config.correction.tests} of your measured tests. The trial-to-use rate was moved so the day-14 prediction changes by about this factor.`} />}
-          <Kv k="Brier" v={brier !== undefined ? brier.toFixed(3) : 'Pending'} extraTitle={scored.length ? `Mean over ${scored.length} measured test${scored.length === 1 ? '' : 's'}` : 'Log a real outcome to score this prediction'} />
+          {r.config.correction && <Kv className={extra} k="Corrected" v={correctionLabel(r.config.correction)} extraTitle={`Fitted from ${r.config.correction.tests} of your measured tests. The trial-to-use rate was moved so the day-14 prediction changes by about this factor.`} />}
+          <Kv className={extra} k="Brier" v={brier !== undefined ? brier.toFixed(3) : 'Pending'} extraTitle={scored.length ? `Mean over ${scored.length} measured test${scored.length === 1 ? '' : 's'}` : 'Log a real outcome to score this prediction'} />
+          <button
+            type="button"
+            onClick={() => setMore((m) => !m)}
+            aria-expanded={more}
+            className="min-h-6 rounded px-1.5 text-[11px] font-medium text-tv-blue hover:bg-tv-panel lg:hidden"
+          >
+            {more ? 'Fewer numbers' : `${extraCount} more number${extraCount === 1 ? '' : 's'}`}
+          </button>
         </>
       ) : (
         <span className="text-tv-ink-3">No run yet</span>
@@ -625,13 +644,13 @@ function signalTag(p: SeedRange) {
   return sig === 'consistent' ? undefined : sig === 'noise' ? 'no real change' : 'mixed'
 }
 
-function Kv({ k, v, extra, extraTitle, up, color, tag }: { k: string; v: string; extra?: string; extraTitle?: string; up?: boolean; color?: boolean; tag?: string }) {
+function Kv({ k, v, extra, extraTitle, up, color, tag, className }: { k: string; v: string; extra?: string; extraTitle?: string; up?: boolean; color?: boolean; tag?: string; className?: string }) {
   return (
-    <span className="flex items-baseline gap-1.5 whitespace-nowrap" title={extraTitle}>
+    <span className={cn('flex items-baseline gap-1.5 whitespace-nowrap', className)} title={extraTitle}>
       <span className="text-tv-ink-3">{k}</span>
       <span className={cn('num font-semibold', tag ? 'text-tv-ink-2' : color ? (up ? 'text-tv-up' : 'text-tv-down') : 'text-tv-ink')}>{v}</span>
       {extra && <span className={cn('num text-[11px]', tag ? 'text-tv-ink-3' : up ? 'text-tv-up' : 'text-tv-down')}>({extra})</span>}
-      {tag && <span className="rounded-sm bg-tv-panel px-1 text-[10px] text-tv-ink-3">{tag}</span>}
+      {tag && <span className="rounded-sm bg-tv-panel px-1 text-[11px] text-tv-ink-3">{tag}</span>}
     </span>
   )
 }
@@ -771,7 +790,7 @@ function EmptyDrivers({ depth }: { depth: DepthTier }) {
     <div className="flex h-full min-h-0 flex-col">
       <div className="grid grid-cols-[minmax(0,9.5rem)_1fr_3.5rem] items-center gap-x-3 border-b border-tv-border px-3 py-1 text-[11px] font-medium text-tv-ink-3">
         <span>Driver</span>
-        <span className="text-center">Effect if turned off</span>
+        <span className="text-center">Effect</span>
         <span className="text-right">pts</span>
       </div>
       <ul className="min-h-0 flex-1 overflow-y-auto">

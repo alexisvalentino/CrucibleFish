@@ -80,15 +80,59 @@ function channelLevers(config: RunConfig, m: MarketInputs, current: Verdict): Ac
     .map((x) => ({ input: 'channel', to: CHANNEL_LABEL[x.c], action: x.action, p50: x.p50 }))
 }
 
+/** The order actions rank in, best last, so "better" can be compared. TEST FIRST is unclear, not bad. */
+const RANK: Record<Verdict, number> = { TRIM: 0, 'TEST FIRST': 1, HOLD: 2, 'WAIT BEFORE PIVOT': 3, PROTOTYPE: 4 }
+
+type Option = NonNullable<ActionChanges['options']>[number]
+
 /**
- * What would change the action: the distance to each threshold, and single-input changes that give a
- * different action on the same seeds. Only price and channel are tried: they are the inputs a founder
- * can change for a test without changing who the idea is for.
+ * The best single change of each kind a founder can act on, each tried on the same seeds:
+ * the best price among the price check's candidates, the best channel, switching made easy,
+ * the trust worry removed, and people for whom the problem is urgent. Each gives its own action
+ * and day-30 active share. Best first, and only changes that move day-30 active at all.
+ */
+export function goOptions(config: RunConfig, m: MarketInputs, now: number): Option[] {
+  const run = (market: MarketInputs) => actionOf({ ...config, market })
+  const out: Option[] = []
+  const best = (xs: Option[]) => xs.sort((a, b) => b.p50 - a.p50)[0]
+  const p = pricingOf(m)
+  if (p.model !== 'free') {
+    const cur = sweepValue(p)
+    const price = best(
+      candidatePrices(m)
+        .filter((v) => Math.abs(v - cur) > 1e-9)
+        .map((v) => {
+          const market = withPricing(m, withSweepValue(p, v))
+          // A lower price always wins on users, so say what it costs in revenue.
+          const what = v < cur ? `Charge ${priceText(market)} instead (more users, but ${Math.round((1 - v / cur) * 100)}% less from each)` : `Charge ${priceText(market)} instead`
+          return { input: 'price' as const, to: priceText(market), what, ...run(market) }
+        }),
+    )
+    if (price) out.push(price)
+  }
+  const chNow = m.channel ?? 'unsure'
+  const channel = best(
+    (Object.keys(CHANNEL_LABEL) as Channel[])
+      .filter((c) => c !== chNow && c !== 'unsure')
+      .map((c) => ({ input: 'channel' as const, to: CHANNEL_LABEL[c], what: `Reach people through ${CHANNEL_LABEL[c].toLowerCase()}`, ...run({ ...m, channel: c }) })),
+  )
+  if (channel) out.push(channel)
+  if (m.switching !== 'easy') out.push({ input: 'switching', to: 'Easy', what: 'Make switching easy, e.g. move their details over or offer a free first try', ...run({ ...m, switching: 'easy' }) })
+  const trusted = m.trustKinds ? m.trustKinds.length > 0 : !!m.trustRisk
+  if (trusted) out.push({ input: 'trust', to: 'No trust worry', what: 'Remove the trust worry, e.g. vetting, insurance or a money-back promise', ...run({ ...m, trustKinds: [], trustRisk: false }) })
+  if (m.pain !== 'high') out.push({ input: 'pain', to: 'Urgent', what: 'Aim at people for whom the problem is urgent', ...run({ ...m, pain: 'high' }) })
+  // Half a point is seed noise on 100 profiles; a change that does less is not worth showing.
+  return out.filter((o) => o.p50 - now >= 0.005).sort((a, b) => RANK[b.action] - RANK[a.action] || b.p50 - a.p50)
+}
+
+/**
+ * What would change the action: the distance to each threshold, single price or channel changes that
+ * give a different action on the same seeds, and the best change of each kind founders can act on.
  */
 export function actionChanges(config: RunConfig, r: EnsembleResult): ActionChanges {
   const thresholds = thresholdNotes(r.final, r.verdict.action)
   const m = config.market
   if (!m) return { thresholds, levers: [] }
   const levers = [...priceLevers(config, m, r.verdict.action), ...channelLevers(config, m, r.verdict.action)].slice(0, 4)
-  return { thresholds, levers }
+  return { thresholds, levers, options: goOptions(config, m, actionOf(config).p50) }
 }

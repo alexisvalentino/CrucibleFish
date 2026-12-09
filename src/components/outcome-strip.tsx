@@ -45,7 +45,7 @@ export function OutcomeStrip({ outcomes }: { outcomes: OutcomeRecord[] }) {
           </div>
         ))}
       </div>
-      <p className="mt-1 text-[10px] text-tv-ink-3">The grey bar is the real rate's range from the number of people tested. A dot far from its blue line, test after test, is what the correction learns from.</p>
+      <p className="mt-1 text-[11px] text-tv-ink-3">The grey bar is the real rate's range from the number of people tested. A dot far from its blue line, test after test, is what the correction learns from.</p>
     </figure>
   )
 }

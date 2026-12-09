@@ -240,6 +240,8 @@ export interface Plan {
     people: number
     days: number
     steps: string[]
+    /** What to count at the end, in plain words: "still using it or paying", or "still using it" when free. */
+    counted: string
     /** Go if at least this many become active or paying. */
     goAt: number
     /** Stop or rethink if fewer than this many. */
@@ -388,12 +390,13 @@ export function plan(brief: Brief, r: EnsembleResult): Plan {
   const m = brief.market ?? DEFAULT_MARKET
   const price = priceText(m)
   const worst = blocks[0]
+  const counted = isFree(m) ? 'still using it' : 'still using it or paying'
 
   const steps = [
     `Find ${people} people who match “${who}”. Today they rely on: ${today}.`,
     offerStep(audience, price),
     worst ? `Tackle the biggest blocker from day one: ${worst.fix.charAt(0).toLowerCase() + worst.fix.slice(1)}` : 'Keep the offer the same for everyone so the result is easy to read.',
-    `After ${DAYS} days, count how many are still using it or paying.`,
+    `After ${DAYS} days, count how many are ${counted}.`,
     `Enter the numbers with Log outcome (people exposed ${people}, window ${DAYS} days) to see how close this prediction was.`,
   ]
 
@@ -415,6 +418,7 @@ export function plan(brief: Brief, r: EnsembleResult): Plan {
       people,
       days: DAYS,
       steps,
+      counted,
       goAt,
       stopBelow,
       source,

@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { Download, Trash2, Upload } from 'lucide-react'
+import { ChevronRight, Download, Trash2, Upload } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -181,7 +181,7 @@ export function OutcomeDialog({ open, onOpenChange, wb }: { open: boolean; onOpe
             />
           </div>
           <details className="rounded-md border border-tv-border px-3 py-2 text-[12px]">
-            <summary className="cursor-pointer font-medium text-tv-ink-2">Price survey (optional)</summary>
+            <summary className="flex min-h-6 cursor-pointer items-center font-medium text-tv-ink-2">Price survey (optional)</summary>
             <p className="mt-1.5 text-[11px] text-tv-ink-3">
               Ask each person four monthly prices in {cur} for this offer: too cheap to trust, a bargain, expensive but worth considering, and too expensive to consider. Paste one person per line, for example{' '}
               <span className="num">5 12 25 40</span>.
@@ -264,17 +264,21 @@ export function OutcomeDialog({ open, onOpenChange, wb }: { open: boolean; onOpe
                   </li>
                 ))}
               </ul>
-              <p className="mt-1 text-[10px] text-tv-ink-3">
+              <p className="mt-1 text-[11px] text-tv-ink-3">
                 Record what you decided after each result. Over time this shows whether following the grade led to better results. It never changes the score.
               </p>
             </div>
           )}
 
-          <div className="rounded-md border border-tv-border bg-tv-panel p-3">
-            <div className="mb-2 text-[11px] font-semibold text-tv-ink">
-              Calibration ledger · {stats.n} measured test{stats.n === 1 ? '' : 's'} across {s.savedRuns.length} saved run{s.savedRuns.length === 1 ? '' : 's'}
-              {stats.estimated > 0 && <span className="font-normal text-tv-ink-3"> · {stats.estimated} estimated, not scored</span>}
-            </div>
+          {/* Before any measured test the ledger is all dashes, so it starts closed until there's a score. */}
+          <details open={stats.n > 0 || undefined} className="group rounded-md border border-tv-border bg-tv-panel p-3">
+            <summary className="mb-2 flex min-h-6 cursor-pointer list-none items-center gap-1 text-[11px] font-semibold text-tv-ink group-[:not([open])]:mb-0 [&::-webkit-details-marker]:hidden">
+              <ChevronRight className="size-3.5 shrink-0 transition-transform group-open:rotate-90" />
+              <span>
+                Calibration ledger · {stats.n} measured test{stats.n === 1 ? '' : 's'} across {s.savedRuns.length} saved run{s.savedRuns.length === 1 ? '' : 's'}
+                {stats.estimated > 0 && <span className="font-normal text-tv-ink-3"> · {stats.estimated} estimated, not scored</span>}
+              </span>
+            </summary>
             <dl className="num grid grid-cols-5 gap-2 text-[11px]">
               {[
                 ['Brier', stats.n ? stats.meanBrier.toFixed(3) : '—'],
@@ -313,7 +317,7 @@ export function OutcomeDialog({ open, onOpenChange, wb }: { open: boolean; onOpe
                 Re-run with this correction
               </Button>
             )}
-          </div>
+          </details>
 
           <div className="flex flex-wrap items-center gap-2">
             <Button variant="outline" size="sm" className="h-7 border-tv-border text-[12px] shadow-none" onClick={() => download(backupFileName(), wb.exportBackup(), 'application/json')}>
@@ -340,7 +344,7 @@ export function OutcomeDialog({ open, onOpenChange, wb }: { open: boolean; onOpe
               {wb.unbacked} logged result{wb.unbacked === 1 ? ' is' : 's are'} only in this browser. Clearing browser data would delete {wb.unbacked === 1 ? 'it' : 'them'}. Click Back up runs to keep a copy.
             </p>
           ) : (
-            <p className="text-[10px] text-tv-ink-3">Runs live in this browser only. Back them up before clearing browser data or switching device.</p>
+            <p className="text-[11px] text-tv-ink-3">Runs live in this browser only. Back them up before clearing browser data or switching device.</p>
           )}
         </div>
       </DialogContent>

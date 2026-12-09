@@ -230,7 +230,7 @@ function EventFlag({ viewBox, kind, title }: { viewBox?: { x?: number; y?: numbe
     <g transform={`translate(${x},${y})`} style={{ cursor: 'help' }}>
       <title>{title}</title>
       <circle r={9} fill={fill} stroke={kind === 'S' ? C.blue : C.indigo} strokeWidth={1.5} />
-      <text y={4} textAnchor="middle" fontSize={10} fontWeight={700} fill={ink} fontFamily="Inter Variable">
+      <text y={4} textAnchor="middle" fontSize={11} fontWeight={700} fill={ink} fontFamily="Inter Variable">
         {kind}
       </text>
     </g>

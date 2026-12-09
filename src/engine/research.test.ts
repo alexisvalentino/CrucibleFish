@@ -338,6 +338,27 @@ describe('what would change the action', () => {
     actionChanges(withMarket, a)
     expect(runEnsemble(withMarket).final).toEqual(a.final)
   })
+
+  it('lists the best change of each kind a founder can act on, best first, each reproducible', () => {
+    const c = cfg({ market: { ...DEFAULT_MARKET, pricePerMonth: 15, trustKinds: ['home'], switching: 'hard', pain: 'medium', channel: 'community' } })
+    const res = runEnsemble(c)
+    const opts = actionChanges(c, res).options!
+    expect(new Set(opts.map((o) => o.input)).size).toBe(opts.length) // one per kind
+    expect(opts.map((o) => o.input)).toEqual(expect.arrayContaining(['switching', 'trust', 'pain']))
+    for (const o of opts) expect(o.p50).toBeGreaterThan(res.final.p50)
+    // Sorted by action, then by share.
+    const rank = { TRIM: 0, 'TEST FIRST': 1, HOLD: 2, 'WAIT BEFORE PIVOT': 3, PROTOTYPE: 4 } as const
+    for (let i = 1; i < opts.length; i++) expect(rank[opts[i - 1].action] * 10 + opts[i - 1].p50).toBeGreaterThanOrEqual(rank[opts[i].action] * 10 + opts[i].p50)
+    // Easy switching reproduces on a full run of the same seeds.
+    const sw = opts.find((o) => o.input === 'switching')!
+    expect(runEnsemble({ ...c, market: { ...c.market!, switching: 'easy' } }).final.p50).toBeCloseTo(sw.p50, 6)
+    // A lower price says what it gives up.
+    const price = opts.find((o) => o.input === 'price')
+    if (price && /less from each/.test(price.what)) expect(price.what).toMatch(/^Charge .+ instead \(more users, but \d+% less from each\)$/)
+    // Nothing to offer for a change that is already in place.
+    const done = cfg({ market: { ...c.market!, switching: 'easy', trustKinds: [], trustRisk: false, pain: 'high' } })
+    expect(actionChanges(done, runEnsemble(done)).options!.map((o) => o.input)).not.toEqual(expect.arrayContaining(['switching']))
+  })
 })
 
 describe('evidence labels', () => {

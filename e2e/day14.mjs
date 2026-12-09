@@ -162,10 +162,13 @@ await step('Enter PawsMatch: consumer, monthly need, freemium at ₱149/month', 
 })
 
 await step('Break-even pass mark from ₱150 per owner reached', async () => {
+  await page.locator('details[aria-label="Decide what counts as a pass"]').evaluateAll((ds) => ds.forEach((d) => { d.open = true }))
+  // Your own costs sit under "Change the marks or add your costs", below the plain rule.
+  await page.getByText('Change the marks or add your costs').locator('visible=true').first().click()
   const cost = page.getByLabel('Cost to reach one person (PHP)')
   await cost.fill(String(COST_PER_PERSON))
   await cost.blur()
-  await page.getByText('Using break-even').waitFor({ timeout: 5000 })
+  await page.getByText(/These marks come from what covers your cost to reach people/).first().waitFor({ timeout: 5000 })
   // 149 × 6 months = 894 per payer; 150 / 894 = 16.8% of 40 → go at 7, stop below 4.
   const text = await page.getByText(/of people reached must pay to cover the cost/).innerText()
   const go = Number(text.match(/cost: (\d+) of 40/)?.[1])

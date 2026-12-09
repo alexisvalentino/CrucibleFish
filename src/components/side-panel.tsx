@@ -14,7 +14,7 @@ import { SOURCE_TAG } from '@/components/evidence-tag'
 import { DEFAULT_MARKET, currencyOf, money, pricingOf } from '@/engine/market'
 import { MarketFields, RegulatedKinds } from '@/components/market-fields'
 import { DAYS, DEFAULT_MONTHS_KEPT, breakEvenRule, plan, testSize, validPassRule } from '@/engine/advice'
-import { ActionChangesBody, PlanBody } from '@/components/plan-card'
+import { ActionChangesBody, GoChanges, PassLines, PlanBody } from '@/components/plan-card'
 import { AiAudit } from '@/components/ai-audit'
 import { EvidencePanel } from '@/components/evidence-panel'
 import type { Brief, DepthTier, RunMode } from '@/engine/types'
@@ -25,7 +25,7 @@ import { CustomersTab, StateTag, weakestSegment } from '@/components/customers-t
 import { WhatIf } from '@/components/what-if'
 export { StateTag }
 
-export function SidePanel({ wb, tab, onTab }: { wb: Workbench; tab: string; onTab: (t: string) => void }) {
+export function SidePanel({ wb, tab, onTab, guideView, onGuideView }: { wb: Workbench; tab: string; onTab: (t: string) => void; guideView: GuideView; onGuideView: (v: GuideView) => void }) {
   return (
     <Tabs value={tab} onValueChange={onTab} className="flex h-full min-h-0 flex-col gap-0">
       <TabsList className="h-10 w-full shrink-0 justify-start gap-4 rounded-none border-b border-tv-border bg-white px-3 py-0">
@@ -56,6 +56,8 @@ export function SidePanel({ wb, tab, onTab }: { wb: Workbench; tab: string; onTa
       <TabsContent value="guide" forceMount className="data-[state=inactive]:hidden flex min-h-0 flex-1 flex-col">
         <Guide
           wb={wb}
+          view={guideView}
+          onView={onGuideView}
           onOpenCustomer={(id) => {
             wb.focusProfile(id)
             onTab('watch')
@@ -130,6 +132,33 @@ function Field({
 }
 
 /** One numbered step of the brief. Optional steps say so in the title row. */
+/**
+ * An optional step that starts closed, so the required steps and the Run button sit close together.
+ * Its header says what's set inside, and it opens on its own once it holds something.
+ */
+function FoldStep({ n, title, hint, status, hasContent, children }: { n: number; title: string; hint: string; status: string; hasContent: boolean; children: React.ReactNode }) {
+  const [open, setOpen] = useState(hasContent)
+  useEffect(() => {
+    if (hasContent) setOpen(true)
+  }, [hasContent])
+  return (
+    <details className="group" open={open} onToggle={(e) => setOpen(e.currentTarget.open)} aria-label={title}>
+      <summary className="flex cursor-pointer list-none items-start gap-2 [&::-webkit-details-marker]:hidden">
+        <span className="num mt-px grid size-5 shrink-0 place-items-center rounded-full bg-tv-blue-tint text-[11px] font-semibold text-tv-blue">{n}</span>
+        <span className="min-w-0 flex-1">
+          <span className="flex items-center gap-1 text-[13px] font-semibold text-tv-ink">
+            {title}
+            <span className="ml-0.5 text-[11px] font-normal text-tv-ink-3">optional</span>
+            <ChevronRight className="ml-auto size-3.5 shrink-0 text-tv-ink-3 transition-transform group-open:rotate-90" />
+          </span>
+          <span className="block text-[11px] leading-snug text-tv-ink-3">{open ? hint : status}</span>
+        </span>
+      </summary>
+      <div className="mt-2.5 grid gap-2.5 pl-7 [&>*]:min-w-0">{children}</div>
+    </details>
+  )
+}
+
 function Step({ n, title, hint, optional, children }: { n: number; title: string; hint?: string; optional?: boolean; children: React.ReactNode }) {
   return (
     <section className="grid gap-2.5" aria-label={title}>
@@ -211,17 +240,29 @@ function IdeaTab({ wb }: { wb: Workbench }) {
           <RegulatedKinds m={b.market ?? DEFAULT_MARKET} onChange={(market) => set('brief', { ...b, market })} />
         </Step>
 
-        <Step n={2} title="Set the market inputs" hint="These change the simulation.">
+        <Step n={2} title="Set the market inputs" hint="These answers change the simulation. The text in step 1 does not.">
           <MarketFields wb={wb} market={b.market ?? DEFAULT_MARKET} onChange={(market) => set('brief', { ...b, market })} />
         </Step>
 
-        <Step n={3} title="Check the market" optional hint="Search the web, or paste your own interview notes, for prices, complaints and demand. A fact changes your inputs only when you click Use.">
+        <FoldStep
+          n={3}
+          title="Check the market"
+          hint="Replace guesses with real prices and complaints, from the web or from your own customer calls."
+          status={s.evidence?.facts.length ? `${s.evidence.facts.length} facts found, ${s.evidence.facts.filter((f) => f.status === 'accepted').length} used` : 'Find real prices and complaints, from the web or your customer calls.'}
+          hasContent={!!s.evidence?.facts.length || s.busy === 'evidence'}
+        >
           <EvidencePanel wb={wb} />
-        </Step>
+        </FoldStep>
 
-        <Step n={4} title="Decide what counts as a pass" optional hint="Add your cost per person to get a break-even mark, or set your own. Do it before you test, so the result can't move the bar.">
+        <FoldStep
+          n={4}
+          title="Decide what counts as a pass"
+          hint="How many real people need to keep using it for you to go ahead. Set it before you test."
+          status={b.passRule ? `Your marks: go at ${b.passRule.goAt} people, rethink under ${b.passRule.stopBelow}` : b.economics ? 'Using break-even from your costs' : 'Using suggested marks. Open to see the rule or set your own.'}
+          hasContent={!!b.passRule || !!b.economics}
+        >
           <PassRuleField wb={wb} />
-        </Step>
+        </FoldStep>
 
         <Step n={5} title="Choose how to run">
           <div className="grid gap-1">
@@ -242,7 +283,7 @@ function IdeaTab({ wb }: { wb: Workbench }) {
                       ? 'API not reachable. Run `npm run dev` or deploy to Vercel.'
                       : 'Set OPENAI_API_KEY on the server to enable.',
                 },
-                { value: 'customer_data', label: 'Customer Data', title: 'Start from your own customers, reduced to grouped counts in this browser. Upload a CSV or JSON file under Advanced.' },
+                { value: 'customer_data', label: 'Customer Data', title: 'Start from your own customers, reduced to grouped counts in this browser. Upload a CSV or JSON file below.' },
               ]}
             />
             <p className="text-[11px] text-tv-ink-3">
@@ -293,10 +334,12 @@ function IdeaTab({ wb }: { wb: Workbench }) {
                 <p className="text-[11px] text-[#8A5300]">AI-Assisted runs use at most {AI_MAX_PROFILES} profiles. Baseline and Customer Data runs use all {s.profiles}.</p>
               )}
               <p className="text-[11px] text-tv-ink-3">Depth sets how many drivers are shown and attributed; the others still run at their defaults. More seeds make ranges steadier.</p>
-              <Grounding wb={wb} />
+              {s.mode !== 'customer_data' && <Grounding wb={wb} />}
               {s.apiStatus?.tokenRequired && <ApiTokenField onSaved={() => void wb.refreshStatus()} />}
             </div>
           </details>
+          {/* Customer Data can't run without a file, so the upload sits in view instead of under Advanced. */}
+          {s.mode === 'customer_data' && <Grounding wb={wb} />}
         </Step>
       </div>
 
@@ -306,13 +349,15 @@ function IdeaTab({ wb }: { wb: Workbench }) {
           {!ready
             ? `Fill in the ${missing.map(([, l]) => l).join(', ')} to run.`
             : groundingMissing
-              ? 'Customer Data mode needs a CSV or JSON file under Advanced.'
+              ? 'Customer Data mode needs a CSV or JSON file: choose one above.'
               : s.running || s.busy === 'ai'
                 ? 'Working… the charts update when the run finishes.'
                 : !s.result
                   ? 'Ready. Runs once with everything above.'
                   : baselineOnly
-                    ? 'The charts show the rules-only baseline. Run adds the AI review (4 model calls).'
+                    ? wb.marketChanged
+                      ? 'You changed inputs. The charts show the previous baseline until you run again; Run adds the AI review (4 model calls).'
+                      : 'The charts show the rules-only baseline. Run adds the AI review (4 model calls).'
                   : wb.inputsChanged
                     ? 'You changed inputs. The charts show the previous run until you run again.'
                     : 'The charts match these inputs.'}
@@ -529,15 +574,30 @@ function PassRuleField({ wb }: { wb: Workbench }) {
   const setEcon = (e: { costPerPerson: number; monthsKept?: number }) => set('brief', { ...s.brief, economics: e.costPerPerson > 0 ? e : undefined })
   const invalid = own && !validPassRule(own)
   const payWord = free ? 'be active' : 'pay'
+  const counted = free ? 'still using it' : 'still using it or paying'
+  const why = own ? 'your own marks' : be?.rule ? 'what covers your cost to reach people' : 'what the simulation expects'
   return (
-    <section className="grid gap-2 rounded-md border border-tv-border bg-white p-2.5">
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-[12px] font-semibold text-tv-ink">Your pass rule</span>
-        <span className="text-[11px] text-tv-ink-3">{own ? 'Your marks' : be?.rule ? 'Using break-even' : 'Using the suggested marks'}</span>
-      </div>
-      <p className="text-[11px] leading-snug text-tv-ink-2">
-        <span className="font-medium text-tv-ink">The test:</span> offer the idea to {people} real people who match your first users. After {DAYS} days, count how many are still using it or paying.
+    <section className="grid gap-2 rounded-md border border-tv-border bg-white p-2.5" aria-label="Your pass rule">
+      {/* The rule in plain words first: what to do, what to count, and what each count means. */}
+      <p className="text-[12px] leading-snug text-tv-ink">
+        Offer it to <span className="num font-semibold">{people}</span> real people who match your first users. After <span className="num font-semibold">{DAYS}</span> days, count how many are {counted}.
       </p>
+      <PassLines goAt={goAt} stopBelow={stopBelow} />
+      <p className="text-[11px] leading-snug text-tv-ink-3">
+        These marks come from {why}
+        {expect ? (
+          <>
+            {own || be?.rule ? '. The simulation expects' : ':'} about <span className="num">{expect.mid}</span> of {people} (likely {expect.lo} to {expect.hi}).
+            {wb.inputsChanged && <span className="text-[#8A5300]"> From the last run; run again to update.</span>}
+          </>
+        ) : (
+          '.'
+        )}{' '}
+        Set them before you test, so the result can’t move the bar.
+      </p>
+      <details className="group rounded-sm border border-tv-border" open={!!own || !!econ || undefined}>
+        <summary className="flex min-h-7 cursor-pointer items-center px-2 text-[12px] font-medium text-tv-blue">Change the marks or add your costs</summary>
+        <div className="grid gap-2 border-t border-tv-border p-2">
       <div className="grid gap-1 rounded-sm bg-tv-panel p-2">
         <span className="text-[11px] font-medium text-tv-ink">Your numbers (optional, recommended)</span>
         <div className="flex flex-wrap items-end gap-2">
@@ -561,17 +621,7 @@ function PassRuleField({ wb }: { wb: Workbench }) {
           )}
         </p>
       </div>
-      <p className="text-[11px] leading-snug text-tv-ink-2">
-        <span className="font-medium text-tv-ink">The model expects:</span>{' '}
-        {expect ? (
-          <>
-            about <span className="num font-semibold text-tv-ink">{expect.mid}</span> of {people}, likely between <span className="num">{expect.lo}</span> and <span className="num">{expect.hi}</span>.
-            {wb.inputsChanged && <span className="text-[#8A5300]"> From the last run; run again to update.</span>}
-          </>
-        ) : (
-          <span className="text-tv-ink-3">run once to see the expected range.</span>
-        )}
-      </p>
+      {!expect && <p className="text-[11px] text-tv-ink-3">Run once to see what the simulation expects.</p>}
       <div className="grid gap-1">
         <Segmented<string>
           label="Pass rule preset"
@@ -595,20 +645,9 @@ function PassRuleField({ wb }: { wb: Workbench }) {
         <NumberField label="Stop below" value={stopBelow} min={0} max={people} onChange={(v) => setRule(Math.max(v, goAt), v)} />
       </div>
       {invalid && <p className="text-[11px] text-tv-down">Stop must be at or below go.</p>}
-      <ul className="grid gap-0.5 text-[11px] leading-snug text-tv-ink-2">
-        <li>
-          <span className="font-semibold text-tv-up">GO</span> · {goAt} or more: build the smallest real version and charge for it.
-        </li>
-        {goAt - 1 >= stopBelow && (
-          <li>
-            <span className="font-semibold text-[#8A5300]">FIX</span> · {stopBelow === goAt - 1 ? stopBelow : `${stopBelow} to ${goAt - 1}`}: fix the biggest blocker and test again.
-          </li>
-        )}
-        <li>
-          <span className="font-semibold text-tv-down">STOP</span> · fewer than {stopBelow}: change who it's for, the offer or the price first.
-        </li>
-      </ul>
       <p className="text-[11px] text-tv-ink-3">Frozen when you publish. If you test more or fewer people, the marks scale to match.</p>
+        </div>
+      </details>
     </section>
   )
 }
@@ -631,30 +670,39 @@ export function AssumptionsTable({ config, compact = false }: { config: Paramete
           .join(', ')}
         . Assumptions are hand-set to give plausible behaviour and have not been fitted to real launches.
       </p>
-      {groups.map((g) => (
+      {groups.map((g) => {
+        const inGroup = rows.filter((r) => r.group === g)
+        // When every row of a group has the same note, say it once under the group name instead of on each row.
+        const shared = inGroup.length > 1 && inGroup.every((r) => r.note === inGroup[0].note) ? inGroup[0].note : undefined
+        return (
         <table key={g} className="w-full" aria-label={g}>
-          <caption className="pb-0.5 text-left text-[11px] font-semibold text-tv-ink">{g}</caption>
+          <caption className="pb-0.5 text-left text-[11px] font-semibold text-tv-ink">
+            {g}
+            {shared && !compact && <span className="block font-normal text-[11px] text-tv-ink-3">{shared}</span>}
+          </caption>
           <tbody>
-            {rows
-              .filter((r) => r.group === g)
+            {inGroup
               .map((r) => (
                 <tr key={r.name} className="border-b border-[#F0F3FA] align-top">
                   <td className="w-[34%] py-1 pr-2 text-tv-ink">{r.name}</td>
                   <td className="num py-1 pr-2 text-tv-ink-2">
                     {r.value}
-                    {!compact && <div className="font-sans text-[10px] text-tv-ink-3">{r.note}</div>}
+                    {!compact && !shared && <div className="font-sans text-[11px] text-tv-ink-3">{r.note}</div>}
                   </td>
                   <td className="w-[4.5rem] py-1 text-right">
-                    <span className={cn('rounded-sm px-1 py-px text-[10px] font-medium', SOURCE_TAG[r.source])}>{PROVENANCE_LABEL[r.source]}</span>
+                    <span className={cn('rounded-sm px-1 py-px text-[11px] font-medium', SOURCE_TAG[r.source])}>{PROVENANCE_LABEL[r.source]}</span>
                   </td>
                 </tr>
               ))}
           </tbody>
         </table>
-      ))}
+        )
+      })}
     </div>
   )
 }
+
+const GENERIC_EVIDENCE = 'Hand-set, not fitted to real launches.'
 
 const RISK_TAG: Record<Risk, string> = {
   high: 'bg-[#FDECEC] text-tv-down',
@@ -663,30 +711,33 @@ const RISK_TAG: Record<Risk, string> = {
 }
 
 /** The hand-set rates ranked by how much this run leans on them, each with its cheapest check. */
-export function RiskRegister({ result, compact = false }: { result: Parameters<typeof riskRegister>[0]; compact?: boolean }) {
+export function RiskRegister({ result, compact = false, collapseLow = false }: { result: Parameters<typeof riskRegister>[0]; compact?: boolean; collapseLow?: boolean }) {
   const rows = riskRegister(result)
+  const [showLow, setShowLow] = useState(false)
   if (!rows) return null
   const pc = (v: number) => `${(v * 100).toFixed(1)}%`
-  const shown = compact ? rows.filter((x) => x.risk !== 'low') : rows
+  const hidden = compact || (collapseLow && !showLow)
+  const shown = hidden ? rows.filter((x) => x.risk !== 'low') : rows
   return (
     <section className="grid gap-1.5 text-[11px]" aria-label="Assumption risk register" data-testid="risk-register">
       <h3 className="text-[12px] font-semibold text-tv-ink">Which assumptions matter most</h3>
       <p className="text-tv-ink-2">
         Each daily rate moved on its own, about ×1.5 lower and then higher, on this run's seeds, with day-30 active at each end (now {pc(result.final.p50)}). High risk: it moves day-30 active by 5 points or more, or by 2 or more and changes the action. Test the top one first.
+        {rows.every((x) => x.evidence === GENERIC_EVIDENCE) && ' All of these rates are hand-set, not fitted to real launches.'}
       </p>
       {shown.length === 0 && <p className="text-tv-ink-3">No single rate moves this result by 2 points or more.</p>}
       <ol className="grid gap-1.5">
         {shown.map((x) => (
           <li key={x.rate} className="rounded-sm border border-[#F0F3FA] p-1.5" data-risk={x.risk}>
             <div className="flex items-baseline gap-1.5">
-              <span className={cn('rounded-sm px-1 py-px text-[10px] font-medium capitalize', RISK_TAG[x.risk])}>{x.risk}</span>
+              <span className={cn('rounded-sm px-1 py-px text-[11px] font-medium capitalize', RISK_TAG[x.risk])}>{x.risk}</span>
               <span className="font-medium text-tv-ink">{x.name}</span>
               <span className="num ml-auto text-tv-ink-2" title="Day-30 active with this rate about ×1.5 lower, then about ×1.5 higher">
                 lower {pc(x.low)} · higher {pc(x.high)}
                 {x.flipsTo && <span className="text-tv-down"> · can give {x.flipsTo}</span>}
               </span>
             </div>
-            <div className="mt-0.5 text-tv-ink-3">{x.evidence}</div>
+            {!rows.every((r) => r.evidence === GENERIC_EVIDENCE) && <div className="mt-0.5 text-tv-ink-3">{x.evidence}</div>}
             <div className="mt-0.5 text-tv-ink-2">
               <span className="font-medium">Cheapest test:</span> {x.test}
             </div>
@@ -694,6 +745,11 @@ export function RiskRegister({ result, compact = false }: { result: Parameters<t
         ))}
       </ol>
       {compact && rows.length > shown.length && <p className="text-tv-ink-3">{rows.length - shown.length} more rates move it by under 2 points.</p>}
+      {!compact && collapseLow && rows.some((x) => x.risk === 'low') && (
+        <button type="button" onClick={() => setShowLow((v) => !v)} aria-expanded={showLow} className="min-h-6 justify-self-start text-[11px] font-medium text-tv-blue hover:underline">
+          {showLow ? 'Hide the low-risk rates' : `Show ${rows.filter((x) => x.risk === 'low').length} low-risk rates (move it by under 2 points)`}
+        </button>
+      )}
     </section>
   )
 }
@@ -703,8 +759,16 @@ function Assumptions({ wb }: { wb: Workbench }) {
   if (!r) return <Empty text="Run a simulation to see its assumptions." />
   return (
     <div className="grid min-h-0 flex-1 content-start gap-4 overflow-y-auto p-3">
-      <RiskRegister result={r} />
-      <AssumptionsTable config={r.config} />
+      <RiskRegister result={r} collapseLow />
+      {/* The full list is reference material, so it starts closed below the ranked risks. */}
+      <details className="group rounded-md border border-tv-border bg-white">
+        <summary className="flex min-h-8 cursor-pointer items-center gap-1 px-2.5 text-[12px] font-semibold text-tv-ink">
+          <ChevronRight className="size-3.5 transition-transform group-open:rotate-90" /> Every number the simulation uses
+        </summary>
+        <div className="border-t border-tv-border p-2.5">
+          <AssumptionsTable config={r.config} />
+        </div>
+      </details>
     </div>
   )
 }
@@ -786,11 +850,11 @@ function Grounding({ wb }: { wb: Workbench }) {
           <Button type="button" variant="outline" size="sm" className="h-7 w-full border-dashed border-tv-border text-[12px] text-tv-blue shadow-none" onClick={() => ref.current?.click()}>
             <Upload /> Choose CSV or JSON file
           </Button>
-          <button type="button" className="mt-1.5 flex items-center gap-1 text-[11px] text-tv-blue hover:underline" onClick={downloadTemplate}>
+          <button type="button" className="mt-1 flex min-h-6 items-center gap-1 text-[11px] text-tv-blue hover:underline" onClick={downloadTemplate}>
             <Download className="size-3" /> Download the CSV template
           </button>
           <details className="mt-1.5 text-[11px] text-tv-ink-3">
-            <summary className="cursor-pointer">What each column means</summary>
+            <summary className="flex min-h-6 cursor-pointer items-center">What each column means</summary>
             <ul className="mt-1 grid gap-0.5">
               <li><b className="text-tv-ink-2">status</b> (required): one of {Object.entries(STATUS_HELP).map(([k, v]) => `${k} (${v})`).join(', ')}.</li>
               <li><b className="text-tv-ink-2">activeDaysLast30</b>: days active in the last 30, from 0 to 30.</li>
@@ -803,7 +867,7 @@ function Grounding({ wb }: { wb: Workbench }) {
       )}
       <div className="mt-2 flex flex-wrap gap-1">
         {SCHEMA.map((k) => (
-          <span key={k} className={cn('num rounded-sm px-1.5 py-px text-[10px]', k === 'status' ? 'bg-tv-blue-tint text-tv-blue' : 'bg-tv-panel text-tv-ink-3')}>
+          <span key={k} className={cn('num rounded-sm px-1.5 py-px text-[11px]', k === 'status' ? 'bg-tv-blue-tint text-tv-blue' : 'bg-tv-panel text-tv-ink-3')}>
             {k}
             {k === 'status' && '*'}
           </span>
@@ -817,7 +881,13 @@ function Grounding({ wb }: { wb: Workbench }) {
 
 /* ----------------------------------------------------------------- Run Guide */
 
-function Guide({ wb, onOpenCustomer }: { wb: Workbench; onOpenCustomer: (id: string) => void }) {
+export type GuideView = 'plan' | 'try' | 'audit' | 'ask'
+
+/**
+ * Run Guide: the verdict on top, then one section at a time. Plan, Try a change, Audit and Ask
+ * each did a different job, and stacked in one scroll the chat pushed the rest out of view.
+ */
+function Guide({ wb, onOpenCustomer, view, onView }: { wb: Workbench; onOpenCustomer: (id: string) => void; view: GuideView; onView: (v: GuideView) => void }) {
   const { s, askGuide } = wb
   const r = s.result
   const [q, setQ] = useState('')
@@ -827,10 +897,18 @@ function Guide({ wb, onOpenCustomer }: { wb: Workbench; onOpenCustomer: (id: str
   const cap = s.apiStatus?.guideCap ?? 20
   const left = Math.max(0, cap - s.guideUsed)
 
+  // A question asked from anywhere (a customer card, the Customers ask box, a suggestion) opens Ask,
+  // so the answer is in view.
+  const prevAsked = useRef(s.guideThread.length)
+  useEffect(() => {
+    if (s.guideThread.length > prevAsked.current) onView('ask')
+    prevAsked.current = s.guideThread.length
+  }, [s.guideThread.length, onView])
+
   useEffect(() => {
     // Braces matter: newer browsers return a Promise from scrollIntoView, and an effect must not return one.
     endRef.current?.scrollIntoView({ block: 'end' })
-  }, [s.guideThread.length, busy])
+  }, [s.guideThread.length, busy, view])
 
   if (!r) return <Empty text="Run a simulation, then ask anything about it." />
 
@@ -846,43 +924,76 @@ function Guide({ wb, onOpenCustomer }: { wb: Workbench; onOpenCustomer: (id: str
         worst ? `How much is ${worst.label} holding it back?` : 'What holds adoption back most?',
         lowSeg ? `Why is ${lowSeg} the weakest segment?` : 'Which segment is weakest?',
         'What should I test first, and what result counts as a pass?',
-        r.profiles.find((p) => p.log.length > 1)?.id ?? 'P-001',
+        `What happened to ${r.profiles.find((p) => p.log.length > 1)?.id ?? 'P-001'}?`,
       ]
-    : ['Why this verdict?', `Day ${r.markers.find((m) => m.kind === 'W')?.day ?? 12}`, r.profiles.find((p) => p.log.length > 1)?.id ?? 'P-001', 'Word of mouth']
+    : ['Why this verdict?', `Day ${r.markers.find((m) => m.kind === 'W')?.day ?? 12}`, `What happened to ${r.profiles.find((p) => p.log.length > 1)?.id ?? 'P-001'}?`, 'Word of mouth']
 
   const send = (text: string) => {
     if (!text.trim() || busy) return
     void askGuide(text)
     setQ('')
+    onView('ask')
   }
+
+  const hasTry = !!(r.changes || r.config.market)
+  // A section that doesn't exist for this run falls back to the plan.
+  const shown: GuideView = (view === 'try' && !hasTry) || (view === 'audit' && !aiOn) ? 'plan' : view
+  const asked = s.guideThread.length
 
   return (
     <>
-      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
-        <details open={s.guideThread.length === 0} className="rounded-md border border-tv-blue/40 bg-white p-2.5">
-          <summary className="cursor-pointer text-[12px] font-semibold text-tv-ink">
-            <span className="text-tv-blue">{r.verdict.action}</span>: {pl.headline}
-          </summary>
-          {/* Outside the summary: a button inside it would also open and close the section. */}
-          <p className="mt-1.5 text-[12px] text-tv-ink-2">
-            {pl.meaning} <ActionHelp current={r.verdict.action} className="align-middle" />
-          </p>
-          <div className="mt-2 border-t border-tv-border pt-2">
-            <PlanBody plan={pl} compact />
-          </div>
-          {r.changes && (
-            <div className="mt-2 border-t border-tv-border pt-2">
-              <ActionChangesBody changes={r.changes} current={r.verdict.action} compact />
+      {/* The verdict stays in view whichever section is open. */}
+      <div className="shrink-0 border-b border-tv-border px-3 py-2">
+        <p className="text-[12px] font-semibold text-tv-ink">
+          <span className="text-tv-blue">{r.verdict.action}</span>: {pl.headline}
+        </p>
+        <p className="mt-0.5 text-[11px] leading-snug text-tv-ink-2">
+          {pl.meaning} <ActionHelp current={r.verdict.action} className="align-middle" />
+        </p>
+        <Segmented<GuideView>
+          label="Run Guide section"
+          value={shown}
+          onChange={onView}
+          className="mt-2 w-full"
+          options={[
+            { value: 'plan', label: 'Plan', title: 'The test to run next and what counts as a pass' },
+            ...(hasTry ? [{ value: 'try' as const, label: 'Make it a go', title: 'Which single change would help most: price, channel, easier switching, less trust worry or an urgent problem' }] : []),
+            ...(aiOn ? [{ value: 'audit' as const, label: aud ? 'Audit ✓' : 'Audit', title: 'An AI review of this run: risks and what to check' }] : []),
+            { value: 'ask', label: asked ? `Ask · ${asked}` : 'Ask', title: 'Questions about this run, and to customers from the Customers tab' },
+          ]}
+        />
+      </div>
+
+      {/* Hidden instead of unmounted, so a half-set what-if keeps its choices when you switch away. */}
+      <div hidden={shown !== 'plan'} className="min-h-0 flex-1 overflow-y-auto p-3">
+        <PlanBody plan={pl} compact />
+      </div>
+
+      {hasTry && (
+        <div hidden={shown !== 'try'} className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
+          <GoChanges changes={r.changes} current={r.verdict.action} p50={r.final.p50} band={r.final.p90 - r.final.p10} compact />
+          <details className="rounded-md border border-tv-border px-2.5 py-1.5" data-testid="try-details" open={!!s.whatIf || undefined}>
+            <summary className="min-h-6 cursor-pointer text-[12px] font-medium text-tv-ink-2">Details: the exact thresholds, and a change partway through</summary>
+            <div className="mt-2 space-y-3">
+              {r.changes && <ActionChangesBody changes={r.changes} current={r.verdict.action} compact />}
+              {r.config.market && (
+                <div className={cn(r.changes && 'border-t border-tv-border pt-3')} id="what-if">
+                  <WhatIf wb={wb} onOpenCustomer={onOpenCustomer} />
+                </div>
+              )}
             </div>
-          )}
-          {r.config.market && (
-            <div className="mt-2 border-t border-tv-border pt-2" id="what-if">
-              <WhatIf wb={wb} onOpenCustomer={onOpenCustomer} />
-            </div>
-          )}
-        </details>
-        <AiAudit aiOn={aiOn} busy={s.busy === 'audit'} disabled={!!s.busy || wb.inputsChanged} audit={aud} onAsk={() => void wb.fetchAudit()} />
-        {wb.inputsChanged && aiOn && <p className="-mt-2 text-[11px] text-tv-ink-3">Run again to audit the current inputs.</p>}
+          </details>
+        </div>
+      )}
+
+      {aiOn && (
+        <div hidden={shown !== 'audit'} className="min-h-0 flex-1 space-y-2 overflow-y-auto p-3">
+          <AiAudit aiOn={aiOn} busy={s.busy === 'audit'} disabled={!!s.busy || wb.marketChanged} audit={aud} onAsk={() => void wb.fetchAudit()} />
+          {wb.marketChanged && <p className="text-[11px] text-tv-ink-3">Run again to audit the current inputs.</p>}
+        </div>
+      )}
+
+      <div hidden={shown !== 'ask'} className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
         <div aria-live="polite" className="space-y-3">
         {s.guideThread.length === 0 && (
           <div className="grid gap-2">
@@ -909,7 +1020,6 @@ function Guide({ wb, onOpenCustomer }: { wb: Workbench; onOpenCustomer: (id: str
         {s.guideThread.map((m, i) => (
           <div key={i} className={cn('grid gap-1', m.stale && 'opacity-60')}>
             <p className="max-w-[85%] justify-self-end whitespace-pre-wrap rounded-md bg-tv-blue px-2.5 py-1.5 text-[12px] text-white">
-              {m.customer && <span className="num mr-1 opacity-80">To {m.customer}:</span>}
               {m.q}
             </p>
             <div
@@ -922,33 +1032,19 @@ function Guide({ wb, onOpenCustomer }: { wb: Workbench; onOpenCustomer: (id: str
               {m.refs && m.refs.length > 0 && (
                 <p className="mt-1.5 flex flex-wrap gap-1" aria-label="Run data cited">
                   {m.refs.map((ref) => (
-                    <span key={`${ref.kind}:${ref.value}`} className="num rounded-sm bg-tv-panel px-1.5 py-0.5 text-[10px] text-tv-ink-2">
+                    <span key={`${ref.kind}:${ref.value}`} className="num rounded-sm bg-tv-panel px-1.5 py-0.5 text-[11px] text-tv-ink-2">
                       {ref.kind === 'day' ? `Day ${ref.value}` : ref.value}
                     </span>
                   ))}
                 </p>
               )}
               {m.unmatched && m.unmatched.length > 0 && (
-                <p className="mt-1 text-[10px] text-tv-down">Not in this run’s data: {m.unmatched.join(', ')}. Check these numbers before using them.</p>
+                <p className="mt-1 text-[11px] text-tv-down">Not in this run’s data: {m.unmatched.join(', ')}. Check these numbers before using them.</p>
               )}
-              <p className="mt-1 flex flex-wrap items-center gap-1 text-[10px] text-tv-ink-3">
-                {m.customer && m.source === 'ai' && (
-                  <span className={cn('rounded-sm px-1 py-px font-medium', SOURCE_TAG.ai)} data-testid="fiction-tag" title="Written by AI in this customer’s voice, from their traits and moves only. It never changes the numbers.">
-                    Fiction · {m.customer}
-                  </span>
-                )}
-                {m.customer && m.source === 'ai'
-                  ? `Written from ${m.customer}’s simulated path, not a real customer`
-                  : m.source === 'ai'
-                    ? 'AI answer from this run’s data'
-                    : m.source === 'local'
-                      ? 'Exact lookup, no AI call'
-                      : 'Not answered'}
+              <p className="mt-1 text-[11px] text-tv-ink-3">
+                {m.source === 'ai' ? 'AI answer from this run’s data' : m.source === 'local' ? 'Exact lookup, no AI call' : 'Not answered'}
                 {m.stale && ' · from an earlier run, numbers may have changed'}
               </p>
-              {m.customer && m.source === 'ai' && !m.stale && (
-                <p className="mt-0.5 text-[10px] text-tv-ink-3">To learn what real customers think, run the test in the plan above.</p>
-              )}
             </div>
           </div>
         ))}
@@ -962,6 +1058,7 @@ function Guide({ wb, onOpenCustomer }: { wb: Workbench; onOpenCustomer: (id: str
       </div>
 
       <form
+        hidden={shown !== 'ask'}
         className="shrink-0 border-t border-tv-border bg-white p-2"
         onSubmit={(e) => {
           e.preventDefault()
@@ -988,7 +1085,7 @@ function Guide({ wb, onOpenCustomer }: { wb: Workbench; onOpenCustomer: (id: str
             {busy ? <Loader2 className="animate-spin" /> : <SendHorizontal />}
           </Button>
         </div>
-        <p className="num mt-1 flex justify-between text-[10px] text-tv-ink-3">
+        <p className="num mt-1 flex justify-between text-[11px] text-tv-ink-3">
           <span>
             {aiOn
               ? left > 0

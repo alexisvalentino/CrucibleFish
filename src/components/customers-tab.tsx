@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Loader2, SendHorizontal } from 'lucide-react'
+import { ChevronRight, SendHorizontal } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Segmented } from '@/components/segmented'
-import { describeProfile, findingTags, moveReason, peersAt } from '@/engine/customers'
+import { describeProfile, findingTags, moveReason, pathSummary, peersAt } from '@/engine/customers'
 import type { EnsembleResult, ProfileRecord, State } from '@/engine/types'
-import { GUIDE_QUESTION_CHARS, type Workbench } from '@/hooks/use-workbench'
+import type { Workbench } from '@/hooks/use-workbench'
 import { cn, pct } from '@/lib/utils'
 
 const STATE_TAG: Record<State, string> = {
@@ -19,7 +19,7 @@ const STATE_TAG: Record<State, string> = {
 }
 
 export function StateTag({ state }: { state: State }) {
-  return <span className={cn('num rounded-sm px-1.5 py-px text-[10px] font-medium', STATE_TAG[state])}>{state}</span>
+  return <span className={cn('num rounded-sm px-1.5 py-px text-[11px] font-medium', STATE_TAG[state])}>{state}</span>
 }
 
 /** A segment is the weakest only when its best seed is below every other segment's worst seed. */
@@ -37,7 +37,7 @@ function Empty({ text }: { text: string }) {
 
 /**
  * Customers: every segment's day-30 range, then each simulated customer from seed 1 with their
- * traits, moves, the contacts behind each move, and a way to ask them about their 30 days.
+ * path in plain words, traits, moves and the contacts behind each move. All read from the run, no AI.
  */
 export function CustomersTab({ wb, onOpenGuide }: { wb: Workbench; onOpenGuide?: () => void }) {
   const r = wb.s.result
@@ -71,6 +71,14 @@ export function CustomersTab({ wb, onOpenGuide }: { wb: Workbench; onOpenGuide?:
 
   return (
     <>
+      {/* Collapses while a customer is open, so the card and its contacts get the room on small screens. */}
+      <details className="group shrink-0 border-b border-tv-border" open={!sel}>
+        <summary className="flex min-h-8 cursor-pointer items-center gap-1 px-3 text-[12px] font-semibold text-tv-ink">
+          <ChevronRight className="size-3.5 transition-transform group-open:rotate-90" /> Groups
+          <span className="ml-auto truncate text-[11px] font-normal text-tv-ink-3">
+            {weakest ? `${weakest} is weakest` : r.cohorts.length > 1 ? 'Ranges overlap, none clearly weakest' : ''}
+          </span>
+        </summary>
       <table className="w-full shrink-0 text-[12px]">
         <thead>
           <tr className="border-b border-tv-border text-[11px] text-tv-ink-3">
@@ -87,15 +95,18 @@ export function CustomersTab({ wb, onOpenGuide }: { wb: Workbench; onOpenGuide?:
               <td className="num px-2 py-1.5 text-right text-tv-ink-2">{c.profiles}</td>
               <td className="num px-2 py-1.5 text-right text-tv-ink">
                 {pct(c.activeShare)}
-                {weakest === c.segment && <span className="ml-1 font-sans text-[10px] text-tv-down">weakest</span>}
+                {weakest === c.segment && <span className="ml-1 font-sans text-[11px] text-tv-down">weakest</span>}
               </td>
               <td className="num px-3 py-1.5 text-right text-[11px] text-tv-ink-3">{c.low !== undefined ? `${pct(c.low, 0)}–${pct(c.high, 0)}` : '—'}</td>
             </tr>
           ))}
         </tbody>
       </table>
+      </details>
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-1 border-b border-tv-border px-3 py-1.5">
-        <span className="text-[11px] font-semibold text-tv-ink">Customers · seed 1{!weakest && r.cohorts.length > 1 ? ' · segment ranges overlap, so none is clearly weakest' : ''}</span>
+        <span className="text-[11px] text-tv-ink-3">
+          <span className="font-semibold text-tv-ink">{profiles.length} customers</span> from seed 1 · click one to see why it moved
+        </span>
         <Segmented
           label="Customer filter"
           value={filter}
@@ -106,7 +117,7 @@ export function CustomersTab({ wb, onOpenGuide }: { wb: Workbench; onOpenGuide?:
             { value: 'stopped', label: 'Stopped', title: 'Stopped or left by the last day' },
             { value: 'all', label: 'All' },
           ]}
-          className="[&_button]:px-2 [&_button]:py-0.5 [&_button]:text-[11px]"
+          className="[&_button]:px-2 [&_button]:py-1 [&_button]:text-[11px]"
         />
       </div>
       <ul ref={listRef} className="min-h-0 flex-1 overflow-y-auto" aria-label="Customers">
@@ -119,26 +130,31 @@ export function CustomersTab({ wb, onOpenGuide }: { wb: Workbench; onOpenGuide?:
               className={cn('grid w-full grid-cols-[3.25rem_1fr_auto] items-center gap-2 border-b border-[#F0F3FA] px-3 py-1.5 text-left hover:bg-white', sel === p.id && 'bg-tv-blue-tint hover:bg-tv-blue-tint')}
             >
               <span className="num text-[11px] font-semibold text-tv-ink">{p.id}</span>
-              <span className="truncate text-[12px] text-tv-ink-2">
+              {/* Tags wrap under the segment instead of being cut off on narrow screens. */}
+              <span className="min-w-0 text-[12px] leading-tight text-tv-ink-2">
                 {p.segment}
-                {wom.has(p.id) && <span className="ml-1.5 text-[10px] text-tv-indigo">· peer-influenced</span>}
-                {tags.get(p.id)?.map((t) => (
-                  <span key={t} className="ml-1.5 text-[10px] text-tv-ink-3" title="Named in a finding in the report">
-                    · {t}
+                {(wom.has(p.id) || tags.get(p.id)?.length) && (
+                  <span className="block text-[11px]">
+                    {wom.has(p.id) && <span className="mr-1.5 text-tv-indigo">peer-influenced</span>}
+                    {tags.get(p.id)?.map((t) => (
+                      <span key={t} className="mr-1.5 text-tv-ink-3" title="Named in a finding in the report">
+                        {t}
+                      </span>
+                    ))}
                   </span>
-                ))}
+                )}
               </span>
               <span className="flex items-center gap-1">
                 {p.initial !== p.final && (
                   <>
                     <StateTag state={p.initial} />
-                    <span className="text-[10px] text-tv-ink-3">→</span>
+                    <span className="text-[11px] text-tv-ink-3">→</span>
                   </>
                 )}
                 <StateTag state={p.final} />
               </span>
             </button>
-            {sel === p.id && <CustomerCard p={p} byId={byId} wb={wb} onOpen={open} onOpenGuide={onOpenGuide} />}
+            {sel === p.id && <CustomerCard p={p} byId={byId} days={r.config.days} onOpen={open} />}
           </li>
         ))}
         {profiles.length === 0 && <Empty text="No customer in this seed matches this filter." />}
@@ -158,7 +174,7 @@ function PeerLinks({ ids, onOpen, tone }: { ids: string[]; onOpen: (id: string) 
           key={id}
           type="button"
           onClick={() => onOpen(id)}
-          className={cn('num rounded-sm px-1 text-[10px] underline-offset-2 hover:underline', tone === 'up' ? 'text-tv-indigo' : 'text-tv-down')}
+          className={cn('num inline-flex min-h-6 items-center rounded-sm border border-transparent px-1.5 text-[11px] underline underline-offset-2 hover:border-current', tone === 'up' ? 'text-tv-indigo' : 'text-tv-down')}
           title={`Open ${id}`}
         >
           {id}
@@ -169,11 +185,15 @@ function PeerLinks({ ids, onOpen, tone }: { ids: string[]; onOpen: (id: string) 
   )
 }
 
-function CustomerCard({ p, byId, wb, onOpen, onOpenGuide }: { p: ProfileRecord; byId: Map<string, ProfileRecord>; wb: Workbench; onOpen: (id: string) => void; onOpenGuide?: () => void }) {
+function CustomerCard({ p, byId, days, onOpen }: { p: ProfileRecord; byId: Map<string, ProfileRecord>; days: number; onOpen: (id: string) => void }) {
   return (
     <div className="border-b border-tv-border bg-white px-3 py-2" data-testid="customer-card">
+      {/* What they did, first and in plain words, straight from the log. No AI and nothing to ask. */}
+      <p className="mb-1 text-[12px] font-medium leading-snug text-tv-ink" data-testid="path-summary">
+        {pathSummary(p, days)}
+      </p>
       <p className="mb-1.5 text-[11px] text-tv-ink-2">{describeProfile(p)}</p>
-      <dl className="num mb-2 grid grid-cols-5 gap-1 text-[10px] text-tv-ink-3">
+      <dl className="num mb-2 grid grid-cols-5 gap-1 text-[11px] text-tv-ink-3">
         {(
           [
             ['Need', p.need],
@@ -185,14 +205,12 @@ function CustomerCard({ p, byId, wb, onOpen, onOpenGuide }: { p: ProfileRecord; 
         ).map(([k, v]) => (
           <div key={k}>
             <dt>{k}</dt>
-            <dd className="text-[11px] font-medium text-tv-ink">{Math.round(v * 100)}</dd>
+            <dd className="text-[12px] font-medium text-tv-ink">{Math.round(v * 100)}</dd>
           </div>
         ))}
       </dl>
-      {p.log.length === 0 ? (
-        <p className="text-[11px] text-tv-ink-3">Stayed {p.initial} for all 30 days.</p>
-      ) : (
-        <ol className="grid gap-1">
+      {p.log.length > 0 && (
+        <ol className="grid gap-1" aria-label={`${p.id} moves and why`}>
           {p.log.map((l, i) => {
             const peers = p.contacts ? peersAt(p, l, byId) : undefined
             const pushedUp = l.peers.positive >= 2 && l.to !== 'stopped'
@@ -204,74 +222,23 @@ function CustomerCard({ p, byId, wb, onOpen, onOpenGuide }: { p: ProfileRecord; 
                   <StateTag state={l.from} />
                   <span className="text-tv-ink-3">→</span>
                   <StateTag state={l.to} />
-                  {pushedUp && <span className="text-[10px] text-tv-indigo">{l.peers.positive} active peers</span>}
-                  {pulledOut && <span className="text-[10px] text-tv-down">{l.peers.friction} churned peers</span>}
+                  {pushedUp && <span className="text-[11px] text-tv-indigo">pushed by {l.peers.positive} active contacts:</span>}
+                  {pulledOut && <span className="text-[11px] text-tv-down">pulled out by {l.peers.friction} contacts who stopped:</span>}
                   {pushedUp && peers && <PeerLinks ids={peers.active} onOpen={onOpen} tone="up" />}
                   {pulledOut && peers && <PeerLinks ids={peers.stopped} onOpen={onOpen} tone="down" />}
                 </span>
-                <span className="pl-[2.375rem] text-[10px] text-tv-ink-3">{moveReason(p, l)}</span>
+                <span className="pl-[2.375rem] text-[11px] text-tv-ink-3">{moveReason(p, l)}</span>
               </li>
             )
           })}
         </ol>
       )}
       {p.contacts && (
-        <p className="mt-1.5 flex flex-wrap items-center gap-x-1 text-[10px] text-tv-ink-3">
+        <p className="mt-1.5 flex flex-wrap items-center gap-x-1 text-[11px] text-tv-ink-3" title="The 6 people this customer talks to in the simulation. Click one to open them.">
           Contacts: <PeerLinks ids={p.contacts} onOpen={onOpen} tone="up" />
         </p>
       )}
-      <AskCustomer p={p} wb={wb} onAsked={onOpenGuide} />
     </div>
-  )
-}
-
-/** Ask this one customer. The answer opens in the Run Guide thread, marked as fiction. */
-function AskCustomer({ p, wb, onAsked }: { p: ProfileRecord; wb: Workbench; onAsked?: () => void }) {
-  const [q, setQ] = useState('')
-  const busy = wb.s.busy === 'guide'
-  const aiOn = !!wb.s.apiStatus?.ai
-  const send = (text: string) => {
-    if (!text.trim() || busy) return
-    void wb.askCustomer(p.id, text)
-    setQ('')
-    onAsked?.()
-  }
-  const starters = p.final === 'stopped' || p.final === 'left' ? ['Why did you stop?', 'What would have kept you?'] : ACTIVE.includes(p.final) ? ['Why did you start using it?', 'Would you tell others?'] : ['Why haven’t you tried it?']
-  return (
-    <form
-      className="mt-2 border-t border-tv-border pt-2"
-      onSubmit={(e) => {
-        e.preventDefault()
-        send(q)
-      }}
-    >
-      <div className="mb-1 flex flex-wrap gap-1">
-        {aiOn &&
-          starters.map((x) => (
-            <button key={x} type="button" disabled={busy} onClick={() => send(x)} className="rounded-full border border-tv-border bg-white px-2 py-0.5 text-[10px] text-tv-blue hover:border-tv-blue disabled:opacity-50">
-              {x}
-            </button>
-          ))}
-      </div>
-      <div className="flex items-center gap-1.5">
-        <Input
-          value={q}
-          maxLength={GUIDE_QUESTION_CHARS}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder={aiOn ? `Ask ${p.id} about their 30 days…` : `Ask about ${p.id} (exact record, no AI)`}
-          aria-label={`Ask ${p.id}`}
-          className="h-7 border-tv-border text-[12px] shadow-none focus-visible:border-tv-blue focus-visible:ring-0"
-        />
-        <Button type="submit" size="icon-sm" disabled={!q.trim() || busy} className="bg-tv-blue hover:bg-tv-blue-hover" aria-label={`Ask ${p.id}`}>
-          {busy ? <Loader2 className="animate-spin" /> : <SendHorizontal />}
-        </Button>
-      </div>
-      <p className="mt-1 text-[10px] text-tv-ink-3">
-        {aiOn
-          ? 'Answers are fiction written from this customer’s record and open in Run Guide. They never change the numbers. Uses a Run Guide question.'
-          : 'AI is off, so the answer is this customer’s exact record.'}
-      </p>
-    </form>
   )
 }
 

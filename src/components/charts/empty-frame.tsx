@@ -29,7 +29,7 @@ export function EmptyFrame({ window, from = 0, yTicks = [0, 1, 2, 3, 4], yLabel 
           domain={[yTicks[0], yTicks[yTicks.length - 1]]}
           ticks={yTicks}
           tickFormatter={yLabel}
-          tick={{ fontSize: 10, fill: '#9598A1', fontFamily: 'JetBrains Mono Variable' }}
+          tick={{ fontSize: 11, fill: '#9598A1', fontFamily: 'JetBrains Mono Variable' }}
           axisLine={{ stroke: '#E0E3EB' }}
           tickLine={false}
           width={36}

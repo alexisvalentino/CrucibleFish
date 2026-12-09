@@ -1,6 +1,7 @@
 import { findings } from './stories'
 import type { EnsembleResult, ProfileRecord, State, TransitionLog } from './types'
 
+
 const ACTIVE: State[] = ['using', 'paying']
 const STOPPED: State[] = ['stopped', 'left']
 
@@ -79,24 +80,34 @@ export function findingTags(r: EnsembleResult): Map<string, string[]> {
   return out
 }
 
+const DID: Record<State, string> = {
+  unaware: 'had not heard of it',
+  heard: 'heard about it',
+  trying: 'started a trial',
+  using: 'started using it',
+  paying: 'started paying',
+  stopped: 'stopped',
+  left: 'left for good',
+}
+const ENDED: Record<State, string> = {
+  unaware: 'never heard of it',
+  heard: 'heard of it but never tried it',
+  trying: 'still trying it',
+  using: 'using it without paying',
+  paying: 'paying',
+  stopped: 'stopped',
+  left: 'gone for good',
+}
+
 /**
- * What the AI may know about one customer: traits, group, starting state and every move with its
- * peer counts and rule reason. Nothing else from the run, so the voice can only describe this path.
+ * The customer's 30 days in one or two sentences, read straight from their log: each move with its
+ * day, then where they ended. No AI, so it can't add anything the record doesn't say.
  */
-export function customerContext(p: ProfileRecord, r: Pick<EnsembleResult, 'config' | 'verdict'>, idea: { ideaName: string; coreOffer: string; price: string }) {
-  return {
-    note: 'Fictional customer from a rule-based simulation. Every move below was decided by fixed rules and chance, not by this customer.',
-    idea: { name: idea.ideaName.slice(0, 120), offer: idea.coreOffer.slice(0, 400), price: idea.price.slice(0, 120) },
-    customer: {
-      id: p.id,
-      group: p.segment,
-      traits: { need: Math.round(p.need * 100), priceSensitivity: Math.round(p.priceSensitivity * 100), trustNeeded: Math.round(p.trustNeed * 100), connectedness: Math.round(p.connectedness * 100), engagement: Math.round(p.engagement * 100) },
-      traitScale: '0 to 100',
-      plain: describeProfile(p),
-      startedAs: p.initial,
-      endedAs: p.final,
-      moves: p.log.map((l) => ({ day: l.day, from: l.from, to: l.to, activeContacts: l.peers.positive, stoppedContacts: l.peers.friction, rules: moveReason(p, l) })),
-    },
-    days: r.config.days,
-  }
+export function pathSummary(p: ProfileRecord, days = 30): string {
+  if (p.log.length === 0) return `Stayed ${ENDED[p.initial]} for all ${days} days.`
+  const START: Partial<Record<State, string>> = { heard: 'had already heard of it', trying: 'was already trying it', using: 'was already using it', paying: 'was already paying' }
+  const start = START[p.initial] ? `On day 0 ${START[p.initial]}. ` : ''
+  const moves = p.log.map((l) => `${DID[l.to]} on day ${l.day}`)
+  const list = moves.length === 1 ? moves[0] : `${moves.slice(0, -1).join(', ')} and ${moves.at(-1)}`
+  return `${start}${list[0].toUpperCase()}${list.slice(1)}. On day ${days}: ${ENDED[p.final]}.`
 }

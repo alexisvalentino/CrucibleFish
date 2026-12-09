@@ -26,7 +26,7 @@ export function FlowHistogram({ result, window, zoom }: { result: EnsembleResult
         />
         <YAxis
           orientation="right"
-          tick={{ fontSize: 10, fill: '#6A6D78', fontFamily: 'JetBrains Mono Variable' }}
+          tick={{ fontSize: 11, fill: '#6A6D78', fontFamily: 'JetBrains Mono Variable' }}
           axisLine={{ stroke: '#E0E3EB' }}
           tickLine={false}
           width={36}

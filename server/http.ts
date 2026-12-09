@@ -12,6 +12,8 @@ export interface Deps {
   fetch: typeof fetch
   env: Record<string, string | undefined>
   now?: () => Date
+  /** Wait before a retry. Tests pass a no-op so retries don't slow them down. */
+  sleep?: (ms: number) => Promise<void>
 }
 
 export const defaultDeps = (): Deps => ({ fetch: globalThis.fetch.bind(globalThis), env: process.env })

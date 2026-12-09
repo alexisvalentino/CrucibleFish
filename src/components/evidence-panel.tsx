@@ -44,18 +44,18 @@ export function EvidencePanel({ wb }: { wb: Workbench }) {
           Market evidence
         </span>
         {ev && (
-          <span className="num ml-auto text-[10px] text-tv-ink-3">
+          <span className="num ml-auto text-[11px] text-tv-ink-3">
             {accepted} of {ev.facts.length} used
           </span>
         )}
       </div>
-      <p className="text-[11px] leading-snug text-tv-ink-3">
-        Searches the whole web, including Google, YouTube, Reddit and review sites; some of these sites' terms limit automated access. Shop listings and off-topic pages are left out. Each fact quotes its source, including facts against the idea. Use changes one input; press Run when you're done.
+      <p className="text-[12px] leading-snug text-tv-ink-2">
+        Looks up real prices and complaints for ideas like yours, so the run uses facts instead of guesses. Every fact quotes its source, including facts against the idea. Click <strong className="font-medium">Use</strong> to put one into your inputs, then run again.
       </p>
 
       {ev && ev.facts.length === 0 && ev.queries.length > 0 && (
         <p className="mt-2 rounded-sm bg-tv-panel px-2 py-1.5 text-[11px] text-tv-ink-2">
-          No quoted facts found{ev.dropped ? ` (${ev.dropped} dropped because the quote was not in the source)` : ''}. Try reading pages, or make the core offer more specific.
+          Nothing useful found this time{ev.dropped ? ` (${ev.dropped} dropped because the quote was not in the source)` : ''}. Try <strong className="font-medium">Read full pages</strong>, or describe the offer in plainer words in step 1. Searched for: {ev.queries.map((q) => `“${q}”`).join(', ')}.
         </p>
       )}
 
@@ -72,10 +72,10 @@ export function EvidencePanel({ wb }: { wb: Workbench }) {
                 )}
               >
                 <div className="flex items-baseline gap-1.5">
-                  <span className="shrink-0 rounded-sm bg-tv-panel px-1 text-[10px] font-medium text-tv-ink-2">{KIND_LABEL[f.kind]}</span>
-                  {f.origin === 'notes' && <span className="shrink-0 rounded-sm bg-tv-blue-tint px-1 text-[10px] font-medium text-tv-blue">Interview</span>}
+                  <span className="shrink-0 rounded-sm bg-tv-panel px-1 text-[11px] font-medium text-tv-ink-2">{KIND_LABEL[f.kind]}</span>
+                  {f.origin === 'notes' && <span className="shrink-0 rounded-sm bg-tv-blue-tint px-1 text-[11px] font-medium text-tv-blue">Interview</span>}
                   {f.stance && f.stance !== 'neutral' && (
-                    <span className={cn('shrink-0 rounded-sm px-1 text-[10px] font-medium', f.stance === 'contradicts' ? 'bg-[#FDECEE] text-tv-down' : 'bg-[#E6F4EA] text-tv-up')}>
+                    <span className={cn('shrink-0 rounded-sm px-1 text-[11px] font-medium', f.stance === 'contradicts' ? 'bg-[#FDECEE] text-tv-down' : 'bg-[#E6F4EA] text-tv-up')}>
                       {f.stance === 'contradicts' ? 'Against' : 'For'}
                     </span>
                   )}
@@ -83,9 +83,9 @@ export function EvidencePanel({ wb }: { wb: Workbench }) {
                 </div>
                 <blockquote className="mt-1 border-l-2 border-tv-border pl-1.5 text-tv-ink-2 italic">“{f.quote}”</blockquote>
                 {f.origin === 'notes' ? (
-                  <span className="mt-0.5 block text-[10px] text-tv-ink-3">From your interview notes · one conversation is one data point</span>
+                  <span className="mt-0.5 block text-[11px] text-tv-ink-3">From your interview notes · one conversation is one data point</span>
                 ) : (
-                  <a href={f.url} target="_blank" rel="noopener noreferrer nofollow" className="mt-0.5 block truncate text-[10px] text-tv-blue hover:underline" title={f.url}>
+                  <a href={f.url} target="_blank" rel="noopener noreferrer nofollow" className="mt-0.5 block truncate text-[11px] text-tv-blue hover:underline" title={f.url}>
                     {f.title}
                   </a>
                 )}
@@ -136,7 +136,7 @@ export function EvidencePanel({ wb }: { wb: Workbench }) {
                     </div>
                   </div>
                 ) : (
-                  <p className="mt-1 text-[10px] text-tv-ink-3">Background only. No input change suggested.</p>
+                  <p className="mt-1 text-[11px] text-tv-ink-3">Background only. No input change suggested.</p>
                 )}
               </li>
             )
@@ -163,7 +163,7 @@ export function EvidencePanel({ wb }: { wb: Workbench }) {
         {s.busy === 'evidence' ? 'Searching and checking quotes…' : ev ? 'Search again' : 'Find market evidence'}
       </Button>
       {ev && webFacts !== undefined && (ev.queries.length > 0 || webFacts > 0) && (
-        <p className="mt-1 text-[10px] text-tv-ink-3">
+        <p className="mt-1 text-[11px] text-tv-ink-3">
           Searched {new Date(ev.searchedAt).toLocaleString()}.
           {ev.facts.length > 0 && ` ${ev.facts.filter((f) => f.stance === 'supports').length} for, ${ev.facts.filter((f) => f.stance === 'contradicts').length} against.`}
           {leftOut && ` Left out before reading: ${leftOut}.`} Searching again replaces the web facts but keeps your inputs and your interview facts.
@@ -187,10 +187,16 @@ function InterviewNotes({ wb }: { wb: Workbench }) {
   const short = notes.trim().length < 40
   return (
     <details className="mt-2 border-t border-tv-border pt-2" open={!!ev?.notesReadAt || undefined}>
-      <summary className="cursor-pointer text-[12px] font-semibold text-tv-ink">Paste interview notes</summary>
-      <p className="mt-1 text-[11px] leading-snug text-tv-ink-3">
-        Notes from customer calls or support tickets. Each fact must quote your notes word for word; names, emails and numbers that look private are removed before the AI reads them. A few conversations are not a survey.
+      <summary className="flex min-h-7 cursor-pointer items-center text-[12px] font-semibold text-tv-ink">Or paste your own interview notes</summary>
+      <p className="mt-1 text-[12px] leading-snug text-tv-ink-2">
+        Talked to a few possible customers? Paste what they said. The app picks out facts that can replace a guess, like <em>“She pays $60 a month today”</em> for what customers pay now. Click <strong className="font-medium">Use</strong> on a fact to put it into your inputs, then run again.
       </p>
+      <details className="mt-1 text-[11px] text-tv-ink-3">
+        <summary className="cursor-pointer">How it works</summary>
+        <p className="mt-0.5 leading-snug">
+          One AI call reads the notes, with no web search. Each fact must quote your notes word for word, or it is dropped. Names, emails and numbers that look private are removed first, and the notes are not saved. A few conversations are a few data points, not a survey.
+        </p>
+      </details>
       <Textarea
         aria-label="Interview notes"
         value={notes}
@@ -213,7 +219,7 @@ function InterviewNotes({ wb }: { wb: Workbench }) {
         {s.busy === 'notes' ? 'Reading notes and checking quotes…' : count ? 'Read notes again' : 'Find facts in my notes'}
       </Button>
       {ev?.notesReadAt && (
-        <p className="mt-1 text-[10px] text-tv-ink-3">
+        <p className="mt-1 text-[11px] text-tv-ink-3">
           Read {new Date(ev.notesReadAt).toLocaleString()}: {count} fact{count === 1 ? '' : 's'} kept
           {ev.notesDropped ? `, ${ev.notesDropped} dropped because the quote was not in your notes` : ''}. Your notes are not saved; reading again replaces the interview facts.
         </p>

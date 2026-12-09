@@ -134,6 +134,7 @@ await step('Fill the brief', async () => {
   // Removed from the form: it never changed the numbers.
   assert((await page.locator('#proposedChange').count()) === 0, 'Change to test is still on the form')
   // Display only, so it sits with the idea description, not under Market inputs.
+  await page.locator('summary', { hasText: 'Sells or advertises alcohol' }).click()
   await page.getByRole('checkbox', { name: 'Alcohol' }).check()
   const inStep1 = await page.locator('details, section, fieldset').filter({ has: page.getByLabel('Launch region') }).filter({ has: page.getByRole('checkbox', { name: 'Alcohol' }) }).count()
   assert(inStep1 > 0, 'regulated products not next to launch region')
@@ -195,6 +196,7 @@ await step('Check 7 prices sweeps the fee and Set price applies one', async () =
 })
 
 await step('Find market evidence and use one fact', async () => {
+  await page.locator('details[aria-label="Check the market"]').evaluateAll((ds) => ds.forEach((d) => { d.open = true }))
   await page.getByRole('button', { name: 'Find market evidence' }).click()
   const panel = page.getByRole('region', { name: 'Market evidence' })
   await panel.getByText('A typical handyman job costs about $60.').waitFor({ timeout: 10_000 })
@@ -242,6 +244,7 @@ await step('Customers shows every customer group', async () => {
 
 await step('Assumptions show the pricing, currency, detail answers and the evidence fact', async () => {
   await page.getByRole('tab', { name: 'Assumptions' }).click()
+  await page.locator('summary', { hasText: 'Every number the simulation uses' }).click()
   const text = await page.locator('#side-panel').innerText()
   const want = [/Commission/, /SGD: 1 SGD = \$0\.\d+/, /your input/i, /AI/]
   for (const w of want) assert(w.test(text), `assumptions missing ${w}`)
@@ -251,8 +254,10 @@ await step('Assumptions show the pricing, currency, detail answers and the evide
 
 await step('Run Guide gets the readable price in SGD', async () => {
   await page.getByRole('tab', { name: 'Run Guide' }).click()
+  await page.getByRole('radiogroup', { name: 'Run Guide section' }).getByRole('radio', { name: /^Plan/ }).locator('visible=true').first().click()
   const plan = await page.locator('#side-panel').innerText()
   assert(/S\$/.test(plan), 'plan does not quote the SGD price')
+  await page.getByRole('radiogroup', { name: 'Run Guide section' }).getByRole('radio', { name: /^Ask/ }).locator('visible=true').first().click()
   const box = page.getByRole('textbox', { name: 'Ask Run Guide' })
   await box.fill('What holds this back most?')
   await box.press('Enter')
@@ -264,11 +269,14 @@ await step('Run Guide gets the readable price in SGD', async () => {
 await step('AI audit: one call on request, every section, advice only', async () => {
   const before = await p50()
   assert(!calls.audit, 'audit fetched without asking')
-  await page.getByRole('button', { name: 'Audit this run' }).click()
+  await page.getByRole('radiogroup', { name: 'Run Guide section' }).getByRole('radio', { name: /^Audit/ }).locator('visible=true').first().click()
+  await page.getByRole('button', { name: 'Get a second opinion' }).click()
   const card = page.getByRole('region', { name: 'AI audit' })
   await card.getByText('Add a job guarantee to the booking page').waitFor({ timeout: 10_000 })
+  // Where each action comes from is under Details; open it to check the citations.
+  await card.locator('details').evaluateAll((ds) => ds.forEach((d) => (d.open = true)))
   const text = await card.innerText()
-  for (const w of [/What the run says/, /What the simulation can't see/, /Check that in-home providers need no licence/, /not checked against the law/, /Check before you test/, /From this run: Trust Gap/, /1 more action was dropped/, /Overall/]) assert(w.test(text), `audit missing ${w}`)
+  for (const w of [/The bottom line/, /Do these next/, /Check before you spend money/, /Risks the simulation can’t see/, /Check that in-home providers need no licence/, /not checked against the law/, /What the run says|Details: what the run says/, /From this run: Trust Gap/, /1 more action was dropped/]) assert(w.test(text), `audit missing ${w}`)
   assert(calls.audit === 1, `audit calls ${calls.audit}`)
   assert(/S\$/.test(auditContext?.brief?.price ?? ''), 'audit context lacks the SGD price')
   assert(auditContext?.brief?.regulated?.[0] === 'Alcohol', `regulated not sent: ${JSON.stringify(auditContext?.brief?.regulated)}`)
@@ -307,7 +315,7 @@ await step('Report shows the price, evidence, outcome and SGD survey', async () 
   await page.getByRole('button', { name: 'Export PDF' }).click()
   await page.getByText(/Decision report · FixFinder/).waitFor({ timeout: 10_000 })
   const body = await page.locator('article').innerText()
-  for (const w of [/S\$80/, /Singapore/, /Commission/, /5\/40 · day 14/, /price survey S\$\d+/, /Assumptions behind these numbers/, /Market evidence: 2 quoted facts/, /AI-assisted/, /AI audit/, /Add a job guarantee/, /Regulated: Alcohol/, /^Summary\n/m, /What happened/, /Real results\n5 of 40 people after 14 days/, /What to do next/, /How far to trust it/, /Published \d{4}-\d{2}-\d{2} · run_/, /What each driver adds/]) assert(w.test(body), `report missing ${w}`)
+  for (const w of [/S\$80/, /Singapore/, /Commission/, /5\/40 · day 14/, /price survey S\$\d+/, /Assumptions behind these numbers/, /Market evidence: 2 quoted facts/, /AI-assisted/, /AI second opinion/, /Add a job guarantee/, /Regulated: Alcohol/, /What happened, in numbers/, /Your real results\n5 of 40 people after 14 days/, /What to do now/, /What to do next/, /How far to trust it/, /For the technical reader/, /Published \d{4}-\d{2}-\d{2} · run_/, /What each driver adds/]) assert(w.test(body), `report missing ${w}`)
   assert(/FixFinder decision report \d{4}-\d{2}-\d{2}/.test(await page.title()), `PDF file name: ${await page.title()}`)
   // The AI summary is written from the rule-based lines only, on request.
   const before = calls.summary ?? 0
@@ -316,7 +324,7 @@ await step('Report shows the price, evidence, outcome and SGD survey', async () 
   assert((calls.summary ?? 0) - before === 1, 'summary not one call')
   assert(summaryBody.happened.length > 0 && summaryBody.next.length > 0 && !('daily' in summaryBody), 'summary sent more than the rule-based lines')
   assert(/5 of 40 people/.test(summaryBody.evidence.join(' ')), 'summary facts missing the logged result')
-  assert(/Written by AI from the lines below/.test(await page.getByTestId('ai-summary').innerText()), 'AI summary not labelled')
+  assert(/Written by AI from this report’s own lines/.test(await page.getByTestId('ai-summary').innerText()), 'AI summary not labelled')
   await page.screenshot({ path: `${OUT}/journey-report.png`, fullPage: true })
   await page.getByRole('button', { name: 'Workbench' }).click()
   await page.getByText(/^ACTION: /).first().waitFor()

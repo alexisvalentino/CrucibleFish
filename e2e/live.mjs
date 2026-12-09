@@ -64,6 +64,7 @@ async function newIdea(idea) {
 
 async function guide(q) {
   await page.getByRole('tab', { name: 'Run Guide' }).click()
+  await page.getByRole('radiogroup', { name: 'Run Guide section' }).getByRole('radio', { name: /^Ask/ }).locator('visible=true').first().click()
   const box = page.getByRole('textbox', { name: 'Ask Run Guide' })
   await box.fill(q)
   const res = page.waitForResponse('**/api/guide', { timeout: 60_000 })
@@ -75,14 +76,15 @@ async function guide(q) {
 
 async function audit(tag) {
   await page.getByRole('tab', { name: 'Run Guide' }).click()
-  const btn = page.getByRole('button', { name: /^(Audit this run|Audit again)$/ })
+  await page.getByRole('radiogroup', { name: 'Run Guide section' }).getByRole('radio', { name: /^Audit/ }).locator('visible=true').first().click()
+  const btn = page.getByRole('button', { name: /^(Get a second opinion|Ask again)$/ })
   const res = page.waitForResponse('**/api/audit', { timeout: 120_000 })
   await btn.click()
   const r = await res
   const j = await r.json()
   if (r.status() !== 200) return say(`  audit HTTP ${r.status()}: ${j.error}`)
   const card = page.getByRole('region', { name: 'AI audit' })
-  await card.getByText('What the run says').waitFor({ timeout: 10_000 })
+  await card.getByText('The bottom line').waitFor({ timeout: 10_000 })
   await card.screenshot({ path: `${OUT}/${tag}-audit.png` })
   say('  AUDIT summary:', j.summary)
   for (const b of j.blindSpots) say(`  AUDIT risk [${b.area}]:`, b.risk)
@@ -93,10 +95,11 @@ async function audit(tag) {
 
 async function plan() {
   await page.getByRole('tab', { name: 'Run Guide' }).click()
+  await page.getByRole('radiogroup', { name: 'Run Guide section' }).getByRole('radio', { name: /^Plan/ }).locator('visible=true').first().click()
   const t = await panelText()
-  const step = t.match(/Your next step[^\n]*\n[\s\S]*?(?=\n\n|How to read)/)?.[0]?.split('\n').slice(0, 3).join(' | ')
+  const step = t.match(/What to do next[^\n]*\n[\s\S]*?(?=\n\n|How to read)/)?.[0]?.split('\n').slice(0, 3).join(' | ')
   const go = t.match(/Go\.\s*([^\n]+)/)?.[1]
-  const stop = t.match(/Stop or rethink\.\s*([^\n]+)/)?.[1]
+  const stop = t.match(/Rethink\.\s*([^\n]+)/)?.[1]
   return { step, go, stop }
 }
 
@@ -236,7 +239,7 @@ const r1 = await threeModes('idea1', agileRows, 'sprintdeck-customers', async ()
   await page.getByText(/Decision report · SprintDeck/).waitFor({ timeout: 10_000 })
   const body = await page.locator('article').innerText()
   const has = (re) => (re.test(body) ? 'yes' : 'NO')
-  say(`  REPORT: AI audit ${has(/AI audit/)}, outcome ${has(/5\/40 · day 14/)}, price survey ${has(/price survey \$\d/)}, pass rule ${has(/Pass rule frozen/)}, assumptions ${has(/Assumptions behind these numbers/)}, AI-assisted ${has(/AI-assisted/i)}`)
+  say(`  REPORT: AI audit ${has(/AI second opinion/)}, outcome ${has(/5\/40 · day 14/)}, price survey ${has(/price survey \$\d/)}, pass rule ${has(/Pass rule frozen/)}, assumptions ${has(/Assumptions behind these numbers/)}, AI-assisted ${has(/AI-assisted/i)}`)
   await page.screenshot({ path: `${OUT}/idea1-report.png`, fullPage: true })
   await page.getByRole('button', { name: 'Workbench' }).click()
   await page.getByText(/^ACTION: /).first().waitFor()
@@ -261,6 +264,8 @@ await radio('How painful the problem is', 'Real')
 await radio('Effort to switch from what they use now', 'Easy')
 await radio("How you'll reach the first users", 'Paid ads')
 await page.getByRole('checkbox', { name: 'Health' }).check()
+// The regulated list starts closed; open it as a founder would.
+await page.locator('summary', { hasText: 'Sells or advertises alcohol' }).click()
 await page.getByRole('checkbox', { name: 'Medicine or supplements' }).check()
 say('  price summary:', (await page.getByTestId('price-summary').innerText()).replace(/\s+/g, ' '))
 const petRows = Array.from({ length: 80 }, (_, i) => ({

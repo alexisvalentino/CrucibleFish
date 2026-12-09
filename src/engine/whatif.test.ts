@@ -3,7 +3,7 @@ import { defaultSensitivity } from './drivers'
 import { DEFAULT_MARKET, withPricing } from './market'
 import { runEnsemble, seedFor, simulateOnce } from './simulate'
 import { applyChange, changeOptions, whatIf } from './whatif'
-import { customerContext, describeProfile, findingTags, moveReason, peersAt, stateOn } from './customers'
+import { describeProfile, findingTags, moveReason, pathSummary, peersAt, stateOn } from './customers'
 import type { RunConfig } from './types'
 
 const market = withPricing({ ...DEFAULT_MARKET, currency: 'SGD' }, { model: 'subscription', amount: 15, period: 'month' })
@@ -108,14 +108,14 @@ describe('customer card', () => {
     for (const id of tags.keys()) expect(byId.has(id)).toBe(true)
   })
 
-  it('sends the AI only this customer, with no run-wide numbers', () => {
-    const p = r.profiles.find((x) => x.log.length > 0)!
-    const c = customerContext(p, r, { ideaName: 'FixFinder', coreOffer: 'Home services', price: 'S$15/month' })
-    const text = JSON.stringify(c)
-    expect(c.customer.id).toBe(p.id)
-    expect(c.customer.moves).toHaveLength(p.log.length)
-    expect(text).not.toContain('p50')
-    expect(text).not.toContain(r.verdict.action)
-    expect(text.length).toBeLessThan(6000)
+  it('sums up each path in plain words from the log alone: every move day, then the end state', () => {
+    for (const p of r.profiles) {
+      const text = pathSummary(p, 30)
+      for (const l of p.log) expect(text).toContain(`day ${l.day}`)
+      if (p.log.length === 0) expect(text).toMatch(/^Stayed .* for all 30 days\.$/)
+      else expect(text).toMatch(/On day 30: [a-z ]+\.$/)
+    }
+    const stopped = r.profiles.find((p) => p.final === 'stopped' && p.log.length > 1)
+    if (stopped) expect(pathSummary(stopped)).toMatch(/stopped on day \d+\. On day 30: stopped\.$/)
   })
 })

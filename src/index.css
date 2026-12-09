@@ -150,4 +150,16 @@
   section {
     break-inside: avoid;
   }
+  /* Long blocks may split, so the plain first page fills instead of leaving half a page blank. */
+  section[aria-label='Plan'],
+  section[aria-label='AI audit'] {
+    break-inside: auto;
+  }
+  h2,
+  h3 {
+    break-after: avoid;
+  }
+  li {
+    break-inside: avoid;
+  }
 }

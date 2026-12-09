@@ -1,11 +1,103 @@
 import type { Plan } from '@/engine/advice'
+import { VERDICT_RULES } from '@/engine/simulate'
 import type { ActionChanges, Verdict } from '@/engine/types'
 
 const pts = (v: number) => `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(1)} pts`
+/** Driver size in words, so the plain view needs no points. The same cut-offs as the risk register. */
+export const effectWord = (points: number) => (Math.abs(points) >= 5 ? 'big effect' : Math.abs(points) >= 2 ? 'some effect' : 'small effect')
+
+/**
+ * The pass rule in one place, so the Idea & Data step, the plan and the report say it the same way:
+ * a count of people, then what to do.
+ */
+export function PassLines({ goAt, stopBelow, fix, className = 'text-[12px]' }: { goAt: number; stopBelow: number; fix?: string; className?: string }) {
+  const fixRange = goAt - 1 >= stopBelow ? (stopBelow === goAt - 1 ? `${stopBelow}` : `${stopBelow} to ${goAt - 1}`) : undefined
+  return (
+    <ul className={`grid gap-1 leading-snug ${className}`} aria-label="What the count means">
+      <li className="flex gap-2">
+        <span className="num w-[6.5rem] shrink-0 whitespace-nowrap font-semibold text-tv-up">{goAt} or more</span>
+        <span className="text-tv-ink-2">
+          <span className="font-semibold text-tv-up">Go.</span> Build the smallest real version and charge for it.
+        </span>
+      </li>
+      {fixRange && (
+        <li className="flex gap-2">
+          <span className="num w-[6.5rem] shrink-0 whitespace-nowrap font-semibold text-[#8A5300]">{fixRange}</span>
+          <span className="text-tv-ink-2">
+            <span className="font-semibold text-[#8A5300]">Fix.</span> {fix ? `Fix ${fix} and test again.` : 'Fix the biggest blocker and test again.'}
+          </span>
+        </li>
+      )}
+      <li className="flex gap-2">
+        <span className="num w-[6.5rem] shrink-0 whitespace-nowrap font-semibold text-tv-down">{stopBelow <= 0 ? 'none' : `fewer than ${stopBelow}`}</span>
+        <span className="text-tv-ink-2">
+          <span className="font-semibold text-tv-down">Rethink.</span> Change who it’s for, the offer or the price first.
+        </span>
+      </li>
+    </ul>
+  )
+}
+
+const per100 = (v: number) => Math.round(v * 100)
+/** What each action means in a few words, for the "what would make this a go" list. */
+const ACTION_WORDS: Record<Verdict, string> = {
+  PROTOTYPE: 'build it',
+  'WAIT BEFORE PIVOT': 'still growing',
+  HOLD: 'flat, fix the blocker',
+  TRIM: 'too few, rethink',
+  'TEST FIRST': 'unclear',
+}
+
+/**
+ * "What would make this a go?" in plain words: the bar for PROTOTYPE as people out of 100, where
+ * this run is, and the best change of each kind with what it gives. Every number is from the same
+ * seeds as the run; each change is tried on its own.
+ */
+export function GoChanges({ changes, current, p50, band, compact = false }: { changes?: ActionChanges; current: Verdict; p50: number; band: number; compact?: boolean }) {
+  const h = compact ? 'text-[12px]' : 'text-[13px]'
+  const goal = per100(VERDICT_RULES.prototypeP50)
+  const lead =
+    current === 'PROTOTYPE'
+      ? `This already clears the bar to build: ${per100(p50)} in 100 simulated customers still use it on day 30 (the bar is ${goal}). The changes below could make it stronger.`
+      : current === 'TEST FIRST'
+        ? `The simulated runs disagree too much to call (they spread over ${per100(band)} in 100). A small real test will tell you more than any change here.`
+        : `To be worth building, about ${goal} in 100 simulated customers need to still use it on day 30. Now it is ${per100(p50)}.`
+  const opts = changes?.options ?? []
+  return (
+    <section className="text-[12px] leading-relaxed text-tv-ink-2" aria-label="What would make this a go">
+      <h3 className={`${h} font-semibold text-tv-ink`}>What would make this a go?</h3>
+      <p className="mt-0.5 text-tv-ink">{lead}</p>
+      {opts.length > 0 ? (
+        <>
+          <p className="mt-2 font-medium text-tv-ink">Changes that help most, each tried on its own:</p>
+          <ol className="mt-1 grid gap-1.5" data-testid="go-options">
+            {opts.map((o) => (
+              <li key={`${o.input}-${o.to}`} className="grid grid-cols-[1fr_auto] items-baseline gap-2 rounded-sm border border-tv-border px-2 py-1.5">
+                <span className="text-tv-ink">{o.what}</span>
+                <span className="num whitespace-nowrap text-right">
+                  <span className="font-semibold text-tv-ink">{per100(o.p50)} in 100</span>{' '}
+                  <span className={o.action === 'PROTOTYPE' ? 'font-semibold text-tv-up' : o.action !== current ? 'font-semibold text-tv-blue' : 'text-tv-ink-3'}>
+                    · {o.action === current ? 'same advice' : `${o.action}: ${ACTION_WORDS[o.action]}`}
+                  </span>
+                </span>
+              </li>
+            ))}
+          </ol>
+          <p className="mt-1.5 text-[11px] text-tv-ink-3">
+            Pick one and build it into your real test. These come from the simulation’s rules, so the real test is what decides whether it works.
+          </p>
+        </>
+      ) : changes?.options ? (
+        <p className="mt-1.5">None of the changes tried (price, channel, easier switching, less trust worry, an urgent problem) moves it by much on its own. Look at who it is for, or the offer itself.</p>
+      ) : null}
+    </section>
+  )
+}
 
 /**
  * What would move the run to a different action: how far each threshold is, and single-input
  * changes that give another action on the same seeds. Runs saved before this existed have none.
+ * Technical: shown under Details in the Run Guide and in the report's technical part.
  */
 export function ActionChangesBody({ changes, current, compact = false }: { changes?: ActionChanges; current: Verdict; compact?: boolean }) {
   if (!changes) return null
@@ -30,11 +122,39 @@ export function ActionChangesBody({ changes, current, compact = false }: { chang
   )
 }
 
-/** Plain-language plan: why it could work, what holds it back, and one test with go / stop rules. */
-export function PlanBody({ plan: p, compact = false }: { plan: Plan; compact?: boolean }) {
+/**
+ * The plan, plain first: what to do, how to read the result, and what helps or holds it back in
+ * words. The points, the reason for the test size and the source of each mark sit under Details.
+ */
+export function PlanBody({ plan: p, compact = false, steps = true, details = true }: { plan: Plan; compact?: boolean; steps?: boolean; details?: boolean }) {
   const h = compact ? 'text-[12px]' : 'text-[13px]'
+  const worst = p.blocks[0]
   return (
     <div className="grid gap-3 text-[12px] leading-relaxed text-tv-ink-2">
+      {steps && (
+        <div>
+          <h3 className={`${h} font-semibold text-tv-ink`}>
+            What to do next: test it with {p.test.people} real people for {p.test.days} days
+          </h3>
+          <ol className="mt-1 list-decimal space-y-1 pl-4">
+            {p.test.steps.map((s) => (
+              <li key={s}>{s}</li>
+            ))}
+          </ol>
+        </div>
+      )}
+      <div>
+        <h3 className={`${h} font-semibold text-tv-ink`}>{steps ? 'How to read the count' : `After ${p.test.days} days, count how many of the ${p.test.people} are ${p.test.counted}`}</h3>
+        <div className="mt-1">
+          <PassLines goAt={p.test.goAt} stopBelow={p.test.stopBelow} fix={worst?.label.toLowerCase()} className={compact ? 'text-[12px]' : 'text-[13px]'} />
+        </div>
+        {p.sizeNote && (
+          <p className="mt-1.5 rounded-md border border-[#F0C36D] bg-[#FFF9EE] px-2.5 py-1.5 text-tv-ink" data-testid="size-note">
+            {p.sizeNote}
+          </p>
+        )}
+      </div>
+      {p.priceNote && <p className="rounded-md bg-tv-panel px-2.5 py-1.5 text-tv-ink">{p.priceNote}</p>}
       <div className={compact ? 'grid gap-3' : 'grid gap-4 md:grid-cols-2 print:grid-cols-2'}>
         <div>
           <h3 className={`${h} font-semibold text-tv-ink`}>Why it could work</h3>
@@ -42,12 +162,12 @@ export function PlanBody({ plan: p, compact = false }: { plan: Plan; compact?: b
             <ul className="mt-1 grid gap-1.5">
               {p.works.map((w) => (
                 <li key={w.label}>
-                  <span className="font-semibold text-tv-ink">{w.label}</span> <span className="num text-tv-up">{pts(w.points)}</span>. {w.text}
+                  {w.text} <span className="text-[11px] text-tv-up">({effectWord(w.points)})</span>
                 </li>
               ))}
             </ul>
           ) : (
-            <p className="mt-1">Nothing in this run gives adoption a clear lift.</p>
+            <p className="mt-1">Nothing in this run gives it a clear lift.</p>
           )}
         </div>
         <div>
@@ -56,56 +176,43 @@ export function PlanBody({ plan: p, compact = false }: { plan: Plan; compact?: b
             <ul className="mt-1 grid gap-1.5">
               {p.blocks.map((b) => (
                 <li key={b.label}>
-                  <span className="font-semibold text-tv-ink">{b.label}</span> <span className="num text-tv-down">{pts(b.points)}</span>. {b.text}{' '}
-                  <span className="text-tv-ink">What to do: {b.fix}</span>
+                  {b.text} <span className="text-[11px] text-tv-down">({effectWord(b.points)})</span> <span className="text-tv-ink">What to do: {b.fix}</span>
                 </li>
               ))}
             </ul>
           ) : (
-            <p className="mt-1">No single driver is holding it back much.</p>
+            <p className="mt-1">Nothing is holding it back much.</p>
           )}
         </div>
       </div>
-      {p.priceNote && <p className="rounded-md bg-tv-panel px-2.5 py-1.5 text-tv-ink">{p.priceNote}</p>}
-      <div>
-        <h3 className={`${h} font-semibold text-tv-ink`}>
-          Your next step: a {p.test.days}-day test with {p.test.people} people
-        </h3>
-        {p.sizeReason && (
-          <p className="mt-1 text-tv-ink" data-testid="size-reason">
-            {p.sizeReason}
-          </p>
-        )}
-        <ol className="mt-1 list-decimal space-y-1 pl-4">
-          {p.test.steps.map((s) => (
-            <li key={s}>{s}</li>
-          ))}
-        </ol>
-      </div>
-      <div>
-        <h3 className={`${h} font-semibold text-tv-ink`}>How to read the result</h3>
-        <ul className="mt-1 grid gap-1">
-          <li>
-            <span className="font-semibold text-tv-up">Go.</span> {p.test.go}
-          </li>
-          {p.test.middle && (
-            <li>
-              <span className="font-semibold text-tv-ink">Fix and retest.</span> {p.test.middle}
-            </li>
-          )}
-          <li>
-            <span className="font-semibold text-tv-down">Stop or rethink.</span> {p.test.stop}
-          </li>
-        </ul>
-        {p.sizeNote && (
-          <p className="mt-1.5 rounded-md border border-[#F0C36D] bg-[#FFF9EE] px-2.5 py-1.5 text-tv-ink" data-testid="size-note">
-            {p.sizeNote}
-          </p>
-        )}
-        <p className="mt-1.5 text-[11px] text-tv-ink-3">
-          The numbers come from simulated customers, not real ones. Treat them as a bar to beat, not a forecast.
+      {details && (
+        <details className="rounded-md border border-tv-border px-2.5 py-1.5 text-[11px] text-tv-ink-3" data-testid="plan-details">
+          <summary className="min-h-6 cursor-pointer font-medium text-tv-ink-2">Details: where these numbers come from</summary>
+          <div className="mt-1">
+            <PlanDetails plan={p} />
+          </div>
+        </details>
+      )}
+    </div>
+  )
+}
+
+/** The technical part of the plan: why the test has this many people, where each mark comes from, and the driver points. */
+export function PlanDetails({ plan: p }: { plan: Plan }) {
+  return (
+    <div className="grid gap-1.5 text-[11px] leading-snug text-tv-ink-3">
+      {p.sizeReason && <p data-testid="size-reason">{p.sizeReason}</p>}
+      <ul className="grid gap-0.5">
+        <li>Go: {p.test.go}</li>
+        {p.test.middle && <li>Fix: {p.test.middle}</li>}
+        <li>Rethink: {p.test.stop}</li>
+      </ul>
+      {(p.works.length > 0 || p.blocks.length > 0) && (
+        <p>
+          Effect on day-30 active, in percentage points, by switching each driver off: {[...p.works, ...p.blocks].map((d) => `${d.label} ${pts(d.points)}`).join(', ')}. Big is 5 or more, some is 2 to 5.
         </p>
-      </div>
+      )}
+      <p>The numbers come from simulated customers following hand-set rules, not real ones. Treat them as a bar to beat, not a forecast.</p>
     </div>
   )
 }

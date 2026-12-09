@@ -53,6 +53,7 @@ const advanced = page.locator('summary', { hasText: 'Advanced' })
 const field = page.getByLabel('API access token')
 
 await step('Without a token, a protected call says where to enter it', async () => {
+  await page.locator('details[aria-label="Check the market"]').evaluateAll((ds) => ds.forEach((d) => { d.open = true }))
   await page.getByRole('button', { name: /Find market evidence/ }).click()
   await page.getByText(/needs an API access token\. Enter it under Advanced/).waitFor({ timeout: 10_000 })
   assert(seenAuth.at(-1) === '', `unexpected header: ${seenAuth.at(-1)}`)
@@ -70,6 +71,7 @@ await step('Saved token is sent as a Bearer header and kept for this tab only', 
   assert((await field.inputValue()) === '', 'field not cleared after save')
   assert((await page.evaluate(() => sessionStorage.getItem('cruciblefish.apiToken'))) === TOKEN, 'token not in sessionStorage')
   assert((await page.evaluate(() => localStorage.getItem('cruciblefish.apiToken'))) === null, 'token leaked to localStorage')
+  await page.locator('details[aria-label="Check the market"]').evaluateAll((ds) => ds.forEach((d) => { d.open = true }))
   await page.getByRole('button', { name: /Find market evidence|Search again/ }).first().click()
   await page.waitForFunction(() => true)
   await page.waitForTimeout(500)

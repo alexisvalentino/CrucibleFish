@@ -13,7 +13,7 @@ export const SOURCE_TAG: Record<Provenance, string> = {
 export function EvidenceTag({ e, className }: { e: EvidenceLabel; className?: string }) {
   return (
     <span
-      className={cn('cursor-help whitespace-nowrap rounded-sm px-1 py-px text-[10px] font-medium', SOURCE_TAG[e.source], className)}
+      className={cn('cursor-help whitespace-nowrap rounded-sm px-1 py-px text-[11px] font-medium', SOURCE_TAG[e.source], className)}
       title={e.detail}
       data-testid="evidence-tag"
       data-source={e.source}

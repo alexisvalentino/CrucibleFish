@@ -289,7 +289,7 @@ export interface OutcomeDecision {
 
 /** One input changed, and the action the same seeds give with it. */
 export interface ActionLever {
-  input: 'price' | 'channel'
+  input: 'price' | 'channel' | 'switching' | 'trust' | 'pain'
   /** The changed value in plain words, such as "S$10/month" or "Communities". */
   to: string
   action: Verdict
@@ -302,6 +302,12 @@ export interface ActionChanges {
   thresholds: string[]
   /** Single-input changes that give a different action on the same seeds. */
   levers: ActionLever[]
+  /**
+   * The best single change of each kind founders can act on (price, channel, easier switching,
+   * less trust worry, people for whom it is urgent), best first, with its day-30 active share.
+   * Runs saved before this existed have none.
+   */
+  options?: Array<ActionLever & { what: string }>
 }
 
 export interface Citation {

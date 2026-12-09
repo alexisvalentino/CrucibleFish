@@ -75,7 +75,7 @@ function Body({ current }: { current?: Verdict }) {
           <li key={v} className={cn('rounded-sm border px-2 py-1.5', v === current ? 'border-tv-blue bg-tv-blue-tint' : 'border-tv-border')}>
             <div className="flex items-baseline gap-1.5">
               <span className="text-[11px] font-semibold tracking-wide text-tv-blue">{v}</span>
-              {v === current && <span className="rounded-sm bg-tv-blue px-1 text-[10px] text-white">This run</span>}
+              {v === current && <span className="rounded-sm bg-tv-blue px-1 text-[11px] text-white">This run</span>}
             </div>
             <p className="text-tv-ink">{VERDICT_PLAIN[v].headline}</p>
             <p className="text-[11px] text-tv-ink-3">Given when: {VERDICT_WHEN[v]}</p>

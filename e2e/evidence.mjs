@@ -71,6 +71,7 @@ let base
 await step('Find market evidence shows quoted facts and changes nothing yet', async () => {
   await idle()
   base = await p50()
+  await page.locator('details[aria-label="Check the market"]').evaluateAll((ds) => ds.forEach((d) => { d.open = true }))
   await page.getByRole('checkbox', { name: /Read full pages/ }).check()
   await page.getByRole('button', { name: 'Find market evidence' }).click()
   await page.getByText('Handyman plans cost about $45 a month.').waitFor({ timeout: 10_000 })
