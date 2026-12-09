@@ -30,6 +30,22 @@ const EVIDENCE = {
   ],
 }
 
+const NOTES = [
+  'Call 1, Priya (Noe Valley): "We pay $280 a month for a cleaner every week, and she cancelled twice in March."',
+  'Call 2, Mark (Mission): "I would not let a robot in while we are out unless I can watch it on my phone."',
+  'Call 3, Dana (Sunset): "Laundry is the chore we hate most. Cleaning we have sorted."',
+].join('\n')
+const NOTES_EVIDENCE = {
+  searchedAt: '2026-12-05T04:10:00.000Z',
+  queries: [],
+  readPages: false,
+  dropped: 1,
+  facts: [
+    { ...fact('N1', 'price', 'One household pays $280 a month for a weekly cleaner.', 'We pay $280 a month for a cleaner every week', { target: 'currentSpend', value: 280, note: 'What one customer pays today.' }), url: '', title: '' },
+    { ...fact('N2', 'complaint', 'A household will not let robots in unattended without watching on a phone.', 'I would not let a robot in while we are out unless I can watch it on my phone', { target: 'sensitivity', driver: 'trust_blocker', value: 1.3, note: 'Trust is a bigger worry than set.' }), url: '', title: '' },
+  ],
+}
+
 // A real gpt-6-luna audit of this exact HomeSwarm run, saved once so the screenshot shows real output.
 // Regenerate it if the example run changes.
 const AUDIT = JSON.parse(readFileSync(new URL('./fixtures/homeswarm-audit.json', import.meta.url), 'utf8'))
@@ -41,7 +57,8 @@ async function open(viewport, opts = {}) {
   const page = await ctx.newPage()
   page.on('pageerror', (e) => errors.push(String(e)))
   await page.route('**/api/status', (r) => r.fulfill({ json: { ai: true, firecrawl: true, tokenRequired: false, aiCallCap: 100, guideCap: 20 } }))
-  await page.route('**/api/evidence', (r) => r.fulfill({ json: EVIDENCE }))
+  // The same endpoint reads interview notes when the body carries them.
+  await page.route('**/api/evidence', (r) => r.fulfill({ json: r.request().postDataJSON()?.notes ? NOTES_EVIDENCE : EVIDENCE }))
   // An AI review with no adjustments: the page opens AI-assisted, then the shots switch to Baseline.
   await page.route('**/api/audit', (r) => r.fulfill({ json: AUDIT }))
   await page.route('**/api/ai-assist', (r) => r.fulfill({ json: { segmentAdjust: {}, rationale: {}, calls: 4, cap: 100 } }))
@@ -119,14 +136,43 @@ await page.getByRole('button', { name: /^Use: Raise Workaround Gap/ }).click()
 await scrollPanelTo(page, ev)
 await shot(page, 'market-evidence', { clip: await ev.boundingBox().then((b) => ({ x: b.x - 8, y: b.y - 8, width: b.width + 16, height: b.height + 16 })) })
 
-// Plan. Undo the fact first so the numbers match the README example.
+// Interview notes: paste three calls, read them, captured as the notes block and its facts. Nothing is used.
+const notesBox = ev.locator('details', { has: page.locator('summary', { hasText: 'Or paste your own interview notes' }) })
+await notesBox.evaluate((d) => { d.open = true })
+await ev.getByLabel('Interview notes').fill(NOTES)
+await ev.getByRole('button', { name: 'Find facts in my notes' }).click()
+await ev.getByText(/^Read .*: 2 facts kept/).waitFor()
+const noteFacts = ev.getByRole('list', { name: 'Market facts' }).getByRole('listitem').filter({ hasText: 'From your interview notes' })
+check('interview-notes', await ev.innerText(), [/Interview/, /\$280 a month/, /2 facts kept, 1 dropped/])
+await scrollPanelTo(page, noteFacts.first())
+const nf = await noteFacts.first().boundingBox()
+const nb = await notesBox.boundingBox()
+await shot(page, 'interview-notes', { clip: { x: nb.x - 8, y: Math.max(0, nf.y - 8), width: nb.width + 16, height: Math.min(1000, nb.y + nb.height + 8) - Math.max(0, nf.y - 8) } })
+
+// Plan. Undo the fact and drop the note facts first so the numbers match the README example.
 await ev.getByRole('button', { name: /Undo/ }).first().click()
+for (let i = 0; i < 2; i++) await noteFacts.nth(i).getByRole('button', { name: 'Ignore' }).click()
 await runSim(page)
 await page.waitForTimeout(800)
 await page.getByRole('tab', { name: 'Run Guide' }).click()
 await page.getByRole('radiogroup', { name: 'Run Guide section' }).getByRole('radio', { name: /^Plan/ }).locator('visible=true').first().click()
 await scrollPanelTo(page, page.getByText(/^This week and next/).first())
 await shot(page, 'plan')
+
+// Your next step, at the top of the Run Guide, captured as the card with its steps and count.
+// The header ("Your next step · Keep going" and the decision) sits above the card, so the clip starts there.
+const next = page.getByTestId('next-step').locator('visible=true').first()
+const head = page.getByTestId('next-step-headline').locator('visible=true').first()
+await scrollPanelTo(page, page.getByText(/^Your next step · /).locator('visible=true').first())
+check('next-step', `${await head.innerText()}\n${await next.innerText()}`, [/Don.t build more/, /This week and next/, /On day 14, count/, /Log outcome/])
+// The header is pinned and the card scrolls under it, so capture the panel column from the header
+// to the end of the count lines, with the card scrolled to the top.
+const hb = await page.getByText(/^Your next step · /).locator('visible=true').first().boundingBox()
+const nsb = await next.boundingBox()
+const countEnd = await next.getByLabel('What the count means').boundingBox()
+const top = Math.max(0, hb.y - 10)
+const panelX = nsb.x - 12
+await shot(page, 'next-step', { clip: { x: panelX, y: top, width: 1440 - panelX, height: Math.min(1000, countEnd.y + countEnd.height + 12) - top } })
 
 // What would change the action, captured as the block alone.
 await page.getByRole('radiogroup', { name: 'Run Guide section' }).getByRole('radio', { name: /^Make it a go/ }).locator('visible=true').first().click()
@@ -141,6 +187,38 @@ console.log(`plan shot: "What would change" heading at y ${Math.round((await cha
 await scrollPanelTo(page, changes)
 await shot(page, 'what-would-change', { clip: await changes.boundingBox().then((b) => ({ x: b.x - 8, y: Math.max(0, b.y - 8), width: b.width + 16, height: b.height + 16 })) })
 check('what-would-change', await changes.innerText(), [/^What would change .Keep going./, /The median is 19\.0%/, /gives .(Build small|Keep going|Fix first|Narrow it|Unclear).|No single change of price or channel/])
+
+// What if from day 14: switch to the community channel partway through. Shows the dashed line on the chart,
+// so the whole screen is captured. Cleared after.
+const wi = page.getByRole('region', { name: 'What if from a later day' }).locator('visible=true').first()
+await wi.getByLabel('What to change').selectOption('channel')
+await wi.getByLabel('From day').selectOption('14')
+await wi.getByRole('button', { name: 'Try' }).click()
+const wiRes = page.getByTestId('what-if-result').locator('visible=true').first()
+await wiRes.waitFor({ timeout: 15_000 })
+check('what-if', await wiRes.innerText(), [/from day 14/, /across \d+ seeds/])
+await scrollPanelTo(page, wi)
+await shot(page, 'what-if')
+await wiRes.getByRole('button', { name: 'Clear what-if' }).click()
+
+// Customers tab with one customer's card open.
+await page.getByRole('tab', { name: 'Customers' }).click()
+const custList = page.getByRole('list', { name: 'Customers' }).locator('visible=true').first()
+await custList.waitFor()
+// A customer who was pushed by contacts, so the card shows contact links.
+const withContacts = await custList.locator('li[data-profile]').evaluateAll((lis) => lis.map((li) => li.dataset.profile))
+let opened
+for (const id of withContacts.slice(0, 40)) {
+  await custList.locator(`li[data-profile="${id}"] > button`).click()
+  const c = custList.locator(`li[data-profile="${id}"] [data-testid="customer-card"]`)
+  if (await c.locator('p', { hasText: 'Contacts:' }).getByRole('button').count()) { opened = c; break }
+  await custList.locator(`li[data-profile="${id}"] > button`).click()
+}
+if (!opened) { console.log('customers: no customer with contacts in the first 40'); process.exit(1) }
+check('customers', await opened.innerText(), [/need for it/, /Rules weigh|base daily chance/])
+await opened.evaluate((el) => el.scrollIntoView({ block: 'center' }))
+await shot(page, 'customers')
+await page.getByRole('tab', { name: 'Run Guide' }).click()
 
 // Risk register at the top of the Assumptions tab, captured as the register alone. Back to the Run Guide after.
 await page.getByRole('tab', { name: 'Assumptions' }).click()
@@ -219,6 +297,46 @@ await card.evaluate((el) => { el.closest('[role="dialog"]').style.maxHeight = ''
 await page.setViewportSize({ width: 1440, height: 1000 })
 await dlg.getByRole('button', { name: 'Close', exact: true }).locator('visible=true').last().click()
 await dlg.waitFor({ state: 'detached' })
+
+// Results over time: a second test (14 of 120, after removing the onboarding step), captured as the strip alone.
+await page.getByRole('button', { name: 'Log outcome', exact: true }).click()
+await dlg.waitFor()
+for (const [id, v] of [['cohort', 'Noe Valley households, no onboarding step'], ['offer', 'First robot clean free'], ['windowDays', '14'], ['exposed', '120'], ['converted', '14']]) await dlg.locator(`#${id}`).fill(v)
+await dlg.getByRole('button', { name: 'Save and score' }).click()
+await dlg.getByRole('button', { name: 'Save anyway' }).click().catch(() => {})
+await dlg.getByText(/^Saved\. 14 of 120 grades/).waitFor()
+const strip = dlg.getByRole('figure', { name: 'Results over time' })
+await strip.waitFor()
+check('results-over-time', await strip.innerText(), [/Results over time/, /real/, /predicted/])
+await strip.evaluate((el) => el.scrollIntoView({ block: 'center' }))
+const sb = await strip.boundingBox()
+await shot(page, 'results-over-time', { clip: { x: sb.x - 8, y: sb.y - 8, width: sb.width + 16, height: sb.height + 16 } })
+await dlg.getByRole('button', { name: 'Close', exact: true }).locator('visible=true').last().click()
+await dlg.waitFor({ state: 'detached' })
+
+// Compare runs: publish the same idea at $199/month and compare it with the $300 run.
+await page.getByRole('tab', { name: 'Idea & Data' }).click()
+const price2 = page.getByLabel('Price (USD)', { exact: true })
+await price2.fill('199')
+await price2.blur()
+await runSim(page)
+await page.getByRole('button', { name: 'Publish / Log outcome' }).click()
+await dlg.waitFor()
+await dlg.getByRole('button', { name: 'Close', exact: true }).locator('visible=true').last().click()
+await dlg.waitFor({ state: 'detached' })
+await page.getByRole('button', { name: /^Saved runs for / }).click()
+await page.getByRole('button', { name: 'Compare runs' }).click()
+const cmp = page.getByRole('dialog')
+await cmp.getByText('What changed in the inputs').waitFor()
+check('compare', await cmp.innerText(), [/Price/, /\$300\/month/, /\$199\/month/, /Day-30 active \(P50\)/])
+await cmp.evaluate((el) => { el.style.maxHeight = 'none' })
+const ctall = Math.ceil((await cmp.boundingBox()).height) + 80
+await page.setViewportSize({ width: 1440, height: Math.max(1000, ctall) })
+await page.waitForTimeout(400)
+const cb = await cmp.boundingBox()
+await shot(page, 'compare', { clip: { x: cb.x, y: Math.max(0, cb.y), width: cb.width, height: cb.height } })
+await page.keyboard.press('Escape')
+await page.setViewportSize({ width: 1440, height: 1000 })
 
 // Pricing models: a Singapore marketplace charging a commission in SGD. Captured as the Market inputs box alone.
 const pricing = await open({ width: 1440, height: 1000 })

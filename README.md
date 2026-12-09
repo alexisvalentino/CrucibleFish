@@ -120,6 +120,12 @@ The five actions say what to do next, not whether the idea will succeed. All fiv
 
 Each run opens with **Your next step**: one sentence on what to do, this week's steps with how long each takes, and what the day-14 count means. The plan, "What would make this a go?" and the report summary all name the same first fix: the biggest gain on day-30 active among the worst blocker and the trust and switching changes, tried on the same seeds. Price is never picked as the first fix, because a lower price trades away revenue.
 
+<table align="center"><tr><td align="center">
+<img src="docs/next-step.png" alt="Your next step for HomeSwarm" width="400" />
+<br /><sub>Your next step: the decision, this week’s steps and what the day-14 count means</sub>
+</td></tr></table>
+
+
 ## Test results
 
 The forecasts alone miss, but the tool corrects itself. All the accuracy numbers below come from customer behaviour we wrote ourselves, so they test whether the tool reads and updates on evidence correctly, not whether it predicts real markets. Every suite, table and live run is in [Test results](<docs/test-results.md>).

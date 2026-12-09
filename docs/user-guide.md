@@ -102,6 +102,12 @@ The Run Guide and page 1 of the report open with **Your next step**:
 There is one first fix, and every part of the screen names the same one. It is whichever adds most to day-30 active on the same seeds: the worst blocker, removing the trust worry, or making switching easy. In "What would make this a go?" it is marked **In your plan**.
 
 <table align="center"><tr><td align="center">
+<img src="next-step.png" alt="Your next step for HomeSwarm" width="400" />
+<br /><sub>Your next step at the top of the Run Guide: the decision, this week’s steps and what the day-14 count means</sub>
+</td></tr></table>
+
+
+<table align="center"><tr><td align="center">
 <img src="action-help.png" alt="The five actions explained in the app" width="300" />
 <br /><sub>Click ⓘ next to the action to see what each one means</sub>
 </td></tr></table>
@@ -197,11 +203,29 @@ Any number that isn't in the run is flagged in red. The audit is advice only: it
   - when two or more contacts pushed a move, the contacts who were active (or had stopped) the day before, as links. These are the same states the simulation counted. **Contacts** lists all six; a contact drawn twice shows ×2;
   - customers named in a report finding are tagged, such as *word of mouth* or *pulled out*.
 
+<table align="center"><tr><td align="center">
+<img src="customers.png" alt="Customers tab with a customer card open" width="560" />
+<br /><sub>The Customers tab with P-002’s card: what they did, why each move happened and the contacts behind it</sub>
+</td></tr></table>
+
+
 - **What if from day N:** in the Run Guide, under **Make it a go**, then **Details**. Pick a new price or channel and a day (0, 7, 14 or 21), then **Try**. The run's seeds are run again with the change switched on after that day, so days before it are identical and the difference comes from the change, not luck. It shows day-30 active with the change, the per-seed difference as a median and range, whether every seed moved the same way, a dashed line on the chart, and which seed-1 customers ended differently (click one to open their card). It never changes the shown result. **Run with ... from day 0** changes your input and runs in full, so you can publish and compare it.
+
+<table align="center"><tr><td align="center">
+<img src="what-if.png" alt="What if from day 14 for HomeSwarm" width="560" />
+<br /><sub>What if from day 14: the same first 14 days, then one change, shown as the dashed line</sub>
+</td></tr></table>
+
 - **Assumptions:** at the top, **Which assumptions matter most** ranks the 9 hand-set daily rates for this run. Each rate is moved on its own about ×1.5 lower and higher, and the row shows day-30 active at each end. **High** means it moves day-30 active by 5 points or more, or by 2 or more and changes the action. **Medium** means 2 points or more, or a change of action from a smaller move, which only says the result sits on a threshold. Each row says what the rate rests on and gives the cheapest real test for it, for example "give 10 people the first version and count how many use it again in their second week". Below that is every number the simulation uses, tagged **assumption**, **your input**, **AI** or **measured**.
 - **Run Guide:** a chat limited to this run. AI answers list the days, groups, drivers and profiles they rely on, and the server keeps only references that exist in the run. Any number in an answer that isn't in the run's data is flagged in red. Profile questions such as "P-014" are answered by exact lookup, with no AI call.
 - **Market evidence:** **Find market evidence** first makes one small AI call that names the offer and today's alternative in a few plain words (for example "invoice reminder software" and "manual email reminders"), then runs three searches with them: what people pay, what they complain about, and the problems with today's option. If that call fails, a fixed rule cuts the words from your offer text instead. A search the provider rate-limits is retried twice after a short wait. If nothing useful comes back, the box shows what was searched for. Each fact quotes its source, is marked as supporting or contradicting the idea, and may suggest an input change you can **Use**, **Ignore** or **Undo**. Nothing changes until you click Use.
 - **Interview notes:** under the evidence, **Or paste your own interview notes** takes what possible customers told you, from calls or support tickets (up to 20,000 characters). The point is to replace a guess with what a real person said: "she pays $60 a month today" can set what customers pay now in one click. **Find facts in my notes** makes one AI call, with no web search. Emails, phone numbers and card-like numbers are removed first, and notes that try to instruct the AI are refused. Each fact must quote your notes word for word, is tagged **Interview**, and uses the same Use, Ignore and Undo. Reading notes again replaces only the interview facts; searching the web again replaces only the web facts. Your notes are not saved.
+
+<table align="center"><tr><td align="center">
+<img src="interview-notes.png" alt="Facts read from interview notes" width="280" />
+<br /><sub>Facts from three pasted calls, each quoting the notes word for word. Nothing changes until you click Use</sub>
+</td></tr></table>
+
 - **Ctrl K** (or Cmd K) opens a command list for every main action.
 
 <table align="center"><tr><td align="center">
@@ -221,6 +245,12 @@ Any number that isn't in the run is flagged in red. The audit is advice only: it
 3. **Log outcome** records the people exposed, how many became active or paying, and the window. Mark it **Measured** (scored) or **Estimated** (kept, not scored). You can add an optional **price survey**: four prices per person (too cheap to trust, a bargain, expensive but worth considering, too expensive). With 5 or more answers it shows the acceptable range people stated. Each outcome is graded **GO**, **FIX** or **STOP** against the frozen rule, scaled to the group size, and scored with Brier and log loss. When the result is within luck of a mark (its 80% interval crosses it), the grade is labelled **too close to call**, with roughly how many people a test would need to settle it. Log as many tests per run as you like.
    If you log a measured result before its window has passed since publishing (for example a 14-day result 3 days after you published), the dialog warns "Only 3 days since you published this prediction" and the button changes to **Save anyway**. A result saved anyway is still graded and scored, and is marked **logged on day N** in the results list, the report and the `loggedOnDay` column of the Outcomes CSV. Estimated results skip the check.
    With two or more results, **Results over time** shows them oldest first: a dot for the real rate, a grey bar for its 80% range from the number of people tested, and a blue line for what the run predicted. Estimated results are faded.
+
+   <table align="center"><tr><td align="center">
+   <img src="results-over-time.png" alt="Results over time for two logged tests" width="400" />
+   <br /><sub>Two logged tests: the real rate with its range, against the prediction</sub>
+   </td></tr></table>
+
    Under each result, **Your decision** records what you did next: **Continue**, **Change something** or **Stop**, with an optional one-line reason. The option the grade points to is marked. The decision never changes the score. It is kept so that, over time, you can see whether following the grade led to better results.
 4. From the **first measured test**, **Re-run with this correction** shifts the trial-to-use rate toward your results. The factor is (people converted + 4) ÷ (people the model expected + 4), summed over your tests, so one small test moves the model part of the way and more tests move it further (limited to 0.25× to 4×). Each test is compared with the prediction at its own price and inputs, so tests at an earlier price still count after you change it. It creates a new run, and the original prediction stays as it was. Publishing gives an idea an experiment ID that it keeps if you rename it.
    <table align="center"><tr><td align="center">
@@ -229,6 +259,12 @@ Any number that isn't in the run is flagged in red. The audit is advice only: it
    </td></tr></table>
 5. **Back up runs** (JSON) and **Outcomes CSV** protect your results. Runs live only in this browser. **Restore** merges a backup without deleting anything. After you publish or restore, the app asks the browser to keep its storage when disk space runs low. Browsers may say no, and clearing browser data still deletes everything, so keep the backup file.
 6. **Compare runs**, in the saved-runs menu or the command palette (Ctrl K), shows two saved runs side by side. It lists only the inputs that differ (price, channel, correction, mode and so on), then the action, the day-30 P50, P10 and P90, each customer group's day-30 share and the five driver contributions that moved most. It opens on the run in view and the run it came from, such as a corrected re-run and its original. The earlier run is always Run A, and changes under half a point show as no change.
+
+   <table align="center"><tr><td align="center">
+   <img src="compare.png" alt="Compare runs: HomeSwarm at $300 and $199 a month" width="480" />
+   <br /><sub>HomeSwarm at $300/month (Run A) against $199/month (Run B)</sub>
+   </td></tr></table>
+
 7. **Export PDF** opens the report, in two parts. The first part is plain and fits a page or two: **Your next step** (the action's name and the decision in one sentence), about how many in 100 simulated customers are still using it after 30 days, how far to trust it, your real results and what to do now (once you have logged any), the plan's steps and what the day-14 count means, an optional AI write-up, a warning when you ticked a regulated product, what would make it a go, and the AI second opinion if you asked for one. **For the technical reader** starts on a new printed page: the P50, range and run settings, what happened in numbers (where the simulated customers ended up on day 30, the strongest pull each way, which customer group responded best and least, what would change the call, how often the action holds when the hand-set rates are off, and what moved since the last run of this idea), where the plan's numbers come from, the exact thresholds, and everything listed below. A line under the title gives the date and run ID and says whether the prediction was published before the test. Fixed rules write the summary lines from the run and your saved runs, so they are the same every time and work without AI. **Write it up with AI** (when the server has a key) makes one call that rewrites those same lines into a headline, two or three sentences and the top steps. It works with no real tests logged: it then leads with what the simulation found and ends by saying the customers are simulated and the numbers are a bar to beat, not a forecast. The AI gets only those lines plus your first-users and offer text, which it may use only to word the steps for your product. It never sees the run, and any number it writes that isn't in the lines is flagged. The technical part then lists more tests, the chart with a key for its markers, what each driver adds (the full list; it scrolls on screen), example customer paths, patterns in the run, evidence, real outcomes, the high and medium rows of the risk register, and the assumptions table. Each pattern that points at a day has a **See day N** link, which returns to the workbench with the chart zoomed around that day.
 
 ### On phones and tablets
