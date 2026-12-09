@@ -79,15 +79,27 @@ Click the **ⓘ** next to the action, in the summary strip, the Run Guide or the
 
 > Every run ends with one of five actions. Each one says what to do next, not whether the idea will succeed.
 
-The action is advice about your next step, worked out from simulated customers. Even PROTOTYPE, the best one, only means the idea has earned a small real test. It doesn't mean the idea will work, and TRIM doesn't mean it will fail. "Active" below means a simulated customer is still using it or paying for it on day 30.
+The action is advice about your next step, worked out from simulated customers. Even **Build small**, the best one, only means the idea has earned a small real build and test. It doesn't mean the idea will work, and **Narrow it** doesn't mean it will fail. All five end in the same 14-day test with real people; they differ in what you do before it. "Active" below means a simulated customer is still using it or paying for it on day 30.
 
-| Action | In plain words | When the app gives it |
+| Action | What to do | When the app gives it |
 | --- | --- | --- |
-| **PROTOTYPE** | Promising. Build a small version and test it with paying customers. | 25% or more of simulated customers are active on day 30, and the runs agree |
-| **WAIT BEFORE PIVOT** | Still growing at day 30. Don't judge it too early. | 10% to 25% are active and the number is still rising (more than 2.8 points a week) |
-| **HOLD** | Steady but stuck. Keep the offer and fix the biggest blocker. | 10% to 25% are active and the number has stopped rising |
-| **TEST FIRST** | Too uncertain to call. Run a small real test before building anything. | The simulated runs end more than 16 points apart |
-| **TRIM** | Weak as described. Narrow it down before spending more. | Fewer than 10% are active on day 30 |
+| **Build small** | Build the smallest version that works, charge for it, and test it with real people. | 25% or more of simulated customers are active on day 30, and the runs agree |
+| **Keep going** | Don't build yet and don't change the idea yet. Test the offer as it is; it was still growing when the simulation ended. | 10% to 25% are active and the number is still rising (more than 2.8 points a week) |
+| **Fix first** | Don't build more yet. Fix the one thing holding people back, then test. | 10% to 25% are active and the number has stopped rising |
+| **Narrow it** | Don't build it as it is. Narrow it to one group, one job or a different price, then test. | Fewer than 10% are active on day 30 |
+| **Unclear** | The simulation can't call it. Test with real people before building anything. | The simulated runs end more than 16 points apart |
+
+Saved runs, backups and the CSV keep the older ids (PROTOTYPE, WAIT BEFORE PIVOT, HOLD, TRIM, TEST FIRST in the same order), so older data still loads.
+
+#### Your next step
+
+The Run Guide and page 1 of the report open with **Your next step**:
+
+1. One sentence on what to do, for example "Don't build more and don't change the idea yet. First find out whether people will pay $300/month."
+2. This week's steps, each with how long it takes: write a one-page offer, find people (and where to find them, from your channel or the best one the simulation tried), fix the first problem, run the offer, count on day 14, and log the count.
+3. What the day-14 count means: **Go**, **Fix** or **Rethink**.
+
+There is one first fix, and every part of the screen names the same one. It is whichever adds most to day-30 active on the same seeds: the worst blocker, removing the trust worry, or making switching easy. In "What would make this a go?" it is marked **In your plan**.
 
 <table align="center"><tr><td align="center">
 <img src="action-help.png" alt="The five actions explained in the app" width="300" />
@@ -102,7 +114,7 @@ These are the numbers shown beside the action:
 | --- | --- |
 | **P50 active** | The middle result: the share of simulated customers still using or paying on day 30 |
 | **P10–P90** | 8 in 10 simulated runs end inside this range. It only varies the random seed, so it shows run-to-run noise, not whether the hand-set rates are right |
-| **If rates are off** | The same idea re-run 24 times with every hand-set daily rate moved by up to about ×1.5 either way. It shows the day-30 range and how many of the 24 keep the same action, for example "PROTOTYPE in 9/24". A low count means the action rests on the hand-set rates |
+| **If rates are off** | The same idea re-run 24 times with every hand-set daily rate moved by up to about ×1.5 either way. It shows the day-30 range and how many of the 24 keep the same action, for example "Build small in 9/24". A low count means the action rests on the hand-set rates |
 | **Hand-set rules** label | What the action and P50 rest on: **Hand-set rules**, **Hand-set + AI review** or, after you log tests, **Corrected by N tests**. Hover for what is still hand-set. Driver strengths are always marked **Hand-set** |
 | **Baseline** | On AI-Assisted runs, the result without the AI review, so you can see what the AI added |
 | **Brier** | After you log a real test, how far the prediction was from what happened. 0 is perfect; lower is better |
@@ -129,11 +141,20 @@ Every number above comes from simulated customers following rules we set by hand
 
 ### 5. Read the plan
 
-Every run gets a plain-language plan at the top of the Run Guide tab and the report. It covers what the result means, the two drivers that help most and the two that hurt most (each with a concrete fix), and one 14-day test built from your target users, workaround and price. The fixes and the way to offer the test depend on **Who pays**: a developer tool is told to make the first result take one command and to say what it can read, a small business to set it up for them on a call, an enterprise to run a pilot with one team. Consumer ideas are split in two. An in-person service (one with providers, a home or children trust risk, or offer text such as cleaning, tutoring or bookings) is told to deliver it by hand and offer a supervised first visit. Any other consumer idea is treated as an app: offer a clickable prototype, cut sign-up from the first use, and show reviews and a privacy note. The test size comes from your pass rule (see above), and the plan ends with its go and stop counts. If the go mark is still 1 or 2 at 400 people, or you typed small marks yourself, a yellow note says one person more or less would change the grade and how many people would make the go mark about 5 (up to 2,000).
+Every run gets a plain-language plan at the top of the Run Guide tab and the report, starting with **Your next step** (above). It covers what the result means, the two drivers that help most and the two that hurt most (each with a concrete fix), and one 14-day test built from your target users, workaround and price. The fixes and the way to offer the test depend on **Who pays**: a developer tool is told to make the first result take one command and to say what it can read, a small business to set it up for them on a call, an enterprise to run a pilot with one team. Consumer ideas are split in two. An in-person service (one with providers, a home or children trust risk, or offer text such as cleaning, tutoring or bookings) is told to deliver it by hand and offer a supervised first visit. Any other consumer idea is treated as an app: offer a clickable prototype, cut sign-up from the first use, and show reviews and a privacy note. The test size comes from your pass rule (see above), and the plan ends with its go and stop counts. If the go mark is still 1 or 2 at 400 people, or you typed small marks yourself, a yellow note says one person more or less would change the grade and how many people would make the go mark about 5 (up to 2,000).
 
-The plan starts with the numbered steps, then how to read the count, then what helps and what holds it back in words (big, some or small effect). The driver points, why the test has this many people and where each mark comes from are under **Details**.
+The plan starts with **Your next step**: the decision in one sentence and why. Then come **This week and next**, the numbered steps with how long each takes, and **On day 14, count how many are still using it**, which says what each count means. Last is what helps and what holds it back, in words (big, some or small effect). The steps are:
 
-**Make it a go** in the Run Guide answers "what would make this a go?" in plain words: the bar to build (about 25 in 100 simulated customers still using it on day 30), where this run is, and the best single change of each kind, each tried on its own on the same seeds: a price from the price check, a way of reaching people, making switching easy, removing the trust worry, and aiming at people for whom the problem is urgent. Each line says how many in 100 it gives and whether the advice changes; a lower price also says how much less each customer brings. Under **Details** are the exact thresholds and the change-partway-through tool ([how it works](<../README.md#recommendation-rules>)).
+1. Write a one-page offer with the price and one way to say yes (half a day).
+2. Find the people. Where to look comes from your channel, or from the best channel the simulation tried when it does better than yours (1 to 3 days).
+3. Fix the first problem before day 1. With no blocker worth naming, keep the offer the same for everyone instead.
+4. Run the offer (days 1 to 14). A service you haven't built yet is delivered by you or by hired help standing in for it.
+5. On day 14, count how many are still using it or paying.
+6. Enter the numbers with **Log outcome**.
+
+The driver points, why the test has this many people and where each mark comes from are under **Details**.
+
+**What would make this a go?** (the **Make it a go** tab in the Run Guide) answers in plain words: the bar to build (about 25 in 100 simulated customers still using it on day 30), where this run is, and the best single change of each kind, each tried on its own on the same seeds: a price from the price check, a way of reaching people, making switching easy, removing the trust worry, and aiming at people for whom the problem is urgent. Each line says how many in 100 it gives and the action it gives, for example "becomes “Build small”" or "still “Keep going”". A lower price also says how much less each customer brings. The change that is your plan's first fix is marked **In your plan**, and the note under the list says how many in 100 fully fixing it is worth. Under **Details** are the exact thresholds and the change-partway-through tool ([how it works](<../README.md#recommendation-rules>)).
 
 When the server has an OpenAI key, **Get a second opinion** under **Audit** makes one AI call. The AI is told to write for a founder with no statistics background, without P50, seeds or points. The parts, in the order shown:
 
@@ -149,7 +170,7 @@ Any number that isn't in the run is flagged in red. The audit is advice only: it
 
 <table align="center"><tr><td align="center">
 <img src="plan.png" alt="Plain-language plan" width="560" />
-<br /><sub>The plan: what helps, what hurts, and one 14-day test</sub>
+<br /><sub>The plan: your next step, this week's steps, what the day-14 count means, and what helps and hurts</sub>
 </td></tr></table>
 
 <table align="center"><tr><td align="center">
@@ -158,7 +179,7 @@ Any number that isn't in the run is flagged in red. The audit is advice only: it
 </td></tr></table>
 
 <table align="center"><tr><td align="center">
-<img src="what-would-change.png" alt="What would change WAIT BEFORE PIVOT for HomeSwarm" width="400" />
+<img src="what-would-change.png" alt="What would change Keep going for HomeSwarm" width="400" />
 <br /><sub>Under Details: the exact thresholds behind the action</sub>
 </td></tr></table>
 
@@ -208,7 +229,7 @@ Any number that isn't in the run is flagged in red. The audit is advice only: it
    </td></tr></table>
 5. **Back up runs** (JSON) and **Outcomes CSV** protect your results. Runs live only in this browser. **Restore** merges a backup without deleting anything. After you publish or restore, the app asks the browser to keep its storage when disk space runs low. Browsers may say no, and clearing browser data still deletes everything, so keep the backup file.
 6. **Compare runs**, in the saved-runs menu or the command palette (Ctrl K), shows two saved runs side by side. It lists only the inputs that differ (price, channel, correction, mode and so on), then the action, the day-30 P50, P10 and P90, each customer group's day-30 share and the five driver contributions that moved most. It opens on the run in view and the run it came from, such as a corrected re-run and its original. The earlier run is always Run A, and changes under half a point show as no change.
-7. **Export PDF** opens the report, in two parts. The first part is plain and fits a page or two: the action and what it means, about how many in 100 simulated customers are still using it after 30 days, how far to trust it, your real results and what to do now (once you have logged any), an optional AI write-up, the plan, a warning when you ticked a regulated product, what would make it a go, and the AI second opinion if you asked for one. **For the technical reader** starts on a new printed page: the P50, range and run settings, what happened in numbers (where the simulated customers ended up on day 30, the strongest pull each way, which customer group responded best and least, what would change the call, how often the action holds when the hand-set rates are off, and what moved since the last run of this idea), where the plan's numbers come from, the exact thresholds, and everything listed below. A line under the title gives the date and run ID and says whether the prediction was published before the test. Fixed rules write the summary lines from the run and your saved runs, so they are the same every time and work without AI. **Write it up with AI** (when the server has a key) makes one call that rewrites those same lines into a headline, two or three sentences and the top steps. It works with no real tests logged: it then leads with what the simulation found and ends by saying the customers are simulated and the numbers are a bar to beat, not a forecast. The AI gets only those lines plus your first-users and offer text, which it may use only to word the steps for your product. It never sees the run, and any number it writes that isn't in the lines is flagged. The technical part then lists more tests, the chart with a key for its markers, what each driver adds (the full list; it scrolls on screen), example customer paths, patterns in the run, evidence, real outcomes, the high and medium rows of the risk register, and the assumptions table. Each pattern that points at a day has a **See day N** link, which returns to the workbench with the chart zoomed around that day.
+7. **Export PDF** opens the report, in two parts. The first part is plain and fits a page or two: **Your next step** (the action's name and the decision in one sentence), about how many in 100 simulated customers are still using it after 30 days, how far to trust it, your real results and what to do now (once you have logged any), the plan's steps and what the day-14 count means, an optional AI write-up, a warning when you ticked a regulated product, what would make it a go, and the AI second opinion if you asked for one. **For the technical reader** starts on a new printed page: the P50, range and run settings, what happened in numbers (where the simulated customers ended up on day 30, the strongest pull each way, which customer group responded best and least, what would change the call, how often the action holds when the hand-set rates are off, and what moved since the last run of this idea), where the plan's numbers come from, the exact thresholds, and everything listed below. A line under the title gives the date and run ID and says whether the prediction was published before the test. Fixed rules write the summary lines from the run and your saved runs, so they are the same every time and work without AI. **Write it up with AI** (when the server has a key) makes one call that rewrites those same lines into a headline, two or three sentences and the top steps. It works with no real tests logged: it then leads with what the simulation found and ends by saying the customers are simulated and the numbers are a bar to beat, not a forecast. The AI gets only those lines plus your first-users and offer text, which it may use only to word the steps for your product. It never sees the run, and any number it writes that isn't in the lines is flagged. The technical part then lists more tests, the chart with a key for its markers, what each driver adds (the full list; it scrolls on screen), example customer paths, patterns in the run, evidence, real outcomes, the high and medium rows of the risk register, and the assumptions table. Each pattern that points at a day has a **See day N** link, which returns to the workbench with the chart zoomed around that day.
 
 ### On phones and tablets
 
@@ -263,10 +284,11 @@ Revenue is almost flat from $150 to $300, so that range is worth testing for rea
 
 | Step | Result |
 | --- | --- |
-| Baseline run | **WAIT BEFORE PIVOT**, P50 19.0% active by day 30, P10 to P90 18.4% to 22.2%, still climbing |
+| Baseline run | **Keep going**, P50 19.0% active by day 30, P10 to P90 18.4% to 22.2%, still climbing |
 | Biggest help / drag | Workaround Gap +11.6 pts / Onboarding Friction −6.4 pts, Switching Cost −5.8 pts |
-| AI-Assisted run (4 calls, live) | Varies by run. One live run gave WAIT BEFORE PIVOT, P50 15.0% against the 19.0% baseline (AI −4.0 pts) |
-| Plan | Test 40 households for 14 days at $300/month, starting by cutting the first use to one step. Go at 4 or more, stop below 2 |
+| AI-Assisted run (4 calls, live) | Varies by run. One live run gave Keep going, P50 15.0% against the 19.0% baseline (AI −4.0 pts) |
+| Your next step | "Don't build more and don't change the idea yet. First find out whether people will pay $300/month." |
+| Plan | Test 60 households for 14 days at $300/month. Find them through people you know, then fix how hard it is to get started (cut the first use to one step) before day 1. Go at 6 or more, stop below 3 |
 | AI audit (1 call, live) | First risk: "Check California and San Francisco requirements for operating self-driving vans and robots on public streets and sidewalks." First question: which household tasks the robots can do safely in real San Francisco homes. First action: a one-page task menu showing which chores the service can and cannot handle |
 | Logged outcome | 9 of 120 by day 14: 7.5% observed against 9.5% predicted. Graded **FIX**, Brier 0.070 |
 
@@ -281,7 +303,7 @@ A free social app for adult smokers and vapers in Metro Manila: profiles, a map 
 
 | Step | Result |
 | --- | --- |
-| Baseline run | **WAIT BEFORE PIVOT**, P50 20.0%, P10 to P90 15.2% to 22.0% |
+| Baseline run | **Keep going**, P50 20.0%, P10 to P90 15.2% to 22.0% |
 | Biggest help / drag | Workaround Gap +9.0 pts / Onboarding Friction −6.4 pts |
 | AI-Assisted run | P50 19.0% (AI −1.0 pt). One group lowered trying because free Facebook groups and Google Maps already cover the need |
 | AI audit | First risk: Philippine tobacco and vape rules for the brand ads and shop. Second: app store rules on tobacco and vape sales. First question: can the shop and brand ads comply with both |

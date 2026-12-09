@@ -145,8 +145,10 @@ export function ReportView({
             )}
           </p>
           <h1 className="mt-1 text-[22px] font-semibold tracking-[-0.02em] text-tv-ink text-balance">
-            <span className="text-tv-blue">{result.verdict.action}</span>: {p.headline}
-            <ActionHelp current={result.verdict.action} className="ml-1 align-middle" />
+            <span className="flex items-center gap-1 text-[12px] font-semibold uppercase tracking-wide text-tv-blue">
+              Your next step · {p.action} <ActionHelp current={result.verdict.action} />
+            </span>
+            {p.headline}
           </h1>
           <p className="mt-2 max-w-[70ch] text-[13px] leading-relaxed text-tv-ink-2">{p.meaning}</p>
           {/* The headline number in plain words. The P50, range and run settings are in the technical part. */}
@@ -162,11 +164,11 @@ export function ReportView({
 
         <ReportSummary facts={sum} aiOn={false} busy={false} part="results" />
 
-        <ReportSummary facts={sum} ai={summary?.ai} aiOn={!!summary?.aiOn} busy={!!summary?.busy} onAsk={summary?.onAsk} part="ai" />
-
         <section className="rounded-md border border-tv-border bg-white p-4" aria-label="Plan">
           <PlanBody plan={p} details={false} />
         </section>
+
+        <ReportSummary facts={sum} ai={summary?.ai} aiOn={!!summary?.aiOn} busy={!!summary?.busy} onAsk={summary?.onAsk} part="ai" />
 
         {regulated.length > 0 && (
           <section aria-label="Regulated products" className="rounded-md border border-[#F0C36D] bg-[#FFF9EE] p-4">
@@ -179,7 +181,7 @@ export function ReportView({
 
         {result.changes?.options && (
           <section className="rounded-md border border-tv-border bg-white p-4">
-            <GoChanges changes={result.changes} current={result.verdict.action} p50={result.final.p50} band={result.final.p90 - result.final.p10} />
+            <GoChanges changes={result.changes} current={result.verdict.action} p50={result.final.p50} band={result.final.p90 - result.final.p10} priority={p.priority} />
           </section>
         )}
 
@@ -201,7 +203,7 @@ export function ReportView({
             {result.assumptionRange && (
               <Metric
                 k="If the hand-set rates are off"
-                v={`${pct(result.assumptionRange.p10)} – ${pct(result.assumptionRange.p90)} · ${result.verdict.action} in ${result.assumptionRange.actions[result.verdict.action] ?? 0} of ${result.assumptionRange.draws}`}
+                v={`${pct(result.assumptionRange.p10)} – ${pct(result.assumptionRange.p90)} · “${p.action}” in ${result.assumptionRange.actions[result.verdict.action] ?? 0} of ${result.assumptionRange.draws}`}
               />
             )}
             {result.baseline && (

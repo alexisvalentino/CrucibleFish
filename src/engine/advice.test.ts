@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { audienceOf, driverText, MAX_TEST_PEOPLE, peopleForReadableTest, plan, testSize, VERDICT_ORDER, VERDICT_PLAIN, VERDICT_WHEN } from './advice'
+import { ACTION_DO, ACTION_NAME, actionName } from './actions'
 import { defaultSensitivity, DRIVERS } from './drivers'
 import { BASE_SEED } from './market'
 import { runEnsemble } from './simulate'
@@ -30,7 +31,8 @@ describe('plain-language plan', () => {
     const d14 = r.series[14].reached
     expect(p.test.goAt).toBe(Math.max(1, Math.round(d14.p50 * p.test.people)))
     expect(p.test.stopBelow).toBeLessThanOrEqual(p.test.goAt)
-    expect(p.test.steps[0]).toMatch(new RegExp(`^Find ${p.test.people} people`))
+    expect(p.test.steps[1]).toMatch(new RegExp(`^Find ${p.test.people} people`))
+    expect(p.test.times).toHaveLength(p.test.steps.length)
     expect(p.test.steps.at(-1)).toMatch(new RegExp(`Log outcome \\(people exposed ${p.test.people}, window 14 days\\)`))
   })
 
@@ -85,9 +87,9 @@ describe('plain-language plan', () => {
     expect(driverText('switching_cost', 'Switching Cost', 'developer').hurts).toBe(driverText('switching_cost', 'Switching Cost').hurts)
     const dev = { ...SAMPLE_BRIEF, market: { ...SAMPLE_BRIEF.market!, buyer: 'developer' as const } }
     const p = plan(dev, r)
-    expect(p.test.steps[1]).toMatch(/^Offer it at .*developers judge it by running it/)
+    expect(p.test.steps[3]).toMatch(/^Offer it at .*developers judge it by running it/)
     expect(p.blocks.map((b) => b.fix)).toEqual(p.blocks.map((b) => driverText(r.drivers.find((d) => d.label === b.label)!.id, b.label, 'developer').fix))
-    expect(plan({ ...SAMPLE_BRIEF, market: { ...SAMPLE_BRIEF.market!, buyer: 'enterprise' as const } }, r).test.steps[1]).toMatch(/^Offer a pilot/)
+    expect(plan({ ...SAMPLE_BRIEF, market: { ...SAMPLE_BRIEF.market!, buyer: 'enterprise' as const } }, r).test.steps[3]).toMatch(/^Offer a pilot/)
   })
 
   it('words consumer advice as an in-person service or an app, from the answers and offer text', () => {
@@ -99,8 +101,53 @@ describe('plain-language plan', () => {
     expect(audienceOf({ ...app, market: { ...app.market, buyer: 'developer' as const } })).toBe('developer')
     expect(driverText('trust_blocker', 'Trust Blocker', 'consumer_app').fix).not.toMatch(/background checks|supervised/)
     expect(driverText('trust_blocker', 'Trust Blocker', 'consumer').fix).toMatch(/supervised first visit/)
-    expect(plan(app, r).test.steps[1]).toMatch(/^Offer it at .*clickable prototype/)
-    expect(plan(SAMPLE_BRIEF, r).test.steps[1]).toMatch(/^Offer them the service at/)
+    expect(plan(app, r).test.steps[3]).toMatch(/^Offer it at .*clickable prototype/)
+    expect(plan(SAMPLE_BRIEF, r).test.steps[3]).toMatch(/^Offer them the service at/)
+  })
+
+  it('names every action in one or two words and says what each asks you to do', () => {
+    for (const v of VERDICT_ORDER) {
+      expect(ACTION_NAME[v].split(' ').length).toBeLessThanOrEqual(2)
+      expect(ACTION_DO[v]).toBeTruthy()
+    }
+    expect(new Set(Object.values(ACTION_NAME)).size).toBe(5)
+    expect(actionName('HOLD')).toBe('Fix first')
+    expect(actionName('SOMETHING OLD')).toBe('SOMETHING OLD')
+  })
+
+  it('picks one first fix and uses it in the steps, the Fix line and the headline', () => {
+    const onboarding = { id: 'onboarding_friction', label: 'Onboarding Friction', impact: -0.064, sensitivity: 1 }
+    const base = { ...r, drivers: [onboarding], verdict: { action: 'HOLD' as const, reason: '' } }
+    // The driver wins when no option beats it.
+    const a = plan(SAMPLE_BRIEF, { ...base, changes: { thresholds: [], levers: [], base: 0.19, options: [{ input: 'trust', to: 'No trust worry', what: 'x', action: 'HOLD', p50: 0.21 }] } })
+    expect(a.priority).toMatchObject({ label: 'how hard it is to get started', from: 'driver' })
+    expect(a.test.steps[2]).toMatch(/^Fix how hard it is to get started before the first person starts: cut the first use/)
+    expect(a.test.middle).toMatch(/Fix how hard it is to get started and run/)
+    expect(a.headline).toBe(`Don’t build more yet. Fix how hard it is to get started first, then test it with ${a.test.people} people.`)
+    // A trust option that adds more wins, with the trust wording.
+    const b = plan(SAMPLE_BRIEF, { ...base, changes: { thresholds: [], levers: [], base: 0.19, options: [{ input: 'trust', to: 'No trust worry', what: 'x', action: 'PROTOTYPE', p50: 0.27 }] } })
+    expect(b.priority).toMatchObject({ label: 'the trust worry', from: 'option', input: 'trust' })
+    expect(b.test.steps[2]).toMatch(/supervised first visit/)
+    // Price is never the first fix, and nothing is named below half a point.
+    const c = plan(SAMPLE_BRIEF, { ...base, drivers: [{ ...onboarding, impact: -0.003 }], changes: { thresholds: [], levers: [], base: 0.19, options: [{ input: 'price', to: '$1', what: 'x', action: 'PROTOTYPE', p50: 0.4 }] } })
+    expect(c.priority).toBeUndefined()
+    expect(c.test.steps[2]).toMatch(/^Keep the offer the same/)
+  })
+
+  it('says where to find people, from the best channel the simulation tried', () => {
+    const withCh = (to: string, p50: number) => plan(SAMPLE_BRIEF, { ...r, changes: { thresholds: [], levers: [], base: 0.19, options: [{ input: 'channel', to, what: 'x', action: 'HOLD', p50 }] } })
+    expect(withCh('Paid ads', 0.25).test.steps[1]).toMatch(/Run a small ad/)
+    // A channel that doesn't help falls back to the founder's own or to where they gather.
+    expect(withCh('Paid ads', 0.19).test.steps[1]).not.toMatch(/Run a small ad/)
+  })
+
+  it('writes a decision line for every action', () => {
+    for (const v of VERDICT_ORDER) {
+      const p = plan(SAMPLE_BRIEF, { ...r, verdict: { action: v, reason: '' } })
+      expect(p.action).toBe(ACTION_NAME[v])
+      expect(p.headline.length).toBeGreaterThan(20)
+      expect(p.headline).not.toMatch(/PROTOTYPE|PIVOT|TEST FIRST|TRIM|HOLD/)
+    }
   })
 
   it('flags a price far above what customers pay today', () => {

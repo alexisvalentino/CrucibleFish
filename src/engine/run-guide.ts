@@ -1,4 +1,6 @@
 import type { EnsembleResult } from './types'
+import { quotedAction } from './actions'
+import { VERDICT_PLAIN } from './advice'
 
 const p = (v: number) => `${(v * 100).toFixed(1)}%`
 
@@ -39,7 +41,7 @@ export function askRunGuide(q: string, r: EnsembleResult): string {
   if (/why|verdict|action|recommend/.test(text)) {
     const top = [...r.drivers].sort((a, b) => b.impact - a.impact)[0]
     const worst = [...r.drivers].sort((a, b) => a.impact - b.impact)[0]
-    return `${r.verdict.action}: ${r.verdict.reason} Largest lift: ${top?.label} (${(top?.impact * 100).toFixed(1)} pts). Largest drag: ${worst?.label} (${(worst?.impact * 100).toFixed(1)} pts). This is a scenario test, not evidence of real demand.`
+    return `${quotedAction(r.verdict.action)}: ${VERDICT_PLAIN[r.verdict.action].headline} ${r.verdict.reason} Largest lift: ${top?.label} (${(top?.impact * 100).toFixed(1)} pts). Largest drag: ${worst?.label} (${(worst?.impact * 100).toFixed(1)} pts). This is a scenario test, not evidence of real demand.`
   }
 
   if (/word|mouth|contagion|social|peer/.test(text)) {

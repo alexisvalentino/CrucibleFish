@@ -6,6 +6,21 @@
  * ("34% of simulated customers"). Price changes such as "25% less" are left alone.
  * Run the unmatched-number check on the original text first: rounded numbers would not match.
  */
+import { ACTION_NAME } from '../src/engine/actions'
+import type { Verdict } from '../src/engine/types'
+
+/** Longest first, so "WAIT BEFORE PIVOT" is replaced before any shorter id could match inside it. */
+const IDS = (Object.keys(ACTION_NAME) as Verdict[]).sort((a, b) => b.length - a.length)
+const ID_RE = new RegExp(String.raw`(["“”']?)\b(${IDS.map((id) => id.replace(/ /g, String.raw`\s+`)).join('|')})\b(["“”']?)`, 'g')
+
+/**
+ * Swaps the internal action ids (PROTOTYPE, WAIT BEFORE PIVOT, ...) for the short names the app
+ * shows, in quotes. Only the uppercase ids match, so "hold the price" or "trim scope" stay as written.
+ */
+export function actionNames(text: string): string {
+  return text.replace(ID_RE, (_m, _open: string, id: string) => `“${ACTION_NAME[id.replace(/\s+/g, ' ') as Verdict]}”`)
+}
+
 const NUM = String.raw`(\d+(?:\.\d+)?)`
 const near = (v: string) => String(Math.round(Number(v)))
 

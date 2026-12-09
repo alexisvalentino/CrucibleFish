@@ -308,6 +308,8 @@ export interface ActionChanges {
    * Runs saved before this existed have none.
    */
   options?: Array<ActionLever & { what: string }>
+  /** Day-30 active of the unchanged inputs on the same base runs the options were tried on, to read each option's gain. */
+  base?: number
 }
 
 export interface Citation {

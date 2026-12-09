@@ -35,7 +35,7 @@ for (const s of SIZES.filter((x) => !only || x.name.includes(only))) {
   const errors = []
   page.on('pageerror', (e) => errors.push(String(e)))
   await page.goto(URL_)
-  await page.getByText(/^ACTION: /).first().waitFor({ timeout: 30_000 })
+  await page.getByText(/^Next step: /).first().waitFor({ timeout: 30_000 })
   await page.waitForTimeout(600)
   const m = await page.evaluate(() => {
     const d = document.documentElement

@@ -65,7 +65,7 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:4740. The page opens on a sample run of **FixFinder**, a background-checked home-services marketplace in Singapore at S$15/month, booked weekly. It gives **WAIT BEFORE PIVOT** at 18.0% day-30 active, and the same action at depth 5, 10 and 15, 5 or 8 seeds, and 100, 200 or 400 profiles. Its "If rates are off" range (11.0% to 24.4%, WAIT BEFORE PIVOT in 16 of 24) and its risk register (2 high-risk rates) show how much that call rests on hand-set rates. The [example run](<docs/user-guide.md#example-run-homeswarm>) in the user guide uses a different idea, HomeSwarm, typed in by hand.
+Open http://localhost:4740. The page opens on a sample run of **FixFinder**, a background-checked home-services marketplace in Singapore at S$15/month, booked weekly. It gives **Keep going** at 18.0% day-30 active, and the same action at depth 5, 10 and 15, 5 or 8 seeds, and 100, 200 or 400 profiles. Its "If rates are off" range (11.0% to 24.4%, Keep going in 16 of 24) and its risk register (2 high-risk rates) show how much that call rests on hand-set rates. The [example run](<docs/user-guide.md#example-run-homeswarm>) in the user guide uses a different idea, HomeSwarm, typed in by hand.
 
 Baseline and Customer Data modes work with no keys and no network. To turn on AI-Assisted runs, market evidence, website auto-fill, the AI audit and AI answers in the Run Guide, add keys:
 
@@ -103,20 +103,22 @@ flowchart LR
 1. **Write the brief:** idea name, target first users, core offer, current workaround and, optionally, the launch region. Then the **market inputs**, which are the only part of the brief the rules read: who pays, how you charge (7 pricing models in 20 currencies), what customers pay today, how often the problem comes up, and optional detail such as pain, switching effort, channel and trust. **Check 7 prices** re-runs the idea at 7 prices. [More](<docs/user-guide.md#1-write-the-brief>)
 2. **Set your pass rule:** one plain rule: offer it to 40 real people (more when 40 is too few to tell from luck), count how many are still using it or paying after 14 days, and what each count means. Enter what reaching one person costs and the marks come from break-even, or set them yourself. Publishing freezes the rule. [More](<docs/user-guide.md#2-set-your-pass-rule>)
 3. **Run it:** **AI-Assisted** (4 model calls, each limited to 3 small changes, with the rules-only baseline shown beside it), **Baseline** (rules only, no AI) or **Customer Data** (your own customer file, reduced to group counts in the browser). [More](<docs/user-guide.md#3-run-it>)
-4. **Read the result:** one of five actions, with the day-30 P50, the P10 to P90 range, the **If rates are off** range and a label saying what the numbers rest on. [More](<docs/user-guide.md#4-read-the-result>)
-5. **Read the plan:** numbered steps for one 14-day test, how to read the count (Go, Fix, Rethink), and what helps and holds it back in plain words, each with a fix. **Make it a go** lists the single change of each kind (price, channel, switching, trust, an urgent problem) that helps most. An optional **AI second opinion** adds the bottom line, next actions and risks the simulation can't see. Numbers and thresholds stay under **Details**. [More](<docs/user-guide.md#5-read-the-plan>)
+4. **Read the result:** one of five actions (**Build small**, **Keep going**, **Fix first**, **Narrow it**, **Unclear**), with the day-30 P50, the P10 to P90 range, the **If rates are off** range and a label saying what the numbers rest on. [More](<docs/user-guide.md#4-read-the-result>)
+5. **Read the plan:** **Your next step** says what to do in one sentence, then lists this week's steps with how long each takes, the one problem to fix first, and what the day-14 count means (Go, Fix, Rethink). Below that are what helps and what holds it back in plain words, each with a fix. **What would make this a go?** lists the single change of each kind (price, channel, switching, trust, an urgent problem) that helps most, and marks the one already in your plan. An optional **AI second opinion** adds the bottom line, next actions and risks the simulation can't see. Numbers and thresholds stay under **Details**. [More](<docs/user-guide.md#5-read-the-plan>)
 6. **Dig in:** customer groups and each simulated customer, with what they did in plain words and the contacts behind every move, the **risk register** (which hand-set rate the call leans on most, and the cheapest test for it), every assumption, a Run Guide chat limited to this run, a **what if from day N** check, and market evidence from the web or your own interview notes that changes nothing until you accept it. [More](<docs/user-guide.md#6-dig-in>)
 7. **Publish, test, log:** log the real result, get a GO, FIX or STOP grade and a Brier score, and re-run with a correction from your tests. Compare runs, back them up and export a PDF report. [More](<docs/user-guide.md#7-publish-test-log-report>)
 
-The five actions say what to do next, not whether the idea will succeed:
+The five actions say what to do next, not whether the idea will succeed. All five end in the same 14-day test with real people; they differ in what you do before it. The app shows the short name; the id in brackets is what saved runs, backups and the CSV store.
 
-| Action | In plain words | When the app gives it |
+| Action | What to do | When the app gives it |
 | --- | --- | --- |
-| **PROTOTYPE** | Promising. Build a small version and test it with paying customers. | 25% or more of simulated customers are active on day 30, and the runs agree |
-| **WAIT BEFORE PIVOT** | Still growing at day 30. Don't judge it too early. | 10% to 25% are active and the number is still rising (more than 2.8 points a week) |
-| **HOLD** | Steady but stuck. Keep the offer and fix the biggest blocker. | 10% to 25% are active and the number has stopped rising |
-| **TEST FIRST** | Too uncertain to call. Run a small real test before building anything. | The simulated runs end more than 16 points apart |
-| **TRIM** | Weak as described. Narrow it down before spending more. | Fewer than 10% are active on day 30 |
+| **Build small** (PROTOTYPE) | Build the smallest version that works, charge for it, and test it with real people. | 25% or more of simulated customers are active on day 30, and the runs agree |
+| **Keep going** (WAIT BEFORE PIVOT) | Don't build yet and don't change the idea yet. Test the offer as it is. | 10% to 25% are active and the number is still rising (more than 2.8 points a week) |
+| **Fix first** (HOLD) | Don't build more yet. Fix the one thing holding people back, then test. | 10% to 25% are active and the number has stopped rising |
+| **Narrow it** (TRIM) | Don't build it as it is. Narrow it to one group, one job or a different price, then test. | Fewer than 10% are active on day 30 |
+| **Unclear** (TEST FIRST) | The simulation can't call it. Test with real people before building anything. | The simulated runs end more than 16 points apart |
+
+Each run opens with **Your next step**: one sentence on what to do, this week's steps with how long each takes, and what the day-14 count means. The plan, "What would make this a go?" and the report summary all name the same first fix: the biggest gain on day-30 active among the worst blocker and the trust and switching changes, tried on the same seeds. Price is never picked as the first fix, because a lower price trades away revenue.
 
 ## Test results
 
@@ -177,6 +179,7 @@ These are known flaws in features that already exist. They are small and add no 
 - [x] **Uncertainty in the assumptions, not just the seeds.** Each run also redraws every hand-set daily rate 24 times within ±0.4 log-odds (about ×0.67 to ×1.5 on the odds) and reports the day-30 range and how many redraws keep the same action ([simulate.ts](<src/engine/simulate.ts>)). The main P50 and action are unchanged. The ±0.4 margin is itself a guess, listed in the Assumptions tab.
 - [x] **Consumer advice for apps as well as services.** Consumer ideas with providers, a home or children trust risk, or offer text naming an in-person service keep the service wording. Other consumer ideas get app wording, for example "a clickable prototype" instead of "deliver it by hand" ([advice.ts](<src/engine/advice.ts>)).
 - [x] **Assumption risk register.** Each of the 9 hand-set daily rates is moved on its own by ±0.4 log-odds on the run's seeds. The register ranks them by how far that moves day-30 active and whether it changes the action, and gives each one its evidence and the cheapest real test that would prove it wrong ([assumptions.ts](<src/engine/assumptions.ts>)). It covers the daily rates only; driver strengths, market offsets and the action thresholds are not ranked yet.
+- [x] **A next step a founder can act on.** The five actions show as short names (Build small, Keep going, Fix first, Narrow it, Unclear), and saved data keeps the old ids ([actions.ts](<src/engine/actions.ts>)). Each run opens with **Your next step**: the decision in one sentence, this week's steps with how long each takes, and what the day-14 count means. One first fix is picked and named the same way in the plan, the Fix line, "What would make this a go?", the report and the AI context ([advice.ts](<src/engine/advice.ts>)). The AI prompts use the names, and the server swaps any old id the model writes ([plain.ts](<server/plain.ts>)).
 
 ### Then: collect real evidence
 
@@ -191,7 +194,7 @@ These are known flaws in features that already exist. They are small and add no 
 
 Each of these adds parameters or infrastructure that only pays off once there is data or users to justify it.
 
-- [ ] **CrucibleFish as an MCP server: test before you have customers.** An MCP server that lets your AI assistant run simulated customer tests on your idea or a planned product change from inside the chat. It shows who drops off, why, and what to fix before you build, and logs your real test results so the next prediction starts from what really happened. The simulation in [src/engine](<src/engine/>) is plain TypeScript with no browser dependencies, so it can run inside the server as it is. Logging results from the chat needs runs stored outside the browser first (see shared storage below). Validate demand before building: the same idea, run through CrucibleFish in Baseline mode (developer buyer, freemium at $20/month, communities), gives PROTOTYPE at 40.0% day-30 active, with onboarding friction as the main blocker, so the first version should install with one command.
+- [ ] **CrucibleFish as an MCP server: test before you have customers.** An MCP server that lets your AI assistant run simulated customer tests on your idea or a planned product change from inside the chat. It shows who drops off, why, and what to fix before you build, and logs your real test results so the next prediction starts from what really happened. The simulation in [src/engine](<src/engine/>) is plain TypeScript with no browser dependencies, so it can run inside the server as it is. Logging results from the chat needs runs stored outside the browser first (see shared storage below). Validate demand before building: the same idea, run through CrucibleFish in Baseline mode (developer buyer, freemium at $20/month, communities), gives **Build small** at 40.0% day-30 active, with onboarding friction as the main blocker, so the first version should install with one command.
   - **Gate:** run the 80-person, 14-day test from the plan first. Build only if 5 or more of 80 are still using it or paying.
   - **No hosting for version 1.** A local MCP server talks to the assistant over stdio (standard input and output) and runs on the founder's own machine, started with one `npx` command. Nothing needs a public server. Hosting matters only for the paid plan or shared history.
   - **Version 1 tools:** `simulate_idea` (brief in, action, P50, both ranges, top blockers and the plan out), `compare_change` (two briefs, what moved and why), and `log_result` (people exposed, how many are using or paying, window). All three call [src/engine](<src/engine/>) directly, with no AI call and no network.
@@ -330,19 +333,19 @@ Depth 5 uses the first 5, depth 10 the first 10 and depth 15 all of them. A driv
 ```mermaid
 flowchart TD
     A[Day-30 P10, P50, P90 and end slope] --> B{"P50 ≥ 25% and band ≤ 16 pts?"}
-    B -->|yes| PROTO[PROTOTYPE]
+    B -->|yes| PROTO["Build small (PROTOTYPE)"]
     B -->|no| C{"Band wider than 16 pts?"}
-    C -->|yes| TEST[TEST FIRST]
+    C -->|yes| TEST["Unclear (TEST FIRST)"]
     C -->|no| D{"P50 under 10%?"}
-    D -->|yes| TRIM[TRIM]
+    D -->|yes| TRIM["Narrow it (TRIM)"]
     D -->|no| E{"Still climbing faster than 0.4 pts/day?"}
-    E -->|yes| WAIT[WAIT BEFORE PIVOT]
-    E -->|no| HOLD[HOLD]
+    E -->|yes| WAIT["Keep going (WAIT BEFORE PIVOT)"]
+    E -->|no| HOLD["Fix first (HOLD)"]
 ```
 
 The thresholds are in `VERDICT_RULES` in [src/engine/simulate.ts](<src/engine/simulate.ts>). They were chosen by hand, not fitted to outcomes.
 
-**What would change the action.** After each run, the plan and the report show how far the result is from each threshold, for example "the median is 8.0%, 2.0 pts short of the 10.0% that lifts it out of TRIM". They also show single changes that give a different action on the same seeds. The check tries the price check's 7 prices and each way of reaching people, and keeps the nearest price in each direction plus any channel that changes the action, up to 4 lines. **Make it a go** goes further: it tries the best change of each kind a founder can act on (the best of the 7 prices, the best channel, easy switching, no trust worry, an urgent problem), each on its own, and lists those that move day-30 active by half a point or more, best action first, as "N in 100". Both checks reuse the run's seeds and together add about 50 to 60% of the run's time (90 ms on a 190 ms run at 5 × 100), off the main thread ([levers.ts](<src/engine/levers.ts>)). They show how the rules respond, not what customers would do.
+**What would change the action.** After each run, the plan and the report show how far the result is from each threshold, for example "the median is 8.0%, 2.0 pts short of the 10.0% that lifts it out of “Narrow it”". They also show single changes that give a different action on the same seeds. The check tries the price check's 7 prices and each way of reaching people, and keeps the nearest price in each direction plus any channel that changes the action, up to 4 lines. **Make it a go** goes further: it tries the best change of each kind a founder can act on (the best of the 7 prices, the best channel, easy switching, no trust worry, an urgent problem), each on its own, and lists those that move day-30 active by half a point or more, best action first, as "N in 100". Both checks reuse the run's seeds and together add about 50 to 60% of the run's time (90 ms on a 190 ms run at 5 × 100), off the main thread ([levers.ts](<src/engine/levers.ts>)). They show how the rules respond, not what customers would do.
 
 ### Scoring
 
@@ -417,7 +420,8 @@ src/
     simulate.ts          Ensemble runner, transitions, word of mouth, verdict, seed ranges, noise labels, rate swings
     drivers.ts market.ts The 15 drivers; market inputs and their offsets
     assumptions.ts       Every number with its source
-    advice.ts            Plain-language plan and the pass rule
+    actions.ts           Short names and what-to-do lines for the five actions
+    advice.ts            Plain-language plan, your next step, the first fix and the pass rule
     compare.ts           Two saved runs side by side: changed inputs, numbers, groups and drivers
     calibration.ts       Brier, log loss, grades, ledger, experiment grouping, correction factor, decisions, CSV
     correction.ts        Fits the trial-to-use shift for a correction

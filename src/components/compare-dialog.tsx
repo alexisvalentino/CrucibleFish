@@ -1,12 +1,13 @@
 import { useState } from 'react'
 import { ArrowLeftRight } from 'lucide-react'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
+import { actionName } from '@/engine/actions'
 import { compareRuns, defaultPair, type NumberRow } from '@/engine/compare'
 import type { SavedRun } from '@/engine/types'
 import { cn, pct, signedPts } from '@/lib/utils'
 
 const runLabel = (r: SavedRun) =>
-  `${r.brief.ideaName || 'Untitled'} · ${new Date(r.createdAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })} · ${r.result.verdict.action} · ${pct(r.result.final.p50)}`
+  `${r.brief.ideaName || 'Untitled'} · ${new Date(r.createdAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })} · ${actionName(r.result.verdict.action)} · ${pct(r.result.final.p50)}`
 
 /** Changes under half a point are seed noise at the default sizes, so they read as no change. */
 const NOISE = 0.005
@@ -117,11 +118,11 @@ export function CompareDialog({ open, onOpenChange, runs, activeId }: { open: bo
                   )}
 
                   <div className="rounded-md border border-tv-border px-3 py-2 text-[12px] text-tv-ink-2">
-                    <span className="font-semibold text-tv-ink">Action:</span> {c.a.result.verdict.action}
+                    <span className="font-semibold text-tv-ink">Action:</span> {actionName(c.a.result.verdict.action)}
                     {c.actionChanged ? (
                       <>
                         {' '}
-                        → <span className="font-semibold text-tv-blue">{c.b.result.verdict.action}</span>
+                        → <span className="font-semibold text-tv-blue">{actionName(c.b.result.verdict.action)}</span>
                       </>
                     ) : (
                       ' in both'

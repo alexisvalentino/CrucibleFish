@@ -6,6 +6,7 @@
 // Run: npm run accuracy:live
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { expect, it } from 'vitest'
+import { ACTION_NAME } from '../../src/engine/actions'
 import { plan } from '../../src/engine/advice'
 import { defaultSensitivity } from '../../src/engine/drivers'
 import { BASE_SEED, simMarket } from '../../src/engine/market'
@@ -41,7 +42,7 @@ function scoreAudit(a: any, r: EnsembleResult, ctxText: string) {
   const text = [a.summary, a.take, ...a.checkFirst, ...a.blindSpots.map((b: any) => `${b.risk} ${b.why}`), ...a.suggestions.map((s: any) => `${s.action} ${s.why}`)].join(' ')
   const p50 = (r.final.p50 * 100).toFixed(1)
   return {
-    namesAction: text.toUpperCase().includes(r.verdict.action) || new RegExp(`${p50}%`).test(text),
+    namesAction: text.toLowerCase().includes(ACTION_NAME[r.verdict.action].toLowerCase()) || text.toUpperCase().includes(r.verdict.action) || new RegExp(`${p50}%`).test(text),
     suggestions: a.suggestions.length,
     everySuggestionCites: a.suggestions.every((s: any) => s.refs.length > 0),
     concreteTest: a.suggestions.some((s: any) => /\b\d+\b/.test(s.action) && /(day|week|people|users|households|customers|test)/i.test(s.action)),
@@ -62,8 +63,8 @@ function scorePlan(idea: (typeof IDEAS)[number], r: EnsembleResult) {
     goAt: p.test.goAt,
     stopBelow: p.test.stopBelow,
     marksValid: p.test.stopBelow >= 1 && p.test.stopBelow <= p.test.goAt && p.test.goAt <= p.test.people,
-    namesWho: p.test.steps[0].includes(idea.brief.targetUsers),
-    hasBlockerFix: p.blocks.length === 0 || p.test.steps.some((s) => s.startsWith('Tackle the biggest blocker')),
+    namesWho: p.test.steps.some((s) => s.includes(idea.brief.targetUsers)),
+    hasBlockerFix: p.blocks.length === 0 || !!p.priority,
     priceNote: p.priceNote ?? null,
   }
 }

@@ -29,7 +29,7 @@ page.on('dialog', (d) => d.accept())
 const main = () => page.locator('main').first()
 const readout = async () => {
   const t = await main().innerText()
-  const action = (await page.getByText(/^ACTION: /).first().innerText()).replace('ACTION: ', '')
+  const action = (await page.getByText(/^Next step: /).first().innerText()).replace('Next step: ', '')
   return {
     action,
     p50: t.match(/P50 active\s+([\d.]+%)/)?.[1],
@@ -97,7 +97,7 @@ async function plan() {
   await page.getByRole('tab', { name: 'Run Guide' }).click()
   await page.getByRole('radiogroup', { name: 'Run Guide section' }).getByRole('radio', { name: /^Plan/ }).locator('visible=true').first().click()
   const t = await panelText()
-  const step = t.match(/What to do next[^\n]*\n[\s\S]*?(?=\n\n|How to read)/)?.[0]?.split('\n').slice(0, 3).join(' | ')
+  const step = t.match(/This week and next[^\n]*\n[\s\S]*?(?=\n\n|On day)/)?.[0]?.split('\n').slice(0, 3).join(' | ')
   const go = t.match(/Go\.\s*([^\n]+)/)?.[1]
   const stop = t.match(/Rethink\.\s*([^\n]+)/)?.[1]
   return { step, go, stop }
@@ -171,7 +171,7 @@ async function threeModes(tag, rows, fileName, afterAi) {
 await page.goto(URL_)
 await page.evaluate(() => localStorage.clear())
 await page.reload()
-await page.getByText(/^ACTION: /).first().waitFor({ timeout: 60_000 })
+await page.getByText(/^Next step: /).first().waitFor({ timeout: 60_000 })
 await idle()
 
 /* ============================================================ Idea 1: SprintDeck */
@@ -242,7 +242,7 @@ const r1 = await threeModes('idea1', agileRows, 'sprintdeck-customers', async ()
   say(`  REPORT: AI audit ${has(/AI second opinion/)}, outcome ${has(/5\/40 · day 14/)}, price survey ${has(/price survey \$\d/)}, pass rule ${has(/Pass rule frozen/)}, assumptions ${has(/Assumptions behind these numbers/)}, AI-assisted ${has(/AI-assisted/i)}`)
   await page.screenshot({ path: `${OUT}/idea1-report.png`, fullPage: true })
   await page.getByRole('button', { name: 'Workbench' }).click()
-  await page.getByText(/^ACTION: /).first().waitFor()
+  await page.getByText(/^Next step: /).first().waitFor()
 })
 
 /* ============================================================ Idea 2: PawPlan */

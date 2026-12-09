@@ -46,7 +46,7 @@ async function open(viewport, opts = {}) {
   await page.route('**/api/audit', (r) => r.fulfill({ json: AUDIT }))
   await page.route('**/api/ai-assist', (r) => r.fulfill({ json: { segmentAdjust: {}, rationale: {}, calls: 4, cap: 100 } }))
   await page.goto(URL_)
-  await page.getByText(/^ACTION: /).first().waitFor({ timeout: 30_000 })
+  await page.getByText(/^Next step: /).first().waitFor({ timeout: 30_000 })
   await page.waitForTimeout(800)
   return page
 }
@@ -125,7 +125,7 @@ await runSim(page)
 await page.waitForTimeout(800)
 await page.getByRole('tab', { name: 'Run Guide' }).click()
 await page.getByRole('radiogroup', { name: 'Run Guide section' }).getByRole('radio', { name: /^Plan/ }).locator('visible=true').first().click()
-await scrollPanelTo(page, page.getByText(/^What to do next/).first())
+await scrollPanelTo(page, page.getByText(/^This week and next/).first())
 await shot(page, 'plan')
 
 // What would change the action, captured as the block alone.
@@ -140,7 +140,7 @@ const changes = page.locator('[aria-label="What would change the action"]').loca
 console.log(`plan shot: "What would change" heading at y ${Math.round((await changes.boundingBox()).y)} of 1000`)
 await scrollPanelTo(page, changes)
 await shot(page, 'what-would-change', { clip: await changes.boundingBox().then((b) => ({ x: b.x - 8, y: Math.max(0, b.y - 8), width: b.width + 16, height: b.height + 16 })) })
-check('what-would-change', await changes.innerText(), [/^What would change WAIT BEFORE PIVOT/, /The median is 19\.0%/, /gives (PROTOTYPE|HOLD|TRIM|TEST FIRST)|No single change of price or channel/])
+check('what-would-change', await changes.innerText(), [/^What would change .Keep going./, /The median is 19\.0%/, /gives .(Build small|Keep going|Fix first|Narrow it|Unclear).|No single change of price or channel/])
 
 // Risk register at the top of the Assumptions tab, captured as the register alone. Back to the Run Guide after.
 await page.getByRole('tab', { name: 'Assumptions' }).click()
@@ -187,7 +187,7 @@ if (process.env.SHOT_PDF) {
 
 // Charts-only layout, chosen from the layout switch in the top bar. Switched back afterwards.
 await page.getByRole('button', { name: 'Workbench' }).click().catch(() => {})
-await page.getByText(/^ACTION: /).first().waitFor()
+await page.getByText(/^Next step: /).first().waitFor()
 await page.getByRole('radio', { name: 'Charts only' }).click()
 await shot(page, 'layout-charts')
 await page.getByRole('radio', { name: 'Charts and panel' }).click()

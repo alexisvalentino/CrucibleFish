@@ -309,8 +309,8 @@ describe('what would change the action', () => {
     expect(trim[0]).toContain('4.0 pts short')
     const proto = thresholdNotes({ p10: 0.27, p50: 0.3, p90: 0.33, day7: 0, slope: 0 }, 'PROTOTYPE')
     expect(proto[0]).toContain('5.0 pts above')
-    expect(proto[1]).toContain('TEST FIRST')
-    expect(thresholdNotes({ p10: 0.12, p50: 0.15, p90: 0.18, day7: 0, slope: 0 }, 'HOLD')[1]).toContain('WAIT BEFORE PIVOT')
+    expect(proto[1]).toContain('“Unclear”')
+    expect(thresholdNotes({ p10: 0.12, p50: 0.15, p90: 0.18, day7: 0, slope: 0 }, 'HOLD')[1]).toContain('“Keep going”')
   })
 
   it('finds price and channel changes that give another action, and each one reproduces on a real run', () => {

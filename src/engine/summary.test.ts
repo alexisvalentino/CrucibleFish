@@ -1,3 +1,4 @@
+import { ACTION_NAME } from './actions'
 import { describe, expect, it } from 'vitest'
 import { runSummary } from './summary'
 import { defaultSensitivity } from './drivers'
@@ -16,7 +17,7 @@ const outcome = (over: Partial<OutcomeRecord> = {}): OutcomeRecord => ({
 describe('report summary', () => {
   it('says what the simulation found and what to do, with nothing logged', () => {
     const s = runSummary(SAMPLE_BRIEF, r)
-    expect(s.happened[0]).toMatch(new RegExp(`^The simulation says ${r.verdict.action}: [\\d.]+% of simulated customers are active on day 30 \\(range`))
+    expect(s.happened[0]).toMatch(new RegExp(`^The simulation says “${ACTION_NAME[r.verdict.action]}”: [\\d.]+% of simulated customers are active on day 30 \\(range`))
     expect(s.happened.some((l) => /helps most|holds it back most/.test(l))).toBe(true)
     expect(s.evidence).toEqual([])
     expect(s.next[0]).toMatch(/^Run the 14-day test with \d+ people in the plan\. The model expects about \d+ to be using or paying by day 14 \(likely \d+ to \d+\)\. Go at \d+ or more, stop below \d+\.( It is bigger than 40 so the go mark is at least 5; at 40 a person or two would decide the grade\.)?$/)
@@ -24,7 +25,7 @@ describe('report summary', () => {
     expect(s.happened.some((l) => /^By day 30, about \d+% of simulated customers are using or paying, about \d+% are still trying it, about \d+% tried it and quit, and about \d+% haven't tried it yet\.$/.test(l))).toBe(true)
     expect(s.happened.some((l) => /group responds best|customer groups land close together/.test(l))).toBe(true)
     const withChanges = runSummary(SAMPLE_BRIEF, { ...r, changes: { thresholds: ['The median is 9.0%.'], levers: [{ input: 'price', to: '$40/month', action: 'HOLD', p50: 0.11 }] } })
-    expect(withChanges.happened).toContain('One change would flip the call: price $40/month gives HOLD (11.0% active on day 30).')
+    expect(withChanges.happened).toContain('One change would flip the call: price $40/month gives “Fix first” (11.0% active on day 30).')
     expect(runSummary(SAMPLE_BRIEF, { ...r, changes: { thresholds: ['The median is 9.0%.'], levers: [] } }).happened).toContain('The median is 9.0%.')
     // An AI review that moved nothing says so in words, not "+0.0 pts".
     const same = runSummary(SAMPLE_BRIEF, { ...r, baseline: { ...r.final, action: r.verdict.action, pairs: { pairs: [] } as never } })

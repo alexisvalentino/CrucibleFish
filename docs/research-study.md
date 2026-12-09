@@ -2,6 +2,8 @@
 
 How CrucibleFish got to V4: the question, the four versions, the theories we tried, what the experiments showed and the decisions that followed. Moved out of the [README](<../README.md>) so the README covers using the app. The roadmap stays in the README.
 
+> **Action names.** These results record the action ids the app stores. The app now shows each by a short name: PROTOTYPE is **Build small**, WAIT BEFORE PIVOT is **Keep going**, HOLD is **Fix first**, TRIM is **Narrow it** and TEST FIRST is **Unclear**. The rules behind them are unchanged.
+
 ## 1. The question
 
 Can a small simulation help a founder decide **what to test next** about an idea, and can it be honest about how much it knows?

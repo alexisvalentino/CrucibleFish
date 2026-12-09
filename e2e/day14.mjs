@@ -7,6 +7,7 @@
 // Runs in a blank browser profile, so saved runs in your own browser are never touched.
 // Usage: node e2e/day14.mjs              (dev server must be running on :4740)
 //        DAY14_AI=1 node e2e/day14.mjs   also checks a correction in AI-Assisted mode (4 OpenAI calls)
+const NAME = { PROTOTYPE: 'Build small', 'WAIT BEFORE PIVOT': 'Keep going', HOLD: 'Fix first', TRIM: 'Narrow it', 'TEST FIRST': 'Unclear' }
 import { chromium } from 'playwright-core'
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -145,7 +146,7 @@ const factorInDialog = async (tests) => {
 await page.goto(URL_)
 await page.evaluate(() => localStorage.clear())
 await page.reload()
-await page.getByText(/^ACTION: /).first().waitFor({ timeout: 60_000 })
+await page.getByText(/^Next step: /).first().waitFor({ timeout: 60_000 })
 await idle()
 
 await step('Enter PawsMatch: consumer, monthly need, freemium at ₱149/month', async () => {
@@ -360,7 +361,7 @@ await step('Compare runs: the corrected ₱199 run against the ₱149 original, 
   assert(row.test(text), `P50 row does not match saved runs (${p(a.result.final.p50)} → ${p(b.result.final.p50)})`)
   for (const g of a.result.cohorts) assert(text.includes(g.segment), `group ${g.segment} missing`)
   const changed = a.result.verdict.action !== b.result.verdict.action
-  assert(changed ? text.includes(`→ ${b.result.verdict.action}`) : text.includes(`${a.result.verdict.action} in both`), 'action line wrong')
+  assert(changed ? text.includes(`→ ${NAME[b.result.verdict.action]}`) : text.includes(`${NAME[a.result.verdict.action]} in both`), 'action line wrong')
   assert(new RegExp(`Real results logged: ${a.outcomes.length} on Run A, ${b.outcomes.length} on Run B`).test(text), 'outcome counts wrong')
   await page.screenshot({ path: `${OUT}/compare.png` })
   // Picking the same run twice asks for two different runs.
@@ -399,7 +400,7 @@ await step('Back up clears the warning, and results survive a reload', async () 
   await file.saveAs(path)
   await btn.waitFor({ state: 'detached', timeout: 5000 })
   await page.reload()
-  await page.getByText(/^ACTION: /).first().waitFor({ timeout: 30_000 })
+  await page.getByText(/^Next step: /).first().waitFor({ timeout: 30_000 })
   const all = (await runs()).flatMap((r) => r.outcomes ?? [])
   assert(all.length === 2 && all.every((o) => o.cohort.startsWith(TAG)), `after reload: ${all.length} results`)
   assert(!(await page.getByRole('button', { name: /not yet backed up$/ }).count()), 'warning came back after reload')
@@ -413,7 +414,7 @@ await step('Restore the backup into an empty browser: same runs, results and cor
   const before = facts.runsBeforeRestore
   await page.evaluate(() => localStorage.clear())
   await page.reload()
-  await page.getByText(/^ACTION: /).first().waitFor({ timeout: 30_000 })
+  await page.getByText(/^Next step: /).first().waitFor({ timeout: 30_000 })
   assert((await runs()).length === 0, 'storage not empty')
   // Restore lives in the Log outcome dialog, which needs a result on screen (the sample is shown).
   await page.getByRole('button', { name: /Publish \/ Log outcome|Log outcome/ }).first().click()

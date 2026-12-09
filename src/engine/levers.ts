@@ -3,9 +3,11 @@ import { candidatePrices } from './pricing'
 import { quantile } from './rng'
 import { activeShare, decideVerdict, seedFor, simulateOnce, VERDICT_RULES } from './simulate'
 import type { ActionChanges, ActionLever, EnsembleResult, RunConfig, Verdict } from './types'
+import { ACTION_NAME, ACTION_RANK } from './actions'
 
 const pct = (v: number) => `${(v * 100).toFixed(1)}%`
 const pts = (v: number) => `${(v * 100).toFixed(1)} pts`
+const n = (v: Verdict) => `“${ACTION_NAME[v]}”`
 
 /** The action the same seeds give for `config`, from base runs only (drivers don't change the action). */
 function actionOf(config: RunConfig): { action: Verdict; p50: number } {
@@ -29,24 +31,24 @@ export function thresholdNotes(final: EnsembleResult['final'], action: Verdict):
   const band = `The P10–P90 band is ${pts(width)} wide`
   switch (action) {
     case 'PROTOTYPE':
-      out.push(`The median is ${pct(final.p50)}, ${pts(final.p50 - R.prototypeP50)} above the ${pct(R.prototypeP50)} needed for PROTOTYPE. Below that it becomes HOLD, WAIT BEFORE PIVOT or TRIM.`)
-      out.push(`${band}. Past ${pts(R.wideBand)} the seeds disagree too much and it becomes TEST FIRST.`)
+      out.push(`The median is ${pct(final.p50)}, ${pts(final.p50 - R.prototypeP50)} above the ${pct(R.prototypeP50)} needed for ${n('PROTOTYPE')}. Below that it becomes ${n('HOLD')}, ${n('WAIT BEFORE PIVOT')} or ${n('TRIM')}.`)
+      out.push(`${band}. Past ${pts(R.wideBand)} the seeds disagree too much and it becomes ${n('TEST FIRST')}.`)
       break
     case 'TEST FIRST':
       out.push(`${band}, more than the ${pts(R.wideBand)} allowed. Every other action needs the band to narrow first, usually with more profiles or seeds, or with inputs that make the outcome less uncertain.`)
       break
     case 'TRIM':
-      out.push(`The median is ${pct(final.p50)}, ${pts(R.trimP50 - final.p50)} short of the ${pct(R.trimP50)} that lifts it out of TRIM, to HOLD or WAIT BEFORE PIVOT.`)
+      out.push(`The median is ${pct(final.p50)}, ${pts(R.trimP50 - final.p50)} short of the ${pct(R.trimP50)} that lifts it out of ${n('TRIM')}, to ${n('HOLD')} or ${n('WAIT BEFORE PIVOT')}.`)
       break
     case 'WAIT BEFORE PIVOT':
     case 'HOLD': {
-      out.push(`The median is ${pct(final.p50)}. Below ${pct(R.trimP50)} it becomes TRIM; at ${pct(R.prototypeP50)} or more, with a band of ${pts(R.wideBand)} or less, it becomes PROTOTYPE.`)
+      out.push(`The median is ${pct(final.p50)}. Below ${pct(R.trimP50)} it becomes ${n('TRIM')}; at ${pct(R.prototypeP50)} or more, with a band of ${pts(R.wideBand)} or less, it becomes ${n('PROTOTYPE')}.`)
       const perWeek = final.slope * 7
       const limit = R.climbingSlope * 7
       out.push(
         action === 'WAIT BEFORE PIVOT'
-          ? `Adoption is still climbing (+${pts(perWeek)} a week). If it flattens below +${pts(limit)} a week the action becomes HOLD.`
-          : `Adoption has flattened (${perWeek >= 0 ? '+' : ''}${pts(perWeek)} a week). If it climbs faster than +${pts(limit)} a week the action becomes WAIT BEFORE PIVOT.`,
+          ? `Adoption is still climbing (+${pts(perWeek)} a week). If it flattens below +${pts(limit)} a week the action becomes ${n('HOLD')}.`
+          : `Adoption has flattened (${perWeek >= 0 ? '+' : ''}${pts(perWeek)} a week). If it climbs faster than +${pts(limit)} a week the action becomes ${n('WAIT BEFORE PIVOT')}.`,
       )
       break
     }
@@ -80,8 +82,7 @@ function channelLevers(config: RunConfig, m: MarketInputs, current: Verdict): Ac
     .map((x) => ({ input: 'channel', to: CHANNEL_LABEL[x.c], action: x.action, p50: x.p50 }))
 }
 
-/** The order actions rank in, best last, so "better" can be compared. TEST FIRST is unclear, not bad. */
-const RANK: Record<Verdict, number> = { TRIM: 0, 'TEST FIRST': 1, HOLD: 2, 'WAIT BEFORE PIVOT': 3, PROTOTYPE: 4 }
+const RANK = ACTION_RANK
 
 type Option = NonNullable<ActionChanges['options']>[number]
 
@@ -134,5 +135,6 @@ export function actionChanges(config: RunConfig, r: EnsembleResult): ActionChang
   const m = config.market
   if (!m) return { thresholds, levers: [] }
   const levers = [...priceLevers(config, m, r.verdict.action), ...channelLevers(config, m, r.verdict.action)].slice(0, 4)
-  return { thresholds, levers, options: goOptions(config, m, actionOf(config).p50) }
+  const base = actionOf(config).p50
+  return { thresholds, levers, options: goOptions(config, m, base), base }
 }

@@ -2,6 +2,8 @@
 
 The five experiments behind CrucibleFish V4: what we tested, what went wrong, what we changed and what each result tells us. They are summarised in the README under [Experiments and results](<research-study.md#5-experiments-and-results>).
 
+> **Action names.** These results record the action ids the app stores. The app now shows each by a short name: PROTOTYPE is **Build small**, WAIT BEFORE PIVOT is **Keep going**, HOLD is **Fix first**, TRIM is **Narrow it** and TEST FIRST is **Unclear**. The rules behind them are unchanged.
+
 [Back to the README](<../README.md>)
 
 ## Experiment 1: Does the idea even matter?

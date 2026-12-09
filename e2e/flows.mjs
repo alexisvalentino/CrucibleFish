@@ -60,7 +60,7 @@ page.on('pageerror', (e) => consoleErrors.push(String(e)))
 if (!LIVE) await page.route('**/api/status', (r) => r.fulfill({ json: { ai: false, firecrawl: false, tokenRequired: false, aiCallCap: 100, guideCap: 20 } }))
 
 const readout = () => page.locator('main').first().innerText()
-const actionText = async () => (await page.getByText(/^ACTION: /).first().innerText()).replace('ACTION: ', '')
+const actionText = async () => (await page.getByText(/^Next step: /).first().innerText()).replace('Next step: ', '')
 const p50Text = async () => (await readout()).match(/P50 active\s+([\d.]+%)/)?.[1]
 const waitIdle = () => page.getByRole('button', { name: /^Run$/ }).waitFor({ state: 'visible', timeout: 30_000 })
 const runSim = async () => {
@@ -75,7 +75,7 @@ await step('Page loads and the first run finishes', async () => {
   await page.goto(URL_)
   await page.evaluate(() => localStorage.clear())
   await page.reload()
-  await page.getByText(/^ACTION: /).first().waitFor({ timeout: 30_000 })
+  await page.getByText(/^Next step: /).first().waitFor({ timeout: 30_000 })
   let note = ''
   if (LIVE) {
     // With a key, the sample opens AI-assisted with the baseline shown beside it.
@@ -292,7 +292,7 @@ const askAndWait = async (q) => {
 await step('Run Guide: profile lookup is free and exact', async () => {
   await page.getByRole('tab', { name: 'Run Guide' }).click()
   await page.getByRole('radiogroup', { name: 'Run Guide section' }).getByRole('radio', { name: /^Plan/ }).locator('visible=true').first().click()
-  await page.getByText(/What to do next: test it with \d+ real people for 14 days/).first().waitFor({ timeout: 5000 })
+  await page.getByText(/This week and next: test it with \d+ real people for 14 days/).first().waitFor({ timeout: 5000 })
   await page.screenshot({ path: `${OUT}/06-plan.png` })
   await page.getByRole('radiogroup', { name: 'Run Guide section' }).getByRole('radio', { name: /^Ask/ }).locator('visible=true').first().click()
   const counter = await page.getByText(/AI questions left for this idea|No AI calls/).innerText()
@@ -377,7 +377,9 @@ if (LIVE) {
     await page.getByRole('button', { name: 'Run', exact: true }).click()
     await page.getByText(/Uses the AI review you already have \(\d+ calls\)/).waitFor({ timeout: 90_000 })
     await waitIdle().catch(() => {})
-    await page.getByText(/^ACTION: /).first().waitFor()
+    await page.getByText(/^Next step: /).first().waitFor()
+    // The review note can show before the run ends (a review from an earlier step is reused), so wait for the Baseline item itself.
+    await page.locator('main').getByText('Baseline', { exact: true }).first().waitFor({ timeout: 90_000 }).catch(() => {})
     const base = (await readout()).match(/Baseline\s+([\d.]+%)\s*\(AI ([+−-][\d.]+ pts)\)/)
     assert(base, 'baseline not shown next to the AI result')
     return `${await actionText()}, P50 ${await p50Text()}, baseline ${base[1]}, AI ${base[2]}`
@@ -404,7 +406,7 @@ await step('Plan shows what would change the action', async () => {
   const box = page.getByRole('region', { name: 'What would change the action' }).first()
   await box.waitFor({ timeout: 5000 })
   const text = await box.innerText()
-  assert(/What would change (PROTOTYPE|TRIM|HOLD|TEST FIRST|WAIT BEFORE PIVOT)/.test(text), `heading missing: ${text.slice(0, 80)}`)
+  assert(/What would change .(Build small|Keep going|Fix first|Narrow it|Unclear)./.test(text), `heading missing: ${text.slice(0, 80)}`)
   assert(/median is|band is/.test(text), `no threshold line: ${text.slice(0, 160)}`)
   return text.split('\n')[1]?.slice(0, 90)
 })
@@ -516,7 +518,7 @@ await step('Compare runs shows the two published runs side by side', async () =>
 
 await step('Saved run reloads from the idea menu after a page refresh', async () => {
   await page.reload()
-  await page.getByText(/^ACTION: /).first().waitFor({ timeout: 30_000 })
+  await page.getByText(/^Next step: /).first().waitFor({ timeout: 30_000 })
   await page.getByRole('button', { name: /^Saved runs for / }).click()
   await page.getByRole('button', { name: NAME_RE }).last().click()
   assert((await page.locator('#ideaName').inputValue()) === IDEA.ideaName, 'saved brief not restored')
@@ -530,10 +532,10 @@ await step('Report opens with region, next steps, assumptions and outcomes', asy
   assert(body.includes('San Francisco'), 'region missing from report')
   assert(/More tests to try/.test(body) && /Switch interview/.test(body), 'extra tests missing')
   assert(/Why it could work/.test(body) && /What holds it back/.test(body), 'plain-language reasons missing')
-  assert(/What to do next: test it with \d+ real people for 14 days/.test(body) && /Go\./.test(body) && /Rethink\./.test(body), 'test plan missing')
+  assert(/This week and next: test it with \d+ real people for 14 days/.test(body) && /Go\./.test(body) && /Rethink\./.test(body), 'test plan missing')
   assert(/Assumptions behind these numbers/.test(body), 'assumptions table missing')
   assert(/9\/120 · day 14/.test(body), 'logged outcome missing from report')
-  assert(/What would change (PROTOTYPE|TRIM|HOLD|TEST FIRST|WAIT BEFORE PIVOT)/.test(body), '"what would change" missing from report')
+  assert(/What would change .(Build small|Keep going|Fix first|Narrow it|Unclear)./.test(body), '"what would change" missing from report')
   assert(/Decision: Change something · Lower the price and retest/.test(body), 'recorded decision missing from report')
   await page.screenshot({ path: `${OUT}/03-report.png`, fullPage: true })
 })
@@ -543,12 +545,12 @@ await step('Report "See day" link zooms the workbench chart to that day', async 
   if (!(await link.count())) {
     // No finding with a day in this run: go back the normal way.
     await page.getByRole('button', { name: 'Workbench' }).click()
-    await page.getByText(/^ACTION: /).first().waitFor()
+    await page.getByText(/^Next step: /).first().waitFor()
     return 'no dated finding in this run'
   }
   const day = Number((await link.innerText()).match(/\d+/)[0])
   await link.click()
-  await page.getByText(/^ACTION: /).first().waitFor()
+  await page.getByText(/^Next step: /).first().waitFor()
   const tickSel = page.locator('section[aria-label="Adoption chart"] svg text').filter({ hasText: /^D\d\d$/ })
   await tickSel.first().waitFor({ timeout: 5000 })
   const ticks = (await tickSel.allTextContents()).map((t) => t.trim())

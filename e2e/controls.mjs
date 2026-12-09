@@ -53,7 +53,7 @@ const xLabels = async (region) => (await ticks(region)).filter((t) => /^D\d\d$/.
 await page.goto(URL_)
 await run.click()
 await idle()
-await page.getByText(/^ACTION: /).first().waitFor()
+await page.getByText(/^Next step: /).first().waitFor()
 
 await step('Y axis fits the data at 7D instead of a fixed 0–50%', async () => {
   const at30 = await yLabels()

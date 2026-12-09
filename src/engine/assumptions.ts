@@ -1,5 +1,6 @@
 import { DRIVERS } from './drivers'
 import { correctionLabel } from './correction'
+import { quotedAction } from './actions'
 import {
   BUYER, BUYER_LABEL, CHANNEL, CHANNEL_LABEL, FREE, FREEMIUM, FREQUENCY, FREQUENCY_LABEL, MARKET_CAP, ONE_TIME_MONTHS, PAIN, PAIN_LABEL,
   PRICE_RULE, PRICING_DEFAULTS, PRICING_LABEL, READINESS_LABEL, REFERENCE_PRICE, SEAT_REFERENCE, SUPPLY_RULE, SWITCHING, SWITCHING_LABEL,
@@ -269,7 +270,7 @@ export function rangeText(r: { verdict: { action: string }; assumptionRange?: { 
   const flip =
     same === a.draws
       ? 'the action stays the same in all of them'
-      : `the action stays ${r.verdict.action} in only ${same} of ${a.draws}${other ? ` and is ${other[0]} in ${other[1]}` : ''}`
+      : `the action stays ${quotedAction(r.verdict.action)} in only ${same} of ${a.draws}${other ? ` and is ${quotedAction(other[0])} in ${other[1]}` : ''}`
   return `If the hand-set rates are each off by up to about ×1.5, day-30 active lands between ${pc(a.p10)} and ${pc(a.p90)} across ${a.draws} redraws, and ${flip}.`
 }
 

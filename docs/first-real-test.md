@@ -16,7 +16,7 @@ The simulator's numbers are hand-set rules. This test is the part that checks th
 ## The test (days 1 to 14)
 
 - [ ] Offer it to all 40 in the same week. Every person you *offer* it to counts as **exposed**, including people who never reply.
-- [ ] Deliver it however you can: by hand, with a spreadsheet, or with a simple stand-in.
+- [ ] Deliver it however you can: by hand, with a spreadsheet, or with hired help standing in for the product. You are testing whether people want the result, not the technology.
 - [ ] Optional: ask each person four monthly prices (too cheap to trust, a bargain, expensive but worth considering, too expensive). Write them as one line per person, such as `5 12 25 40`.
 - [ ] Don't change the offer or the price during the test. If you have to, stop and start a new test.
 
@@ -36,7 +36,7 @@ The simulator's numbers are hand-set rules. This test is the part that checks th
 | Grade | Meaning | Next step |
 | --- | --- | --- |
 | **GO** | At or above the go mark | Build the smallest real version and charge for it |
-| **FIX** | Between the marks | Fix the biggest blocker from the plan and test again |
+| **FIX** | Between the marks | Work on the first fix your plan names (step 3) and test again |
 | **STOP** | Below the stop mark | Change who it's for, the offer or the price before testing again |
 
 Then click **Back up runs** so the result isn't lost if the browser's data is cleared.

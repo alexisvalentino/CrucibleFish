@@ -15,6 +15,7 @@ import { DEFAULT_MARKET, currencyOf, money, pricingOf } from '@/engine/market'
 import { MarketFields, RegulatedKinds } from '@/components/market-fields'
 import { DAYS, DEFAULT_MONTHS_KEPT, breakEvenRule, plan, testSize, validPassRule } from '@/engine/advice'
 import { ActionChangesBody, GoChanges, PassLines, PlanBody } from '@/components/plan-card'
+import { actionName } from '@/engine/actions'
 import { AiAudit } from '@/components/ai-audit'
 import { EvidencePanel } from '@/components/evidence-panel'
 import type { Brief, DepthTier, RunMode } from '@/engine/types'
@@ -734,7 +735,7 @@ export function RiskRegister({ result, compact = false, collapseLow = false }: {
               <span className="font-medium text-tv-ink">{x.name}</span>
               <span className="num ml-auto text-tv-ink-2" title="Day-30 active with this rate about ×1.5 lower, then about ×1.5 higher">
                 lower {pc(x.low)} · higher {pc(x.high)}
-                {x.flipsTo && <span className="text-tv-down"> · can give {x.flipsTo}</span>}
+                {x.flipsTo && <span className="text-tv-down"> · can give “{actionName(x.flipsTo)}”</span>}
               </span>
             </div>
             {!rows.every((r) => r.evidence === GENERIC_EVIDENCE) && <div className="mt-0.5 text-tv-ink-3">{x.evidence}</div>}
@@ -920,7 +921,7 @@ function Guide({ wb, onOpenCustomer, view, onView }: { wb: Workbench; onOpenCust
   const lowSeg = weakestSegment(r)
   const suggestions = aiOn
     ? [
-        `Why ${r.verdict.action}?`,
+        `Why “${pl.action}”?`,
         worst ? `How much is ${worst.label} holding it back?` : 'What holds adoption back most?',
         lowSeg ? `Why is ${lowSeg} the weakest segment?` : 'Which segment is weakest?',
         'What should I test first, and what result counts as a pass?',
@@ -944,11 +945,14 @@ function Guide({ wb, onOpenCustomer, view, onView }: { wb: Workbench; onOpenCust
     <>
       {/* The verdict stays in view whichever section is open. */}
       <div className="shrink-0 border-b border-tv-border px-3 py-2">
-        <p className="text-[12px] font-semibold text-tv-ink">
-          <span className="text-tv-blue">{r.verdict.action}</span>: {pl.headline}
+        <p className="flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-tv-blue">
+          Your next step · {pl.action} <ActionHelp current={r.verdict.action} />
+        </p>
+        <p className="text-[13px] font-semibold leading-snug text-tv-ink text-balance" data-testid="next-step-headline">
+          {pl.headline}
         </p>
         <p className="mt-0.5 text-[11px] leading-snug text-tv-ink-2">
-          {pl.meaning} <ActionHelp current={r.verdict.action} className="align-middle" />
+          Why: about {Math.round(r.final.p50 * 100)} in 100 simulated customers still use it on day 30. {pl.meaning}
         </p>
         <Segmented<GuideView>
           label="Run Guide section"
@@ -971,7 +975,7 @@ function Guide({ wb, onOpenCustomer, view, onView }: { wb: Workbench; onOpenCust
 
       {hasTry && (
         <div hidden={shown !== 'try'} className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
-          <GoChanges changes={r.changes} current={r.verdict.action} p50={r.final.p50} band={r.final.p90 - r.final.p10} compact />
+          <GoChanges changes={r.changes} current={r.verdict.action} p50={r.final.p50} band={r.final.p90 - r.final.p10} priority={pl.priority} compact />
           <details className="rounded-md border border-tv-border px-2.5 py-1.5" data-testid="try-details" open={!!s.whatIf || undefined}>
             <summary className="min-h-6 cursor-pointer text-[12px] font-medium text-tv-ink-2">Details: the exact thresholds, and a change partway through</summary>
             <div className="mt-2 space-y-3">

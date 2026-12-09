@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { plainShares } from './plain'
+import { actionNames, plainShares } from './plain'
 
 describe('plainShares', () => {
   it('turns ranges of shares into "about N to M in 100"', () => {
@@ -18,5 +18,12 @@ describe('plainShares', () => {
     expect(plainShares('Workaround Gap helps most (+11.6 pts)')).toBe('Workaround Gap helps most (about 12 points)')
     expect(plainShares('Charge 25% less for the first month')).toBe('Charge 25% less for the first month')
     expect(plainShares('Run the test with 60 people for 14 days.')).toBe('Run the test with 60 people for 14 days.')
+  })
+
+  it('swaps the internal action ids for the names the app shows, and only the ids', () => {
+    expect(actionNames('The recommendation is WAIT BEFORE PIVOT: still climbing.')).toBe('The recommendation is “Keep going”: still climbing.')
+    expect(actionNames('It got "TEST FIRST" and the AI run gave PROTOTYPE.')).toBe('It got “Unclear” and the AI run gave “Build small”.')
+    expect(actionNames('from HOLD to TRIM')).toBe('from “Fix first” to “Narrow it”')
+    expect(actionNames('Hold the price and trim the scope; test first with 40 people.')).toBe('Hold the price and trim the scope; test first with 40 people.')
   })
 })

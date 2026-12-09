@@ -1,5 +1,7 @@
 # Backtest: 34 Southeast Asian consumer app launches
 
+> **Action names.** These results record the action ids the app stores. The app now shows each by a short name: PROTOTYPE is **Build small**, WAIT BEFORE PIVOT is **Keep going**, HOLD is **Fix first**, TRIM is **Narrow it** and TEST FIRST is **Unclear**. The rules behind them are unchanged.
+
 ## The case set
 
 34 consumer app launches in Southeast Asia, 17 that later scaled or were acquired

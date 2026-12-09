@@ -107,7 +107,7 @@ const commit = async (label, v) => {
 await page.goto(URL_)
 await page.evaluate(() => localStorage.clear())
 await page.reload()
-await page.getByText(/^ACTION: /).first().waitFor({ timeout: 30_000 })
+await page.getByText(/^Next step: /).first().waitFor({ timeout: 30_000 })
 
 await step('Opens in AI-Assisted with no AI calls spent', async () => {
   const mode = await page.getByRole('radiogroup', { name: 'Run mode' }).getByRole('radio', { checked: true }).innerText()
@@ -315,7 +315,7 @@ await step('Report shows the price, evidence, outcome and SGD survey', async () 
   await page.getByRole('button', { name: 'Export PDF' }).click()
   await page.getByText(/Decision report · FixFinder/).waitFor({ timeout: 10_000 })
   const body = await page.locator('article').innerText()
-  for (const w of [/S\$80/, /Singapore/, /Commission/, /5\/40 · day 14/, /price survey S\$\d+/, /Assumptions behind these numbers/, /Market evidence: 2 quoted facts/, /AI-assisted/, /AI second opinion/, /Add a job guarantee/, /Regulated: Alcohol/, /What happened, in numbers/, /Your real results\n5 of 40 people after 14 days/, /What to do now/, /What to do next/, /How far to trust it/, /For the technical reader/, /Published \d{4}-\d{2}-\d{2} · run_/, /What each driver adds/]) assert(w.test(body), `report missing ${w}`)
+  for (const w of [/S\$80/, /Singapore/, /Commission/, /5\/40 · day 14/, /price survey S\$\d+/, /Assumptions behind these numbers/, /Market evidence: 2 quoted facts/, /AI-assisted/, /AI second opinion/, /Add a job guarantee/, /Regulated: Alcohol/, /What happened, in numbers/, /Your real results\n5 of 40 people after 14 days/, /What to do now/, /Your next step/i, /This week and next/, /How far to trust it/, /For the technical reader/, /Published \d{4}-\d{2}-\d{2} · run_/, /What each driver adds/]) assert(w.test(body), `report missing ${w}`)
   assert(/FixFinder decision report \d{4}-\d{2}-\d{2}/.test(await page.title()), `PDF file name: ${await page.title()}`)
   // The AI summary is written from the rule-based lines only, on request.
   const before = calls.summary ?? 0
@@ -327,12 +327,12 @@ await step('Report shows the price, evidence, outcome and SGD survey', async () 
   assert(/Written by AI from this report’s own lines/.test(await page.getByTestId('ai-summary').innerText()), 'AI summary not labelled')
   await page.screenshot({ path: `${OUT}/journey-report.png`, fullPage: true })
   await page.getByRole('button', { name: 'Workbench' }).click()
-  await page.getByText(/^ACTION: /).first().waitFor()
+  await page.getByText(/^Next step: /).first().waitFor()
 })
 
 await step('Reload keeps the run, pricing and result', async () => {
   await page.reload()
-  await page.getByText(/^ACTION: /).first().waitFor({ timeout: 30_000 })
+  await page.getByText(/^Next step: /).first().waitFor({ timeout: 30_000 })
   await page.getByRole('button', { name: /^Saved runs for / }).click()
   await page.getByRole('button', { name: /FIXFINDER/ }).last().click()
   assert((await page.getByLabel('Currency').inputValue()) === 'SGD', 'currency lost')

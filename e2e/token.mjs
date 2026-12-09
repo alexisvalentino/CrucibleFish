@@ -47,7 +47,7 @@ await page.route('**/api/evidence', (r) => {
 await page.goto(URL_)
 await page.evaluate(() => sessionStorage.clear())
 await page.reload()
-await page.getByText(/^ACTION: /).first().waitFor({ timeout: 30_000 })
+await page.getByText(/^Next step: /).first().waitFor({ timeout: 30_000 })
 
 const advanced = page.locator('summary', { hasText: 'Advanced' })
 const field = page.getByLabel('API access token')

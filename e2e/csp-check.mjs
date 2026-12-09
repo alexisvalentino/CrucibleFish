@@ -27,7 +27,7 @@ const problems = []
 page.on('console', (m) => m.type() === 'error' && problems.push(m.text()))
 page.on('pageerror', (e) => problems.push(e.message))
 await page.goto('http://localhost:4799')
-await page.getByText(/^ACTION: /).first().waitFor({ timeout: 30000 })
+await page.getByText(/^Next step: /).first().waitFor({ timeout: 30000 })
 // Exercise the worker, charts, fonts, the price check, the report and printing styles.
 await page.getByRole('button', { name: 'Check 7 prices' }).click().catch(() => {})
 await page.getByRole('tab', { name: 'Run Guide' }).click()

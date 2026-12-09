@@ -64,7 +64,7 @@ const openDetail = () => page.locator('details', { has: page.locator('summary', 
 const panel = () => page.getByRole('region', { name: 'Market evidence' })
 
 await page.goto(URL_)
-await page.getByText(/^ACTION: /).first().waitFor({ timeout: 30_000 })
+await page.getByText(/^Next step: /).first().waitFor({ timeout: 30_000 })
 await page.evaluate(() => localStorage.clear())
 let base
 
@@ -140,7 +140,7 @@ await step('Published run keeps the evidence and the report lists the change', a
   assert(/Inputs changed by market evidence/.test(body) && /Set "what they pay today" to \$45\/month/.test(body), 'report change list missing')
   await page.screenshot({ path: `${OUT}/evidence-report.png`, fullPage: true })
   await page.getByRole('button', { name: 'Workbench' }).click()
-  await page.getByText(/^ACTION: /).first().waitFor()
+  await page.getByText(/^Next step: /).first().waitFor()
 })
 
 await step('Screenshot of the panel', async () => {

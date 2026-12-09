@@ -58,7 +58,7 @@ const step = async (name, fn) => {
 const assert = (c, m) => { if (!c) throw new Error(m) }
 const pct = (x) => `${(x * 100).toFixed(1)}%`
 const p50 = async () => (await page.locator('main').first().innerText()).match(/P50 active\s+([\d.]+%)/)?.[1]
-const action = async () => (await page.getByText(/^ACTION: /).first().innerText()).replace('ACTION: ', '')
+const action = async () => (await page.getByText(/^Next step: /).first().innerText()).replace('Next step: ', '')
 const idle = () => page.getByRole('button', { name: 'Run', exact: true }).waitFor({ timeout: 180_000 })
 const run = async () => {
   await page.getByRole('tab', { name: 'Idea & Data' }).click()
@@ -74,7 +74,7 @@ const radio = (group, name) => page.getByRole('radiogroup', { name: group }).get
 await page.goto(URL_)
 await page.evaluate(() => localStorage.clear())
 await page.reload()
-await page.getByText(/^ACTION: /).first().waitFor({ timeout: 60_000 })
+await page.getByText(/^Next step: /).first().waitFor({ timeout: 60_000 })
 await idle()
 
 await step('Enter HomeSwarm with its market inputs', async () => {

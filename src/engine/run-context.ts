@@ -1,4 +1,5 @@
 import { nextSteps } from './next-steps'
+import { ACTION_DO, ACTION_NAME } from './actions'
 import { plan } from './advice'
 import { DEFAULT_MARKET, PRICING_LABEL, REGULATED_LABEL, currencyOf, fromUsd, isFree, money, monthlyUsd, priceText, pricingOf, referencePrice, referenceSource, type MarketInputs } from './market'
 
@@ -52,11 +53,13 @@ export function runContext(brief: Brief, r: EnsembleResult, outcomes: OutcomeRec
       day30ActivePct: { p10: r1(r.final.p10), p50: r1(r.final.p50), p90: r1(r.final.p90) },
       day7ActiveP50Pct: r1(r.final.day7),
       endSlopePtsPerDay: n1(r.final.slope * 100),
-      recommendation: r.verdict.action,
+      // The short name founders see ("Keep going") and what it asks them to do. `reason` is the rule that gave it.
+      recommendation: ACTION_NAME[r.verdict.action],
+      recommendationMeans: ACTION_DO[r.verdict.action],
       reason: r.verdict.reason,
       // AI-Assisted runs: the same setup without the AI review, so answers can say how much of the result the AI adds.
       baselineWithoutAi: r.baseline
-        ? { p50Pct: r1(r.baseline.p50), p10Pct: r1(r.baseline.p10), p90Pct: r1(r.baseline.p90), recommendation: r.baseline.action, aiAddsPts: n1((r.final.p50 - r.baseline.p50) * 100) }
+        ? { p50Pct: r1(r.baseline.p50), p10Pct: r1(r.baseline.p10), p90Pct: r1(r.baseline.p90), recommendation: ACTION_NAME[r.baseline.action], aiAddsPts: n1((r.final.p50 - r.baseline.p50) * 100) }
         : undefined,
       // Why the AI review changed each segment, in its own words. Only on AI-Assisted runs.
       aiReviewRationale: r.baseline && aiRationale ? Object.fromEntries(Object.entries(aiRationale).map(([k, v]) => [k, v.slice(0, 300)])) : undefined,
@@ -84,7 +87,7 @@ export function runContext(brief: Brief, r: EnsembleResult, outcomes: OutcomeRec
     nextSteps: nextSteps(brief, r),
     plainPlan: (() => {
       const p = plan(brief, r)
-      return { headline: p.headline, firstTest: `${p.test.days} days, ${p.test.people} people`, goAtOrAbove: p.test.goAt, stopBelow: p.test.stopBelow, priceNote: p.priceNote }
+      return { yourNextStep: p.headline, fixFirst: p.priority ? `${p.priority.label}: ${p.priority.fix}` : undefined, steps: p.test.steps, firstTest: `${p.test.days} days, ${p.test.people} people`, goAtOrAbove: p.test.goAt, stopBelow: p.test.stopBelow, priceNote: p.priceNote }
     })(),
     marketEvidence: evidence?.facts.length
       ? {

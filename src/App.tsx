@@ -1,3 +1,4 @@
+import { actionName } from '@/engine/actions'
 import { Suspense, useEffect, useRef, useState } from 'react'
 import { lazy } from 'react'
 import { ArrowLeftRight, ChartLine, Check, ChevronDown, Columns2, Crosshair, Download, FileDown, Loader2, Maximize, Network, PanelRight, Play, Plus } from 'lucide-react'
@@ -308,7 +309,7 @@ export default function App() {
               {label}
               {id === 'results' && r && (
                 <span className="num rounded-sm bg-tv-blue-tint px-1.5 text-[11px] text-tv-blue">
-                  {r.verdict.action} · {pct(r.final.p50)}
+                  {actionName(r.verdict.action)} · {pct(r.final.p50)}
                 </span>
               )}
             </button>
@@ -579,7 +580,7 @@ function Readout({ wb }: { wb: ReturnType<typeof useWorkbench> }) {
       {r ? (
         <>
           <span className="cursor-help rounded-full border border-tv-blue bg-tv-ink px-2.5 py-0.5 text-[11px] font-semibold tracking-wide text-white" title={r.verdict.reason}>
-            ACTION: {r.verdict.action}
+            Next step: {actionName(r.verdict.action)}
           </span>
           <ActionHelp current={r.verdict.action} className="-ml-3" />
           <EvidenceTag e={headlineEvidence(r.config)} className="-ml-2" />
@@ -590,7 +591,7 @@ function Readout({ wb }: { wb: ReturnType<typeof useWorkbench> }) {
               className={extra}
               k="If rates are off"
               v={`${pct(r.assumptionRange.p10)} – ${pct(r.assumptionRange.p90)}`}
-              extra={`${r.verdict.action} in ${r.assumptionRange.actions[r.verdict.action] ?? 0}/${r.assumptionRange.draws}`}
+              extra={`${actionName(r.verdict.action)} in ${r.assumptionRange.actions[r.verdict.action] ?? 0}/${r.assumptionRange.draws}`}
               extraTitle={rangeText(r)}
               tag="assumptions"
             />
@@ -601,7 +602,7 @@ function Readout({ wb }: { wb: ReturnType<typeof useWorkbench> }) {
               k="Baseline"
               v={pct(r.baseline.p50)}
               extra={`AI ${signedPts(r.final.p50 - r.baseline.p50)}`}
-              extraTitle={`Same setup without the AI review: ${pct(r.baseline.p50)}, ${r.baseline.action}. ${pairText(r.baseline.pairs, 'The AI review')}`}
+              extraTitle={`Same setup without the AI review: ${pct(r.baseline.p50)}, ${actionName(r.baseline.action)}. ${pairText(r.baseline.pairs, 'The AI review')}`}
               up={r.final.p50 >= r.baseline.p50}
               tag={r.baseline.pairs ? signalTag(r.baseline.pairs) : undefined}
             />
@@ -859,7 +860,7 @@ function IdeaMenu({
               >
                 <span className="num w-28 truncate text-[12px] font-semibold">{(r.brief.ideaName || 'Untitled').toUpperCase()}</span>
                 <span className="flex-1 truncate text-[11px] text-tv-ink-3">
-                  {r.result.verdict.action} · {new Date(r.createdAt).toLocaleDateString()}
+                  {actionName(r.result.verdict.action)} · {new Date(r.createdAt).toLocaleDateString()}
                 </span>
                 <span className="num text-[12px] text-tv-blue">{pct(r.result.final.p50)}</span>
                 {r.id === activeId && <Check className="size-3.5 text-tv-blue" />}

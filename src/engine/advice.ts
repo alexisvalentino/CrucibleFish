@@ -1,6 +1,8 @@
 import { referencePrice, referenceSource, currencyOf, DEFAULT_MARKET, isFree, money, monthlyUsd, priceText, pricingOf, revenuePerBuyer, type Buyer, type MarketInputs } from './market'
-import type { Brief, EnsembleResult, PassRule, Verdict } from './types'
+import { CHANNEL_LABEL, type Channel } from './market'
+import type { ActionLever, Brief, EnsembleResult, PassRule, Verdict } from './types'
 import { VERDICT_RULES } from './simulate'
+import { ACTION_NAME } from './actions'
 
 /**
  * Plain-language reading of a run for non-technical founders: what the result means,
@@ -184,26 +186,30 @@ export function driverText(id: string, label: string, audience: Audience = 'cons
   return { ...base, ...BUYER_TEXT[audience]?.[id] }
 }
 
+/**
+ * Each action in plain words. `headline` is the general version, for the "What the actions mean" list;
+ * the plan writes a personal one for the run. `meaning` is why, in one or two sentences.
+ */
 export const VERDICT_PLAIN: Record<Verdict, { headline: string; meaning: string }> = {
   PROTOTYPE: {
-    headline: 'Promising. Build a small version and test it with paying customers.',
-    meaning: 'Simulated customers adopt it steadily and the runs agree. That earns a real test, not a full build.',
-  },
-  'TEST FIRST': {
-    headline: 'Too uncertain to call. Run a small real test before building anything.',
-    meaning: 'The simulated runs disagree a lot, so the model can’t tell whether this works. Only real users can settle it.',
-  },
-  TRIM: {
-    headline: 'Weak as described. Narrow it down before spending more.',
-    meaning: 'Few simulated customers stick with it after 30 days. Focus on one group and one job, or change the price or offer, then test again.',
+    headline: 'Enough people stick with it. Build the smallest version and test it with paying customers.',
+    meaning: 'Simulated customers adopt it steadily and the runs agree. That earns a small real build, not a full one.',
   },
   'WAIT BEFORE PIVOT': {
-    headline: 'Still growing at day 30. Don’t judge it too early.',
-    meaning: 'Simulated adoption is slow but still rising when the 30 days end. Give a real test its full time before you change direction.',
+    headline: 'Not enough yet, but still growing. Don’t build more and don’t change the idea; test it as it is.',
+    meaning: 'Simulated adoption was still rising when the 30 days ended, so judging it now would be too early.',
   },
   HOLD: {
-    headline: 'Steady but stuck. Keep the offer and fix the biggest blocker.',
-    meaning: 'Simulated adoption levelled off at a moderate level. More features won’t help as much as removing what holds people back.',
+    headline: 'Not enough, and it has stopped growing. Fix the biggest blocker before you test.',
+    meaning: 'Simulated adoption levelled off. Removing what holds people back helps more than adding features.',
+  },
+  TRIM: {
+    headline: 'Too few stick with it as described. Narrow it to one group, one job or a different price.',
+    meaning: 'Few simulated customers are still using it after 30 days. Testing the same offer would most likely fail.',
+  },
+  'TEST FIRST': {
+    headline: 'The simulation can’t tell. Test with real people before building anything.',
+    meaning: 'The simulated runs disagree a lot, so the model can’t say whether this works. Only real people can settle it.',
   },
 }
 
@@ -229,9 +235,32 @@ export interface Reason {
   fix?: string
 }
 
+/**
+ * The one thing to fix first. Shared by the plan's steps, the Fix line of the pass rule, and
+ * "What would make this a go?", so no two parts of the screen name a different first fix.
+ */
+export interface Priority {
+  /** In everyday words, e.g. "the trust worry". */
+  label: string
+  /** What to do about it. */
+  fix: string
+  /** Day-30 active it adds on the same seeds, as a share (0.064 = 6.4 points). */
+  gain: number
+  /** A driver measured by switching it off, or one of the "make it a go" options. */
+  from: 'driver' | 'option'
+  /** For options: which one, so the option list can mark it. */
+  input?: ActionLever['input']
+}
+
 export interface Plan {
+  /** What to do, in one sentence for this idea: build or not, and what to find out first. */
   headline: string
+  /** Why, with this run's number in plain words. */
   meaning: string
+  /** The action's short name, e.g. "Keep going". */
+  action: string
+  /** The single fix to start with, when something holds it back. */
+  priority?: Priority
   /** Up to 2 drivers that help most. */
   works: Reason[]
   /** Up to 2 drivers that hurt most, each with what to do about it. */
@@ -240,6 +269,8 @@ export interface Plan {
     people: number
     days: number
     steps: string[]
+    /** When each step happens or how long it takes, one per step. */
+    times: string[]
     /** What to count at the end, in plain words: "still using it or paying", or "still using it" when free. */
     counted: string
     /** Go if at least this many become active or paying. */
@@ -389,16 +420,23 @@ export function plan(brief: Brief, r: EnsembleResult): Plan {
   const today = brief.currentWorkaround.trim() || 'their current option'
   const m = brief.market ?? DEFAULT_MARKET
   const price = priceText(m)
-  const worst = blocks[0]
-  const counted = isFree(m) ? 'still using it' : 'still using it or paying'
+  const free = isFree(m)
+  const counted = free ? 'still using it' : 'still using it or paying'
+  const priority = priorityOf(r, audience)
+  const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1)
 
   const steps = [
-    `Find ${people} people who match “${who}”. Today they rely on: ${today}.`,
+    `Write a one-page offer: what they get, ${free ? 'that it is free' : `the price (${price})`}, and one way to say yes, such as a booking link or “reply to start”.`,
+    `Find ${people} people who match “${who}”. Today they rely on: ${today}. ${whereToFind(audience, channelFor(r, m))}`,
+    priority
+      ? `Fix ${priority.label} before the first person starts: ${lower(priority.fix)}`
+      : 'Keep the offer the same for everyone so the result is easy to read.',
     offerStep(audience, price),
-    worst ? `Tackle the biggest blocker from day one: ${worst.fix.charAt(0).toLowerCase() + worst.fix.slice(1)}` : 'Keep the offer the same for everyone so the result is easy to read.',
-    `After ${DAYS} days, count how many are ${counted}.`,
+    `On day ${DAYS}, count how many are ${counted}.`,
     `Enter the numbers with Log outcome (people exposed ${people}, window ${DAYS} days) to see how close this prediction was.`,
   ]
+  const times = ['half a day', '1 to 3 days', 'before day 1', `days 1 to ${DAYS}`, `day ${DAYS}`, `day ${DAYS}`]
+  const action = r.verdict.action
 
   let priceNote: string | undefined
   const monthly = monthlyUsd(m)
@@ -410,14 +448,17 @@ export function plan(brief: Brief, r: EnsembleResult): Plan {
   }
 
   return {
-    headline: v.headline,
+    headline: decisionLine(action, { price, free, people, priority }),
     meaning: v.meaning,
+    action: ACTION_NAME[action],
+    priority,
     works,
     blocks,
     test: {
       people,
       days: DAYS,
       steps,
+      times,
       counted,
       goAt,
       stopBelow,
@@ -426,7 +467,7 @@ export function plan(brief: Brief, r: EnsembleResult): Plan {
       go: `${goAt} or more of ${people}: ${{ founder: 'your own pass mark', breakeven: 'enough paying to cover what reaching them costs', model: "at or above the model's middle case" }[source]}. Build the smallest real version and charge for it.`,
       middle:
         goAt - 1 >= stopBelow
-          ? `${stopBelow === goAt - 1 ? stopBelow : `${stopBelow} to ${goAt - 1}`}: ${{ founder: 'between your marks', breakeven: 'some demand, but not yet paying for itself', model: "inside the model's range but below its middle case" }[source]}. Fix ${worst ? worst.label.toLowerCase() : 'the biggest blocker'} and run the test again.`
+          ? `${stopBelow === goAt - 1 ? stopBelow : `${stopBelow} to ${goAt - 1}`}: ${{ founder: 'between your marks', breakeven: 'some demand, but not yet paying for itself', model: "inside the model's range but below its middle case" }[source]}. Fix ${priority ? priority.label : 'the biggest blocker'} and run the test again.`
           : undefined,
       stop: `Fewer than ${stopBelow}: ${{ founder: 'below your stop mark', breakeven: 'under half of break-even', model: 'worse than the model’s low case' }[source]}. Change who it’s for, the offer or the price before going further.`,
     },
@@ -434,6 +475,104 @@ export function plan(brief: Brief, r: EnsembleResult): Plan {
     sizeNote: smallMarkNote(goAt, people, source === 'model' ? goRateOf(r) : goAt / people, source),
     readablePeople: goAt <= SMALL_GO_MARK ? peopleForReadableTest(source === 'model' ? goRateOf(r) : goAt / people) : undefined,
     sizeReason: people > PEOPLE && source !== 'founder' ? sizeReason(people, source, brief, source === 'breakeven' ? goAt / people : goRateOf(r)) : undefined,
+  }
+}
+
+/** Each driver as a thing to fix, in everyday words, so it reads "Fix how hard it is to get started". */
+const FIX_NAME: Record<string, string> = {
+  workaround_gap: 'the reason to switch',
+  onboarding_friction: 'how hard it is to get started',
+  price_friction: 'how the price feels',
+  social_contagion: 'word of mouth',
+  trust_blocker: 'the trust worry',
+  switching_cost: 'the effort of switching',
+  core_value: 'what people get out of it',
+  channel_reach: 'how few of the right people hear about it',
+  habit_formation: 'people forgetting it between uses',
+  trigger_events: 'what prompts people to try it',
+  competitor_pressure: 'competitors pulling customers away',
+  support_load: 'people getting stuck',
+  feature_depth: 'reasons to pay more',
+  referral_incentive: 'referrals',
+  segment_fit_gap: 'the groups it fits badly',
+}
+export const fixName = (id: string, label: string) => FIX_NAME[id] ?? label.toLowerCase()
+
+/** "Make it a go" options that are a fix to the offer, and the driver whose wording they share. */
+const OPTION_DRIVER: Partial<Record<ActionLever['input'], string>> = { trust: 'trust_blocker', switching: 'switching_cost' }
+
+/**
+ * The one fix to start with: the biggest gain on day-30 active among the worst blocker (measured by
+ * switching it off) and the trust and switching options (tried on the same seeds). Price and channel
+ * are left out: a lower price trades away revenue, and the channel goes in the "find people" step.
+ * Half a point or less is seed noise, so nothing is named then.
+ */
+export function priorityOf(r: EnsembleResult, audience: Audience = 'consumer'): Priority | undefined {
+  const cands: Priority[] = []
+  const worst = [...r.drivers].sort((a, b) => a.impact - b.impact)[0]
+  if (worst && worst.impact < 0) cands.push({ label: fixName(worst.id, worst.label), fix: driverText(worst.id, worst.label, audience).fix, gain: -worst.impact, from: 'driver' })
+  const base = r.changes?.base
+  if (base !== undefined)
+    for (const o of r.changes?.options ?? []) {
+      const id = OPTION_DRIVER[o.input]
+      if (!id) continue
+      const label = r.drivers.find((d) => d.id === id)?.label ?? id
+      cands.push({ label: fixName(id, label), fix: driverText(id, label, audience).fix, gain: o.p50 - base, from: 'option', input: o.input })
+    }
+  return cands.filter((c) => c.gain > 0.005).sort((a, b) => b.gain - a.gain)[0]
+}
+
+/** The channel to find people through: the simulation's best one when it helps, else the founder's own. */
+function channelFor(r: EnsembleResult, m: MarketInputs): Channel | undefined {
+  const best = r.changes?.options?.find((o) => o.input === 'channel')
+  if (best && r.changes?.base !== undefined && best.p50 - r.changes.base > 0.005) {
+    const c = (Object.keys(CHANNEL_LABEL) as Channel[]).find((k) => CHANNEL_LABEL[k] === best.to)
+    if (c) return c
+  }
+  return m.channel && m.channel !== 'unsure' ? m.channel : undefined
+}
+
+/** Where to find the first people, by channel and who they are. Wording only. */
+function whereToFind(audience: Audience, channel: Channel | undefined): string {
+  const business = audience === 'smb' || audience === 'enterprise'
+  switch (channel) {
+    case 'warm':
+      return 'Start with people you know: message friends, past colleagues and their contacts one by one, and ask each for one more name.'
+    case 'paid':
+      return 'Run a small ad aimed at them for a few days, linking straight to the offer page, and stop it once enough have said yes.'
+    case 'sales':
+      return business
+        ? 'Make a list of named businesses that fit, and message or call them one by one.'
+        : 'Approach them directly: flyers, a stall, or knocking on doors where they live or meet.'
+    default: {
+      const where: Record<Audience, string> = {
+        consumer: 'neighbourhood Facebook groups, Nextdoor, local forums and building notice boards',
+        consumer_app: 'Reddit, Facebook groups and Discord servers where people talk about this problem',
+        developer: 'GitHub issues, Reddit, Discord and forums where developers ask how to solve this',
+        smb: 'local business groups, trade associations and LinkedIn groups for owners like them',
+        enterprise: 'industry Slack groups, LinkedIn and meetups for the team you sell to',
+      }
+      return `Post where they already gather: ${where[audience]}.`
+    }
+  }
+}
+
+/** One sentence: build or not, and what to find out first. */
+function decisionLine(action: Verdict, c: { price: string; free: boolean; people: number; priority?: Priority }): string {
+  const ask = c.free ? 'whether people keep using it' : `whether people will pay ${c.price}`
+  switch (action) {
+    case 'PROTOTYPE':
+      return `Build the smallest version that works, and check ${ask} with ${c.people} real people.`
+    case 'WAIT BEFORE PIVOT':
+      return `Don’t build more and don’t change the idea yet. First find out ${ask}.`
+    case 'HOLD':
+      return c.priority
+        ? `Don’t build more yet. Fix ${c.priority.label} first, then test it with ${c.people} people.`
+        : `Don’t build more yet. Fix what holds people back, then test it with ${c.people} people.`
+    case 'TRIM':
+      return 'Don’t build it as it is. Narrow it to one group, one job or a different price, then test.'
+    case 'TEST FIRST':
+      return `The simulation can’t call this one. Test it with ${c.people} real people before building anything.`
   }
 }
 
@@ -470,5 +609,5 @@ function offerStep(buyer: Audience, price: string): string {
   if (buyer === 'consumer_app') return `Offer it at ${price}. Give them the smallest working version, even a clickable prototype or a no-code build. What matters is whether they come back to it.`
   if (buyer === 'developer') return `Offer it at ${price}. Give them the smallest working version, even a rough script or a hosted demo; developers judge it by running it. What matters is whether they come back to it.`
   if (buyer === 'enterprise') return `Offer a pilot at ${price}. Run it for one team, doing by hand what the product can't do yet. What matters is whether the team uses it without being pushed.`
-  return `Offer them the service at ${price}. Deliver it by hand or with a simple stand-in if the product isn’t built yet. What matters is whether they want the result.`
+  return `Offer them the service at ${price}. If the product isn’t built yet, deliver the result yourself or with hired help standing in for it; you are testing whether people want the result, not the technology.`
 }

@@ -1,3 +1,4 @@
+import { quotedAction } from './actions'
 import { plan } from './advice'
 import { rangeText, riskRegister } from './assumptions'
 import { DECISION_LABEL, isMeasured, sameExperiment } from './calibration'
@@ -54,13 +55,13 @@ export function runSummary(brief: Brief, r: EnsembleResult, opts: { outcomes?: O
   const p = plan(brief, r)
   const happened: string[] = []
 
-  happened.push(`The simulation says ${r.verdict.action}: ${pct(r.final.p50)} of simulated customers are active on day 30 (range ${pct(r.final.p10)} to ${pct(r.final.p90)}).`)
+  happened.push(`The simulation says ${quotedAction(r.verdict.action)}: ${pct(r.final.p50)} of simulated customers are active on day 30 (range ${pct(r.final.p10)} to ${pct(r.final.p90)}).`)
   if (r.baseline) {
     const moved = r.final.p50 - r.baseline.p50
     happened.push(
       Math.abs(moved) < 0.0005
         ? `The AI review of each customer group left the rules-only result unchanged.`
-        : `The AI review moved that by ${pts(moved)} from the rules-only ${pct(r.baseline.p50)}${r.baseline.action !== r.verdict.action ? `, which changed the action from ${r.baseline.action}` : ''}.`,
+        : `The AI review moved that by ${pts(moved)} from the rules-only ${pct(r.baseline.p50)}${r.baseline.action !== r.verdict.action ? `, which changed the action from ${quotedAction(r.baseline.action)}` : ''}.`,
     )
   }
   // Where the simulated customers ended up. Means across seeds, so whole percents: they won't match the P50 to the decimal.
@@ -86,7 +87,7 @@ export function runSummary(brief: Brief, r: EnsembleResult, opts: { outcomes?: O
   }
   // What would change the call: a single input first, else the distance to the threshold.
   const lever = r.changes?.levers[0]
-  if (lever) happened.push(`One change would flip the call: ${lever.input} ${lever.to} gives ${lever.action} (${pct(lever.p50)} active on day 30).`)
+  if (lever) happened.push(`One change would flip the call: ${lever.input} ${lever.to} gives ${quotedAction(lever.action)} (${pct(lever.p50)} active on day 30).`)
   else if (r.changes?.thresholds[0]) happened.push(r.changes.thresholds[0])
   // How much the call rests on the hand-set rates.
   const range = rangeText(r)
@@ -104,7 +105,7 @@ export function runSummary(brief: Brief, r: EnsembleResult, opts: { outcomes?: O
     const move = c.headline[0]
     if (changed.length || Math.abs(move.delta) >= 0.005) {
       const what = changed.length ? `After changing ${changed.slice(0, 2).join(' and ')}${changed.length > 2 ? ` and ${changed.length - 2} more` : ''}` : 'Compared with the previous run'
-      happened.push(`${what}, day-30 active moved ${pts(move.delta)}${c.actionChanged ? ` and the action went from ${c.a.result.verdict.action} to ${r.verdict.action}` : ''}.`)
+      happened.push(`${what}, day-30 active moved ${pts(move.delta)}${c.actionChanged ? ` and the action went from ${quotedAction(c.a.result.verdict.action)} to ${quotedAction(r.verdict.action)}` : ''}.`)
     }
   }
 
@@ -115,7 +116,7 @@ export function runSummary(brief: Brief, r: EnsembleResult, opts: { outcomes?: O
   const next: string[] = []
   const last = [...outcomes].reverse().find(isMeasured)
   if (last?.grade === 'GO') next.push('The last test passed. Build the smallest real version and charge for it, then run the test again at a bigger size.')
-  else if (last?.grade === 'FIX') next.push(`The last test landed between the marks. Fix ${down ? down.label.toLowerCase() : 'the biggest blocker'} and test again before building more.`)
+  else if (last?.grade === 'FIX') next.push(`The last test landed between the marks. Fix ${p.priority ? p.priority.label : 'the biggest blocker'} and test again before building more.`)
   else if (last?.grade === 'STOP') next.push('The last test fell below the stop mark. Change who it’s for, the offer or the price before testing again.')
   else {
     // The same counts the pass rule shows: day-14 conversion among people reached, out of the test group.
@@ -125,7 +126,7 @@ export function runSummary(brief: Brief, r: EnsembleResult, opts: { outcomes?: O
     next.push(`Run the ${p.test.days}-day test with ${p.test.people} people in the plan. The model expects about ${mid} to be using or paying by day ${p.test.days} (likely ${lo} to ${hi}). Go at ${p.test.goAt} or more, stop below ${p.test.stopBelow}.`)
   }
   if (last && fit && !/close to/.test(fit)) next.push('Re-run with the correction from your tests, so the next prediction starts from what really happened.')
-  if (down?.fix && last?.grade !== 'FIX') next.push(`Start with the biggest blocker: ${down.fix.charAt(0).toLowerCase()}${down.fix.slice(1)}`)
+  if (p.priority && last?.grade !== 'FIX') next.push(`Fix ${p.priority.label} first: ${p.priority.fix.charAt(0).toLowerCase()}${p.priority.fix.slice(1)}`)
   // The hand-set rate this result leans on most, when it can change the call. Only before any real test.
   const risky = riskRegister(r)?.find((x) => x.risk === 'high')
   if (risky && !last) next.push(`Check the riskiest guess, "${risky.name.toLowerCase()}": ${risky.test.charAt(0).toLowerCase()}${risky.test.slice(1)}`)

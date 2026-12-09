@@ -1,6 +1,7 @@
 import { Dialog, Popover } from 'radix-ui'
 import { Info, X } from 'lucide-react'
 import { VERDICT_ORDER, VERDICT_PLAIN, VERDICT_WHEN } from '@/engine/advice'
+import { ACTION_NAME } from '@/engine/actions'
 import type { Verdict } from '@/engine/types'
 import { useMedia } from '@/hooks/use-media'
 import { cn } from '@/lib/utils'
@@ -69,12 +70,15 @@ export function ActionHelp({ current, className }: { current?: Verdict; classNam
 function Body({ current }: { current?: Verdict }) {
   return (
     <>
-      <p className="mt-0.5 text-[11px] text-tv-ink-3">Every run ends with one of five actions. Each one says what to do next, not whether the idea will succeed.</p>
+      <p className="mt-0.5 text-[11px] text-tv-ink-3">
+        Every run ends with one of five actions. Each says what to do next, not whether the idea will succeed. All five end in the same 14-day test with real people;
+        they differ in what you do before it.
+      </p>
       <ul className="mt-2 grid gap-1.5">
         {VERDICT_ORDER.map((v) => (
           <li key={v} className={cn('rounded-sm border px-2 py-1.5', v === current ? 'border-tv-blue bg-tv-blue-tint' : 'border-tv-border')}>
             <div className="flex items-baseline gap-1.5">
-              <span className="text-[11px] font-semibold tracking-wide text-tv-blue">{v}</span>
+              <span className="font-semibold text-tv-blue">{ACTION_NAME[v]}</span>
               {v === current && <span className="rounded-sm bg-tv-blue px-1 text-[11px] text-white">This run</span>}
             </div>
             <p className="text-tv-ink">{VERDICT_PLAIN[v].headline}</p>
