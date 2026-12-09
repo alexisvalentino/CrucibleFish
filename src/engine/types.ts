@@ -141,6 +141,11 @@ export interface ProfileRecord extends ProfileTraits {
   initial: State
   final: State
   log: TransitionLog[]
+  /**
+   * The 6 contacts whose states feed this profile's word of mouth, in network order. A contact
+   * can appear twice, and counts twice, as in the simulation. Missing on runs saved before it existed.
+   */
+  contacts?: string[]
 }
 
 export interface ContagionEvent {
@@ -332,6 +337,8 @@ export interface EvidenceFact {
   status: 'pending' | 'accepted' | 'rejected'
   /** The input value before this fact was accepted, so it can be undone. */
   previous?: number | boolean | string | null
+  /** Where the fact came from: a web search, or the founder's own interview notes. Missing means web. */
+  origin?: 'web' | 'notes'
 }
 
 export interface MarketEvidence {
@@ -343,6 +350,9 @@ export interface MarketEvidence {
   dropped: number
   /** Search results removed before the model saw them. */
   filtered?: { restricted: number; offTopic: number; injection: number }
+  /** When interview notes were last read, and how many of their facts failed the quote check. */
+  notesReadAt?: string
+  notesDropped?: number
 }
 
 export interface SavedRun {

@@ -1,6 +1,6 @@
 import { DRIVERS, driversForDepth } from './drivers'
 import { logit, mulberry32, quantile, sigmoid } from './rng'
-import { DEFAULT_MARKET, marketOffsets, providerFee, stepSupply, supplyCoverage, supplyOffsets } from './market'
+import { DEFAULT_MARKET, marketOffsets, providerFee, stepSupply, supplyCoverage, supplyOffsets, type MarketInputs } from './market'
 import {
   SEGMENTS,
   STATES,
@@ -211,18 +211,27 @@ function wom(p: ProfileTraits, sensitivity: Record<string, number>) {
 /* Single seeded run                                                          */
 /* ------------------------------------------------------------------------- */
 
-export function simulateOnce(config: RunConfig, seed: number, keepDetail = false, rateShift?: Partial<Record<Transition, number>>): SingleRun {
+/**
+ * A change of market inputs partway through a run: days 1 to `afterDay` use the run's own inputs,
+ * later days use `market`. Profiles, contacts and every random draw stay the same, so the two
+ * runs differ only by the change.
+ */
+export interface SwitchAt {
+  afterDay: number
+  market: MarketInputs
+}
+
+export function simulateOnce(config: RunConfig, seed: number, keepDetail = false, rateShift?: Partial<Record<Transition, number>>, switchAt?: SwitchAt): SingleRun {
   const rand = mulberry32(seed)
   const n = config.profiles
   const { profiles, initial } = generateProfiles(n, rand, config.priors)
   const net = buildNetwork(n, rand)
 
   const sens = config.sensitivity
-  const market = config.market ?? DEFAULT_MARKET
-  const mkt = marketOffsets(market)
+  let market = config.market ?? DEFAULT_MARKET
   // Two-sided marketplaces: providers signed up so far. Deterministic, so seeds stay comparable.
-  const supply = market.supply && market.supply.needed > 0 ? market.supply : undefined
-  const fee = providerFee(market)
+  let supply = market.supply && market.supply.needed > 0 ? market.supply : undefined
+  let fee = providerFee(market)
   let signedUp = supply ? Math.max(0, supply.atStart) : 0
   const providers: number[] = supply ? [signedUp] : []
   const T = TRANSITIONS.length
@@ -230,13 +239,19 @@ export function simulateOnce(config: RunConfig, seed: number, keepDetail = false
   const womPos = new Float64Array(n)
   const womFric = new Float64Array(n)
   const adoptShift = config.correction ? Math.max(-3, Math.min(3, config.correction.adoptShift)) : 0
-  profiles.forEach((p, i) => {
-    const adj = config.segmentAdjust?.[p.segment]
-    TRANSITIONS.forEach((t, j) => {
-      const a = adj?.[t] ?? 0
-      staticLogit[i * T + j] =
-        BASE_LOGIT[t] + (rateShift?.[t] ?? 0) + driverOffset(p, t, sens) + (mkt[t] ?? 0) + Math.max(-1, Math.min(1, a)) + (t === 'adopt' ? adoptShift : 0)
+  const fill = (m: MarketInputs) => {
+    const mkt = marketOffsets(m)
+    profiles.forEach((p, i) => {
+      const adj = config.segmentAdjust?.[p.segment]
+      TRANSITIONS.forEach((t, j) => {
+        const a = adj?.[t] ?? 0
+        staticLogit[i * T + j] =
+          BASE_LOGIT[t] + (rateShift?.[t] ?? 0) + driverOffset(p, t, sens) + (mkt[t] ?? 0) + Math.max(-1, Math.min(1, a)) + (t === 'adopt' ? adoptShift : 0)
+      })
     })
+  }
+  fill(market)
+  profiles.forEach((p, i) => {
     const w = wom(p, sens)
     womPos[i] = w.pos
     womFric[i] = w.fric
@@ -252,6 +267,13 @@ export function simulateOnce(config: RunConfig, seed: number, keepDetail = false
   const events: ContagionEvent[] = []
 
   for (let day = 1; day <= config.days; day++) {
+    if (switchAt && day === switchAt.afterDay + 1) {
+      market = switchAt.market
+      fill(market)
+      fee = providerFee(market)
+      // Providers already signed up stay signed up; only the provider side's own inputs change.
+      if (supply && market.supply && market.supply.needed > 0) supply = market.supply
+    }
     const next = Int8Array.from(state)
     let conv = 0
     let ch = 0
@@ -329,7 +351,13 @@ export function simulateOnce(config: RunConfig, seed: number, keepDetail = false
   const run: SingleRun = { seed, counts, conversions, churn, womMoves, segments }
   if (supply) run.providers = providers
   if (keepDetail) {
-    run.profiles = profiles.map((p, i) => ({ ...p, initial: initial[i], final: STATES[state[i]], log: logs[i] }))
+    run.profiles = profiles.map((p, i) => ({
+      ...p,
+      initial: initial[i],
+      final: STATES[state[i]],
+      log: logs[i],
+      contacts: Array.from({ length: NEIGHBOURS }, (_, k) => profiles[net[i * NEIGHBOURS + k]].id),
+    }))
     run.events = events
   }
   return run

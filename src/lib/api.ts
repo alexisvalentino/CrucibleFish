@@ -108,8 +108,11 @@ export const api = {
     call<{ segmentAdjust: SegmentAdjust; rationale: Record<string, string>; calls: number; cap: number }>('/api/ai-assist', { brief: sendable(brief), depth, maxCalls, facts }),
   evidence: (brief: Brief, readPages: boolean) => call<MarketEvidence>('/api/evidence', { brief: sendable(brief), readPages }),
   autofill: (url: string) => call<AutofillResult>('/api/autofill', { url }),
-  guide: (question: string, history: Array<{ q: string; a: string }>, asked: number, context: unknown) =>
-    call<GuideAnswer>('/api/guide', { question, history, asked, context }),
+  /** `voice: 'customer'` answers as one simulated customer, from that customer's record only. */
+  guide: (question: string, history: Array<{ q: string; a: string }>, asked: number, context: unknown, voice: 'guide' | 'customer' = 'guide') =>
+    call<GuideAnswer>('/api/guide', { question, history, asked, context, ...(voice === 'customer' ? { voice } : {}) }),
+  /** Quoted facts from the founder's own interview or support notes. Same checks as web evidence. */
+  noteEvidence: (brief: Brief, notes: string) => call<MarketEvidence>('/api/evidence', { brief: sendable(brief), notes }),
   audit: (context: unknown) => call<Audit>('/api/audit', { context }),
   summary: (facts: { idea: string; region?: string; users?: string; offer?: string; happened: string[]; evidence: string[]; next: string[]; trust: string }) => call<AiSummary>('/api/summary', facts),
 }

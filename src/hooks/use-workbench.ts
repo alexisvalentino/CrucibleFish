@@ -4,7 +4,9 @@ import type { ReduceReport } from '@/engine/privacy'
 import type { Brief, Correction, SegmentAdjust, DepthTier, EnsembleResult, MarketEvidence, OutcomeDecision, OutcomeRecord, RunConfig, RunMode, SavedRun } from '@/engine/types'
 import { acceptFact, acceptedFacts, rejectFact, resetFact, type EvidenceInputs } from '@/engine/evidence'
 import type { WorkerRequest, WorkerResponse } from '@/engine/worker'
-import { BASE_SEED, DEFAULT_MARKET, simMarket, withPricing, type MarketInputs } from '@/engine/market'
+import type { WhatIfChange, WhatIfResult } from '@/engine/whatif'
+import { customerContext } from '@/engine/customers'
+import { BASE_SEED, DEFAULT_MARKET, priceText, simMarket, withPricing, type MarketInputs } from '@/engine/market'
 import { candidatePrices, priceSweep, type PriceRow } from '@/engine/pricing'
 import { passRuleFor } from '@/engine/advice'
 import { correctionFactor, experimentIdFor, gradeOutcome, outcomesOf, sameExperiment } from '@/engine/calibration'
@@ -69,6 +71,11 @@ export interface WorkbenchState {
   audit?: Audit & { forRun: EnsembleResult }
   /** The AI summary for one result and its logged outcomes. key ties it to both, so a new run or result hides it. */
   aiSummary?: AiSummary & { forRun: EnsembleResult; key: string }
+  /** The last what-if for the shown result. `forRun` ties it to that result, so a new run hides it. */
+  whatIf?: WhatIfResult & { forRun: EnsembleResult }
+  whatIfRunning?: boolean
+  /** Customer the Customers tab should open, e.g. after clicking a flipped customer. */
+  focusProfile?: string
 }
 
 export interface GuideTurn {
@@ -82,9 +89,22 @@ export interface GuideTurn {
   unmatched?: string[]
   /** Results changed after this answer, so it may describe an earlier run. */
   stale?: boolean
+  /** Set when the question was put to one simulated customer. Its AI answer is fiction in that customer's voice. */
+  customer?: string
 }
 
-type Busy = 'ai' | 'evidence' | 'guide' | 'autofill' | 'audit' | 'summary'
+type Busy = 'ai' | 'evidence' | 'notes' | 'guide' | 'autofill' | 'audit' | 'summary'
+
+/**
+ * Web search and interview notes share one fact list. Fetching one kind replaces only that kind,
+ * keeping the other kind's facts and their accepted or ignored status.
+ */
+export function mergeEvidence(prev: MarketEvidence | undefined, next: MarketEvidence, kind: 'web' | 'notes'): MarketEvidence {
+  const keep = (prev?.facts ?? []).filter((f) => (f.origin ?? 'web') !== kind)
+  const fresh = next.facts.map((f) => ({ ...f, origin: kind }))
+  if (kind === 'notes') return { ...(prev ?? { ...next, facts: [] }), facts: [...keep, ...fresh], notesReadAt: next.searchedAt, notesDropped: next.dropped }
+  return { ...next, facts: [...fresh, ...keep], notesReadAt: prev?.notesReadAt, notesDropped: prev?.notesDropped }
+}
 
 /** The simulation config for the current workbench state. */
 function configFrom(cur: WorkbenchState): RunConfig {
@@ -138,6 +158,7 @@ export function useWorkbench() {
   /** True once the founder picks a mode, so the AI fallback never overrides their choice. */
   const modeChosen = useRef(false)
   const reqId = useRef(0)
+  const whatIfId = useRef(0)
   const stateRef = useRef(s)
   stateRef.current = s
 
@@ -146,6 +167,13 @@ export function useWorkbench() {
     workerRef.current = w
     w.onmessage = (e: MessageEvent<WorkerResponse>) => {
       const m = e.data
+      // What-ifs use negative ids, so they never collide with a run's progress or result.
+      if (m.id < 0) {
+        if (m.id !== whatIfId.current) return
+        if (m.type === 'whatif') setS((p) => (p.result ? { ...p, whatIfRunning: false, whatIf: { ...m.result, forRun: p.result } } : { ...p, whatIfRunning: false }))
+        else if (m.type === 'error') setS((p) => ({ ...p, whatIfRunning: false, apiError: m.message }))
+        return
+      }
       if (m.id !== reqId.current) return // stale response from a superseded run
       if (m.type === 'progress') setS((p) => ({ ...p, progress: m.done / m.total }))
       else if (m.type === 'done')
@@ -161,7 +189,7 @@ export function useWorkbench() {
           // Earlier answers described the previous result; mark them so nobody misreads them.
           guideThread: p.guideThread.map((t) => ({ ...t, stale: true })),
         }))
-      else setS((p) => ({ ...p, running: false, error: m.message }))
+      else if (m.type === 'error') setS((p) => ({ ...p, running: false, error: m.message }))
     }
     // A crash inside the worker (not a thrown run error) would otherwise leave Run stuck on "Running".
     w.onerror = (e) => {
@@ -389,7 +417,17 @@ export function useWorkbench() {
       withBusy('evidence', async () => {
         const evidence = await api.evidence(stateRef.current.brief, readPages)
         // New facts start as pending, so the current result stays valid until one is accepted.
-        setS((p) => ({ ...p, evidence }))
+        // A new search replaces the web facts and keeps the ones from interview notes.
+        setS((p) => ({ ...p, evidence: mergeEvidence(p.evidence, evidence, 'web') }))
+      }),
+    [],
+  )
+  /** Facts from the founder's own interview notes, checked the same way. Replaces earlier note facts only. */
+  const fetchNoteEvidence = useCallback(
+    (notes: string) =>
+      withBusy('notes', async () => {
+        const evidence = await api.noteEvidence(stateRef.current.brief, notes)
+        setS((p) => ({ ...p, evidence: mergeEvidence(p.evidence, evidence, 'notes') }))
       }),
     [],
   )
@@ -522,7 +560,8 @@ export function useWorkbench() {
     setS((p) => ({ ...p, busy: 'guide', apiError: undefined }))
     try {
       const rec = cur.savedRuns.find((x) => x.id === cur.activeRunId)
-      const history = cur.guideThread.filter((t) => t.source === 'ai' && !t.stale).map(({ q, a }) => ({ q, a }))
+      // Customer answers are fiction in another voice; keep them out of the Run Guide's own history.
+      const history = cur.guideThread.filter((t) => t.source === 'ai' && !t.stale && !t.customer).map(({ q, a }) => ({ q, a }))
       const out = await api.guide(q, history, cur.guideUsed, runContext(cur.brief, r, rec ? outcomesOf(rec) : [], cur.evidence))
       setS((p) => ({ ...p, guideUsed: out.used, guideThread: [...p.guideThread, { q, a: out.answer, source: 'ai' as const, refs: out.refs, unmatched: out.unmatched }].slice(-GUIDE_THREAD_MAX) }))
     } catch (e) {
@@ -532,6 +571,60 @@ export function useWorkbench() {
       add({ q, a: `Not answered: ${msg}`, source: 'error' })
     } finally {
       setS((p) => ({ ...p, busy: undefined }))
+    }
+  }, [])
+
+  /**
+   * Seed-paired what-if: the shown run's seeds with one change switched on after `fromDay`. Runs in
+   * the worker and never replaces the result; a full run with the change is a separate step.
+   */
+  const runWhatIf = useCallback((change: WhatIfChange, fromDay: number) => {
+    const cur = stateRef.current
+    if (!cur.result || !workerRef.current || cur.running) return
+    const id = --whatIfId.current
+    setS((p) => ({ ...p, whatIfRunning: true, apiError: undefined }))
+    workerRef.current.postMessage({ id, config: configFrom(cur), whatIf: { change, fromDay, profiles: cur.result.profiles } } satisfies WorkerRequest)
+  }, [])
+  const clearWhatIf = useCallback(() => setS((p) => ({ ...p, whatIf: undefined })), [])
+  /** Run the what-if's inputs in full, as a new unpublished run the founder can publish and compare. */
+  const runWithWhatIf = useCallback(() => {
+    const cur = stateRef.current
+    const w = cur.whatIf
+    if (!w || cur.running || cur.busy) return
+    run({ brief: { ...cur.brief, market: w.market }, activeRunId: undefined, whatIf: undefined })
+  }, [run])
+  const focusProfile = useCallback((id: string | undefined) => setS((p) => ({ ...p, focusProfile: id })), [])
+
+  /**
+   * Ask one simulated customer. With AI on, one capped Run Guide call answers in the customer's
+   * voice from that customer's traits and moves only, and is shown as fiction. Without AI, or once
+   * the cap is used, the exact profile lookup answers instead. Shares the Run Guide thread and cap.
+   */
+  const askCustomer = useCallback(async (id: string, question: string) => {
+    const cur = stateRef.current
+    const r = cur.result
+    const q = question.trim().slice(0, GUIDE_QUESTION_CHARS)
+    const p = r?.profiles.find((x) => x.id === id)
+    if (!r || !p || !q || cur.busy === 'guide') return
+    const add = (t: GuideTurn) => setS((s2) => ({ ...s2, guideThread: [...s2.guideThread, t].slice(-GUIDE_THREAD_MAX) }))
+    const cap = cur.apiStatus?.guideCap ?? 20
+    if (!cur.apiStatus?.ai || cur.guideUsed >= cap) {
+      const prefix = cur.apiStatus?.ai ? `AI question limit reached (${cap} for this idea), so this is the exact record. ` : ''
+      add({ q, a: prefix + askRunGuide(id, r), source: 'local', customer: id })
+      return
+    }
+    setS((s2) => ({ ...s2, busy: 'guide', apiError: undefined }))
+    try {
+      const history = cur.guideThread.filter((t) => t.source === 'ai' && !t.stale && t.customer === id).map(({ q: hq, a }) => ({ q: hq, a }))
+      const m = cur.brief.market ?? DEFAULT_MARKET
+      const out = await api.guide(q, history, cur.guideUsed, customerContext(p, r, { ideaName: cur.brief.ideaName, coreOffer: cur.brief.coreOffer, price: priceText(m) }), 'customer')
+      setS((s2) => ({ ...s2, guideUsed: out.used, guideThread: [...s2.guideThread, { q, a: out.answer, source: 'ai' as const, refs: out.refs, unmatched: out.unmatched, customer: id }].slice(-GUIDE_THREAD_MAX) }))
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e)
+      if (/used all/.test(msg)) setS((s2) => ({ ...s2, guideUsed: cap }))
+      add({ q, a: `Not answered: ${msg}`, source: 'error', customer: id })
+    } finally {
+      setS((s2) => ({ ...s2, busy: undefined }))
     }
   }, [])
 
@@ -586,7 +679,8 @@ export function useWorkbench() {
 
   return {
     s, inputsChanged, aiReviewNeeded, runAll, runBaseline, set, run, setSensitivity, resetSensitivity, save, load, newIdea, loadExample, logOutcome, removeOutcome, setDecision, applyCorrection,
-    exportBackup, unbacked, importBackup, fetchAiReview, fetchEvidence, autofill, decideFact, refreshStatus, askGuide, fetchAudit, fetchSummary, checkPrices,
+    exportBackup, unbacked, importBackup, fetchAiReview, fetchEvidence, fetchNoteEvidence, autofill, decideFact, refreshStatus, askGuide, askCustomer, fetchAudit, fetchSummary, checkPrices,
+    runWhatIf, clearWhatIf, runWithWhatIf, focusProfile,
   }
 }
 
