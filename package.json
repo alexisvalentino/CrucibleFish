@@ -13,7 +13,8 @@
     "backtest": "vitest run --config backtest/vitest.config.ts --silent=false",
     "accuracy": "vitest run --config e2e/accuracy/vitest.config.ts --silent=false",
     "accuracy:live": "vitest run --config e2e/accuracy/vitest.config.live.ts --silent=false",
-    "accuracy:ui": "node e2e/accuracy/ui-modes.mjs"
+    "accuracy:ui": "node e2e/accuracy/ui-modes.mjs",
+    "accuracy:audit": "vitest run --config e2e/accuracy/vitest.config.audit.ts --silent=false"
   },
   "type": "module",
   "private": true,

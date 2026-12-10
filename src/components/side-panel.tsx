@@ -925,6 +925,7 @@ function Guide({ wb, onOpenCustomer, view, onView }: { wb: Workbench; onOpenCust
         worst ? `How much is ${worst.label} holding it back?` : 'What holds adoption back most?',
         lowSeg ? `Why is ${lowSeg} the weakest segment?` : 'Which segment is weakest?',
         'What should I test first, and what result counts as a pass?',
+        'How much should I trust this result?',
         `What happened to ${r.profiles.find((p) => p.log.length > 1)?.id ?? 'P-001'}?`,
       ]
     : ['Why this verdict?', `Day ${r.markers.find((m) => m.kind === 'W')?.day ?? 12}`, `What happened to ${r.profiles.find((p) => p.log.length > 1)?.id ?? 'P-001'}?`, 'Word of mouth']

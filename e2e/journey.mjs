@@ -79,6 +79,12 @@ await page.route('**/api/audit', (r) => {
   auditContext = r.request().postDataJSON()?.context
   r.fulfill({
     json: {
+      findings: [
+        { point: 'Few simulated customers pay.', detail: 'Most still using it on day 30 are not paying yet.' },
+        { point: 'Trust is the biggest blocker.', detail: 'Trust Gap holds it back more than anything else.' },
+      ],
+      caveats: [{ point: 'The backtest has few paid consumer cases.', detail: 'Only 4 of its cases charge money.' }],
+      doNext: ['Publish this run before the first call.', 'Ask 10 parents what would make them trust a stranger at home.'],
       summary: 'The run lands in the middle: trust is the biggest drag.',
       blindSpots: [{ area: 'legal', risk: 'Check that in-home providers need no licence.', why: 'The simulation has no input for licences.' }],
       checkFirst: ['Do providers need a licence in Singapore?'],
@@ -272,11 +278,27 @@ await step('AI audit: one call on request, every section, advice only', async ()
   await page.getByRole('radiogroup', { name: 'Run Guide section' }).getByRole('radio', { name: /^Audit/ }).locator('visible=true').first().click()
   await page.getByRole('button', { name: 'Get a second opinion' }).click()
   const card = page.getByRole('region', { name: 'AI audit' })
-  await card.getByText('Add a job guarantee to the booking page').waitFor({ timeout: 10_000 })
+  await card.getByText('Few simulated customers pay.').waitFor({ timeout: 10_000 })
   // Where each action comes from is under Details; open it to check the citations.
   await card.locator('details').evaluateAll((ds) => ds.forEach((d) => (d.open = true)))
   const text = await card.innerText()
-  for (const w of [/The bottom line/, /Do these next/, /Check before you spend money/, /Risks the simulation can’t see/, /Check that in-home providers need no licence/, /not checked against the law/, /What the run says|Details: what the run says/, /From this run: Trust Gap/, /1 more action was dropped/]) assert(w.test(text), `audit missing ${w}`)
+  for (const w of [
+    /The bottom line/,
+    /What the run tells you/,
+    /Few simulated customers pay\./,
+    /Reasons to trust it less/,
+    /What I’d do/,
+    /Publish this run before the first call/,
+    /Risks the simulation can’t see/,
+    /Check that in-home providers need no licence/,
+    /not checked against the law/,
+    /Changes to the idea worth trying/,
+    /Questions to answer before spending money/,
+    /from this run: Trust Gap/,
+    /1 more action was dropped/,
+  ])
+    assert(w.test(text), `audit missing ${w}`)
+  assert(auditContext?.checks?.day30 && auditContext?.checks?.backtest, 'audit context lacks the rules’ checks')
   assert(calls.audit === 1, `audit calls ${calls.audit}`)
   assert(/S\$/.test(auditContext?.brief?.price ?? ''), 'audit context lacks the SGD price')
   assert(auditContext?.brief?.regulated?.[0] === 'Alcohol', `regulated not sent: ${JSON.stringify(auditContext?.brief?.regulated)}`)

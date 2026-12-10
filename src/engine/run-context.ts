@@ -12,6 +12,7 @@ function priceSummary(m: MarketInputs): string {
 }
 import { describeSuggestion } from './evidence'
 import { assumptionsFor } from './assumptions'
+import { runChecks } from './checks'
 import type { Brief, EnsembleResult, MarketEvidence, OutcomeRecord } from './types'
 
 /** Market inputs without the USD `pricePerMonth` summary, unless it is the only price (old runs with no pricing). */
@@ -109,6 +110,7 @@ export function runContext(brief: Brief, r: EnsembleResult, outcomes: OutcomeRec
       return { assumption: a.filter((x) => x.source === 'assumption').length, yourInput: a.filter((x) => x.source === 'input').length, ai: a.filter((x) => x.source === 'ai').length, measured: a.filter((x) => x.source === 'measured').length }
     })(),
     correction: r.config.correction,
+    checks: runChecks(brief, r),
   }
 }
 

@@ -1,0 +1,167 @@
+{
+  "ranAt": "2026-12-10T08:27:16.037Z",
+  "results": {
+    "marketplace": {
+      "score": {
+        "guideWords": 90,
+        "guideUsesChecks": true,
+        "guideJargon": null,
+        "guideUnmatched": [],
+        "summaryUsesChecks": true,
+        "summaryJargon": null,
+        "summaryUnmatched": [],
+        "overclaim": null
+      },
+      "guide": "You should trust this result cautiously because the recommendation to \"Keep going\" is borderline stable, with about half of redraws agreeing and half suggesting other actions. The backtest does not cover this kind of paid consumer product well, with only 4 similar cases and an AUC no better than chance (0.42). The paying share on day 30 is about 5 in 100, and active use is still growing at the end of the simulation. The price is about the same as current spending, which supports feasibility but not strong confidence.",
+      "summary": {
+        "headline": "“Keep going” means test TutorNear, not trust the forecast: simulated day-30 activity is about 13 in 100, and the call depends on assumptions that can flip.",
+        "happened": "On day 30, about 5 in 100 simulated customers are paying while about 9 in 100 are using TutorNear without paying. If frequency is Rarely instead of Weekly, activity falls to 4% and the action becomes “Narrow it”; across 24 redraws, the action stays “Keep going” in only 15.",
+        "next": [
+          "Run the 14-day test with 120 people in the plan; the model expects about 5 using or paying by day 14 (likely 0 to 7), with 5 or more as the go mark and below 1 as stop.",
+          "Show trust proof up front for parents booking a vetted tutor near home: guarantees, insurance, reviews, background checks, or a supervised first visit.",
+          "Test the “tries it” guess with a landing page for booking a vetted home tutor within 2 km, using one clear start button; publish before testing."
+        ],
+        "caveat": "These are simulated customers and the numbers are a bar to beat, not a forecast; the paid-consumer backtest has only 4 such cases, and the broader backtest got 8 of 18 calls right, which is chance level.",
+        "unmatched": []
+      },
+      "checks": [
+        "On day 30, 4.8% of simulated customers are paying and 8.8% are using it without paying.",
+        "If frequency is Rarely instead of Weekly, 4% are active on day 30 and the action becomes “Narrow it”.",
+        "If pain is Mild instead of Urgent, 5% are active on day 30 and the action becomes “Narrow it”.",
+        "With the hand-set rates redrawn 24 times, 15 give the same action; 5 say “Narrow it”, 2 say “Fix first”, 2 say “Build small”.",
+        "The price is 600,000 IDR a month per buyer, about the same as 600,000 IDR a month (the order spend without your fee).",
+        "Paid consumer product: the backtest has only 4 such cases. The backtest has 34 cases, 30 of them free consumer apps, and got 8 of 18 calls right, which is chance level."
+      ]
+    },
+    "free-consumer-app": {
+      "score": {
+        "guideWords": 91,
+        "guideUsesChecks": true,
+        "guideJargon": null,
+        "guideUnmatched": [],
+        "summaryUsesChecks": true,
+        "summaryJargon": null,
+        "summaryUnmatched": [],
+        "overclaim": null
+      },
+      "guide": "You should be cautious trusting this result because the simulation's recommendation is \"Unclear\" due to disagreement among seeded runs, with the share of simulated customers still using it on day 30 ranging widely from about 39 to 59 in 100. The stability check shows a borderline call with daily rates redrawn giving a range from about 33 to 50 in 100. Also, the backtest does not cover this kind of paid consumer product well and performs no better than chance. The recommendation is to test with real people before building anything.",
+      "summary": {
+        "headline": "The simulation calls this “Unclear”: about 44 in 100 are active by day 30, a bar to beat, not a forecast; simplify the first use and run the test.",
+        "happened": "By day 30, about 16 in 100 simulated customers are paying and about 32 in 100 are using the app without paying. If frequency is Rarely instead of Daily, activity falls to 8% and the action becomes “Narrow it”; with rates redrawn 24 times, the action stays the same in all of them. The action is “Unclear”: run the test, go at 8 or more using or paying, and stop below 4.",
+        "next": [
+          "Run the 14-day test with 40 university students in Malaysia; go at 8 or more using or paying, stop below 4.",
+          "Cut the first use to one simple step, with no sign-up needed to see the first result.",
+          "Test the “trial → regular use” guess with 10 people using the first version or a hand-run stand-in; count how many use it again in their second week."
+        ],
+        "caveat": "These are simulated customers and the numbers are a bar to beat, not a forecast; the paid-consumer backtest has only 4 such cases, and its 34 cases include 30 free consumer apps, with 8 of 18 calls right, which is chance level.",
+        "unmatched": []
+      },
+      "checks": [
+        "On day 30, 15.6% of simulated customers are paying and 32.2% are using it without paying.",
+        "If frequency is Rarely instead of Daily, 8% are active on day 30 and the action becomes “Narrow it”.",
+        "If frequency is Monthly instead of Daily, 22% are active on day 30 and the action becomes “Keep going”.",
+        "With the hand-set rates redrawn 24 times, 24 give the same action.",
+        "The price is 4.9 MYR a month per buyer, 0.1 times 45.5 MYR a month (a typical consumer price).",
+        "Paid consumer product: the backtest has only 4 such cases. The backtest has 34 cases, 30 of them free consumer apps, and got 8 of 18 calls right, which is chance level."
+      ]
+    },
+    "paid-local-service": {
+      "score": {
+        "guideWords": 66,
+        "guideUsesChecks": true,
+        "guideJargon": null,
+        "guideUnmatched": [],
+        "summaryUsesChecks": true,
+        "summaryJargon": null,
+        "summaryUnmatched": [],
+        "overclaim": null
+      },
+      "guide": "You should trust this result cautiously because the recommendation to “Keep going” is borderline stable, with the same recommendation in 16 out of 24 redraws and a range of active users on day 30 about 10 to 28 in 100. Also, the backtest does not cover this kind of paid consumer product well, with only 4 similar cases and an AUC no better than chance (0.42).",
+      "summary": {
+        "headline": "The simulation’s about 19 in 100 day-30 activity says “Keep going”—run the test, but the result depends on weekly use and is not a forecast.",
+        "happened": "On day 30, about 6 in 100 simulated customers are paying, while about 14 in 100 are using it without paying. If frequency is Rarely instead of Weekly, 4% are active and the action becomes “Narrow it”; with rates redrawn, the action stays the same in 16 of 24 runs, so the call is not settled.",
+        "next": [
+          "Run the 14-day test with 60 people: the model expects about 6 to be using or paying by day 14 (likely 3 to 8); go at 6 or more and stop below 3.",
+          "Cut the first use down to one simple step; set up the robot service by hand if needed.",
+          "Publish the prediction and pass marks before the test, then put up a landing page with one clear start button and count clicks."
+        ],
+        "caveat": "These are simulated customers, and the numbers are a bar to beat, not a forecast; the backtest has only 4 paid consumer product cases, and got 8 of 18 calls right, which is chance level.",
+        "unmatched": []
+      },
+      "checks": [
+        "On day 30, 6.4% of simulated customers are paying and 13.6% are using it without paying.",
+        "If frequency is Rarely instead of Weekly, 4% are active on day 30 and the action becomes “Narrow it”.",
+        "If frequency is Daily instead of Weekly, 30% are active on day 30 and the action becomes “Build small”.",
+        "With the hand-set rates redrawn 24 times, 16 give the same action; 2 say “Fix first”, 1 say “Narrow it”, 5 say “Build small”.",
+        "The price is $300 a month per buyer, about the same as $300 a month (what they pay today).",
+        "Paid consumer product: the backtest has only 4 such cases. The backtest has 34 cases, 30 of them free consumer apps, and got 8 of 18 calls right, which is chance level."
+      ]
+    },
+    "dev-tool": {
+      "score": {
+        "guideWords": 101,
+        "guideUsesChecks": true,
+        "guideJargon": null,
+        "guideUnmatched": [],
+        "summaryUsesChecks": true,
+        "summaryJargon": null,
+        "summaryUnmatched": [],
+        "overclaim": null
+      },
+      "guide": "You should trust this result moderately but cautiously. The simulated customers still using it on day 30 is 46%, with a tight range about 42 to 50 in 100, indicating consistent adoption in the model. The recommendation to \"Build small\" is stable in 23 out of 24 redraws, showing robustness. However, the backtest does not cover this kind of developer buyer, and its predictive accuracy is no better than chance, so real-world validation is essential. The price is reasonable compared to current spending, and the suggested test fits the buyer profile but may be challenging to reach in the given timeframe.",
+      "summary": {
+        "headline": "“Build small” points to testing FlakeHunter, but about 46 in 100 simulated day-30 activity is a bar to beat, not a forecast.",
+        "happened": "For a paid product, about 19 in 100 simulated customers are paying by day 30, compared with about 27 in 100 using it without paying. The call hinges on daily use: if frequency is Rarely, 9% are active and the action becomes “Narrow it”; redrawn rates keep “Build small” in 23 of 24 cases, with 1 “Keep going”.",
+        "next": [
+          "Check whether the planned 40-person, 14-day test fits company buyers; one buyer is a whole company, so a smaller committed-pilot test may fit better. The model expects about 8 using or paying by day 14 (likely 6 to 12); go at 8 or more, stop below 6.",
+          "Make the first useful result from the GitHub app take one command or one copy-paste, with no account or config needed to try it.",
+          "Give 10 people the first version or a hand-run stand-in, then count how many use it again in their second week to test “trial → regular use”."
+        ],
+        "caveat": "Nothing here is measured yet: these are simulated customers, and the numbers are a bar to beat, not a forecast.",
+        "unmatched": []
+      },
+      "checks": [
+        "On day 30, 18.6% of simulated customers are paying and 27.4% are using it without paying.",
+        "If frequency is Rarely instead of Daily, 9% are active on day 30 and the action becomes “Narrow it”.",
+        "If frequency is Monthly instead of Daily, 23% are active on day 30 and the action becomes “Keep going”.",
+        "With the hand-set rates redrawn 24 times, 23 give the same action; 1 say “Keep going”.",
+        "The price is $180 a month per buyer, 0.6 times $300 a month (a typical developer per-seat price).",
+        "The plan’s test is 40 people in 14 days. Business buyer: check that this many buyers can really be reached in this many days. One buyer is a whole company, so a smaller test of committed pilots may fit better.",
+        "Developer buyer: the backtest has no business-buyer cases. The backtest has 34 cases, 30 of them free consumer apps, and got 8 of 18 calls right, which is chance level."
+      ]
+    },
+    "programs-b2b": {
+      "score": {
+        "guideWords": 81,
+        "guideUsesChecks": true,
+        "guideJargon": null,
+        "guideUnmatched": [],
+        "summaryUsesChecks": true,
+        "summaryJargon": null,
+        "summaryUnmatched": [],
+        "overclaim": null
+      },
+      "guide": "You should trust this result cautiously because the recommendation to \"Keep going\" is borderline stable, with about half of redraws agreeing and half suggesting to narrow the focus. The backtest does not cover this kind of business buyer, so its predictive power here is limited. The price is much higher than what buyers pay today, which adds risk. However, the simulated adoption was still growing at the end of the 30-day window, which supports testing the offer as is before pivoting.",
+      "summary": {
+        "headline": "The simulation’s about 14 in 100 day-30 activity points to “Keep going”: run a real test, but treat this as a bar to beat, not a forecast.",
+        "happened": "By day 30, about 1 in 100 simulated customers are paying and about 13 in 100 are using it without paying; the S$1,250 a month per buyer price is 12.5 times S$100 a month, what they pay today. If frequency is Rarely or Monthly instead of Weekly, activity falls to 3% or 5%, and the action becomes “Narrow it”. With rates redrawn 24 times, 13 give the same action, 10 say “Narrow it” and 1 says “Fix first”—the call is not steady.",
+        "next": [
+          "Check whether 90 people in 14 days is reachable: that test may not fit business buyers, where one buyer is a whole company; a smaller committed-pilot test may fit better.",
+          "Set up each startup on a short call so its first result happens the same day.",
+          "Test the “tries it” guess with a landing page and one clear start button; count clicks, and publish the prediction and pass marks before testing."
+        ],
+        "caveat": "These are simulated customers and the numbers are a bar to beat, not a forecast; the backtest has no business-buyer cases, and its 34 cases—30 free consumer apps—got 8 of 18 calls right, which is chance level.",
+        "unmatched": []
+      },
+      "checks": [
+        "On day 30, 0.6% of simulated customers are paying and 12.6% are using it without paying.",
+        "If frequency is Rarely instead of Weekly, 3% are active on day 30 and the action becomes “Narrow it”.",
+        "If frequency is Monthly instead of Weekly, 5% are active on day 30 and the action becomes “Narrow it”.",
+        "With the hand-set rates redrawn 24 times, 13 give the same action; 10 say “Narrow it”, 1 say “Fix first”.",
+        "The price is S$1,250 a month per buyer, 12.5 times S$100 a month (what they pay today).",
+        "The plan’s test is 90 people in 14 days. Business buyer: check that this many buyers can really be reached in this many days. One buyer is a whole company, so a smaller test of committed pilots may fit better.",
+        "Small biz buyer: the backtest has no business-buyer cases. The backtest has 34 cases, 30 of them free consumer apps, and got 8 of 18 calls right, which is chance level."
+      ]
+    }
+  }
+}

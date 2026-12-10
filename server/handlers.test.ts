@@ -160,12 +160,56 @@ describe('api handlers', () => {
       expect(sent.temperature).toBeUndefined()
     })
 
+    it('returns findings, caveats and steps, swaps action ids and flags numbers the run does not have', async () => {
+      const d = deps({ OPENAI_API_KEY: 'k' }, () =>
+        openaiReply(
+          reply({
+            take: 'Treat 14% as nothing here says stop. The rules say WAIT BEFORE PIVOT.',
+            findings: [
+              { point: 'Almost nobody pays.', detail: 'Only 0.6% pay on day 30, against 14% using it.' },
+              { point: '', detail: 'Empty points are dropped.' },
+              { point: 'Who pays matters most.', detail: 'Enterprise gives 6%.' },
+            ],
+            caveats: [{ point: 'The backtest has no business buyers.', detail: '30 of its 34 cases are free consumer apps.' }],
+            doNext: ['Talk to 12 program managers.', '', 'Publish the run before the first call.'],
+          }),
+        ),
+      )
+      const out = await (await ask(d)).json()
+      expect(out.take).toContain('“Keep going”')
+      expect(out.findings.map((x: { point: string }) => x.point)).toEqual(['Almost nobody pays.', 'Who pays matters most.'])
+      expect(out.caveats).toHaveLength(1)
+      expect(out.doNext).toEqual(['Talk to 12 program managers.', 'Publish the run before the first call.'])
+      // 0.6 and 34 are not in this test's small context; 14, 12 and 30 are (the result and two days).
+      expect(out.unmatched).toEqual(expect.arrayContaining(['0.6', '34']))
+      for (const n of ['14', '12', '30']) expect(out.unmatched).not.toContain(n)
+      const sent = JSON.parse(d.calls[0].body)
+      expect(sent.messages[0].content).toContain('RUN_CONTEXT.checks')
+      expect(sent.response_format.json_schema.schema.required).toEqual(expect.arrayContaining(['findings', 'caveats', 'doNext']))
+    })
+
     it('caps every section', async () => {
       const long = 'x'.repeat(5000)
       const d = deps({ OPENAI_API_KEY: 'k' }, () =>
-        openaiReply(reply({ summary: long, take: long, checkFirst: Array(9).fill(long), blindSpots: Array(9).fill({ area: 'legal', risk: long, why: long }) })),
+        openaiReply(
+          reply({
+            summary: long,
+            take: long,
+            checkFirst: Array(9).fill(long),
+            blindSpots: Array(9).fill({ area: 'legal', risk: long, why: long }),
+            findings: Array(9).fill({ point: long, detail: long }),
+            caveats: Array(9).fill({ point: long, detail: long }),
+            doNext: Array(9).fill(long),
+          }),
+        ),
       )
       const out = await (await ask(d)).json()
+      expect(out.findings).toHaveLength(AUDIT_LIMITS.findings)
+      expect(out.findings[0].point).toHaveLength(AUDIT_LIMITS.pointChars)
+      expect(out.findings[0].detail).toHaveLength(AUDIT_LIMITS.detailChars)
+      expect(out.caveats).toHaveLength(AUDIT_LIMITS.caveats)
+      expect(out.doNext).toHaveLength(AUDIT_LIMITS.steps)
+      expect(out.doNext[0]).toHaveLength(AUDIT_LIMITS.stepChars)
       expect(out.summary).toHaveLength(AUDIT_LIMITS.summaryChars)
       expect(out.take).toHaveLength(AUDIT_LIMITS.takeChars)
       expect(out.checkFirst).toHaveLength(AUDIT_LIMITS.checks)
@@ -179,7 +223,7 @@ describe('api handlers', () => {
       const ok = deps({ OPENAI_API_KEY: 'k' }, () => openaiReply(reply()))
       const tooBig = await handle((r) => audit(r, ok))(post('/api/audit', { context: { blob: 'x'.repeat(GUIDE_LIMITS.contextChars) } }))
       expect(tooBig.status).toBe(413)
-      expect((await ask(deps({ OPENAI_API_KEY: 'k' }, () => openaiReply(reply({ summary: '  ' }))))).status).toBe(502)
+      expect((await ask(deps({ OPENAI_API_KEY: 'k' }, () => openaiReply(reply({ summary: '  ', take: '' }))))).status).toBe(502)
       resetRateLimits()
       const ip = { 'x-forwarded-for': '203.0.113.20' }
       for (let i = 0; i < RATE_LIMITS.audit; i++) expect((await ask(ok, ip)).status).toBe(200)

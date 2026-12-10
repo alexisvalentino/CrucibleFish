@@ -310,6 +310,22 @@ export interface ActionChanges {
   options?: Array<ActionLever & { what: string }>
   /** Day-30 active of the unchanged inputs on the same base runs the options were tried on, to read each option's gain. */
   base?: number
+  /**
+   * The founder's judgement answers (who pays, how often, how painful, how hard to switch) each set to
+   * every other value on the same seeds, so a write-up can say which guess the result hangs on.
+   * Runs saved before this existed have none.
+   */
+  swings?: InputSwing[]
+}
+
+/** One judgement answer changed, with the action and day-30 active the same seeds give. */
+export interface InputSwing {
+  input: 'buyer' | 'frequency' | 'pain' | 'switching'
+  /** Both values in the words the form uses, such as "Small biz" and "Enterprise". */
+  from: string
+  to: string
+  action: Verdict
+  p50: number
 }
 
 export interface Citation {

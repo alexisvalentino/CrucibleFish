@@ -162,17 +162,27 @@ The driver points, why the test has this many people and where each mark comes f
 
 **What would make this a go?** (the **Make it a go** tab in the Run Guide) answers in plain words: the bar to build (about 25 in 100 simulated customers still using it on day 30), where this run is, and the best single change of each kind, each tried on its own on the same seeds: a price from the price check, a way of reaching people, making switching easy, removing the trust worry, and aiming at people for whom the problem is urgent. Each line says how many in 100 it gives and the action it gives, for example "becomes “Build small”" or "still “Keep going”". A lower price also says how much less each customer brings. The change that is your plan's first fix is marked **In your plan**, and the note under the list says how many in 100 fully fixing it is worth. Under **Details** are the exact thresholds and the change-partway-through tool ([how it works](<../README.md#recommendation-rules>)).
 
-When the server has an OpenAI key, **Get a second opinion** under **Audit** makes one AI call. The AI is told to write for a founder with no statistics background, without P50, seeds or points. The parts, in the order shown:
+When the server has an OpenAI key, **Get a second opinion** under **Audit** makes one AI call. It reads like an advisor's short note after checking the run. Before the call, the rules work out the checks behind it, so the AI words them instead of guessing:
+
+- how many simulated customers pay, not only use it;
+- which of your guessed answers (who pays, how often, how painful, how hard to switch) change the result, each tried on the same simulated customers;
+- how often the action holds when the hand-set rates are redrawn;
+- the price against what customers pay today;
+- whether the suggested test is realistic for your buyers;
+- whether the backtest covers this kind of idea.
+
+The AI is told to write for a founder with no statistics background, without P50, seeds or points. The parts, in the order shown:
 
 | Part | What it says |
 | --- | --- |
-| The bottom line | 2 or 3 sentences: what to do, what the result doesn't show, and what decides whether the idea is worth testing |
-| Do these next | Up to 3 changes to the idea that the rules can't think of. The server drops actions that cite nothing in the run or repeat a test the plan already shows |
-| Check before you spend money | Up to 3 questions to answer before spending on the real test |
-| Risks the simulation can't see | Up to 4 risks with no input in the model, such as laws, app store and ad rules, age limits and safety. Marked as unverified, to check before relying on them |
-| Details | What the run says in numbers, and the driver, segment or day each action comes from |
+| The bottom line | 2 or 3 sentences: how to read the number, the action and why the rules gave it, and the one thing that will decide more than this number |
+| What the run tells you | 3 to 5 findings, most important first, each a short sentence followed by the numbers behind it |
+| Reasons to trust it less | Up to 3 reasons specific to this idea, such as a backtest with no cases like it or a test size that doesn't fit business buyers |
+| What I'd do | 3 to 6 steps for this week, with pass marks as counts of people. When the plan's test doesn't fit, it proposes a smaller one with its own Go, Fix and Rethink counts |
+| Risks the simulation can't see | Up to 3 risks with no input in the model, such as laws, app store and ad rules, age limits and safety. Marked as unverified, to check before relying on them |
+| Details | The full summary in numbers, up to 3 changes to the idea the rules can't think of, up to 3 questions to answer before spending money, and the driver, segment or day each change comes from. The server drops changes that cite nothing in the run or repeat a test the plan already shows |
 
-Any number that isn't in the run is flagged in red. The audit is advice only: it never changes the simulated numbers, and it also appears in the report. A new run hides the old audit.
+Any number that isn't in the run is flagged in red. The Run Guide's AI answers and the report's **Write it up with AI** use the same checks and the same style: the answer first, then the numbers behind it, in plain words. `npm run accuracy:audit` runs all three on five different ideas against the dev server and checks each one (see [audit-five.json](<../e2e/results/audit-five.json>) and [guide-summary-five.json](<../e2e/results/guide-summary-five.json>)). The audit is advice only: it never changes the simulated numbers, and it also appears in the report. A new run hides the old audit.
 
 <table align="center"><tr><td align="center">
 <img src="plan.png" alt="Plain-language plan" width="560" />

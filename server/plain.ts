@@ -37,6 +37,10 @@ export function plainShares(text: string): string {
       .replace(new RegExp(String.raw`(?<![\d.])(\d+\.\d+)\s?%`, 'g'), (_m, a: string) => `about ${near(a)} in 100`)
       // Points with a decimal: "+11.6 pts" -> "about 12 points".
       .replace(new RegExp(String.raw`[+−-]?(\d+\.\d+)\s?(?:pts|percentage points)\b`, 'g'), (_m, a: string) => `about ${near(a)} points`)
+      // Statistics words the prompt forbids but the model sometimes keeps.
+      .replace(/\b(t)he median simulated active share\b/gi, (_m, t: string) => `${t}he share of simulated customers still using it`)
+      .replace(/\bmedian\s+(?=simulated|active|day-30|share)/gi, '')
+      .replace(/\s*\(AUC\s+\d(?:\.\d+)?\)/g, '')
       // "about about" when the model already wrote "about".
       .replace(/\b(about|around|roughly)\s+about\s+/gi, 'about ')
   )

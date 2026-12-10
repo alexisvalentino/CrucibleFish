@@ -1,8 +1,23 @@
-import { CHANNEL_LABEL, pricingOf, priceText, sweepValue, withPricing, withSweepValue, type Channel, type MarketInputs } from './market'
+import {
+  BUYER_LABEL,
+  CHANNEL_LABEL,
+  FREQUENCY_LABEL,
+  PAIN_LABEL,
+  SWITCHING_LABEL,
+  pricingOf,
+  priceText,
+  sweepValue,
+  withPricing,
+  withSweepValue,
+  type Channel,
+  type MarketInputs,
+  type Pain,
+  type Switching,
+} from './market'
 import { candidatePrices } from './pricing'
 import { quantile } from './rng'
 import { activeShare, decideVerdict, seedFor, simulateOnce, VERDICT_RULES } from './simulate'
-import type { ActionChanges, ActionLever, EnsembleResult, RunConfig, Verdict } from './types'
+import type { ActionChanges, ActionLever, EnsembleResult, InputSwing, RunConfig, Verdict } from './types'
 import { ACTION_NAME, ACTION_RANK } from './actions'
 
 const pct = (v: number) => `${(v * 100).toFixed(1)}%`
@@ -10,7 +25,7 @@ const pts = (v: number) => `${(v * 100).toFixed(1)} pts`
 const n = (v: Verdict) => `“${ACTION_NAME[v]}”`
 
 /** The action the same seeds give for `config`, from base runs only (drivers don't change the action). */
-function actionOf(config: RunConfig): { action: Verdict; p50: number } {
+export function actionOf(config: RunConfig): { action: Verdict; p50: number } {
   const n = config.profiles
   const runs = Array.from({ length: config.seeds }, (_, i) => simulateOnce(config, seedFor(config.baseSeed, i)))
   const at = (d: number) => runs.map((r) => activeShare(r.counts[d], n))
@@ -136,5 +151,27 @@ export function actionChanges(config: RunConfig, r: EnsembleResult): ActionChang
   if (!m) return { thresholds, levers: [] }
   const levers = [...priceLevers(config, m, r.verdict.action), ...channelLevers(config, m, r.verdict.action)].slice(0, 4)
   const base = actionOf(config).p50
-  return { thresholds, levers, options: goOptions(config, m, base), base }
+  return { thresholds, levers, options: goOptions(config, m, base), base, swings: inputSwings(config, m) }
+}
+
+const PAIN_OF = (m: MarketInputs): Pain => m.pain ?? 'medium'
+const SWITCHING_OF = (m: MarketInputs): Switching => m.switching ?? 'some'
+
+/**
+ * Each judgement answer the founder guessed, set to every other value on the same seeds. Price and
+ * channel are left out: the price check and the levers above already cover them.
+ */
+export function inputSwings(config: RunConfig, m: MarketInputs): InputSwing[] {
+  const out: InputSwing[] = []
+  const tryAll = <K extends string>(input: InputSwing['input'], now: K, labels: Record<K, string>, set: (v: K) => MarketInputs) => {
+    for (const v of Object.keys(labels) as K[]) {
+      if (v === now) continue
+      out.push({ input, from: labels[now], to: labels[v], ...actionOf({ ...config, market: set(v) }) })
+    }
+  }
+  tryAll('buyer', m.buyer, BUYER_LABEL, (buyer) => ({ ...m, buyer }))
+  tryAll('frequency', m.frequency, FREQUENCY_LABEL, (frequency) => ({ ...m, frequency }))
+  tryAll('pain', PAIN_OF(m), PAIN_LABEL, (pain) => ({ ...m, pain }))
+  tryAll('switching', SWITCHING_OF(m), SWITCHING_LABEL, (switching) => ({ ...m, switching }))
+  return out
 }

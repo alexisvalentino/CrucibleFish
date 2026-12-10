@@ -20,6 +20,11 @@ describe('plainShares', () => {
     expect(plainShares('Run the test with 60 people for 14 days.')).toBe('Run the test with 60 people for 14 days.')
   })
 
+  it('drops median and AUC, which the founder does not need', () => {
+    expect(plainShares('The median simulated active share on day 30 is 46%.')).toBe('The share of simulated customers still using it on day 30 is 46%.')
+    expect(plainShares('It is no better than chance (AUC 0.42).')).toBe('It is no better than chance.')
+    expect(plainShares('The median price is fine.')).toBe('The median price is fine.')
+  })
   it('swaps the internal action ids for the names the app shows, and only the ids', () => {
     expect(actionNames('The recommendation is WAIT BEFORE PIVOT: still climbing.')).toBe('The recommendation is “Keep going”: still climbing.')
     expect(actionNames('It got "TEST FIRST" and the AI run gave PROTOTYPE.')).toBe('It got “Unclear” and the AI run gave “Build small”.')

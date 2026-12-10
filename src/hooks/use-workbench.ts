@@ -14,6 +14,7 @@ import { isLocalQuestion, runContext } from '@/engine/run-context'
 import { askRunGuide } from '@/engine/run-guide'
 import { api, type AiSummary, type ApiStatus, type Audit, type GuideAnswer } from '@/lib/api'
 import { runSummary } from '@/engine/summary'
+import { checkLines } from '@/engine/checks'
 import { backupOf, keepStorage, lastBackupAt, markBackedUp, mergeRuns, newExperimentId, newRunId, parseBackup, runStore, unbackedResults } from '@/lib/run-store'
 
 export const SAMPLE_BRIEF: Brief = {
@@ -620,7 +621,9 @@ export function useWorkbench() {
     const key = summaryKey(facts)
     setS((p) => ({ ...p, busy: 'summary', apiError: undefined }))
     try {
-      const out = await api.summary({ idea: cur.brief.ideaName, region: cur.brief.region, users: cur.brief.targetUsers.slice(0, 400), offer: cur.brief.coreOffer.slice(0, 800), ...facts })
+      // The rules' checks go with the lines, so the write-up can say what the result hangs on and how far to trust it.
+      const checks = checkLines(cur.brief, r).map((l) => l.slice(0, 400))
+      const out = await api.summary({ idea: cur.brief.ideaName, region: cur.brief.region, users: cur.brief.targetUsers.slice(0, 400), offer: cur.brief.coreOffer.slice(0, 800), ...facts, checks })
       setS((p) => ({ ...p, aiSummary: { ...out, forRun: r, key } }))
     } catch (e) {
       setS((p) => ({ ...p, apiError: e instanceof Error ? e.message : String(e) }))

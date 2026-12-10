@@ -36,8 +36,20 @@ export interface BlindSpot {
   why: string
 }
 
+/** One finding or caveat in the AI audit: a short sentence first, then the numbers behind it. */
+export interface AuditPoint {
+  point: string
+  detail: string
+}
+
 /** The AI audit of one run: a plain write-up plus checked next actions. Advice only. */
 export interface Audit {
+  /** What the run tells the founder, most important first. Missing on audits from before it existed. */
+  findings?: AuditPoint[]
+  /** Reasons to trust this run less than usual. */
+  caveats?: AuditPoint[]
+  /** This week's steps, in order. */
+  doNext?: string[]
   summary: string
   blindSpots: BlindSpot[]
   checkFirst: string[]
@@ -113,5 +125,5 @@ export const api = {
   /** Quoted facts from the founder's own interview or support notes. Same checks as web evidence. */
   noteEvidence: (brief: Brief, notes: string) => call<MarketEvidence>('/api/evidence', { brief: sendable(brief), notes }),
   audit: (context: unknown) => call<Audit>('/api/audit', { context }),
-  summary: (facts: { idea: string; region?: string; users?: string; offer?: string; happened: string[]; evidence: string[]; next: string[]; trust: string }) => call<AiSummary>('/api/summary', facts),
+  summary: (facts: { idea: string; region?: string; users?: string; offer?: string; happened: string[]; evidence: string[]; next: string[]; trust: string; checks?: string[] }) => call<AiSummary>('/api/summary', facts),
 }

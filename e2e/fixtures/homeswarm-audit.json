@@ -1,74 +1,117 @@
 {
-  "summary": "Day-30 active share has a P50 of 19%, with a range of 18.4% to 22.2%. The recommendation is “Keep going”: adoption is still climbing at the end of the window. Workaround Gap helps most (+11.6 pts); Onboarding Friction hurts most (-6.4 pts). The run found no market evidence; it reflects simulated profiles, not real demand.",
-  "blindSpots": [
-    {
-      "area": "legal",
-      "risk": "Check California and San Francisco requirements for operating self-driving vans and robots on public streets and sidewalks.",
-      "why": "Vehicle and sidewalk-robot rules may limit where, when, or how the delivery system can operate."
-    },
-    {
-      "area": "safety",
-      "risk": "Check what safety, insurance, and liability obligations would apply when robots enter homes and do cleaning or small repairs.",
-      "why": "The simulation does not test injury, property damage, or whether the robots can safely handle different homes and tasks."
-    },
-    {
-      "area": "other",
-      "risk": "Confirm that the service can reliably access homes, including buildings with controlled entry, stairs, pets, or residents who are away.",
-      "why": "A missed entry or unsafe handoff could undermine the weekly service even if the booking experience is attractive."
-    }
-  ],
-  "checkFirst": [
-    "Which specific household tasks can the robots complete safely and reliably in real San Francisco homes, and which homes are out of scope?",
-    "Will households trust unattended robots in their homes, and what access, monitoring, and incident-response arrangements would they require?",
-    "At $300/month, what service frequency and task mix would make the subscription worthwhile compared with their current options?"
-  ],
-  "suggestions": [
-    {
-      "action": "Build a one-page task menu that shows which chores the service can and cannot handle, with a sample weekly visit.",
-      "why": "This makes the broad promise concrete for Core Urban households and can reveal whether a clear, limited scope is more appealing than a swarm of general-purpose robots.",
-      "kind": "evidence",
-      "refs": [
-        {
-          "kind": "segment",
-          "value": "Core Urban"
-        },
-        {
-          "kind": "driver",
-          "value": "Core Value"
-        }
-      ],
-      "unmatched": []
-    },
-    {
-      "action": "Draft a home-entry and privacy protocol covering arrival alerts, in-home monitoring, robot storage, and incident handling.",
-      "why": "The offer asks customers to admit robots into their homes. Clear safeguards may address a distinct trust concern before investing in a full service.",
-      "kind": "fix",
-      "refs": [
-        {
-          "kind": "driver",
-          "value": "Trust Blocker"
-        }
-      ],
-      "unmatched": []
-    },
-    {
-      "action": "Create a simple building-access checklist for apartments, including entry systems, elevator access, and safe robot storage.",
-      "why": "Apartment access can block the van-to-home handoff. A checklist can quickly show which buildings the initial service could support.",
-      "kind": "fix",
-      "refs": [
-        {
-          "kind": "segment",
-          "value": "Core Urban"
-        },
-        {
-          "kind": "driver",
-          "value": "Onboarding Friction"
-        }
-      ],
-      "unmatched": []
-    }
-  ],
-  "take": "This run says the offer is plausible under its hand-set rules and that simulated adoption is still rising; it does not establish real demand or show that the service can operate safely and reliably. Whether it is worth testing depends on proving a useful, feasible task mix and earning trust for home access.",
-  "dropped": 0,
-  "unmatched": []
+    "findings":  [
+                     {
+                         "point":  "Fewer simulated customers pay than use it.",
+                         "detail":  "On day 30, 6.4% were paying and 13.6% were using it. At $300 a month—the same as what they pay today—payment is the more important real-world test."
+                     },
+                     {
+                         "point":  "The assumed service frequency can change the recommendation.",
+                         "detail":  "Changing frequency from Weekly to Rarely gives 4% still using it on day 30 and “Narrow it”; changing it to Daily gives 30% and “Build small.” Ask whether households need this weekly, and how often they would actually book it."
+                     },
+                     {
+                         "point":  "The call is not settled across the hand-set rate redraws.",
+                         "detail":  "16 of 24 redraws keep “Keep going”; 2 say “Fix first,” 1 says “Narrow it,” and 5 say “Build small.” The recommendation changes in 8 of 24 redraws."
+                     },
+                     {
+                         "point":  "A worse current option is the biggest help; getting started is the biggest blocker.",
+                         "detail":  "Workaround Gap—the extent to which today\u0027s option is worse—helps most. Onboarding Friction—the difficulty of getting started—blocks most. The plan already calls for making the first use one simple step and setting it up by hand."
+                     }
+                 ],
+    "caveats":  [
+                    {
+                        "point":  "The backtest covers very few paid consumer offers.",
+                        "detail":  "It covers 34 cases: 30 free consumer apps, 4 paid consumer cases, and 0 business-buyer cases. It does not cover this kind of offer well; 8 of 18 correct recommendations happens by chance 76% of the time."
+                    }
+                ],
+    "doNext":  [
+                   "Write the one-page offer and price, then publish this run before contacting anyone.",
+                   "Find 60 busy dual-income San Francisco households who outsource cleaning or small chores, and offer the service at $300/month.",
+                   "Ask each household how often they need cleaning or small fixes, what they use today, and whether they would pay $300/month for weekly service.",
+                   "Use the plan\u0027s 14-day test: Go if 6 or more pay or keep using it; Rethink if fewer than 3 do; Fix if 3 to 5 do.",
+                   "Deliver the service by hand for the test, make starting a single simple step, and log the outcome after 14 days."
+               ],
+    "summary":  "Keep going: test the offer as it is before building or changing it. Simulated customers still using it on day 30 were 19%, likely between 18.4% and 22.2%. The biggest help is how much worse today\u0027s option is; the biggest blocker is the effort of getting started. No market evidence is reported.",
+    "blindSpots":  [
+                       {
+                           "area":  "safety",
+                           "risk":  "Check how to keep people, homes, and pets safe when robots enter and work in homes.",
+                           "why":  "The rules do not assess safe operation, damage, or what happens if a robot fails during a visit."
+                       },
+                       {
+                           "area":  "legal",
+                           "risk":  "Check California and San Francisco requirements for the small repair work in the offer.",
+                           "why":  "Some repair work may require a licensed contractor, and the rules do not distinguish which tasks the service would perform."
+                       },
+                       {
+                           "area":  "other",
+                           "risk":  "Check whether the van and robots can reliably reach and operate in the apartment buildings you plan to serve.",
+                           "why":  "The simulation does not account for building access, parking, stairs, or restrictions set by property managers."
+                       }
+                   ],
+    "checkFirst":  [
+                       "How often do these households actually need the service, and would they book it weekly?",
+                       "Will they pay $300/month for a service delivered by robots, rather than keep using cleaners and handymen?",
+                       "Which cleaning and repair tasks can be delivered safely and legally in the homes you plan to serve?"
+                   ],
+    "suggestions":  [
+                        {
+                            "action":  "Offer a cleaning-only first month for apartment households, with laundry and small fixes clearly listed as unavailable.",
+                            "why":  "A narrower first offer could make the service easier to explain and operate while showing whether cleaning alone is worth paying for.",
+                            "kind":  "test",
+                            "refs":  [
+                                         {
+                                             "kind":  "driver",
+                                             "value":  "Onboarding Friction"
+                                         },
+                                         {
+                                             "kind":  "driver",
+                                             "value":  "Workaround Gap"
+                                         }
+                                     ],
+                            "unmatched":  [
+
+                                          ]
+                        },
+                        {
+                            "action":  "Create a building-manager one-page sheet covering entry, scheduling, noise, insurance, and resident opt-in.",
+                            "why":  "Apartment access and trust may decide whether households can use the offer at all; this gives building staff a concrete way to raise blockers early.",
+                            "kind":  "evidence",
+                            "refs":  [
+                                         {
+                                             "kind":  "driver",
+                                             "value":  "Trust Blocker"
+                                         },
+                                         {
+                                             "kind":  "driver",
+                                             "value":  "Channel Reach"
+                                         }
+                                     ],
+                            "unmatched":  [
+
+                                          ]
+                        },
+                        {
+                            "action":  "Show a sample weekly calendar with the specific chores included and the visit window for a San Francisco home.",
+                            "why":  "Making the weekly service tangible may help households judge whether it fits their routines and whether the monthly price is worth it.",
+                            "kind":  "fix",
+                            "refs":  [
+                                         {
+                                             "kind":  "driver",
+                                             "value":  "Trigger Events"
+                                         },
+                                         {
+                                             "kind":  "driver",
+                                             "value":  "Price Friction"
+                                         }
+                                     ],
+                            "unmatched":  [
+
+                                          ]
+                        }
+                    ],
+    "take":  "Treat this as a reason to test the offer, not as a forecast: simulated customers still using it on day 30 were 19%, likely about 18 to 22 in 100. The recommendation is “Keep going”: the simulated share was still rising at day 30, so test the offer before changing it or building. The biggest unknown is whether these San Francisco households really need this service weekly.",
+    "dropped":  0,
+    "unmatched":  [
+
+                  ]
 }
