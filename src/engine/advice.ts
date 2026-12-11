@@ -1,3 +1,4 @@
+import { forcesOf, type Forces } from './forces'
 import { referencePrice, referenceSource, currencyOf, DEFAULT_MARKET, isFree, money, monthlyUsd, priceText, pricingOf, revenuePerBuyer, type Buyer, type MarketInputs } from './market'
 import { CHANNEL_LABEL, type Channel } from './market'
 import type { ActionLever, Brief, EnsembleResult, PassRule, Verdict } from './types'
@@ -286,6 +287,8 @@ export interface Plan {
     middle?: string
     stop: string
   }
+  /** The drivers regrouped as the four forces of switching (push, pull, anxiety, habit). */
+  forces?: Forces
   /** Notes about price, if the inputs suggest one. */
   priceNote?: string
   /** Set when the go mark is so small that one person more or less changes the grade. */
@@ -299,6 +302,8 @@ export interface Plan {
 /** The smallest real test, and the size used before there is a rate to size it from. */
 export const PEOPLE = 40
 export const DAYS = 14
+/** The one day an early look is allowed, written into the pass rule at publish. */
+export const CHECK_IN_DAY = 7
 /** The largest test the plan sizes up to on its own. Past this, the offer or price should change first. */
 export const MAX_TEST_PEOPLE = 400
 /** A go mark at or below this many can't be told apart from luck, so the plan says so. */
@@ -395,7 +400,7 @@ function chosenRule(brief: Brief, r: EnsembleResult): { people: number; goAt: nu
 /** The pass rule to freeze into a published run. */
 export function passRuleFor(brief: Brief, r: EnsembleResult): PassRule {
   const { people, goAt, stopBelow, source } = chosenRule(brief, r)
-  return { people, days: DAYS, goAt, stopBelow, source }
+  return { people, days: DAYS, goAt, stopBelow, source, checkIns: [CHECK_IN_DAY] }
 }
 
 export function plan(brief: Brief, r: EnsembleResult): Plan {
@@ -432,10 +437,11 @@ export function plan(brief: Brief, r: EnsembleResult): Plan {
       ? `Fix ${priority.label} before the first person starts: ${lower(priority.fix)}`
       : 'Keep the offer the same for everyone so the result is easy to read.',
     offerStep(audience, price),
-    `On day ${DAYS}, count how many are ${counted}.`,
+    `On day ${CHECK_IN_DAY} you may log a check-in with Log outcome (window ${CHECK_IN_DAY} days). If it is already over 95 in 100 that the real rate is at or above the go mark, you can stop early and treat it as Go; otherwise keep going. A low count on day 7 never ends the test, because some people haven't started yet.`,
+    `On day ${DAYS}, count how many are ${counted}. Count what people did (used it again, paid, booked or left a deposit), not what they said they would do.`,
     `Enter the numbers with Log outcome (people exposed ${people}, window ${DAYS} days) to see how close this prediction was.`,
   ]
-  const times = ['half a day', '1 to 3 days', 'before day 1', `days 1 to ${DAYS}`, `day ${DAYS}`, `day ${DAYS}`]
+  const times = ['half a day', '1 to 3 days', 'before day 1', `days 1 to ${DAYS}`, `day ${CHECK_IN_DAY}`, `day ${DAYS}`, `day ${DAYS}`]
   const action = r.verdict.action
 
   let priceNote: string | undefined
@@ -471,6 +477,7 @@ export function plan(brief: Brief, r: EnsembleResult): Plan {
           : undefined,
       stop: `Fewer than ${stopBelow}: ${{ founder: 'below your stop mark', breakeven: 'under half of break-even', model: 'worse than the model’s low case' }[source]}. Change who it’s for, the offer or the price before going further.`,
     },
+    forces: forcesOf(r.drivers),
     priceNote,
     sizeNote: smallMarkNote(goAt, people, source === 'model' ? goRateOf(r) : goAt / people, source),
     readablePeople: goAt <= SMALL_GO_MARK ? peopleForReadableTest(source === 'model' ? goRateOf(r) : goAt / people) : undefined,

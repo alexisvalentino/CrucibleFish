@@ -29,7 +29,7 @@ export interface Assumption {
   note: string
 }
 
-const TRANSITION_LABEL: Record<Transition, string> = {
+export const TRANSITION_LABEL: Record<Transition, string> = {
   aware: 'Hears about it',
   try: 'Tries it',
   adopt: 'Trial → regular use',
@@ -345,6 +345,53 @@ export function riskRegister(r: {
   })
   const order: Record<Risk, number> = { high: 0, medium: 1, low: 2 }
   return rows.sort((a, b) => order[a.risk] - order[b.risk] || b.swing - a.swing)
+}
+
+/**
+ * About how many days each cheapest test takes to give a count, including the wait for people to
+ * act. Hand-set from the tests' own wording: watching 5 people is an afternoon, a renewal needs a month.
+ */
+export const TEST_DAYS: Record<Transition, number> = {
+  aware: 7,
+  try: 3,
+  adopt: 14,
+  dropTrial: 1,
+  pay: 7,
+  lapse: 14,
+  churn: 30,
+  leave: 2,
+  winback: 7,
+}
+
+export interface TestFirstRow {
+  rate: Transition
+  name: string
+  /** About how many days the cheapest test takes. */
+  days: number
+  /** Swing in share points, doubled when the rate's margin changes the action, per day of testing. */
+  score: number
+  reason: string
+  test: string
+}
+
+/**
+ * The guesses worth testing first: how much each one moves the call, per day its cheapest test takes.
+ * A rate that can change the action counts double, because that is the decision the test is for.
+ * Low-risk rates are left out. A rough value-of-information order built from the risk register's
+ * own swings, so it runs no new simulation.
+ */
+export function testFirst(rows: RiskRow[] | undefined, limit = 3): TestFirstRow[] {
+  if (!rows) return []
+  return rows
+    .filter((x) => x.risk !== 'low')
+    .map((x): TestFirstRow => {
+      const days = TEST_DAYS[x.rate]
+      const pts = (x.swing * 100).toFixed(1)
+      const moves = x.flipsTo ? `Can change the call to ${quotedAction(x.flipsTo)} and moves day-30 active by up to ${pts} points` : `Moves day-30 active by up to ${pts} points`
+      return { rate: x.rate, name: x.name, days, score: (x.swing * (x.flipsTo ? 2 : 1)) / days, reason: `${moves}. The test takes about ${days === 1 ? 'a day' : `${days} days`}.`, test: x.test }
+    })
+    .sort((a, b) => b.score - a.score || a.days - b.days)
+    .slice(0, limit)
 }
 
 /** Driver effects are always hand-set: no test or AI review changes how strong a driver is. */

@@ -81,6 +81,12 @@ Each theory below is a bet about where useful signal comes from. Most were wrong
 
 **Result so far:** the AI review orders six hand-written ideas the way a working review should, after four rounds of fixes (see [Experiment 2](<experiments.md#experiment-2-does-the-ai-review-tell-good-ideas-from-bad>)). The rule engine alone does no better than chance on the 34-case backtest (see [Experiment 3](<experiments.md#experiment-3-backtest-on-34-southeast-asian-launches>)). Before either, the first V4 engine barely read the brief at all, which [Experiment 1](<experiments.md#experiment-1-does-the-idea-even-matter>) found and fixed. The scoring loop works end to end, but no real founder outcomes have been logged yet.
 
+### Theory 5, not yet tested: brain responses as a demand signal
+
+**Bet:** how people's brains respond to a pitch predicts market results better than what they say. Neuroforecasting studies support this for small groups in a scanner: responses predicted Kickstarter funding and ad response that the same people's ratings missed. [TRIBE v2](https://github.com/facebookresearch/tribev2) predicts average brain responses from a video, audio or text alone, so it could make this cheap.
+
+**Why it isn't built:** it scores the pitch, not the business, so it can't see price, need or habit. Predicted responses have not been shown to forecast markets. It could also reward polish over the idea, the same trap as Theory 1. It is on the roadmap as a scored experiment on real A/B tests, kept out of the adoption numbers.
+
 ## 5. Experiments and results
 
 We ran six experiments on V4. Each one below gives the question, what we found and what changed because of it. The full write-ups, with every table and round, are in [Experiments and results](<experiments.md>).

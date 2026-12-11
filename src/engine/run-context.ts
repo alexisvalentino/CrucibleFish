@@ -88,7 +88,7 @@ export function runContext(brief: Brief, r: EnsembleResult, outcomes: OutcomeRec
     nextSteps: nextSteps(brief, r),
     plainPlan: (() => {
       const p = plan(brief, r)
-      return { yourNextStep: p.headline, fixFirst: p.priority ? `${p.priority.label}: ${p.priority.fix}` : undefined, steps: p.test.steps, firstTest: `${p.test.days} days, ${p.test.people} people`, goAtOrAbove: p.test.goAt, stopBelow: p.test.stopBelow, priceNote: p.priceNote }
+      return { forces: p.forces?.sentence, yourNextStep: p.headline, fixFirst: p.priority ? `${p.priority.label}: ${p.priority.fix}` : undefined, steps: p.test.steps, firstTest: `${p.test.days} days, ${p.test.people} people`, goAtOrAbove: p.test.goAt, stopBelow: p.test.stopBelow, priceNote: p.priceNote }
     })(),
     marketEvidence: evidence?.facts.length
       ? {

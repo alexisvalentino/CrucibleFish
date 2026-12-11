@@ -1,7 +1,7 @@
 import { quotedAction } from './actions'
 import { plan } from './advice'
 import { rangeText, riskRegister } from './assumptions'
-import { DECISION_LABEL, isMeasured, sameExperiment } from './calibration'
+import { DECISION_LABEL, checkInReading, isMeasured, markChanceSentence, sameExperiment } from './calibration'
 import { compareRuns } from './compare'
 import type { Brief, EnsembleResult, OutcomeRecord, PassRule, SavedRun } from './types'
 
@@ -27,13 +27,16 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 
 const GRADE_TEXT = { GO: 'GO (at or above the go mark)', FIX: 'FIX (between the marks)', STOP: 'STOP (below the stop mark)' } as const
 
-function resultLine(o: OutcomeRecord): string {
+function resultLine(o: OutcomeRecord, rule?: PassRule): string {
   const base = `${o.converted} of ${o.exposed} people after ${o.windowDays} days (${pct(o.converted / o.exposed)}, the model expected ${pct(o.predicted)})`
-  if (!isMeasured(o)) return `${base}, estimated, so not scored.`
+  if (o.checkIn) return rule ? `${base}, an early check-in, not scored. ${checkInReading(rule, o.converted, o.exposed, o.windowDays).sentence}` : `${base}, an early check-in, not scored.`
+  if (!isMeasured(o)) return o.stated ? `${base}, people who said they would rather than people who did, so not scored.` : `${base}, estimated, so not scored.`
   const grade = o.grade ? `, graded ${GRADE_TEXT[o.grade]}` : ''
   const band = o.covered ? '' : ', outside the model’s range'
   const decided = o.decision ? `. You chose: ${DECISION_LABEL[o.decision.choice]}${o.decision.note ? ` (“${o.decision.note}”)` : ''}` : ''
-  return `${base}${grade}${band}${decided}.`
+  // How sure the grade is, from the count alone. Only with the frozen rule the grade was set against.
+  const chance = o.grade && rule ? ` ${markChanceSentence(rule, o.converted, o.exposed)}` : ''
+  return `${base}${grade}${band}${decided}.${chance}`
 }
 
 /** Measured results only, observed ÷ expected across them. */
@@ -75,6 +78,7 @@ export function runSummary(brief: Brief, r: EnsembleResult, opts: { outcomes?: O
   if (up && down) happened.push(`${up.label} helps most (${pts(up.points / 100)}); ${down.label} holds it back most (${pts(down.points / 100)}).`)
   else if (down) happened.push(`${down.label} holds it back most (${pts(down.points / 100)}), and nothing gives it a clear lift.`)
   else if (up) happened.push(`${up.label} helps most (${pts(up.points / 100)}), and nothing holds it back much.`)
+  if (p.forces) happened.push(p.forces.sentence)
   const groups = [...(r.cohorts ?? [])].sort((a, b) => b.activeShare - a.activeShare)
   if (groups.length >= 2) {
     const best = groups[0]
@@ -109,13 +113,13 @@ export function runSummary(brief: Brief, r: EnsembleResult, opts: { outcomes?: O
     }
   }
 
-  const evidence = outcomes.map(resultLine)
+  const evidence = outcomes.map((o) => resultLine(o, opts.passRule))
   const fit = modelVsReality(outcomes)
   if (fit) evidence.push(fit)
 
   const next: string[] = []
   const last = [...outcomes].reverse().find(isMeasured)
-  if (last?.grade === 'GO') next.push('The last test passed. Build the smallest real version and charge for it, then run the test again at a bigger size.')
+  if (last?.grade === 'GO') next.push('The last test passed. Build the smallest real version and charge for it, then run the test again at a bigger size. Check the same people again at day 30 or later: two weeks of use shows they kept going, not that it has become a habit.')
   else if (last?.grade === 'FIX') next.push(`The last test landed between the marks. Fix ${p.priority ? p.priority.label : 'the biggest blocker'} and test again before building more.`)
   else if (last?.grade === 'STOP') next.push('The last test fell below the stop mark. Change who it’s for, the offer or the price before testing again.')
   else {

@@ -385,14 +385,14 @@ const UNAWARE_IDX = STATES.indexOf('unaware')
 
 export const seedFor = (base: number, i: number) => (base + i * 7919) >>> 0
 
-function runSeeds(config: RunConfig, withDetail: boolean, rateShift?: Partial<Record<Transition, number>>): SingleRun[] {
+export function runSeeds(config: RunConfig, withDetail: boolean, rateShift?: Partial<Record<Transition, number>>): SingleRun[] {
   return Array.from({ length: config.seeds }, (_, i) =>
     simulateOnce(config, seedFor(config.baseSeed, i), withDetail, rateShift),
   )
 }
 
 /** Day-30 P10, P50, P90, day-7 P50 and end slope of a set of seed runs. */
-function finalOf(runs: SingleRun[], config: RunConfig): EnsembleResult['final'] {
+export function finalOf(runs: SingleRun[], config: RunConfig): EnsembleResult['final'] {
   const at = (d: number) => runs.map((r) => activeShare(r.counts[d], config.profiles))
   const end = at(config.days)
   const p50 = quantile(end, 0.5)

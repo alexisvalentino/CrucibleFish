@@ -244,22 +244,74 @@ await step('Day 3: a day-14 result is held back until confirmed, and marked if s
   assert(early?.daysSincePublish === 3 && early.grade, `early result: ${JSON.stringify(early)}`)
   assert(est && est.daysSincePublish === undefined, `estimate marked early: ${JSON.stringify(est)}`)
   await dlg.getByText('logged on day 3', { exact: true }).waitFor({ timeout: 3000 })
-  // Remove both so the later steps start from a clean run.
-  for (let i = 0; i < 2; i++) {
+  // People who only said they would: saved as an estimate, Measured can't be picked, never scored.
+  await radio('What did you count?', 'People who said they would')
+  await dlg.getByTestId('stated-note').waitFor({ timeout: 3000 })
+  assert(await dlg.getByRole('radiogroup', { name: 'How you got these numbers' }).getByRole('radio', { name: 'Measured' }).isDisabled(), 'Measured still selectable for a stated count')
+  await dlg.locator('#exposed').fill('40')
+  await dlg.locator('#converted').fill('20')
+  await dlg.getByRole('button', { name: 'Save and score' }).click()
+  const statedNote = await dlg.getByText(/^Saved\. 20 of 40 saved as an estimate/).innerText({ timeout: 3000 })
+  assert(/said they would, not people who did/.test(statedNote), statedNote)
+  const stated = (await runs())[0].outcomes.find((o) => o.stated)
+  // Every result stores a grade; estimates never show it and never enter the ledger.
+  assert(stated?.quality === 'estimated', `stated count saved as measured: ${JSON.stringify(stated)}`)
+  await dlg.getByText('said they would, not scored', { exact: true }).waitFor({ timeout: 3000 })
+  // The next result starts as a real count again.
+  assert((await dlg.getByRole('radiogroup', { name: 'What did you count?' }).getByRole('radio', { name: 'People who used it or paid' }).getAttribute('aria-checked')) === 'true', 'count type not reset')
+  // Remove all three so the later steps start from a clean run.
+  for (let i = 0; i < 3; i++) {
     await dlg.getByRole('button', { name: /^Remove result logged / }).first().click()
     await dlg.getByRole('button', { name: /^Confirm removing result logged / }).click()
     await page.waitForTimeout(200)
   }
   await closeDialog()
   assert(!(await runs())[0].outcomes?.length, 'results not removed')
-  return `${warn.split(',')[0]}; ${note.replace(/ against the pass rule\..*/, '')}, saved as logged on day 3; estimate saved without a warning`
+  return `${warn.split(',')[0]}; ${note.replace(/ against the pass rule\..*/, '')}, saved as logged on day 3; estimate saved without a warning; 'said they would' count kept, not scored`
 })
 
+await step('Day 7: check-ins on the frozen day are read, not graded, and a low one never stops the test', async () => {
+  const [pub] = await runs()
+  assert(JSON.stringify(pub.passRule.checkIns) === '[7]', `check-in days not frozen at publish: ${JSON.stringify(pub.passRule)}`)
+  await daysAfter(pub, 7)
+  // Far above the go mark on day 7: the test can stop early.
+  const high = await logResult({ cohort: 'Day-7 look', exposed: 40, converted: 20, windowDays: 7, keepOpen: true })
+  assert(/^Saved\. Day-7 check-in: over 99 in 100 .*treat it as Go\. People can still start or stop before day 14/.test(high), high)
+  const dlg = page.getByRole('dialog')
+  await dlg.getByText('check-in: can stop, Go', { exact: true }).waitFor({ timeout: 3000 })
+  // At the go mark: not clear, keep going. Nothing about a day-7 count is a grade or a decision.
+  await dlg.locator('#windowDays').fill('7')
+  await dlg.locator('#exposed').fill('40')
+  await dlg.locator('#converted').fill('7')
+  await dlg.getByRole('button', { name: 'Save and score' }).click()
+  const mid = await dlg.getByText(/^Saved\. Day-7 check-in: not clear yet/).innerText({ timeout: 3000 })
+  await dlg.getByText('check-in: keep going', { exact: true }).waitFor({ timeout: 3000 })
+  const os = (await runs())[0].outcomes
+  const offeredDecision = await dlg.getByRole('combobox', { name: 'Your decision' }).count()
+  const countedAsTest = await dlg.getByText(/No measured tests of PawsMatch yet/).count()
+  // Remove both before asserting, so a failure here can't leave check-ins behind for later steps.
+  for (let i = 0; i < os.length; i++) {
+    await dlg.getByRole('button', { name: /^Remove result logged / }).first().click()
+    await dlg.getByRole('button', { name: /^Confirm removing result logged / }).click()
+    await page.waitForTimeout(200)
+  }
+  await closeDialog()
+  assert(os.length === 2 && os.every((o) => o.checkIn && o.quality === 'measured' && o.daysSincePublish === undefined), `check-ins saved wrong: ${JSON.stringify(os)}`)
+  assert(!offeredDecision, 'a check-in was offered a decision')
+  assert(countedAsTest === 1, 'a check-in was counted as a measured test')
+  assert(!(await runs())[0].outcomes?.length, 'check-ins not removed')
+  return `${high.split('. ')[1]}; ${mid.replace(/^Saved\. /, '').split(' (')[0]}`
+})
 await step('Day-14 test 1 on day 14: 12 of 40 still using it → GO, clear, no warning', async () => {
   await daysAfter((await runs())[0], 14)
-  const note = await logResult({ cohort: 'Pet expo booth, Pasay', exposed: 40, converted: 12 })
+  const note = await logResult({ cohort: 'Pet expo booth, Pasay', exposed: 40, converted: 12, keepOpen: true })
   assert(/12 of 40 grades GO/.test(note), note)
   assert(!/Too close to call/.test(note), `12 vs go at 7 should be clear: ${note}`)
+  // A clear GO should read as very likely, and the result row shows the same chance.
+  const chance = note.match(/go mark is (?:about (\d+)|over 99) in 100/)
+  assert(chance && (chance[1] === undefined || Number(chance[1]) >= 90), `expected a high chance of clearing the go mark: ${note}`)
+  await page.getByRole('dialog').getByTestId('go-chance').first().waitFor({ timeout: 3000 })
+  await closeDialog()
   const [r] = await runs()
   const o = r.outcomes[0]
   assert(Math.abs(o.predicted - facts.pred1) < 1e-12, `scored against ${o.predicted}, published ${facts.pred1}`)

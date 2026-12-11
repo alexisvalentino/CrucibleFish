@@ -337,7 +337,7 @@ await step('Report shows the price, evidence, outcome and SGD survey', async () 
   await page.getByRole('button', { name: 'Export PDF' }).click()
   await page.getByText(/Decision report · FixFinder/).waitFor({ timeout: 10_000 })
   const body = await page.locator('article').innerText()
-  for (const w of [/S\$80/, /Singapore/, /Commission/, /5\/40 · day 14/, /price survey S\$\d+/, /Assumptions behind these numbers/, /Market evidence: 2 quoted facts/, /AI-assisted/, /AI second opinion/, /Add a job guarantee/, /Regulated: Alcohol/, /What happened, in numbers/, /Your real results\n5 of 40 people after 14 days/, /What to do now/, /Your next step/i, /This week and next/, /How far to trust it/, /For the technical reader/, /Published \d{4}-\d{2}-\d{2} · run_/, /What each driver adds/]) assert(w.test(body), `report missing ${w}`)
+  for (const w of [/S\$80/, /Singapore/, /Commission/, /5\/40 · day 14/, /price survey S\$\d+/, /Assumptions behind these numbers/, /Market evidence: 2 quoted facts/, /AI-assisted/, /AI second opinion/, /Add a job guarantee/, /Regulated: Alcohol/, /What happened, in numbers/, /Your real results\n5 of 40 people after 14 days/, /What to do now/, /Your next step/i, /This week and next/, /How far to trust it/, /For the technical reader/, /Published \d{4}-\d{2}-\d{2} · run_/, /What each driver adds/, /(The reasons to switch outweigh|What holds people back outweighs)/, /not what they said they would do/]) assert(w.test(body), `report missing ${w}`)
   assert(/FixFinder decision report \d{4}-\d{2}-\d{2}/.test(await page.title()), `PDF file name: ${await page.title()}`)
   // The AI summary is written from the rule-based lines only, on request.
   const before = calls.summary ?? 0

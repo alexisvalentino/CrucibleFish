@@ -29,7 +29,7 @@ export const covered = (observed: number, p10: number, p90: number) => observed 
 export const outcomesOf = (r: SavedRun): OutcomeRecord[] => r.outcomes ?? (r.outcome ? [r.outcome] : [])
 
 /** Measured outcomes are scored. Estimated ones are kept for the founder's notes but never enter the ledger. */
-export const isMeasured = (o: OutcomeRecord) => (o.quality ?? 'measured') === 'measured'
+export const isMeasured = (o: OutcomeRecord) => (o.quality ?? 'measured') === 'measured' && !o.checkIn
 
 /**
  * Grade a real result against the frozen pass rule, scaled to the number of people actually exposed.
@@ -84,6 +84,115 @@ export function gradeCertainty(rule: PassRule, converted: number, exposed: numbe
   const n = gap > 0 ? Math.ceil((Z80 * Z80 * q * (1 - q)) / (gap * gap)) : Infinity
   return { close, mark, ...(n > exposed && n <= 2000 ? { peopleNeeded: n } : {}) }
 }
+
+/** log Γ(x) for x > 0 (Lanczos, g = 7). Accurate to about 15 digits, enough for beta tails. */
+function logGamma(x: number): number {
+  const c = [0.99999999999980993, 676.5203681218851, -1259.1392167224028, 771.32342877765313, -176.61502916214059, 12.507343278686905, -0.13857109526572012, 9.9843695780195716e-6, 1.5056327351493116e-7]
+  if (x < 0.5) return Math.log(Math.PI / Math.sin(Math.PI * x)) - logGamma(1 - x)
+  x -= 1
+  let a = c[0]
+  const t = x + 7.5
+  for (let i = 1; i < 9; i++) a += c[i] / (x + i)
+  return 0.5 * Math.log(2 * Math.PI) + (x + 0.5) * Math.log(t) - t + Math.log(a)
+}
+
+/** Continued fraction for the incomplete beta function (modified Lentz). */
+function betaCf(x: number, a: number, b: number): number {
+  const tiny = 1e-300
+  let c = 1
+  let d = 1 - ((a + b) * x) / (a + 1)
+  d = 1 / (Math.abs(d) < tiny ? tiny : d)
+  let h = d
+  for (let m = 1; m <= 300; m++) {
+    const m2 = 2 * m
+    let aa = (m * (b - m) * x) / ((a + m2 - 1) * (a + m2))
+    d = 1 / (Math.abs(1 + aa * d) < tiny ? tiny : 1 + aa * d)
+    c = Math.abs(1 + aa / c) < tiny ? tiny : 1 + aa / c
+    h *= d * c
+    aa = (-(a + m) * (a + b + m) * x) / ((a + m2) * (a + m2 + 1))
+    d = 1 / (Math.abs(1 + aa * d) < tiny ? tiny : 1 + aa * d)
+    c = Math.abs(1 + aa / c) < tiny ? tiny : 1 + aa / c
+    const del = d * c
+    h *= del
+    if (Math.abs(del - 1) < 1e-12) break
+  }
+  return h
+}
+
+/** Regularised incomplete beta I_x(a, b): the chance a Beta(a, b) value is at or below x. */
+export function betaCdf(x: number, a: number, b: number): number {
+  if (x <= 0) return 0
+  if (x >= 1) return 1
+  const front = Math.exp(logGamma(a + b) - logGamma(a) - logGamma(b) + a * Math.log(x) + b * Math.log(1 - x))
+  return x < (a + 1) / (a + b + 2) ? (front * betaCf(x, a, b)) / a : 1 - (front * betaCf(1 - x, b, a)) / b
+}
+
+export interface MarkChances {
+  /** Chance the real rate is at or above the go mark. */
+  aboveGo: number
+  /** Chance the real rate is below the stop mark. */
+  belowStop: number
+}
+
+/**
+ * How likely the real rate is to clear each mark, from this test's count alone. The grade says where
+ * the count fell; this says how sure that is. Uses the Jeffreys prior, Beta(½, ½), so the model's
+ * guess plays no part: the posterior after k of n is Beta(k + ½, n − k + ½).
+ */
+export function markChances(rule: PassRule, converted: number, exposed: number): MarkChances {
+  const a = converted + 0.5
+  const b = exposed - converted + 0.5
+  const go = rule.goAt / rule.people
+  const stop = rule.stopBelow / rule.people
+  return { aboveGo: 1 - betaCdf(go, a, b), belowStop: stop > 0 ? betaCdf(stop, a, b) : 0 }
+}
+
+/** "about 72 in 100", with "under 1" and "over 99" at the ends so a tail never reads as certain. */
+export function chanceText(p: number): string {
+  const n = Math.round(p * 100)
+  if (n < 1) return 'under 1 in 100'
+  if (n > 99) return 'over 99 in 100'
+  return `about ${n} in 100`
+}
+
+/** One plain sentence for a graded result: the chance the real rate clears the go mark, and the stop mark when it matters. */
+export function markChanceSentence(rule: PassRule, converted: number, exposed: number): string {
+  const c = markChances(rule, converted, exposed)
+  // Under 10 in 100 the stop side adds a number without changing what to do, so it is left out.
+  const stop = rule.stopBelow > 0 && c.belowStop >= 0.1 ? `, and the chance that it is below your stop mark is ${chanceText(c.belowStop)}` : ''
+  return `From this count alone, the chance that the real rate is at or above your go mark is ${chanceText(c.aboveGo)}${stop}.`
+}
+
+/**
+ * How sure an early check-in must be before it says the test can stop. Stricter than the 80% used for
+ * "too close to call": every extra look is another chance for luck to cross a mark, so the one
+ * allowed look needs a high bar.
+ */
+export const CHECK_IN_BAR = 0.95
+
+export interface CheckInReading {
+  call: 'go' | 'continue'
+  chances: MarkChances
+  sentence: string
+}
+
+/**
+ * Read an early check-in against the frozen go mark, from the count alone. It says whether the test can
+ * stop early; it is never graded or scored. The marks are for the end of the test, so the sentence says
+ * people can still start or stop before then.
+ */
+export function checkInReading(rule: PassRule, converted: number, exposed: number, day: number): CheckInReading {
+  const chances = markChances(rule, converted, exposed)
+  const end = `People can still start or stop before day ${rule.days}, so this is a reading, not a grade.`
+  if (chances.aboveGo > CHECK_IN_BAR)
+    return { call: 'go', chances, sentence: `Day-${day} check-in: ${chanceText(chances.aboveGo)} that the real rate is at or above your go mark, past the bar of 95 in 100. You can stop the test early and treat it as Go. ${end}` }
+  // No early Stop: the marks are for the last day, and people who haven't started yet would make a
+  // fair idea look like a Stop halfway through.
+  return { call: 'continue', chances, sentence: `Day-${day} check-in: not clear yet (${chanceText(chances.aboveGo)} for the go mark; stopping early needs over 95 in 100). Keep the test running to day ${rule.days}. A low count now can't end the test, because some people haven't started yet.` }
+}
+
+/** Whether a result with this window is an early check-in under the rule. Old rules without check-in days have none. */
+export const isCheckInWindow = (rule: PassRule | undefined, windowDays: number) => !!rule?.checkIns?.includes(windowDays) && windowDays < rule.days
 
 export interface LedgerStats {
   n: number
@@ -269,7 +378,7 @@ const CSV_COLUMNS = [
   'runId', 'experimentId', 'idea', 'publishedAt', 'action', 'loggedAt', 'quality', 'cohort', 'offer', 'price',
   'exposed', 'converted', 'windowDays', 'observed', 'predicted', 'inBand', 'brier', 'logLoss', 'grade',
   'priceSurveyLow', 'priceSurveyHigh', 'priceSurveyResponses', 'decision', 'decisionNote', 'decidedAt',
-  'loggedOnDay',
+  'loggedOnDay', 'stated',
 ] as const
 
 /** One row per logged outcome, for a spreadsheet. */
@@ -279,7 +388,7 @@ export function ledgerCsv(runs: SavedRun[]): string {
       r.id, r.brief.experimentId ?? '', r.brief.ideaName, r.createdAt, r.result.verdict.action, o.loggedAt, o.quality ?? 'measured', o.cohort, o.offer, o.price,
       o.exposed, o.converted, o.windowDays, (o.converted / o.exposed).toFixed(4), o.predicted.toFixed(4), o.covered, o.brier.toFixed(4), o.logLoss.toFixed(4), o.grade ?? '',
       o.priceSurvey?.lower ?? '', o.priceSurvey?.upper ?? '', o.priceSurvey?.responses ?? '', o.decision?.choice ?? '', o.decision?.note ?? '', o.decision?.decidedAt ?? '',
-      o.daysSincePublish ?? '',
+      o.daysSincePublish ?? '', o.stated ? 'yes' : '',
     ]),
   )
   return [CSV_COLUMNS.join(','), ...rows.map((r) => r.map(csvCell).join(','))].join('\n')

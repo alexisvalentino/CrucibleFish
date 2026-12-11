@@ -38,7 +38,7 @@ describe('report summary', () => {
   it('leads the next steps with the last real grade and says how the model compares', () => {
     const passRule = { people: 40, days: 14, goAt: 2, stopBelow: 1, source: 'model' as const }
     const go = runSummary(SAMPLE_BRIEF, r, { outcomes: [outcome({ decision: { choice: 'continue', note: 'Build it', decidedAt: 'x' } })], passRule })
-    expect(go.evidence[0]).toBe('6 of 40 people after 14 days (15.0%, the model expected 5.0%), graded GO (at or above the go mark), outside the model’s range. You chose: Continue (“Build it”).')
+    expect(go.evidence[0]).toBe('6 of 40 people after 14 days (15.0%, the model expected 5.0%), graded GO (at or above the go mark), outside the model’s range. You chose: Continue (“Build it”). From this count alone, the chance that the real rate is at or above your go mark is about 99 in 100.')
     expect(go.evidence[1]).toMatch(/converted 3\.0× what the model expected\. The model is too pessimistic/)
     expect(go.next[0]).toMatch(/^The last test passed/)
     expect(go.next).toContain('Re-run with the correction from your tests, so the next prediction starts from what really happened.')

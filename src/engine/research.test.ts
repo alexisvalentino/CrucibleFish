@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { assumptionsFor, DRIVER_EVIDENCE, headlineEvidence, rangeText, RISK_POINTS, riskRegister } from './assumptions'
-import { breakEvenRule, modelPassRule, passRuleFor, plan } from './advice'
-import { MIN_TESTS_FOR_CORRECTION, PRIOR_EXPECTED, correctionFactor, csvCell, daysBetween, decisionStats, experimentIdFor, experimentTests, gradeCertainty, gradeOutcome, ledgerCsv, ledgerOf, outcomesOf, wilson } from './calibration'
+import { assumptionsFor, DRIVER_EVIDENCE, headlineEvidence, rangeText, RISK_POINTS, riskRegister, TEST_DAYS, testFirst, type Risk } from './assumptions'
+import { CHECK_IN_DAY, breakEvenRule, modelPassRule, passRuleFor, plan } from './advice'
+import { CHECK_IN_BAR, MIN_TESTS_FOR_CORRECTION, PRIOR_EXPECTED, betaCdf, chanceText, checkInReading, isCheckInWindow, correctionFactor, csvCell, daysBetween, decisionStats, experimentIdFor, experimentTests, gradeCertainty, gradeOutcome, ledgerCsv, ledgerOf, markChanceSentence, markChances, outcomesOf, wilson } from './calibration'
 import { correctionLabel, fitCorrection, predictedAt } from './correction'
 import { defaultSensitivity } from './drivers'
 import { actionChanges, thresholdNotes } from './levers'
 import { BASE_SEED, DEFAULT_MARKET, withPricing } from './market'
 import { ASSUMPTION_DRAWS, runEnsemble, seedRange, signalOf, VERDICT_RULES } from './simulate'
 import { customerStories, findings } from './stories'
-import { TRANSITIONS, type OutcomeRecord, type RunConfig, type SavedRun } from './types'
+import { TRANSITIONS, type OutcomeRecord, type RunConfig, type SavedRun, type Transition } from './types'
 import { BackupError, backupOf, mergeRuns, parseBackup, unbackedResults } from '@/lib/run-store'
 
 const cfg = (over: Partial<RunConfig> = {}): RunConfig => ({
@@ -97,6 +97,34 @@ describe('pass rule', () => {
     expect(passRuleFor({ ...brief, passRule: { goAt: 3, stopBelow: 9 } }, r).source).toBe('model')
   })
 
+  it('gives the chance the real rate clears each mark, from the count alone', () => {
+    // Reference values from numerically integrating the Beta density (numpy), plus one exact case.
+    expect(betaCdf(0.5, 3, 4)).toBeCloseTo(0.65625, 9)
+    expect(betaCdf(0.2, 7.5, 33.5)).toBeCloseTo(0.640569, 5)
+    expect(betaCdf(0.1, 2.5, 38.5)).toBeCloseTo(0.857941, 5)
+    expect(betaCdf(0.05, 0.5, 40.5)).toBeCloseTo(0.957853, 5)
+    expect(betaCdf(0.3, 30.5, 70.5)).toBeCloseTo(0.494165, 5)
+    expect(betaCdf(0, 2, 3)).toBe(0)
+    expect(betaCdf(1, 2, 3)).toBe(1)
+
+    const rule8 = { people: 40, days: 14, goAt: 8, stopBelow: 4, source: 'founder' as const }
+    // 8 of 40 is exactly at the go mark: graded GO, but only about a coin flip that the real rate is there.
+    expect(gradeOutcome(rule8, 8, 40)).toBe('GO')
+    expect(markChances(rule8, 8, 40).aboveGo).toBeCloseTo(1 - 0.48396, 4)
+    // 7 of 40 is FIX, yet still about 36 in 100 that the real rate clears the go mark.
+    expect(markChances(rule8, 7, 40).aboveGo).toBeCloseTo(1 - 0.640569, 4)
+    // A clear result reads as near-certain, never as certain.
+    expect(chanceText(markChances(rule8, 30, 40).aboveGo)).toBe('over 99 in 100')
+    expect(chanceText(markChances(rule8, 0, 40).aboveGo)).toBe('under 1 in 100')
+    // The stop side: 2 of 40 against a 10% stop mark.
+    expect(markChances(rule8, 2, 40).belowStop).toBeCloseTo(0.857941, 4)
+    expect(markChances({ ...rule8, stopBelow: 0 }, 0, 40).belowStop).toBe(0)
+    // More people make the same rate surer.
+    expect(markChances(rule8, 120, 400).aboveGo).toBeGreaterThan(markChances(rule8, 12, 40).aboveGo)
+    expect(markChanceSentence(rule8, 7, 40)).toBe('From this count alone, the chance that the real rate is at or above your go mark is about 36 in 100.')
+    expect(markChanceSentence(rule8, 3, 40)).toMatch(/, and the chance that it is below your stop mark is about \d+ in 100\.$/)
+  })
+
   it('sets break-even marks from cost per person and price, before the model', () => {
     const m = withPricing(DEFAULT_MARKET, { model: 'subscription', amount: 20, period: 'month' })
     // S$20 a month for 6 months is 120 per customer; reaching one person costs 6, so 5% must pay: 2 of 40.
@@ -124,6 +152,56 @@ describe('pass rule', () => {
     // No usable break-even falls back to the model.
     expect(passRuleFor({ ...b, economics: { costPerPerson: 500 } }, r).source).toBe('model')
     expect(passRuleFor({ ...brief, passRule: { goAt: 3, stopBelow: 9 } }, r).source).toBe('model')
+  })
+})
+
+describe('early check-in', () => {
+  const rule = { people: 40, days: 14, goAt: 6, stopBelow: 3, source: 'model' as const, checkIns: [7] }
+
+  it('is frozen into the pass rule at publish, on day 7 only', () => {
+    expect(passRuleFor(brief, r).checkIns).toEqual([CHECK_IN_DAY])
+    expect(isCheckInWindow(rule, 7)).toBe(true)
+    expect(isCheckInWindow(rule, 14)).toBe(false)
+    expect(isCheckInWindow(rule, 5)).toBe(false)
+    // Rules published before check-ins existed have none.
+    expect(isCheckInWindow({ ...rule, checkIns: undefined }, 7)).toBe(false)
+  })
+
+  it('says stop early only past 95 in 100 for the go mark, and never says stop on a low count', () => {
+    // 6 of 40 is the go mark itself: about half, so keep going.
+    expect(checkInReading(rule, 6, 40, 7).call).toBe('continue')
+    // 14 of 40 against a 15% go mark is far past it.
+    const go = checkInReading(rule, 14, 40, 7)
+    expect(go.chances.aboveGo).toBeGreaterThan(CHECK_IN_BAR)
+    expect(go.call).toBe('go')
+    expect(go.sentence).toMatch(/^Day-7 check-in: over 99 in 100 .*You can stop the test early and treat it as Go\. People can still start or stop before day 14/)
+    // 0 of 40 is far below the stop mark, but a day-7 count can't end the test.
+    const low = checkInReading(rule, 0, 40, 7)
+    expect(low.chances.belowStop).toBeGreaterThan(CHECK_IN_BAR)
+    expect(low.call).toBe('continue')
+    expect(low.sentence).toMatch(/Keep the test running to day 14\. A low count now can't end the test/)
+    // The bar is stricter than the 80% "too close to call" check: 9 of 40 clears 80 in 100 but not 95.
+    const mid = checkInReading(rule, 9, 40, 7)
+    expect(mid.chances.aboveGo).toBeGreaterThan(0.8)
+    expect(mid.chances.aboveGo).toBeLessThan(CHECK_IN_BAR)
+    expect(mid.call).toBe('continue')
+  })
+
+  it('keeps check-ins out of the ledger, the correction and the decision count', () => {
+    const ci = outcome(14, 40, 0.1, { windowDays: 7, checkIn: true, grade: 'GO', decision: { choice: 'continue', decidedAt: '2026-12-08T00:00:00Z' } })
+    const runs = [saved('run_1', [ci, outcome(6, 40, 0.1)])]
+    expect(ledgerOf(runs).n).toBe(1)
+    expect(experimentTests(runs, brief).matching).toHaveLength(1)
+    expect(decisionStats(runs).recorded).toBe(0)
+    expect(parseBackup(backupOf(runs))[0].outcomes![0].checkIn).toBe(true)
+  })
+
+  it('adds the day-7 step to the plan', () => {
+    const p = plan(brief, r)
+    const i = p.test.steps.findIndex((s) => s.startsWith('On day 7'))
+    expect(i).toBeGreaterThan(0)
+    expect(p.test.times[i]).toBe('day 7')
+    expect(p.test.steps[i]).toMatch(/over 95 in 100.*A low count on day 7 never ends the test/)
   })
 })
 
@@ -218,13 +296,17 @@ describe('outcomes and ledger', () => {
     expect(daysBetween('2026-12-01T10:00:00Z', '2026-12-15T10:00:00Z')).toBe(14)
     expect(daysBetween('2026-12-15T10:00:00Z', '2026-12-01T10:00:00Z')).toBe(0)
     expect(daysBetween('not a date', '2026-12-01T10:00:00Z')).toBe(0)
-    const runs = [saved('run_1', [outcome(5, 40, 0.1, { daysSincePublish: 3 }), outcome(6, 40, 0.1)])]
+    const runs = [saved('run_1', [outcome(5, 40, 0.1, { daysSincePublish: 3 }), outcome(6, 40, 0.1), outcome(9, 40, 0.1, { quality: 'estimated', stated: true })])]
     const rows = ledgerCsv(runs).split('\n')
-    expect(rows[0].endsWith(',loggedOnDay')).toBe(true)
-    expect(rows[1].endsWith(',3')).toBe(true)
-    expect(rows[2].endsWith(',')).toBe(true)
+    expect(rows[0].endsWith(',loggedOnDay,stated')).toBe(true)
+    expect(rows[1].endsWith(',3,')).toBe(true)
+    expect(rows[2].endsWith(',,')).toBe(true)
+    // A count of people who only said they would is marked, and survives a backup.
+    expect(rows[3].endsWith(',,yes')).toBe(true)
     const back = parseBackup(backupOf(runs))[0].outcomes!
-    expect(back.map((o) => o.daysSincePublish)).toEqual([3, undefined])
+    expect(back.map((o) => o.daysSincePublish)).toEqual([3, undefined, undefined])
+    expect(back.map((o) => o.stated)).toEqual([undefined, undefined, true])
+    expect(ledgerOf(runs).n).toBe(2) // the stated count is not scored
   })
 
 
@@ -406,6 +488,28 @@ describe('assumption risk register', () => {
   })
 })
 
+describe('what to test first', () => {
+  const row = (rate: Transition, swing: number, flipsTo?: string) => ({ rate, name: rate, low: 0, high: 0, swing, flipsTo, risk: (swing >= 0.05 ? 'high' : swing >= 0.02 || flipsTo ? 'medium' : 'low') as Risk, evidence: '', test: `test ${rate}` })
+  it('ranks by swing per day of testing, counts a change of call double, and leaves out low-risk rates', () => {
+    // churn moves most but its test takes 30 days; dropTrial moves less but takes a day.
+    const rows = [row('churn', 0.08), row('dropTrial', 0.03), row('adopt', 0.06), row('aware', 0.01)]
+    expect(testFirst(rows).map((x) => x.rate)).toEqual(['dropTrial', 'adopt', 'churn'])
+    // The same 3 points over 7 days ranks above 4 points over 7 days once it can change the call.
+    const flip = testFirst([row('pay', 0.04), row('winback', 0.03, 'HOLD')])
+    expect(flip.map((x) => x.rate)).toEqual(['winback', 'pay'])
+    expect(flip[0].reason).toMatch(/^Can change the call to “.+” and moves day-30 active by up to 3\.0 points\. The test takes about 7 days\.$/)
+    expect(testFirst([row('dropTrial', 0.03)])[0].reason).toMatch(/about a day\.$/)
+    expect(testFirst([row('aware', 0.01)])).toEqual([])
+    expect(testFirst(undefined)).toEqual([])
+  })
+  it('gives every rate a test length and keeps at most three', () => {
+    for (const x of TRANSITIONS) expect(TEST_DAYS[x]).toBeGreaterThan(0)
+    const r = runEnsemble(cfg())
+    const first = testFirst(riskRegister(r))
+    expect(first.length).toBeLessThanOrEqual(3)
+    first.slice(1).forEach((x, i) => expect(x.score).toBeLessThanOrEqual(first[i].score))
+  })
+})
 describe('assumption range', () => {
   const r = runEnsemble(cfg())
   it('redraws the hand-set rates, reproducibly, and leaves the main result alone', () => {

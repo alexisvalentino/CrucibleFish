@@ -112,6 +112,8 @@ const share = finite.refine((v) => v >= 0 && v <= 1)
 const Outcome = z.object({
   loggedAt: z.string().max(40),
   quality: z.enum(['measured', 'estimated']).optional(),
+  stated: z.boolean().optional(),
+  checkIn: z.boolean().optional(),
   grade: z.enum(['GO', 'FIX', 'STOP']).optional(),
   cohort: z.string().max(200),
   offer: z.string().max(200),

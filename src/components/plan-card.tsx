@@ -18,7 +18,7 @@ export function PassLines({ goAt, stopBelow, fix, className = 'text-[12px]' }: {
       <li className="flex gap-2">
         <span className="num w-[6.5rem] shrink-0 whitespace-nowrap font-semibold text-tv-up">{goAt} or more</span>
         <span className="text-tv-ink-2">
-          <span className="font-semibold text-tv-up">Go.</span> Build the smallest real version and charge for it.
+          <span className="font-semibold text-tv-up">Go.</span> Build the smallest real version and charge for it. Check again at day 30: two weeks shows they kept going, not a habit yet.
         </span>
       </li>
       {fixRange && (
@@ -32,7 +32,7 @@ export function PassLines({ goAt, stopBelow, fix, className = 'text-[12px]' }: {
       <li className="flex gap-2">
         <span className="num w-[6.5rem] shrink-0 whitespace-nowrap font-semibold text-tv-down">{stopBelow <= 0 ? 'none' : `fewer than ${stopBelow}`}</span>
         <span className="text-tv-ink-2">
-          <span className="font-semibold text-tv-down">Rethink.</span> Change who it’s for, the offer or the price first.
+          <span className="font-semibold text-tv-down">Stop.</span> Change who it’s for, the offer or the price first.
         </span>
       </li>
     </ul>
@@ -237,10 +237,24 @@ export function PlanDetails({ plan: p }: { plan: Plan }) {
   return (
     <div className="grid gap-1.5 text-[11px] leading-snug text-tv-ink-3">
       {p.sizeReason && <p data-testid="size-reason">{p.sizeReason}</p>}
+      {p.forces && (
+        <div data-testid="forces">
+          <p className="text-tv-ink-2">{p.forces.sentence}</p>
+          <ul className="mt-0.5 grid gap-0.5">
+            {p.forces.rows.map((f) => (
+              <li key={f.force}>
+                {f.label}: <span className="num">{f.points >= 0 ? '+' : '−'}{Math.abs(f.points).toFixed(1)} pts</span>
+                {f.drivers.length ? ` (${f.drivers.join(', ')})` : ' (none in this run)'}
+              </li>
+            ))}
+          </ul>
+          <p className="mt-0.5">People switch when the push away from today’s option and the pull of yours outweigh their anxiety about yours and their habit with today’s. These groups add up the driver effects below; they add no new numbers.</p>
+        </div>
+      )}
       <ul className="grid gap-0.5">
         <li>Go: {p.test.go}</li>
         {p.test.middle && <li>Fix: {p.test.middle}</li>}
-        <li>Rethink: {p.test.stop}</li>
+        <li>Stop: {p.test.stop}</li>
       </ul>
       {(p.works.length > 0 || p.blocks.length > 0) && (
         <p>

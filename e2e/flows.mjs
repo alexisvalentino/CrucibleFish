@@ -214,6 +214,25 @@ await step('Command palette opens with Ctrl+K and runs a command', async () => {
   await box.fill('assumptions')
   await box.press('Enter')
   await page.getByTestId('risk-register').waitFor({ timeout: 5000 })
+  // What to test first: at most three, each with why and how long, ordered by the register's own swings.
+  const first = page.getByTestId('test-first').locator('visible=true').first()
+  const firstText = await first.innerText({ timeout: 5000 })
+  const items = await first.locator('li').allInnerTexts()
+  assert(/^What to test first/.test(firstText) && items.length >= 1 && items.length <= 3, `test-first list: ${firstText}`)
+  assert(items.every((x) => /(Moves|Can change the call to .+ and moves) day-30 active by up to \d+\.\d points\. The test takes about (a day|\d+ days)\./.test(x)), `test-first reasons: ${items.join(' | ')}`)
+  const firstRate = items[0].split('.')[0]
+  // Combination check: nothing runs until the button is pressed, then a table of all 9 rates.
+  const combo = page.getByTestId('combination-check').locator('visible=true').first()
+  assert(!(await combo.getByTestId('combination-result').count()), 'combination check ran without the button')
+  await combo.getByRole('button', { name: 'Check combinations' }).click()
+  const comboResult = combo.getByTestId('combination-result')
+  const comboText = await comboResult.innerText({ timeout: 30000 })
+  const comboRows = await comboResult.locator('tbody tr').count()
+  assert(comboRows === 9, `combination rows: ${comboRows}`)
+  assert(/The action stays “.+” in (all \d+ settings tried|\d+ of \d+ settings)/.test(comboText), comboText)
+  assert(/(depending on where the other rates are|the one-at-a-time list above is a fair guide)/.test(comboText), comboText)
+  await combo.getByRole('button', { name: 'Check again' }).waitFor({ timeout: 3000 })
+  const comboLine = comboText.split('\n')[0].slice(0, 300)
   // The full list starts closed under the ranked risks.
   assert(!(await page.getByRole('table', { name: 'Daily base rates' }).isVisible()), 'full list open by default')
   await page.locator('summary', { hasText: 'Every number the simulation uses' }).click()
@@ -221,7 +240,7 @@ await step('Command palette opens with Ctrl+K and runs a command', async () => {
   const n = await page.getByText('Assumption', { exact: true }).count()
   assert(n >= 9, `only ${n} assumption tags`)
   await page.getByRole('tab', { name: 'Idea & Data' }).click()
-  return `assumptions tab shows ${n} hand-set numbers`
+  return `assumptions tab shows ${n} hand-set numbers; test first: ${firstRate}; ${comboLine}`
 })
 
 await step('Customers shows segment ranges', async () => {
@@ -532,7 +551,7 @@ await step('Report opens with region, next steps, assumptions and outcomes', asy
   assert(body.includes('San Francisco'), 'region missing from report')
   assert(/More tests to try/.test(body) && /Switch interview/.test(body), 'extra tests missing')
   assert(/Why it could work/.test(body) && /What holds it back/.test(body), 'plain-language reasons missing')
-  assert(/This week and next: test it with \d+ real people for 14 days/.test(body) && /Go\./.test(body) && /Rethink\./.test(body), 'test plan missing')
+  assert(/This week and next: test it with \d+ real people for 14 days/.test(body) && /Go\./.test(body) && /Stop\./.test(body), 'test plan missing')
   assert(/Assumptions behind these numbers/.test(body), 'assumptions table missing')
   assert(/9\/120 · day 14/.test(body), 'logged outcome missing from report')
   assert(/What would change .(Build small|Keep going|Fix first|Narrow it|Unclear)./.test(body), '"what would change" missing from report')

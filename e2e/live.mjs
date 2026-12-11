@@ -99,7 +99,7 @@ async function plan() {
   const t = await panelText()
   const step = t.match(/This week and next[^\n]*\n[\s\S]*?(?=\n\n|On day)/)?.[0]?.split('\n').slice(0, 3).join(' | ')
   const go = t.match(/Go\.\s*([^\n]+)/)?.[1]
-  const stop = t.match(/Rethink\.\s*([^\n]+)/)?.[1]
+  const stop = t.match(/Stop\.\s*([^\n]+)/)?.[1]
   return { step, go, stop }
 }
 

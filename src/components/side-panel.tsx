@@ -9,13 +9,14 @@ import { Segmented } from '@/components/segmented'
 import { DEPTH_LABEL } from '@/engine/drivers'
 import { GroundingError, STATUS_HELP, customerCsvTemplate, reduceCustomerFile } from '@/engine/privacy'
 import { ActionHelp } from '@/components/action-help'
-import { assumptionsFor, PROVENANCE_LABEL, riskRegister, type Provenance, type Risk } from '@/engine/assumptions'
+import { assumptionsFor, PROVENANCE_LABEL, riskRegister, testFirst, TRANSITION_LABEL, type Provenance, type Risk } from '@/engine/assumptions'
 import { SOURCE_TAG } from '@/components/evidence-tag'
 import { DEFAULT_MARKET, currencyOf, money, pricingOf } from '@/engine/market'
 import { MarketFields, RegulatedKinds } from '@/components/market-fields'
 import { DAYS, DEFAULT_MONTHS_KEPT, breakEvenRule, plan, testSize, validPassRule } from '@/engine/advice'
 import { ActionChangesBody, GoChanges, PassLines, PlanBody } from '@/components/plan-card'
 import { actionName } from '@/engine/actions'
+import { MORRIS_PATHS } from '@/engine/morris'
 import { AiAudit } from '@/components/ai-audit'
 import { EvidencePanel } from '@/components/evidence-panel'
 import type { Brief, DepthTier, RunMode } from '@/engine/types'
@@ -718,14 +719,28 @@ export function RiskRegister({ result, compact = false, collapseLow = false }: {
   if (!rows) return null
   const pc = (v: number) => `${(v * 100).toFixed(1)}%`
   const hidden = compact || (collapseLow && !showLow)
+  const first = testFirst(rows)
   const shown = hidden ? rows.filter((x) => x.risk !== 'low') : rows
   return (
     <section className="grid gap-1.5 text-[11px]" aria-label="Assumption risk register" data-testid="risk-register">
       <h3 className="text-[12px] font-semibold text-tv-ink">Which assumptions matter most</h3>
       <p className="text-tv-ink-2">
-        Each daily rate moved on its own, about ×1.5 lower and then higher, on this run's seeds, with day-30 active at each end (now {pc(result.final.p50)}). High risk: it moves day-30 active by 5 points or more, or by 2 or more and changes the action. Test the top one first.
+        Each daily rate moved on its own, about ×1.5 lower and then higher, on this run's seeds, with day-30 active at each end (now {pc(result.final.p50)}). High risk: it moves day-30 active by 5 points or more, or by 2 or more and changes the action.
         {rows.every((x) => x.evidence === GENERIC_EVIDENCE) && ' All of these rates are hand-set, not fitted to real launches.'}
       </p>
+      {first.length > 0 && (
+        <div className="rounded-sm border border-tv-border bg-[#F8FAFD] p-1.5" data-testid="test-first">
+          <h4 className="font-semibold text-tv-ink">What to test first</h4>
+          <p className="text-tv-ink-3">Ranked by how much each guess moves the call for each day its test takes. A guess that can change the call counts double.</p>
+          <ol className="mt-1 grid list-decimal gap-1 pl-4">
+            {first.map((x) => (
+              <li key={x.rate} data-rate={x.rate}>
+                <span className="font-medium text-tv-ink">{x.name}.</span> <span className="text-tv-ink-2">{x.reason}</span> <span className="text-tv-ink-2">{x.test}</span>
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
       {shown.length === 0 && <p className="text-tv-ink-3">No single rate moves this result by 2 points or more.</p>}
       <ol className="grid gap-1.5">
         {shown.map((x) => (
@@ -755,12 +770,74 @@ export function RiskRegister({ result, compact = false, collapseLow = false }: {
   )
 }
 
+/**
+ * The combination check: Morris screening of the hand-set rates, run only when asked because it costs
+ * about 60 extra runs. Shows which rates matter through combinations that the register's one-at-a-time
+ * moves can miss, and how often the action holds across all the settings tried.
+ */
+function CombinationPanel({ wb }: { wb: Workbench }) {
+  const { s } = wb
+  const r = s.result
+  if (!r) return null
+  const c = s.combination?.forRun === r ? s.combination : undefined
+  const blocked = wb.marketChanged ? 'Run again first: your inputs no longer match this result.' : s.running ? 'Running…' : undefined
+  const same = c?.actions[r.verdict.action] ?? 0
+  const other = c && Object.entries(c.actions).filter(([a]) => a !== r.verdict.action).sort((a, b) => (b[1] ?? 0) - (a[1] ?? 0))[0]
+  const depends = c?.rows.filter((x) => x.dependsOnOthers) ?? []
+  const pts = (v: number) => (v * 100).toFixed(1)
+  return (
+    <section className="grid gap-1.5 text-[11px]" aria-label="Combination check" data-testid="combination-check">
+      <h3 className="text-[12px] font-semibold text-tv-ink">Do the rates matter together?</h3>
+      <p className="text-tv-ink-2">
+        The list above moves one rate at a time. This check moves all 9 together along {MORRIS_PATHS} random paths inside the same ×1.5 margin (Morris screening), on this run&apos;s seeds. It shows which rates matter through combinations, such as a low trial rate hurting more when people also quit sooner. It takes a few seconds and changes nothing about the run.
+      </p>
+      <Button type="button" size="sm" variant="outline" disabled={!!blocked || s.combinationRunning} title={blocked} onClick={() => wb.runCombination()} className="h-7 justify-self-start px-2 text-[12px]">
+        {s.combinationRunning ? <Loader2 className="animate-spin" /> : <Play />} {c ? 'Check again' : 'Check combinations'}
+      </Button>
+      {blocked && wb.marketChanged && <p className="text-tv-ink-3">{blocked}</p>}
+      {c && (
+        <div className="grid gap-1" data-testid="combination-result">
+          <p className="text-tv-ink">
+            {same === c.points
+              ? `The action stays “${actionName(r.verdict.action)}” in all ${c.points} settings tried.`
+              : `The action stays “${actionName(r.verdict.action)}” in ${same} of ${c.points} settings${other ? ` and is “${actionName(other[0])}” in ${other[1]}` : ''}.`}{' '}
+            {depends.length
+              ? `${depends.map((x) => TRANSITION_LABEL[x.rate]).join(', ')} ${depends.length === 1 ? 'matters' : 'matter'} more or less depending on where the other rates are, so testing ${depends.length === 1 ? 'it' : 'them'} alone may not settle the call.`
+              : 'Each rate moves the result by about the same amount wherever the others are, so the one-at-a-time list above is a fair guide.'}
+          </p>
+          <table className="w-full text-left" aria-label="Combination check by rate">
+            <thead className="text-tv-ink-3">
+              <tr>
+                <th className="font-medium">Rate</th>
+                <th className="text-right font-medium" title="Average size of the change in day-30 active for one step of this rate (μ*)">Typical effect</th>
+                <th className="text-right font-medium" title="How much that change varies with the other rates (σ)">Varies by</th>
+                <th className="font-medium" />
+              </tr>
+            </thead>
+            <tbody className="num">
+              {c.rows.map((x) => (
+                <tr key={x.rate} className="border-t border-[#F0F3FA]" data-rate={x.rate}>
+                  <td className="font-sans text-tv-ink">{TRANSITION_LABEL[x.rate]}</td>
+                  <td className="text-right">{pts(x.muStar)} pts</td>
+                  <td className="text-right">{pts(x.sigma)} pts</td>
+                  <td className="pl-1.5 font-sans text-[#9A6200]">{x.dependsOnOthers ? 'depends on others' : ''}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="text-tv-ink-3">One step moves a rate {c.step.toFixed(2)} log-odds. “Depends on others” means its effect varies by at least half its typical size, and the typical size is 1 point or more. {c.paths} paths give a rough screen, not exact shares.</p>
+        </div>
+      )}
+    </section>
+  )
+}
 function Assumptions({ wb }: { wb: Workbench }) {
   const r = wb.s.result
   if (!r) return <Empty text="Run a simulation to see its assumptions." />
   return (
     <div className="grid min-h-0 flex-1 content-start gap-4 overflow-y-auto p-3">
       <RiskRegister result={r} collapseLow />
+      <CombinationPanel wb={wb} />
       {/* The full list is reference material, so it starts closed below the ranked risks. */}
       <details className="group rounded-md border border-tv-border bg-white">
         <summary className="flex min-h-8 cursor-pointer items-center gap-1 px-2.5 text-[12px] font-semibold text-tv-ink">

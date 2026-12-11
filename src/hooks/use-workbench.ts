@@ -5,6 +5,7 @@ import type { Brief, Correction, SegmentAdjust, DepthTier, EnsembleResult, Marke
 import { acceptFact, acceptedFacts, rejectFact, resetFact, type EvidenceInputs } from '@/engine/evidence'
 import type { WorkerRequest, WorkerResponse } from '@/engine/worker'
 import type { WhatIfChange, WhatIfResult } from '@/engine/whatif'
+import type { CombinationCheck } from '@/engine/morris'
 import { BASE_SEED, DEFAULT_MARKET, simMarket, withPricing, type MarketInputs } from '@/engine/market'
 import { candidatePrices, priceSweep, type PriceRow } from '@/engine/pricing'
 import { passRuleFor } from '@/engine/advice'
@@ -74,6 +75,9 @@ export interface WorkbenchState {
   /** The last what-if for the shown result. `forRun` ties it to that result, so a new run hides it. */
   whatIf?: WhatIfResult & { forRun: EnsembleResult }
   whatIfRunning?: boolean
+  /** The combination check for the shown result. orRun ties it to that result, so a new run hides it. */
+  combination?: CombinationCheck & { forRun: EnsembleResult }
+  combinationRunning?: boolean
   /** Customer the Customers tab should open, e.g. after clicking a flipped customer. */
   focusProfile?: string
 }
@@ -156,7 +160,10 @@ export function useWorkbench() {
   /** True once the founder picks a mode, so the AI fallback never overrides their choice. */
   const modeChosen = useRef(false)
   const reqId = useRef(0)
+  /** Side jobs (what-if, combination check) count down from -1; each keeps its latest id so a reply to an older request is dropped. */
+  const sideId = useRef(0)
   const whatIfId = useRef(0)
+  const combinationId = useRef(0)
   const stateRef = useRef(s)
   stateRef.current = s
 
@@ -167,6 +174,11 @@ export function useWorkbench() {
       const m = e.data
       // What-ifs use negative ids, so they never collide with a run's progress or result.
       if (m.id < 0) {
+        if (m.id === combinationId.current) {
+          if (m.type === 'combination') setS((p) => (p.result ? { ...p, combinationRunning: false, combination: { ...m.result, forRun: p.result } } : { ...p, combinationRunning: false }))
+          else if (m.type === 'error') setS((p) => ({ ...p, combinationRunning: false, apiError: m.message }))
+          return
+        }
         if (m.id !== whatIfId.current) return
         if (m.type === 'whatif') setS((p) => (p.result ? { ...p, whatIfRunning: false, whatIf: { ...m.result, forRun: p.result } } : { ...p, whatIfRunning: false }))
         else if (m.type === 'error') setS((p) => ({ ...p, whatIfRunning: false, apiError: m.message }))
@@ -578,11 +590,19 @@ export function useWorkbench() {
   const runWhatIf = useCallback((change: WhatIfChange, fromDay: number) => {
     const cur = stateRef.current
     if (!cur.result || !workerRef.current || cur.running) return
-    const id = --whatIfId.current
+    const id = (whatIfId.current = --sideId.current)
     setS((p) => ({ ...p, whatIfRunning: true, apiError: undefined }))
     workerRef.current.postMessage({ id, config: configFrom(cur), whatIf: { change, fromDay, profiles: cur.result.profiles } } satisfies WorkerRequest)
   }, [])
   const clearWhatIf = useCallback(() => setS((p) => ({ ...p, whatIf: undefined })), [])
+  /** Morris screening of the shown run's hand-set rates, in the worker. Never changes the run. */
+  const runCombination = useCallback(() => {
+    const cur = stateRef.current
+    if (!cur.result || !workerRef.current || cur.running) return
+    const id = (combinationId.current = --sideId.current)
+    setS((p) => ({ ...p, combinationRunning: true, apiError: undefined }))
+    workerRef.current.postMessage({ id, config: configFrom(cur), combination: { drivers: cur.result.drivers } } satisfies WorkerRequest)
+  }, [])
   /** Run the what-if's inputs in full, as a new unpublished run the founder can publish and compare. */
   const runWithWhatIf = useCallback(() => {
     const cur = stateRef.current
@@ -655,7 +675,7 @@ export function useWorkbench() {
   return {
     s, inputsChanged, marketChanged, aiReviewNeeded, runAll, runBaseline, set, run, setSensitivity, resetSensitivity, save, load, newIdea, loadExample, logOutcome, removeOutcome, setDecision, applyCorrection,
     exportBackup, unbacked, importBackup, fetchAiReview, fetchEvidence, fetchNoteEvidence, autofill, decideFact, refreshStatus, askGuide, fetchAudit, fetchSummary, checkPrices,
-    runWhatIf, clearWhatIf, runWithWhatIf, focusProfile,
+    runWhatIf, clearWhatIf, runWithWhatIf, runCombination, focusProfile,
   }
 }
 

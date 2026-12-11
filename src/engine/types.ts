@@ -247,12 +247,24 @@ export interface PassRule {
   stopBelow: number
   /** Who set the marks: the founder, break-even from the founder's cost and price, or the model's range. */
   source: 'founder' | 'breakeven' | 'model'
+  /**
+   * Days before the end of the test on which an early look is allowed, frozen at publish so they
+   * can't be picked after seeing the numbers. Rules published before check-ins existed have none.
+   */
+  checkIns?: number[]
 }
 
 export interface OutcomeRecord {
   loggedAt: string
   /** Measured counts go into the calibration ledger. Estimated ones are shown but not scored. */
   quality?: 'measured' | 'estimated'
+  /**
+   * Set when the count is people who only said they would use or pay, not people who did. Saved as
+   * an estimate: stated intent overstates what people do, so it is never scored.
+   */
+  stated?: boolean
+  /** An early look on one of the rule's check-in days. Never graded or scored, so the same people aren't counted twice when the full result comes in. */
+  checkIn?: boolean
   /** Grade against the run's frozen pass rule. */
   grade?: 'GO' | 'FIX' | 'STOP'
   cohort: string

@@ -10,7 +10,7 @@ import { OutcomeStrip } from '@/components/outcome-strip'
 import { passRuleFor } from '@/engine/advice'
 import { DEFAULT_MARKET, currencyOf, isFree, money, priceText, surveyMoney } from '@/engine/market'
 import { MIN_PRICE_ANSWERS, parsePriceAnswers, priceSurvey } from '@/engine/price-survey'
-import { DECISION_FOR_GRADE, DECISION_LABEL, brierScore, correctionFactor, covered, daysBetween, decisionStats, experimentTests, gradeCertainty, gradeOutcome, ledgerCsv, ledgerOf, logLoss, outcomesOf, type GradeCertainty } from '@/engine/calibration'
+import { DECISION_FOR_GRADE, DECISION_LABEL, brierScore, checkInReading, correctionFactor, isCheckInWindow, covered, daysBetween, decisionStats, experimentTests, gradeCertainty, gradeOutcome, ledgerCsv, markChanceSentence, markChances, chanceText, ledgerOf, logLoss, outcomesOf, type GradeCertainty } from '@/engine/calibration'
 import type { DecisionChoice, OutcomeDecision, OutcomeRecord } from '@/engine/types'
 import type { Workbench } from '@/hooks/use-workbench'
 import { BackupError } from '@/lib/run-store'
@@ -38,6 +38,9 @@ export function OutcomeDialog({ open, onOpenChange, wb }: { open: boolean; onOpe
   const surveyRange = survey.trim() ? priceSurvey(survey) : undefined
   const surveyCount = survey.trim() ? parsePriceAnswers(survey) : undefined
   const [quality, setQuality] = useState<'measured' | 'estimated'>('measured')
+  /** What the count is: people who did it, or people who only said they would. A stated yes is never scored. */
+  const [counted, setCounted] = useState<'did' | 'said'>('did')
+  const q = counted === 'said' ? 'estimated' : quality
   /** Set when the observation window is longer than the time since publishing; the next save confirms it. */
   const [early, setEarly] = useState<{ days: number; window: number }>()
   const [err, setErr] = useState<string>()
@@ -73,7 +76,7 @@ export function OutcomeDialog({ open, onOpenChange, wb }: { open: boolean; onOpe
     const now = new Date().toISOString()
     const elapsed = daysBetween(active?.createdAt ?? now, now)
     // Estimates aren't scored, so a partial count before the window ends needs no warning.
-    if (quality === 'measured' && elapsed < w && !early) {
+    if (q === 'measured' && elapsed < w && !early) {
       setErr(undefined)
       setNote(undefined)
       return setEarly({ days: elapsed, window: w })
@@ -82,16 +85,20 @@ export function OutcomeDialog({ open, onOpenChange, wb }: { open: boolean; onOpe
     const day = result.series[Math.min(w, result.series.length - 1)]
     const pt = day.reached ?? day
     const predicted = pt.p50
+    // A measured count on one of the rule's check-in days is an early look: read, never graded or scored.
+    const checkIn = q === 'measured' && isCheckInWindow(rule, w)
     await wb.logOutcome({
       loggedAt: now,
-      quality,
+      quality: q,
+      ...(counted === 'said' ? { stated: true } : {}),
+      ...(checkIn ? { checkIn: true } : {}),
       cohort: f.cohort.trim().slice(0, 200),
       offer: f.offer.trim().slice(0, 200),
       price: f.price.trim().slice(0, 60),
       exposed: n,
       converted: k,
       windowDays: w,
-      ...(quality === 'measured' && elapsed < w ? { daysSincePublish: elapsed } : {}),
+      ...(q === 'measured' && elapsed < w ? { daysSincePublish: elapsed } : {}),
       predicted,
       brier: brierScore(predicted, k, n),
       logLoss: logLoss(predicted, k, n),
@@ -105,7 +112,8 @@ export function OutcomeDialog({ open, onOpenChange, wb }: { open: boolean; onOpe
     setF({ ...f, exposed: '', converted: '' })
     // Each result starts as measured again, so a later real test isn't quietly left unscored.
     setQuality('measured')
-    const graded = rule ? (quality === 'measured' ? `${k} of ${n} grades ${gradeOutcome(rule, k, n)} against the pass rule.${closeText(gradeCertainty(rule, k, n))}` : `${k} of ${n} saved as an estimate, so it isn't graded or scored.`) : ''
+    setCounted('did')
+    const graded = rule ? (checkIn ? checkInReading(rule, k, n, w).sentence : q === 'measured' ? `${k} of ${n} grades ${gradeOutcome(rule, k, n)} against the pass rule.${closeText(gradeCertainty(rule, k, n))} ${markChanceSentence(rule, k, n)}` : `${k} of ${n} saved as an estimate, so it isn't graded or scored.${counted === 'said' ? ' It counts people who said they would, not people who did.' : ''}`) : ''
     setNote(`Saved. ${graded}${surveyDropped ? ' Price survey not saved: it needs at least 5 answers.' : ''}`.trim())
   }
 
@@ -166,16 +174,36 @@ export function OutcomeDialog({ open, onOpenChange, wb }: { open: boolean; onOpe
             </Labeled>
           </div>
           <div className="grid gap-1">
+            <span className="text-[11px] font-medium text-tv-ink-2">What did you count?</span>
+            <Segmented
+              label="What did you count?"
+              value={counted}
+              onChange={(c) => {
+                setEarly(undefined)
+                setCounted(c)
+              }}
+              options={[
+                { value: 'did', label: 'People who used it or paid', title: 'They used it again, paid, booked or left a deposit.' },
+                { value: 'said', label: 'People who said they would', title: 'A yes in a survey, interview or sign-up form, with no use or payment yet.' },
+              ]}
+            />
+            {counted === 'said' && (
+              <p className="text-[11px] text-[#8A5300]" data-testid="stated-note">
+                Saved as an estimate, so it isn't scored. People who say they will use or pay for something often don't, so a yes is weaker evidence than a booking, a deposit or a second use. Next time, ask for one of those.
+              </p>
+            )}
+          </div>
+          <div className="grid gap-1">
             <span className="text-[11px] font-medium text-tv-ink-2">How you got these numbers</span>
             <Segmented
               label="How you got these numbers"
-              value={quality}
-              onChange={(q) => {
+              value={q}
+              onChange={(v) => {
                 setEarly(undefined)
-                setQuality(q)
+                setQuality(v)
               }}
               options={[
-                { value: 'measured', label: 'Measured', title: 'Counted from a real test. Scored in the ledger.' },
+                { value: 'measured', label: 'Measured', title: counted === 'said' ? 'A count of people who only said they would is never scored.' : 'Counted from a real test. Scored in the ledger.', disabled: counted === 'said' },
                 { value: 'estimated', label: 'Estimated', title: 'A guess or a partial count. Kept, but not scored.' },
               ]}
             />
@@ -234,14 +262,20 @@ export function OutcomeDialog({ open, onOpenChange, wb }: { open: boolean; onOpe
                       </span>
                     )}
                     <span className="num text-tv-ink-2">vs {pct(o.predicted)} predicted</span>
-                    {o.grade && o.quality !== 'estimated' && <span className={cn('font-semibold', GRADE_CLS[o.grade])}>{o.grade}</span>}
-                    {o.grade && o.quality !== 'estimated' && active?.passRule && gradeCertainty(active.passRule, o.converted, o.exposed).close && (
+                    {o.checkIn && <span className="font-medium text-tv-blue" title={rule ? checkInReading(rule, o.converted, o.exposed, o.windowDays).sentence : undefined} data-testid="check-in">{rule && checkInReading(rule, o.converted, o.exposed, o.windowDays).call === 'go' ? 'check-in: can stop, Go' : 'check-in: keep going'}</span>}
+                    {o.grade && !o.checkIn && o.quality !== 'estimated' && <span className={cn('font-semibold', GRADE_CLS[o.grade])}>{o.grade}</span>}
+                    {o.grade && !o.checkIn && o.quality !== 'estimated' && active?.passRule && gradeCertainty(active.passRule, o.converted, o.exposed).close && (
                       <span className="text-[#8A5300]" title={closeText(gradeCertainty(active.passRule, o.converted, o.exposed)).trim()}>
                         too close to call
                       </span>
                     )}
+                    {o.grade && !o.checkIn && o.quality !== 'estimated' && active?.passRule && (
+                      <span className="text-tv-ink-3" title={markChanceSentence(active.passRule, o.converted, o.exposed)} data-testid="go-chance">
+                        go mark: {chanceText(markChances(active.passRule, o.converted, o.exposed).aboveGo)}
+                      </span>
+                    )}
                     {o.priceSurvey && <span className="num text-tv-ink-3" title="Price survey range">{surveyMoney(o.priceSurvey.lower, o.priceSurvey.currency)}–{surveyMoney(o.priceSurvey.upper, o.priceSurvey.currency)}</span>}
-                    <span className="text-tv-ink-3">{o.quality === 'estimated' ? 'estimated' : o.covered ? 'inside band' : 'outside band'}</span>
+                    <span className="text-tv-ink-3">{o.checkIn ? 'not scored' : o.quality === 'estimated' ? (o.stated ? 'said they would, not scored' : 'estimated') : o.covered ? 'inside band' : 'outside band'}</span>
                     {/* Two clicks: the first arms the button, so a stray click can't delete a real result. */}
                     <button
                       type="button"
@@ -260,7 +294,7 @@ export function OutcomeDialog({ open, onOpenChange, wb }: { open: boolean; onOpe
                       <Trash2 className="size-3" />
                       {armed === o.loggedAt && 'Remove?'}
                     </button>
-                    {o.quality !== 'estimated' && <DecisionRow o={o} onChange={(d) => void wb.setDecision(active!.id, o.loggedAt, d)} />}
+                    {o.quality !== 'estimated' && !o.checkIn && <DecisionRow o={o} onChange={(d) => void wb.setDecision(active!.id, o.loggedAt, d)} />}
                   </li>
                 ))}
               </ul>
