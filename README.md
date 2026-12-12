@@ -39,6 +39,7 @@ Part 1 shows how to use it and the [latest test results](#test-results), with ev
 - [Beta feedback](#beta-feedback)
 - [How to use it](#how-to-use-it)
 - [User guide](<docs/user-guide.md>): every screen with screenshots, and two worked examples
+- [How it works, in plain terms](<docs/how-it-works.md>): the inputs, the simulation, the maths, how it picks an action and where it's biased
 - [Test results](#test-results): how well it forecasts a hidden answer, what the AI changes and whether the audits are safe, with every suite in [docs/test-results.md](<docs/test-results.md>)
 
 **Part 2: [Roadmap](#roadmap)**, with the research study in [docs/research-study.md](<docs/research-study.md>): [four versions](<docs/research-study.md#3-four-versions>), [theories we tried](<docs/research-study.md#4-theories-we-tried>), [experiments](<docs/research-study.md#5-experiments-and-results>) and [why not just ask an AI](<docs/research-study.md#why-not-just-ask-chatgpt-or-another-ai>)
@@ -258,6 +259,8 @@ To propose a new item, open an issue explaining the problem it solves and what e
 # Part 3: Reference
 
 ## How it works
+
+For a longer walk-through with the real numbers, worked examples of the maths and a section on bias, read [How CrucibleFish works, in plain terms](<docs/how-it-works.md>).
 
 ### In plain terms
 
