@@ -36,6 +36,7 @@ Part 1 shows how to use it and the [latest test results](#test-results), with ev
 **Part 1: Using CrucibleFish**
 
 - [Quick start](#quick-start)
+- [Beta feedback](#beta-feedback)
 - [How to use it](#how-to-use-it)
 - [User guide](<docs/user-guide.md>): every screen with screenshots, and two worked examples
 - [Test results](#test-results): how well it forecasts a hidden answer, what the AI changes and whether the audits are safe, with every suite in [docs/test-results.md](<docs/test-results.md>)
@@ -58,16 +59,20 @@ Part 1 shows how to use it and the [latest test results](#test-results), with ev
 
 ## Quick start
 
-**Requirements:** Node.js 20.19 or later (Vite 8 requires it) and npm.
+CrucibleFish runs on your own machine with your own API keys. There is no hosted version.
+
+**Requirements:** Node.js 20.19 or later (Vite 8 requires it), npm and git.
 
 ```bash
+git clone https://github.com/alexisvalentino/CrucibleFish.git
+cd CrucibleFish
 npm install
 npm run dev
 ```
 
 Open http://localhost:4740. The page opens on a sample run of **FixFinder**, a background-checked home-services marketplace in Singapore at S$15/month, booked weekly. It gives **Keep going** at 18.0% day-30 active, and the same action at depth 5, 10 and 15, 5 or 8 seeds, and 100, 200 or 400 profiles. Its "If rates are off" range (11.0% to 24.4%, Keep going in 16 of 24) and its risk register (2 high-risk rates) show how much that call rests on hand-set rates. The [example run](<docs/user-guide.md#example-run-homeswarm>) in the user guide uses a different idea, HomeSwarm, typed in by hand.
 
-Baseline and Customer Data modes work with no keys and no network. To turn on AI-Assisted runs, market evidence, website auto-fill, the AI audit and AI answers in the Run Guide, add keys:
+Baseline and Customer Data modes work with no keys and no network. To turn on AI-Assisted runs, market evidence, website auto-fill, the AI audit and AI answers in the Run Guide, add your own keys. Both are paid accounts you create yourself, and you pay only for your own use: an [OpenAI API key](https://platform.openai.com/api-keys) for the AI features, and a [Firecrawl key](https://www.firecrawl.dev) for market evidence and website auto-fill. The keys stay in the local server and are never sent to the browser.
 
 ```bash
 cp .env.example .env.local   # or .env
@@ -76,13 +81,23 @@ cp .env.example .env.local   # or .env
 ```ini
 OPENAI_API_KEY=sk-...
 FIRECRAWL_API_KEY=fc-...
-# Optional, recommended for any public deployment:
+# Not needed on your own machine; only if you host it for other people:
 CRUCIBLE_API_TOKEN=
 ```
 
 Restart `npm run dev` after editing the file. The status endpoint (`/api/status`) reports which features are on, and the matching buttons stay disabled until their key is set.
 
+**Your runs are saved in this browser only.** Clearing site data, or using another browser or device, starts empty. Use **Back up runs** (JSON) in the side panel to keep a copy, and **Restore** to load it again.
+
 `npm test` runs the engine and server tests, and `npm run build` makes a production build in `dist/`. Every other test command is listed in [Testing](#testing).
+
+## Beta feedback
+
+CrucibleFish is in beta. The most useful thing you can send is a real test: the prediction you published, what happened in the 14 days, and whether the action helped you decide. That is what the model is missing ([roadmap](#then-collect-real-evidence)). Bugs, confusing screens and ideas are welcome too.
+
+- **Bugs and ideas:** open an [issue](https://github.com/alexisvalentino/CrucibleFish/issues).
+- **Real test results:** open an issue titled "Test result". Paste the run's **Outcomes CSV** row or the numbers by hand, and leave out anything you don't want public.
+- **Security problems:** report them privately, as described in [SECURITY.md](<SECURITY.md>).
 
 ## How to use it
 
@@ -417,14 +432,14 @@ Accepted facts (claim and quote only) are passed to the AI review. Each **Find m
 - **Text is redacted.** Emails, phone numbers and card-like numbers are replaced before any text reaches OpenAI or Firecrawl.
 - **Fetched web content is untrusted.** Restricted sites are skipped, results sharing fewer than 2 topic words with the query are dropped, pages that look like prompt injection are withheld, and page text is wrapped in delimiters it can't close. OpenAI and Firecrawl calls have timeouts and response size caps, and provider error bodies are never passed through.
 - **Optional shared token.** With `CRUCIBLE_API_TOKEN` set, every POST route requires `Authorization: Bearer <token>`, compared in constant time. Users enter the token under **Advanced** (the field appears only when the server asks for one). It is kept in `sessionStorage`, so it is cleared when the tab closes and is never saved with runs or backups.
-- **Per-address limits** per 10 minutes: 10 AI reviews, 6 evidence searches, 6 auto-fills, 30 Run Guide questions and 10 audits. They are kept in memory, so each server instance counts separately. They slow abuse but are not a security boundary.
+- **Per-address limits** per 10 minutes: 10 AI reviews, 6 evidence searches, 6 auto-fills, 30 Run Guide questions, 10 audits and 10 AI write-ups. They are kept in memory, so each server instance counts separately. They slow abuse but are not a security boundary.
 - **CSV export** escapes cells a spreadsheet would run as formulas.
 - **Security headers.** [vercel.json](<vercel.json>) sets a same-origin Content-Security-Policy, HSTS, `nosniff`, `X-Frame-Options: DENY`, a strict referrer policy and a Permissions-Policy. [e2e/csp-check.mjs](<e2e/csp-check.mjs>) fails on any violation.
 
 ## Project structure
 
 ```text
-api/                     Serverless function entry points: status, ai-assist, evidence, autofill, guide, audit
+api/                     Serverless function entry points: status, ai-assist, evidence, autofill, guide, audit, summary
 server/
   handlers.ts            AI review, Run Guide and AI audit (with reference checks), status, rate limits
   evidence.ts            Market evidence: searches, fact extraction, quote check, stance
@@ -515,10 +530,12 @@ The latest results are in [Test results](<docs/test-results.md>).
 
 ## Deploying
 
+You don't need this to use CrucibleFish: `npm run dev` on your own machine is the intended setup. Read on only if you want to host your own copy for other people, with your keys and at your cost.
+
 CrucibleFish has two parts, and any host that can serve both works:
 
 - **The app** is static files. `npm run build` writes them to `dist/`. Serve them with a fallback to `index.html` for any path that isn't a file or under `/api/`.
-- **The API** is six small functions in [api/](<api/>) (`GET /api/status`, and `POST` for `ai-assist`, `evidence`, `autofill`, `guide` and `audit`). Each takes a standard web `Request` and returns a `Response`, so they run on any platform with web-standard functions, or behind a small Node server. Allow up to 60 seconds per request for the AI calls.
+- **The API** is seven small functions in [api/](<api/>) (`GET /api/status`, and `POST` for `ai-assist`, `evidence`, `autofill`, `guide`, `audit` and `summary`). Each takes a standard web `Request` and returns a `Response`, so they run on any platform with web-standard functions, or behind a small Node server. Allow up to 60 seconds per request for the AI calls.
 
 Without the API, Baseline and Customer Data still work; the AI and web features stay off.
 
