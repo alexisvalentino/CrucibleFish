@@ -40,6 +40,8 @@ export function plainShares(text: string): string {
       // Statistics words the prompt forbids but the model sometimes keeps.
       .replace(/\b(t)he median simulated active share\b/gi, (_m, t: string) => `${t}he share of simulated customers still using it`)
       .replace(/\bmedian\s+(?=simulated|active|day-30|share)/gi, '')
+      // "46% median", "46 in 100 median": the word after the number adds nothing for a founder.
+      .replace(/(%|\bin 100)\s+median\b/gi, '$1')
       .replace(/\s*\(AUC\s+\d(?:\.\d+)?\)/g, '')
       // "about about" when the model already wrote "about".
       .replace(/\b(about|around|roughly)\s+about\s+/gi, 'about ')

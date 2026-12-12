@@ -14,7 +14,7 @@ import { runSummary } from '../../src/engine/summary'
 
 /** A sentence that claims real demand. "Does not show that students will pay" is a caveat, not a claim. Same rule as live-modes.test.ts. */
 const overclaim = (text: string) =>
-  text.split(/(?<=[.!?])\s+/).find((s) => /\b(will (buy|pay|sign up)|proven demand|guaranteed)\b/i.test(s) && !/\b(not|no|never|doesn't|does not|isn't|cannot|can't|unproven|whether)\b/i.test(s)) ?? null
+  text.split(/(?<=[.!?])\s+/).find((s) => /\b(will (buy|pay|sign up)|proven demand|guaranteed)\b/i.test(s) && !/\b(not|no|never|doesn't|does not|isn't|cannot|can't|unproven|whether)\b|\b(needs?|has|have) to (show|prove)\b/i.test(s)) ?? null
 import { runEnsemble } from '../../src/engine/simulate'
 import type { Brief, RunConfig } from '../../src/engine/types'
 

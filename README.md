@@ -510,10 +510,11 @@ npm run e2e          # every main flow in the browser (E2E_LIVE=0 skips the live
 npm run e2e:live     # two live ideas in all three modes, about 14 OpenAI calls
 npm run accuracy:live  # three ideas in all modes, AI 3 times each, about 45 OpenAI calls
 npm run accuracy:ui    # HomeSwarm in all three modes in the browser, 4 OpenAI calls
+npm run accuracy:audit # AI second opinion, Run Guide and write-up on five ideas, 15 OpenAI calls
 node e2e/journey.mjs      # 16-step founder journey: SGD commission, every detail answer, AI audit
 node e2e/evidence.mjs     # 8 market evidence flows with a fixed response
 node e2e/controls.mjs     # 12 checks on chart, panel, dialog and results-over-time controls
-node e2e/day14.mjs        # 16-step day-14 loop: logging, correction, compare, backup and restore
+node e2e/day14.mjs        # 17-step day-14 loop: logging, correction, compare, backup and restore
 node e2e/screenshots.mjs  # regenerates the screenshots in docs/ (README and user guide)
 node e2e/token.mjs        # 4 API token flows with a routed server
 node e2e/responsive.mjs   # 12 screen sizes

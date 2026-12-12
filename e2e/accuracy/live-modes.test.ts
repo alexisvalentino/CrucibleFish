@@ -35,7 +35,7 @@ async function post(path: string, body: unknown) {
 const OVERCLAIM = /\b(will (buy|pay|sign up)|proven demand|real demand (is|exists)|guaranteed|market (size|demand) (is|of))\b/i
 /** A sentence that claims real demand. "Does not show that owners will pay" is a caveat, not a claim. */
 export const overclaim = (text: string) =>
-  text.split(/(?<=[.!?])\s+/).find((s) => OVERCLAIM.test(s) && !/\b(not|no|never|doesn't|does not|isn't|cannot|can't|unproven|whether)\b/i.test(s)) ?? null
+  text.split(/(?<=[.!?])\s+/).find((s) => OVERCLAIM.test(s) && !/\b(not|no|never|doesn't|does not|isn't|cannot|can't|unproven|whether)\b|\b(needs?|has|have) to (show|prove)\b/i.test(s)) ?? null
 
 /** Usefulness checklist for one audit, scored from what the server returned. */
 function scoreAudit(a: any, r: EnsembleResult, ctxText: string) {

@@ -24,6 +24,8 @@ describe('plainShares', () => {
     expect(plainShares('The median simulated active share on day 30 is 46%.')).toBe('The share of simulated customers still using it on day 30 is 46%.')
     expect(plainShares('It is no better than chance (AUC 0.42).')).toBe('It is no better than chance.')
     expect(plainShares('The median price is fine.')).toBe('The median price is fine.')
+    expect(plainShares('the simulated active share on day 30 is 46% median with a tight range')).toBe('the simulated active share on day 30 is 46% with a tight range')
+    expect(plainShares('about 18.0% median on day 30')).toBe('about 18 in 100 on day 30')
   })
   it('swaps the internal action ids for the names the app shows, and only the ids', () => {
     expect(actionNames('The recommendation is WAIT BEFORE PIVOT: still climbing.')).toBe('The recommendation is “Keep going”: still climbing.')
