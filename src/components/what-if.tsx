@@ -127,7 +127,7 @@ export function WhatIf({ wb, onOpenCustomer }: { wb: Workbench; onOpenCustomer: 
             <Button type="button" size="sm" variant="outline" disabled={s.running || !!s.busy} onClick={wb.runWithWhatIf} className="h-7 border-tv-border text-[12px] text-tv-blue shadow-none">
               Run with {w.change.input === 'price' ? priceText(w.market) : CHANNEL_LABEL[w.market.channel ?? 'unsure']} from day 0
             </Button>
-            <span className="text-[11px] text-tv-ink-3">Changes your input and runs in full, so you can publish it and compare.</span>
+            <span className="text-[11px] text-tv-ink-3">Changes your input and runs in full, so you can start a test on it and compare.</span>
           </div>
           <p className="mt-1 text-[11px] text-tv-ink-3">It shows how the rules respond, not what real customers would do.</p>
         </div>

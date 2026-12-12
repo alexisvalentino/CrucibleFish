@@ -406,11 +406,15 @@ if (LIVE) {
 }
 
 await step('Publish saves the run', async () => {
-  await page.getByRole('button', { name: 'Publish / Log outcome' }).click()
+  await page.getByRole('button', { name: 'Start test', exact: true }).click()
   const dlg = page.getByRole('dialog')
-  await dlg.waitFor()
-  await dlg.getByRole('button', { name: 'Close', exact: true }).locator('visible=true').last().click()
-  await page.getByRole('button', { name: 'Log outcome', exact: true }).waitFor({ timeout: 5000 })
+  // The card shows the test and its marks before anything is saved.
+  await dlg.getByText(/^Try it with \d+ people for 14 days\./).waitFor({ timeout: 5000 })
+  assert(!(await page.evaluate(() => JSON.parse(localStorage.getItem('cruciblefish.runs.v1') ?? '[]'))).length, 'opening Start test saved the run')
+  await dlg.getByRole('button', { name: 'Start test', exact: true }).click()
+  await dlg.getByText(/^Started on /).waitFor({ timeout: 5000 })
+  await dlg.getByRole('button', { name: 'Done', exact: true }).click()
+  await page.getByRole('button', { name: 'Log result', exact: true }).waitFor({ timeout: 5000 })
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('cruciblefish.runs.v1') ?? '[]'))
   assert(saved.length === 1, `expected 1 saved run, found ${saved.length}`)
   assert(saved[0].brief.region === IDEA.region, 'region not saved')
@@ -437,12 +441,12 @@ await step('Logging after a re-run scores the published prediction, not the new 
   await slider.focus()
   await page.keyboard.press('End')
   // AI mode labels the run button "Re-run", so wait for the publish button to reset instead.
-  await page.getByRole('button', { name: 'Publish / Log outcome' }).waitFor({ timeout: 30_000 })
+  await page.getByRole('button', { name: 'Start test', exact: true }).waitFor({ timeout: 30_000 })
   await page.getByText(/Running \d+%/).waitFor({ state: 'detached', timeout: 30_000 }).catch(() => {})
   // Reload the published run from the idea menu, then log against it.
   await page.getByRole('button', { name: /^Saved runs for / }).click()
   await page.getByRole('button', { name: NAME_RE }).last().click()
-  await page.getByRole('button', { name: 'Log outcome', exact: true }).waitFor({ timeout: 10_000 })
+  await page.getByRole('button', { name: 'Log result', exact: true }).waitFor({ timeout: 10_000 })
   const after = (await page.evaluate(() => JSON.parse(localStorage.getItem('cruciblefish.runs.v1') ?? '[]')))
   assert(after.length === 1, `expected 1 saved run, found ${after.length}`)
   assert(after[0].result.final.p50 === before.result.final.p50, 'published prediction changed')
@@ -451,8 +455,9 @@ await step('Logging after a re-run scores the published prediction, not the new 
 })
 
 await step('Log a real outcome and see it scored', async () => {
-  await page.getByRole('button', { name: 'Log outcome', exact: true }).click()
+  await page.getByRole('button', { name: 'Log result', exact: true }).click()
   const dlg = page.getByRole('dialog')
+  await dlg.getByText('Change details (who, offer, price)').click()
   await dlg.locator('#cohort').fill('Noe Valley households')
   await dlg.locator('#offer').fill('First robot clean free')
   await dlg.locator('#price').fill(`$$${chosenPrice}/mo`)
@@ -462,11 +467,11 @@ await step('Log a real outcome and see it scored', async () => {
   await dlg.getByText('Price survey (optional)').click()
   await dlg.getByLabel('Price survey answers').fill(['100 200 350 500', '150 250 400 600', '80 180 300 450', '120 220 380 550', '100 200 320 480'].join('\n'))
   await dlg.getByText(/Acceptable range \$\d/).waitFor({ timeout: 3000 })
-  await dlg.getByRole('button', { name: 'Save and score' }).click()
+  await dlg.getByRole('button', { name: 'Save result' }).click()
   // Logged straight after publishing, so the app asks to confirm the day-14 window first.
-  await dlg.getByText(/You published this prediction today, so a day-14 result/).waitFor({ timeout: 3000 })
+  await dlg.getByText(/You started this test today, so a day-14 count/).waitFor({ timeout: 3000 })
   await dlg.getByRole('button', { name: 'Save anyway' }).click()
-  await dlg.getByText(/^Saved\. 9 of 120 grades (GO|FIX|STOP)/).waitFor({ timeout: 5000 })
+  await dlg.getByText(/^Saved\. 9 of 120\. That (reaches|is between|is below)/).waitFor({ timeout: 5000 })
   // Record what the founder decided after this result.
   await dlg.getByLabel('Your decision').selectOption('change')
   const why = dlg.getByLabel('Why, in one line')
@@ -497,11 +502,14 @@ await step('Renaming a published idea keeps its experiment ID', async () => {
   await page.locator('#ideaName').fill(`${IDEA.ideaName} Pro`)
   // A new run is a new, unpublished prediction, so Publish saves a second run.
   await runSim()
-  await page.getByRole('button', { name: 'Publish / Log outcome' }).click()
+  await page.getByRole('button', { name: 'Start test', exact: true }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Start test', exact: true }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Done', exact: true }).click()
+  await page.getByRole('button', { name: 'Log result', exact: true }).click()
   const dlg = page.getByRole('dialog')
   await dlg.waitFor()
-  // The renamed idea's tests are the published ones, so the dialog counts them.
-  await dlg.getByText(/1 measured test of HomeSwarm Pro: real results run at/).waitFor({ timeout: 5000 })
+  // The renamed idea's tests are the earlier ones, so the dialog counts them.
+  await dlg.getByText(/1 real test of HomeSwarm Pro: real results came out at/).waitFor({ timeout: 5000 })
   await dlg.getByRole('button', { name: 'Close', exact: true }).locator('visible=true').last().click()
   const runs = await page.evaluate(() => JSON.parse(localStorage.getItem('cruciblefish.runs.v1') ?? '[]'))
   const renamed = runs.find((r) => r.brief.ideaName === `${IDEA.ideaName} Pro`)

@@ -14,9 +14,9 @@ flowchart LR
     B --> C[Run: AI-Assisted or Baseline]
     C --> D[Read the action, range and plan]
     D --> E[Explore drivers, segments, AI audit]
-    E --> F[Publish: prediction and pass rule frozen]
+    E --> F[Start test: prediction and pass marks saved]
     F --> G[Run the 14-day test]
-    G --> H[Log outcome: GO / FIX / STOP]
+    G --> H[Log result: Go / Fix / Stop]
     H --> I[From the first test: correct the rates]
 ```
 
@@ -156,7 +156,7 @@ The plan starts with **Your next step**: the decision in one sentence and why. T
 3. Fix the first problem before day 1. With no blocker worth naming, keep the offer the same for everyone instead.
 4. Run the offer (days 1 to 14). A service you haven't built yet is delivered by you or by hired help standing in for it.
 5. On day 14, count how many are still using it or paying. Count what people did (used it again, paid, booked or left a deposit), not what they said they would do.
-6. Enter the numbers with **Log outcome**.
+6. Click **Log result** and enter the two numbers.
 
 The driver points, why the test has this many people and where each mark comes from are under **Details**. Details also groups the drivers as the **four forces of switching** from jobs-to-be-done research: the push away from today's option (workaround gap, trigger events) and the pull of yours (core value, feature depth), against anxiety about trying yours (trust, price, onboarding, support) and habit with today's option (switching cost, competitor pressure). It says which side is stronger and names the biggest force holding people back. It only adds up the driver effects shown below it. The same sentence appears in the report. A **Go** also says to check the same people again at day 30: two weeks of use shows they kept going, not that it has become a habit.
 
@@ -248,27 +248,42 @@ Any number that isn't in the run is flagged in red. The Run Guide's AI answers a
 <br /><sub>Market evidence, each fact with its quoted source</sub>
 </td></tr></table>
 
-### 7. Publish, test, log, report
+### 7. Start the test, log the result, report
 
-1. **Publish** saves the run, its prediction and the pass rule.
+1. **Start test** (top right) shows the test in one card: how many people, how many days, what to count and the Go, Fix and Stop marks. Clicking **Start test** in the card saves the run with its prediction and marks before you see any result, so neither can be changed to fit what happens. It also fixes one early check-in day, day 7. Nothing is saved until you click it.
+
+   <table align="center"><tr><td align="center">
+   <img src="start-test.png" alt="Start your test: the test and its marks" width="300" />
+   <br /><sub>Start your test: 40 people for 14 days, with the marks saved when you click Start test</sub>
+   </td></tr></table>
 2. Run the test from the plan. [First real test](<first-real-test.md>) is a printable checklist and tracking sheet for it.
-3. **Log outcome** records the people exposed, how many became active or paying, and the window. First say **What did you count?**: **People who used it or paid**, or **People who said they would**. A count of people who only said they would (a yes in a survey, interview or sign-up form) is saved as an estimate and never scored, because people who say they will use or pay often don't. The dialog suggests asking for a booking, a deposit or a second use next time. Then mark it **Measured** (scored) or **Estimated** (kept, not scored). You can add an optional **price survey**: four prices per person (too cheap to trust, a bargain, expensive but worth considering, too expensive). With 5 or more answers it shows the acceptable range people stated. Each outcome is graded **GO**, **FIX** or **STOP** against the frozen rule, scaled to the group size, and scored with Brier and log loss. When the result is within luck of a mark (its 80% interval crosses it), the grade is labelled **too close to call**, with roughly how many people a test would need to settle it. Each graded result also says how likely it is that the real rate clears the go mark, from that count alone: for example, 5 of 40 against a go mark of 6 is graded FIX, yet about 35 in 100 that the real rate is at or above the go mark. It uses only the count, not the model, so the model's guess cannot make a result look surer than it is. The chance of being below the stop mark is added when it is 10 in 100 or more. Log as many tests per run as you like.
-   If you log a measured result before its window has passed since publishing (for example a 14-day result 3 days after you published), the dialog warns "Only 3 days since you published this prediction" and the button changes to **Save anyway**. A result saved anyway is still graded and scored, and is marked **logged on day N** in the results list, the report and the `loggedOnDay` column of the Outcomes CSV. Estimated results skip the check.
-   **Day-7 check-in.** Publishing also freezes one check-in day, day 7. A measured result logged with a 7-day window is a check-in, not a test: it is never graded, scored or used for the correction. If the count alone gives over 95 in 100 that the real rate is at or above the go mark, it says "You can stop the test early and treat it as Go". Otherwise it says "not clear yet" and to keep going to day 14. A low count on day 7 never ends the test, because some people haven't started yet. The results list marks it **check-in: can stop, Go** or **check-in: keep going**, and the report says it was an early check-in. Runs published before check-ins existed have none, so a 7-day result on them is graded as before.
-   With two or more results, **Results over time** shows them oldest first: a dot for the real rate, a grey bar for its 80% range from the number of people tested, and a blue line for what the run predicted. Estimated results are faded.
+3. **Log result** (the same button, once the test has started) asks two numbers: how many people you tried it with (filled in from the plan) and how many were still using it or paying on day 14. Then say **What is this count?**:
+   - **They used it or paid** (used it again, paid, booked or left a deposit) is graded and scored.
+   - **They only said they would** (a yes in a survey, interview or sign-up form) is kept but never scored, because people who say they will use or pay often don't. The dialog suggests asking for a booking, a deposit or a second use next time.
+   - **A rough guess** is kept for your notes, not scored.
 
+   Who you tried it with, the offer and the price are filled in from your idea; change them under **Change details**. They label the result and don't change the grade. If you tried it with more or fewer people than planned, the dialog shows the marks for your number. An optional **price survey** takes four prices per person (too cheap to trust, a bargain, expensive but worth considering, too expensive); with 5 or more answers it shows the acceptable range people stated.
+
+   After **Save result**, the grade shows large, **Go**, **Fix** or **Stop**, with one sentence on where the count sits against your marks. When the result is within luck of a mark (its 80% interval crosses it), it says **too close to call**, with roughly how many people a test would need to settle it. It also says how likely it is that the real rate clears the go mark, from that count alone: for example, 5 of 40 against a go mark of 6 is a Fix, yet about 35 in 100 that the real rate is at or above the go mark. It uses only the count, not the model, so the model's guess cannot make a result look surer than it is. The chance of being below the stop mark is added when it is 10 in 100 or more. Log as many tests per run as you like.
+
+   If you log a real count before its day has passed since you started (for example a day-14 count 3 days after starting), the dialog warns "You started this test 3 days ago" and the button changes to **Save anyway**. A result saved anyway is still graded and scored, and is marked **logged on day N** in the results list, the report and the `loggedOnDay` column of the results CSV. Guesses and "said they would" counts skip the check.
+
+   **Day-7 check-in.** A real count logged for day 7 is a check-in, not a test: it is never graded, scored or used for the correction. From day 7 the dialog fills in day 7 for you. If the count alone gives over 95 in 100 that the real rate is at or above the go mark, it says "You can stop the test early and treat it as Go". Otherwise it says "not clear yet" and to keep going to day 14. A low count on day 7 never ends the test, because some people haven't started yet. The results list marks it **check-in: can stop, Go** or **check-in: keep going**, and the report says it was an early check-in. Runs saved before check-ins existed have none, so a day-7 result on them is graded as before.
+
+   Under each result, **Your decision** records what you did next: **Continue**, **Change something** or **Stop**, with an optional one-line reason. The option the grade points to is marked. The decision never changes the score. It is kept so that, over time, you can see whether following the grade led to better results.
+
+   **More** holds the rest: **Results over time** (with two or more results, oldest first: a dot for the real rate, a grey bar for its 80% range from the number of people tested, and a blue line for what the run predicted; guesses are faded), how close the predictions have been (Brier score, log loss, how often the real result fell inside the predicted range, and how far off it was on average), and backup.
    <table align="center"><tr><td align="center">
    <img src="results-over-time.png" alt="Results over time for two logged tests" width="400" />
    <br /><sub>Two logged tests: the real rate with its range, against the prediction</sub>
    </td></tr></table>
 
-   Under each result, **Your decision** records what you did next: **Continue**, **Change something** or **Stop**, with an optional one-line reason. The option the grade points to is marked. The decision never changes the score. It is kept so that, over time, you can see whether following the grade led to better results.
-4. From the **first measured test**, **Re-run with this correction** shifts the trial-to-use rate toward your results. The factor is (people converted + 4) ÷ (people the model expected + 4), summed over your tests, so one small test moves the model part of the way and more tests move it further (limited to 0.25× to 4×). Each test is compared with the prediction at its own price and inputs, so tests at an earlier price still count after you change it. It creates a new run, and the original prediction stays as it was. Publishing gives an idea an experiment ID that it keeps if you rename it.
+4. From the **first real test**, **Re-run with this correction** shifts the trial-to-use rate toward your results. The factor is (people converted + 4) ÷ (people the model expected + 4), summed over your tests, so one small test moves the model part of the way and more tests move it further (limited to 0.25× to 4×). Each test is compared with the prediction at its own price and inputs, so tests at an earlier price still count after you change it. It creates a new run, and the original prediction stays as it was. Starting a test gives an idea an experiment ID that it keeps if you rename it.
    <table align="center"><tr><td align="center">
-   <img src="log-outcome.png" alt="Log real outcome with a recorded decision" width="300" />
-   <br /><sub>Logging 9 of 120 for HomeSwarm, graded FIX, with the decision recorded</sub>
+   <img src="log-outcome.png" alt="Log a result, with a recorded decision" width="300" />
+   <br /><sub>Logging 9 of 120 for HomeSwarm: a Fix, with the decision recorded</sub>
    </td></tr></table>
-5. **Back up runs** (JSON) and **Outcomes CSV** protect your results. Runs live only in this browser. **Restore** merges a backup without deleting anything. After you publish or restore, the app asks the browser to keep its storage when disk space runs low. Browsers may say no, and clearing browser data still deletes everything, so keep the backup file.
+5. **Back up runs** (JSON) and **Results as CSV**, under **More** in Log result, protect your results. Runs live only in this browser. **Restore** merges a backup without deleting anything; it is also in the Start test card, so a new browser can restore before saving anything. After you start a test or restore, the app asks the browser to keep its storage when disk space runs low. Browsers may say no, and clearing browser data still deletes everything, so keep the backup file.
 6. **Compare runs**, in the saved-runs menu or the command palette (Ctrl K), shows two saved runs side by side. It lists only the inputs that differ (price, channel, correction, mode and so on), then the action, the day-30 P50, P10 and P90, each customer group's day-30 share and the five driver contributions that moved most. It opens on the run in view and the run it came from, such as a corrected re-run and its original. The earlier run is always Run A, and changes under half a point show as no change.
 
    <table align="center"><tr><td align="center">

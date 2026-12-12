@@ -71,7 +71,7 @@ export function CompareDialog({ open, onOpenChange, runs, activeId }: { open: bo
           </div>
 
           {runs.length < 2 ? (
-            <p className="text-[12px] text-tv-ink-2">Publish at least two runs to compare them. Re-running with a correction or a new price and publishing again gives you a second run.</p>
+            <p className="text-[12px] text-tv-ink-2">Start a test on at least two runs to compare them. Re-running with a correction or a new price and clicking Start test again gives you a second run.</p>
           ) : (
             <>
               <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-end gap-2">

@@ -32,7 +32,7 @@ export function ReportSummary({
   if (part === 'results') {
     if (!facts.evidence.length) return null
     // The plan already says to run the test and to publish, so only what the results change is listed.
-    const now = facts.next.filter((l) => !/^Run the |^Publish before/.test(l))
+    const now = facts.next.filter((l) => !/^Run the |^Click Start test before/.test(l))
     return (
       <section aria-label="Your real results" className="rounded-md border border-tv-blue bg-white p-4">
         <div className="grid gap-3 md:grid-cols-2 print:grid-cols-2">

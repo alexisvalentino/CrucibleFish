@@ -1,12 +1,12 @@
-﻿# Your first real test
+# Your first real test
 
 A checklist for running the 14-day test from a run's plan and logging it in CrucibleFish. Print it, or copy the tracking sheet into a spreadsheet.
 
-The simulator's numbers are hand-set rules. This test is the part that checks them. One test grades the idea **GO**, **FIX** or **STOP**. Each measured test also lets the app correct its trial-to-use rate toward what real people did, a little after one test and more after several.
+The simulator's numbers are hand-set rules. This test is the part that checks them. One test grades the idea **Go**, **Fix** or **Stop**. Each real count also lets the app correct its trial-to-use rate toward what real people did, a little after one test and more after several.
 
 ## Before you start (day 0)
 
-- [ ] **Publish the run.** This freezes the prediction and the pass rule, so the result can't move the bar. Check the rule under **Idea & Data → Decide what counts as a pass**. Write it here:
+- [ ] **Click Start test.** The card shows the test and its marks; clicking **Start test** in it saves the prediction and the marks, so the result can't move the bar. To change the marks first, use **Idea & Data → Decide what counts as a pass**. Write them here:
   - Go at **____** of 40. Stop below **____** of 40.
   - P50 active predicted: **____%**. Range P10–P90: **____% – ____%**.
 - [ ] **Write the offer down exactly**, including the price. Everyone gets the same offer.
@@ -15,31 +15,31 @@ The simulator's numbers are hand-set rules. This test is the part that checks th
 
 ## The test (days 1 to 14)
 
-- [ ] Offer it to all 40 in the same week. Every person you *offer* it to counts as **exposed**, including people who never reply.
+- [ ] Offer it to all 40 in the same week. Every person you *offer* it to counts as someone you tried it with, including people who never reply.
 - [ ] Deliver it however you can: by hand, with a spreadsheet, or with hired help standing in for the product. You are testing whether people want the result, not the technology.
 - [ ] Optional: ask each person four monthly prices (too cheap to trust, a bargain, expensive but worth considering, too expensive). Write them as one line per person, such as `5 12 25 40`.
 - [ ] Don't change the offer or the price during the test. If you have to, stop and start a new test.
 
 ## Counting (day 14)
 
-- [ ] **Exposed:** everyone you offered it to: ______
-- [ ] **Became active / paying:** people who meet your day-0 definition on day 14: ______
+- [ ] **People you tried it with:** everyone you offered it to: ______
+- [ ] **Still using it or paying on day 14:** people who meet your day-0 definition: ______
 
 ## Logging it
 
-1. Open the published run and click **Log outcome**.
-2. Enter **People exposed**, **Became active / paying** and **Observation window** (14).
-3. Choose **Measured** if you counted it, or **Estimated** if it's a guess or partial count. Only measured tests are scored.
+1. Open the run and click **Log result**.
+2. Enter the two numbers. The number of people and day 14 are filled in from the plan.
+3. Under **What is this count?**, keep **They used it or paid** if you counted what people did. Choose **They only said they would** or **A rough guess** otherwise; those are kept but not scored.
 4. Paste the price answers into **Price survey**, if you asked.
-5. Save. The app shows the grade, whether the result fell inside the predicted range, and the Brier score.
+5. Click **Save result**. The grade shows large, with one sentence on what it means.
 
 | Grade | Meaning | Next step |
 | --- | --- | --- |
-| **GO** | At or above the go mark | Build the smallest real version and charge for it |
-| **FIX** | Between the marks | Work on the first fix your plan names (step 3) and test again |
-| **STOP** | Below the stop mark | Change who it's for, the offer or the price before testing again |
+| **Go** | At or above the go mark | Build the smallest real version and charge for it |
+| **Fix** | Between the marks | Work on the first fix your plan names (step 3) and test again |
+| **Stop** | Below the stop mark | Change who it's for, the offer or the price before testing again |
 
-Then click **Back up runs** so the result isn't lost if the browser's data is cleared.
+Then open **More** and click **Back up runs** so the result isn't lost if the browser's data is cleared.
 
 ## Tracking sheet
 
@@ -53,6 +53,6 @@ Then click **Back up runs** so the result isn't lost if the browser's data is cl
 | … | | | | | | | |
 | 40 | | | | | | | |
 
-## After five tests
+## After the test
 
-Once five **measured** tests of the same idea are logged, the run shows **Re-run with this correction**. It shifts the trial-to-use rate toward the median of your results, limited to 0.25× to 4×, and saves the corrected run as a new run. Keep the idea name the same across tests, because tests are grouped by name.
+From the first real count, **Log result** shows **Re-run with this correction**. It shifts the trial-to-use rate toward your results, a little after one test and more after several, limited to 0.25× to 4×, and gives you a new run. Keep testing the same idea, because tests are grouped by idea.

@@ -41,6 +41,7 @@ export function ReportView({
   passRule,
   onBack,
   onLogOutcome,
+  logLabel = 'Log result',
   onSeeDay,
   evidence,
   audit,
@@ -62,6 +63,8 @@ export function ReportView({
   passRule?: PassRule
   onBack: () => void
   onLogOutcome: () => void
+  /** Start test before the run is saved, Log result after. */
+  logLabel?: string
   /** Back to the workbench with the chart zoomed around this day. */
   onSeeDay?: (day: number) => void
   evidence?: MarketEvidence
@@ -124,8 +127,7 @@ export function ReportView({
             <Printer /> <span className="hidden sm:inline">Export PDF</span>
           </Button>
           <Button size="sm" className="bg-tv-blue hover:bg-tv-blue-hover" onClick={onLogOutcome}>
-            <span className="sm:hidden">Log outcome</span>
-            <span className="hidden sm:inline">Log real outcome</span>
+            {logLabel}
           </Button>
         </div>
       </div>
@@ -138,10 +140,10 @@ export function ReportView({
           <p className="num mt-0.5 text-[11px] text-tv-ink-3" data-testid="report-stamp">
             {run ? (
               <>
-                Published {dateText} · {run.id} · prediction and pass marks frozen at publish
+                Test started {dateText} · {run.id} · prediction and pass marks saved before testing
               </>
             ) : (
-              <>Not published · {dateText} · publish before you test so the prediction can't move</>
+              <>Test not started · {dateText} · click Start test before you test, so the prediction can't move</>
             )}
           </p>
           <h1 className="mt-1 text-[22px] font-semibold tracking-[-0.02em] text-tv-ink text-balance">
@@ -385,7 +387,7 @@ export function ReportView({
             <h2 className="text-[13px] font-semibold text-tv-ink">Real outcomes</h2>
             {passRule && (
               <p className="mt-1 text-[12px] text-tv-ink-2">
-                Pass rule frozen at publish: go at <span className="num font-semibold">{passRule.goAt}</span> of {passRule.people}, stop below{' '}
+                Pass marks saved when the test started: go at <span className="num font-semibold">{passRule.goAt}</span> of {passRule.people}, stop below{' '}
                 <span className="num font-semibold">{passRule.stopBelow}</span> ({{ founder: 'your own marks', breakeven: 'break-even from your cost per person and price', model: 'suggested from the model' }[passRule.source]}).
               </p>
             )}

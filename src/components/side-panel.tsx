@@ -647,7 +647,7 @@ function PassRuleField({ wb }: { wb: Workbench }) {
         <NumberField label="Stop below" value={stopBelow} min={0} max={people} onChange={(v) => setRule(Math.max(v, goAt), v)} />
       </div>
       {invalid && <p className="text-[11px] text-tv-down">Stop must be at or below go.</p>}
-      <p className="text-[11px] text-tv-ink-3">Frozen when you publish. If you test more or fewer people, the marks scale to match.</p>
+      <p className="text-[11px] text-tv-ink-3">Saved when you click Start test. If you test more or fewer people, the marks scale to match.</p>
         </div>
       </details>
     </section>

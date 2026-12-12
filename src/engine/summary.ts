@@ -140,7 +140,7 @@ export function runSummary(brief: Brief, r: EnsembleResult, opts: { outcomes?: O
     next[at] += ` It is bigger than 40 so the go mark is at least 5; at 40 a person or two would decide the grade.`
   }
   if (p.sizeNote) next.push(p.readablePeople ? `Test with about ${p.readablePeople.toLocaleString('en-US')} people, not ${p.test.people}: a go mark of ${p.test.goAt} can't be told apart from luck.` : `Change the offer or price first: at ${p.test.people} people a go mark of ${p.test.goAt} can't be told apart from luck.`)
-  if (!opts.passRule && !outcomes.length) next.push('Publish before you test, so the prediction and pass marks are saved before you see the result.')
+  if (!opts.passRule && !outcomes.length) next.push('Click Start test before you test, so the prediction and pass marks are saved before you see the result.')
 
   const measured = outcomes.filter(isMeasured).length
   const trust =

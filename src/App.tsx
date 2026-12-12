@@ -11,6 +11,7 @@ import { DriverDag } from '@/components/charts/driver-dag'
 import { DriverImpact } from '@/components/driver-impact'
 const ReportView = lazy(() => import('@/components/report-view').then((m) => ({ default: m.ReportView })))
 const OutcomeDialog = lazy(() => import('@/components/outcome-dialog').then((m) => ({ default: m.OutcomeDialog })))
+const StartTestDialog = lazy(() => import('@/components/start-test-dialog').then((m) => ({ default: m.StartTestDialog })))
 const CompareDialog = lazy(() => import('@/components/compare-dialog').then((m) => ({ default: m.CompareDialog })))
 const CommandPalette = lazy(() => import('@/components/command-palette').then((m) => ({ default: m.CommandPalette })))
 import { SidePanel, type GuideView } from '@/components/side-panel'
@@ -40,6 +41,7 @@ export default function App() {
   const [guideView, setGuideView] = useState<GuideView>('plan')
   const [window, setWindow] = useState(30)
   const [outcomeOpen, setOutcomeOpen] = useState(false)
+  const [startOpen, setStartOpen] = useState(false)
   const [ideasOpen, setIdeasOpen] = useState(false)
   const [compareOpen, setCompareOpen] = useState(false)
   const [leftPane, setLeftPane] = useState<'flow' | 'states'>('flow')
@@ -99,7 +101,7 @@ export default function App() {
 
   /** Start a new idea. An unpublished result would be lost, so ask first. */
   const startNewIdea = () => {
-    if (r && !s.activeRunId && !globalThis.confirm('Start a new idea? The current result is not published and will be cleared.')) return false
+    if (r && !s.activeRunId && !globalThis.confirm('Start a new idea? The current result is not saved (Start test saves it) and will be cleared.')) return false
     wb.newIdea()
     setTab('idea')
     return true
@@ -117,10 +119,20 @@ export default function App() {
     return () => globalThis.removeEventListener('keydown', onKey)
   }, [ideasOpen])
 
-  const openOutcome = async () => {
-    if (!s.activeRunId) await wb.save()
-    setOutcomeOpen(true)
-  }
+  /** Before the run is saved, start the test (which freezes the prediction and marks); after, log a result. */
+  const openOutcome = () => (s.activeRunId ? setOutcomeOpen(true) : setStartOpen(true))
+  const testLabel = s.activeRunId ? 'Log result' : 'Start test'
+  const startDialog = startOpen && (
+    <StartTestDialog
+      open={startOpen}
+      onOpenChange={setStartOpen}
+      wb={wb}
+      onLogNow={() => {
+        setStartOpen(false)
+        setOutcomeOpen(true)
+      }}
+    />
+  )
 
   const ticker = (name: string) => (name.trim() || 'UNTITLED').toUpperCase().replace(/\s+/g, '')
 
@@ -169,6 +181,7 @@ export default function App() {
           passRule={active?.passRule}
           onBack={() => setView('workbench')}
           onLogOutcome={openOutcome}
+          logLabel={testLabel}
           onSeeDay={(d) => {
             setView('workbench')
             showResults()
@@ -189,6 +202,7 @@ export default function App() {
         {outcomeOpen && (
           <OutcomeDialog open={outcomeOpen} onOpenChange={setOutcomeOpen} wb={wb} />
         )}
+        {startDialog}
         </Suspense>
       </TooltipProvider>
     )
@@ -280,9 +294,9 @@ export default function App() {
               className="h-8 bg-tv-blue text-[12px] hover:bg-tv-blue-hover"
               disabled={!r}
               onClick={openOutcome}
-              aria-label={s.activeRunId ? 'Log outcome' : 'Publish / Log outcome'}
+              title={s.activeRunId ? 'Enter what happened in your real test' : 'Save this prediction and its pass marks, then run the real test'}
             >
-              {s.activeRunId ? 'Log outcome' : <><span className="md:hidden">Publish</span><span className="hidden md:inline">Publish / Log outcome</span></>}
+              {testLabel}
             </Button>
           </div>
         </header>
@@ -502,6 +516,7 @@ export default function App() {
 
       <Suspense fallback={null}>
         {outcomeOpen && <OutcomeDialog open={outcomeOpen} onOpenChange={setOutcomeOpen} wb={wb} />}
+        {startDialog}
         {compareOpen && <CompareDialog open={compareOpen} onOpenChange={setCompareOpen} runs={s.savedRuns} activeId={s.activeRunId} />}
         {paletteOpen && (
           <CommandPalette
@@ -514,8 +529,8 @@ export default function App() {
               { id: 'evidence', label: 'Find market evidence', disabled: s.apiStatus?.firecrawl && s.apiStatus.ai ? undefined : 'Needs server keys', run: () => (void wb.fetchEvidence(false), setTab('idea'), showPanel()) },
               { id: 'graph', label: 'Show causal driver graph', hint: 'Offer → drivers → awareness, trial, activation, paid, retention', disabled: r ? undefined : 'Run first', run: () => (setRightPane('dag'), showResults()) },
       { id: 'assumptions', label: 'Show assumptions', hint: 'Every number and where it comes from', run: () => (setTab('assumptions'), showPanel()) },
-              { id: 'publish', label: s.activeRunId ? 'Log outcome' : 'Publish / Log outcome', disabled: r ? undefined : 'Run first', run: () => void openOutcome() },
-              { id: 'compare', label: 'Compare runs', hint: 'Two saved runs side by side', disabled: s.savedRuns.length >= 2 ? undefined : 'Publish two runs first', run: () => setCompareOpen(true) },
+              { id: 'publish', label: testLabel, hint: s.activeRunId ? 'Enter what happened in your real test' : 'Save the prediction and pass marks before testing', disabled: r ? undefined : 'Run first', run: openOutcome },
+              { id: 'compare', label: 'Compare runs', hint: 'Two saved runs side by side', disabled: s.savedRuns.length >= 2 ? undefined : 'Start a test on two runs first', run: () => setCompareOpen(true) },
         { id: 'report', label: 'Open report / Export PDF', disabled: r ? undefined : 'Run first', run: () => setView('report') },
               { id: 'guide', label: 'Ask Run Guide', run: () => (setTab('guide'), setGuideView('ask'), showPanel()) },
               { id: 'watch', label: 'Open customers', hint: 'Each simulated customer, their moves and contacts', run: () => (setTab('watch'), showPanel()) },
@@ -849,7 +864,7 @@ function IdeaMenu({
       <button type="button" aria-label="Close menu" className="fixed inset-0 z-20 cursor-default" onClick={onClose} />
       <div className="absolute left-0 top-9 z-30 w-80 rounded-md border border-tv-border bg-white py-1 shadow-[0_8px_24px_rgba(19,23,34,0.12)]">
         <div className="px-3 py-1.5 text-[11px] font-medium text-tv-ink-3">Saved runs</div>
-        {runs.length === 0 && <div className="px-3 pb-2 text-[12px] text-tv-ink-3">No saved runs yet. Use Publish to save one.</div>}
+        {runs.length === 0 && <div className="px-3 pb-2 text-[12px] text-tv-ink-3">No saved runs yet. Click Start test to save one.</div>}
         <ul className="max-h-72 overflow-y-auto">
           {runs.map((r) => (
             <li key={r.id}>

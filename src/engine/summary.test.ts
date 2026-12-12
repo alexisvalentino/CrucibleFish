@@ -30,7 +30,7 @@ describe('report summary', () => {
     // An AI review that moved nothing says so in words, not "+0.0 pts".
     const same = runSummary(SAMPLE_BRIEF, { ...r, baseline: { ...r.final, action: r.verdict.action, pairs: { pairs: [] } as never } })
     expect(same.happened).toContain('The AI review of each customer group left the rules-only result unchanged.')
-    expect(s.next.at(-1)).toMatch(/^Publish before you test/)
+    expect(s.next.at(-1)).toMatch(/^Click Start test before you test/)
     expect(s.trust).toMatch(/^Nothing here is measured yet/)
     expect(s.next.length).toBeLessThanOrEqual(4)
   })
@@ -42,7 +42,7 @@ describe('report summary', () => {
     expect(go.evidence[1]).toMatch(/converted 3\.0× what the model expected\. The model is too pessimistic/)
     expect(go.next[0]).toMatch(/^The last test passed/)
     expect(go.next).toContain('Re-run with the correction from your tests, so the next prediction starts from what really happened.')
-    expect(go.next.some((l) => /^Publish/.test(l))).toBe(false)
+    expect(go.next.some((l) => /^Click Start test/.test(l))).toBe(false)
     expect(go.trust).toMatch(/1 real test\. One or two tests can still be luck/)
 
     const stop = runSummary(SAMPLE_BRIEF, r, { outcomes: [outcome({ converted: 2, grade: 'STOP', covered: true })], passRule })

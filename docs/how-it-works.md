@@ -151,8 +151,8 @@ All the daily rates in section 3 are guesses. These checks show how much the res
 
 This is where reality gets the final say.
 
-1. **Publish** freezes the prediction and the pass marks before the test starts. The default test is 40 people for 14 days. The marks are, in order of preference: your own, or a break-even point from your cost and price, or the model's own range. Using the model's range, the go mark is its middle day-14 result and the stop mark is its low end. For example: "Go if 8 or more of 40 are still using it; Stop if fewer than 4".
-2. **Log outcome** records how many people you reached and how many were still using or paying. The app grades it **Go**, **Fix** or **Stop** against the frozen marks, so the marks can't be moved after seeing the result.
+1. **Start test** saves the prediction and the pass marks before the test starts. The default test is 40 people for 14 days. The marks are, in order of preference: your own, or a break-even point from your cost and price, or the model's own range. Using the model's range, the go mark is its middle day-14 result and the stop mark is its low end. For example: "Go if 8 or more of 40 are still using it; Stop if fewer than 4".
+2. **Log result** asks how many people you tried it with and how many were still using or paying. The app grades it **Go**, **Fix** or **Stop** against the saved marks, so the marks can't be moved after seeing the result.
 3. **How sure the grade is** uses only your count, never the model. With 5 of 40 against a go mark of 6, it says about 35 in 100 that the real rate clears the go mark. The maths behind it is a Beta(k + ½, n − k + ½) distribution, a standard way to turn "k out of n" into a chance.
 4. **The correction** adjusts later runs of the same idea toward what really happened ([calibration.ts](<../src/engine/calibration.ts>)):
 

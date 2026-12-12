@@ -33,7 +33,7 @@ describe('plain-language plan', () => {
     expect(p.test.stopBelow).toBeLessThanOrEqual(p.test.goAt)
     expect(p.test.steps[1]).toMatch(new RegExp(`^Find ${p.test.people} people`))
     expect(p.test.times).toHaveLength(p.test.steps.length)
-    expect(p.test.steps.at(-1)).toMatch(new RegExp(`Log outcome \\(people exposed ${p.test.people}, window 14 days\\)`))
+    expect(p.test.steps.at(-1)).toMatch(new RegExp(`Log result and enter the 2 numbers \\(${p.test.people} people, how many on day 14\\)`))
   })
 
   it('lists helpers and blockers in order, with a fix for each blocker', () => {

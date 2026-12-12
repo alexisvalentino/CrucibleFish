@@ -7,23 +7,42 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Segmented } from '@/components/segmented'
 import { OutcomeStrip } from '@/components/outcome-strip'
-import { passRuleFor } from '@/engine/advice'
+import { CHECK_IN_DAY, passRuleFor } from '@/engine/advice'
 import { DEFAULT_MARKET, currencyOf, isFree, money, priceText, surveyMoney } from '@/engine/market'
 import { MIN_PRICE_ANSWERS, parsePriceAnswers, priceSurvey } from '@/engine/price-survey'
 import { DECISION_FOR_GRADE, DECISION_LABEL, brierScore, checkInReading, correctionFactor, isCheckInWindow, covered, daysBetween, decisionStats, experimentTests, gradeCertainty, gradeOutcome, ledgerCsv, markChanceSentence, markChances, chanceText, ledgerOf, logLoss, outcomesOf, type GradeCertainty } from '@/engine/calibration'
-import type { DecisionChoice, OutcomeDecision, OutcomeRecord } from '@/engine/types'
+import type { DecisionChoice, OutcomeDecision, OutcomeRecord, PassRule } from '@/engine/types'
 import type { Workbench } from '@/hooks/use-workbench'
 import { BackupError } from '@/lib/run-store'
 import { backupFileName, cn, download, pct } from '@/lib/utils'
 
-const GRADE_CLS = { GO: 'text-tv-up', FIX: 'text-tv-ink', STOP: 'text-tv-down' } as const
+type Grade = NonNullable<OutcomeRecord['grade']>
+const GRADE_CLS: Record<Grade, string> = { GO: 'text-tv-up', FIX: 'text-[#8A5300]', STOP: 'text-tv-down' }
+/** The grade in the words the plan uses. The record keeps GO, FIX or STOP. */
+export const GRADE_WORD: Record<Grade, string> = { GO: 'Go', FIX: 'Fix', STOP: 'Stop' }
 
-/** One sentence for a grade within sampling noise of a mark; empty when the grade is clear. */
+/** What kind of count this is. Only a count of what people did is graded and scored. */
+type Counted = 'did' | 'said' | 'guess'
+
+/** The marks scaled to the number of people tried, as whole people, matching gradeOutcome. */
+const scaledMarks = (rule: PassRule, n: number) => {
+  const s = n / rule.people
+  return { go: Math.ceil(rule.goAt * s - 1e-9), stop: Math.ceil(rule.stopBelow * s - 1e-9) }
+}
+
+/** One plain sentence for a grade: where the count sits against the marks. */
+function gradeMeaning(rule: PassRule, grade: Grade, n: number): string {
+  const m = scaledMarks(rule, n)
+  if (grade === 'GO') return `That reaches your go mark of ${m.go}.`
+  if (grade === 'STOP') return `That is below your stop mark of ${m.stop}.`
+  return `That is between your marks: ${m.go} or more is a Go, fewer than ${m.stop} is a Stop.`
+}
+
+/** One sentence for a grade within luck of a mark; empty when the grade is clear. */
 const closeText = (c: GradeCertainty) =>
   c.close
-    ? ` Too close to call: this is within luck of the ${c.mark} mark.${c.peopleNeeded ? ` At this rate, a test of about ${c.peopleNeeded} people would settle it.` : ' Test more people to settle it.'}`
+    ? ` Too close to call: this is within luck of the ${c.mark} mark.${c.peopleNeeded ? ` At this rate, a test of about ${c.peopleNeeded} people would settle it.` : ' Try it with more people to settle it.'}`
     : ''
-
 
 export function OutcomeDialog({ open, onOpenChange, wb }: { open: boolean; onOpenChange: (o: boolean) => void; wb: Workbench }) {
   const { s } = wb
@@ -32,18 +51,32 @@ export function OutcomeDialog({ open, onOpenChange, wb }: { open: boolean; onOpe
   const rule = active?.passRule ?? (result ? passRuleFor(s.brief, result) : undefined)
   const market = s.brief.market ?? DEFAULT_MARKET
   const cur = currencyOf(market)
-  // The price you tested usually matches the run's price, so start from it.
-  const [f, setF] = useState({ cohort: '', offer: '', price: isFree(market) ? '' : priceText(market), exposed: '', converted: '', windowDays: String(rule?.days ?? 14) })
+  const counting = isFree(market) ? 'still using it' : 'still using it or paying'
+  const [f, setF] = useState(() => {
+    // The day of the test: the last day, or the check-in day when that is where the test is now.
+    const end = rule?.days ?? 14
+    const since = active ? daysBetween(active.createdAt, new Date().toISOString()) : 0
+    const day = rule?.checkIns?.includes(CHECK_IN_DAY) && since >= CHECK_IN_DAY && since < end ? CHECK_IN_DAY : end
+    return {
+      // Who, what and the price come from the idea; they only label the result and can be changed.
+      cohort: s.brief.targetUsers.trim().slice(0, 200),
+      offer: s.brief.coreOffer.trim().slice(0, 200),
+      price: isFree(market) ? 'Free' : priceText(market),
+      // The planned number of people; change it if you reached more or fewer.
+      exposed: String(rule?.people ?? 40),
+      converted: '',
+      windowDays: String(day),
+    }
+  })
   const [survey, setSurvey] = useState('')
   const surveyRange = survey.trim() ? priceSurvey(survey) : undefined
   const surveyCount = survey.trim() ? parsePriceAnswers(survey) : undefined
-  const [quality, setQuality] = useState<'measured' | 'estimated'>('measured')
-  /** What the count is: people who did it, or people who only said they would. A stated yes is never scored. */
-  const [counted, setCounted] = useState<'did' | 'said'>('did')
-  const q = counted === 'said' ? 'estimated' : quality
-  /** Set when the observation window is longer than the time since publishing; the next save confirms it. */
+  const [counted, setCounted] = useState<Counted>('did')
+  const q = counted === 'did' ? 'measured' : 'estimated'
+  /** Set when the day of the count is later than the days since the test started; the next save confirms it. */
   const [early, setEarly] = useState<{ days: number; window: number }>()
   const [err, setErr] = useState<string>()
+  const [saved, setSaved] = useState<{ grade?: Grade; text: string }>()
   const [note, setNote] = useState<string>()
   /** Result waiting for a confirming second click on its remove button. */
   const [armed, setArmed] = useState<string>()
@@ -59,29 +92,29 @@ export function OutcomeDialog({ open, onOpenChange, wb }: { open: boolean; onOpe
   const { otherInputs } = experimentTests(s.savedRuns, s.brief)
   const corr = correctionFactor(s.savedRuns, s.brief)
   const decisions = decisionStats(s.savedRuns)
+  const name = s.brief.ideaName || 'this idea'
 
   const submit = async () => {
     if (!result) return
     const n = Number(f.exposed)
     const k = Number(f.converted)
     const w = Number(f.windowDays)
-    if (!f.cohort.trim() || !f.offer.trim()) return setErr('Name the cohort and the offer you tested.')
     // Number('') is 0, so an empty box would silently save as "0 converted".
-    if (!f.exposed.trim() || !f.converted.trim() || !f.windowDays.trim()) return setErr('Fill in exposed, converted and the observation window.')
-    if (!Number.isInteger(n) || n < 1) return setErr('Exposed must be a whole number of at least 1.')
-    if (!Number.isInteger(k) || k < 0 || k > n) return setErr('Converted must be a whole number between 0 and exposed.')
-    if (!Number.isInteger(w) || w < 1 || w > 30) return setErr('Observation window must be 1–30 days, the length of the simulation.')
-    // A day-14 result can't exist before day 14 of the published prediction, unless the test started
-    // earlier. Warn once and record the gap if the founder saves anyway.
+    if (!f.exposed.trim() || !f.converted.trim() || !f.windowDays.trim()) return setErr('Fill in both numbers and the day.')
+    if (!Number.isInteger(n) || n < 1) return setErr('The number of people must be a whole number of at least 1.')
+    if (!Number.isInteger(k) || k < 0 || k > n) return setErr(`The second number must be a whole number from 0 to ${n}, the people you tried it with.`)
+    if (!Number.isInteger(w) || w < 1 || w > 30) return setErr('The day must be from 1 to 30, the length of the simulation.')
+    // A day-14 count can't exist before day 14 of the test, unless the test started before it was
+    // saved. Warn once and record the gap if the founder saves anyway.
     const now = new Date().toISOString()
     const elapsed = daysBetween(active?.createdAt ?? now, now)
-    // Estimates aren't scored, so a partial count before the window ends needs no warning.
+    // Estimates aren't scored, so a partial count before the day needs no warning.
     if (q === 'measured' && elapsed < w && !early) {
       setErr(undefined)
-      setNote(undefined)
+      setSaved(undefined)
       return setEarly({ days: elapsed, window: w })
     }
-    // Compare like with like: conversion among reached profiles vs. conversion among people exposed.
+    // Compare like with like: conversion among reached profiles vs. conversion among people tried.
     const day = result.series[Math.min(w, result.series.length - 1)]
     const pt = day.reached ?? day
     const predicted = pt.p50
@@ -92,8 +125,8 @@ export function OutcomeDialog({ open, onOpenChange, wb }: { open: boolean; onOpe
       quality: q,
       ...(counted === 'said' ? { stated: true } : {}),
       ...(checkIn ? { checkIn: true } : {}),
-      cohort: f.cohort.trim().slice(0, 200),
-      offer: f.offer.trim().slice(0, 200),
+      cohort: (f.cohort.trim() || s.brief.targetUsers.trim()).slice(0, 200),
+      offer: (f.offer.trim() || s.brief.coreOffer.trim()).slice(0, 200),
       price: f.price.trim().slice(0, 60),
       exposed: n,
       converted: k,
@@ -109,12 +142,17 @@ export function OutcomeDialog({ open, onOpenChange, wb }: { open: boolean; onOpe
     setSurvey('')
     setErr(undefined)
     setEarly(undefined)
-    setF({ ...f, exposed: '', converted: '' })
-    // Each result starts as measured again, so a later real test isn't quietly left unscored.
-    setQuality('measured')
+    setNote(undefined)
+    setF({ ...f, converted: '' })
+    // Each result starts as a real count again, so a later real test isn't quietly left unscored.
     setCounted('did')
-    const graded = rule ? (checkIn ? checkInReading(rule, k, n, w).sentence : q === 'measured' ? `${k} of ${n} grades ${gradeOutcome(rule, k, n)} against the pass rule.${closeText(gradeCertainty(rule, k, n))} ${markChanceSentence(rule, k, n)}` : `${k} of ${n} saved as an estimate, so it isn't graded or scored.${counted === 'said' ? ' It counts people who said they would, not people who did.' : ''}`) : ''
-    setNote(`Saved. ${graded}${surveyDropped ? ' Price survey not saved: it needs at least 5 answers.' : ''}`.trim())
+    const dropped = surveyDropped ? ' Price survey not saved: it needs at least 5 answers.' : ''
+    if (!rule) return setSaved({ text: `Saved.${dropped}` })
+    if (checkIn) return setSaved({ text: `Saved. ${checkInReading(rule, k, n, w).sentence}${dropped}` })
+    if (q !== 'measured')
+      return setSaved({ text: `Saved. ${k} of ${n} saved as an estimate, so it isn't graded or scored.${counted === 'said' ? ' It counts people who said they would, not people who did.' : ''}${dropped}` })
+    const grade = gradeOutcome(rule, k, n)
+    setSaved({ grade, text: `Saved. ${k} of ${n}. ${gradeMeaning(rule, grade, n)}${closeText(gradeCertainty(rule, k, n))} ${markChanceSentence(rule, k, n)}${dropped}` })
   }
 
   const onImport = async (file?: File) => {
@@ -132,82 +170,85 @@ export function OutcomeDialog({ open, onOpenChange, wb }: { open: boolean; onOpe
 
   const cls = 'h-8 border-tv-border text-[13px] shadow-none focus-visible:border-tv-blue focus-visible:ring-0'
   const stamp = new Date().toISOString().slice(0, 10)
+  const nTried = Number(f.exposed)
+  const marks = rule && Number.isInteger(nTried) && nTried > 0 && nTried !== rule.people ? scaledMarks(rule, nTried) : undefined
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[92vh] max-w-lg gap-0 overflow-y-auto rounded-md border-tv-border p-0 sm:max-w-lg">
         <div className="h-0.5 bg-tv-blue" />
         <div className="grid gap-4 p-5">
           <div>
-            <DialogTitle className="text-[15px] font-semibold text-tv-ink">Log real outcome</DialogTitle>
+            <DialogTitle className="text-[15px] font-semibold text-tv-ink">Log a result</DialogTitle>
             <DialogDescription className="mt-1 text-[12px] text-tv-ink-3">
-              Record what happened in your real test. The published prediction and its pass rule stay as they were; each result is scored against them. You can log several tests for one run.
+              Enter what happened in your real test. It is checked against the marks saved when you started.
             </DialogDescription>
           </div>
 
           {rule && (
-            <div className="rounded-md border border-tv-border px-3 py-2 text-[12px] text-tv-ink-2">
-              <span className="font-semibold text-tv-ink">Pass rule {active ? '(frozen at publish)' : '(frozen when you save)'}:</span> go at{' '}
-              <span className="num font-semibold text-tv-up">{rule.goAt}</span> or more of {rule.people}, stop below{' '}
-              <span className="num font-semibold text-tv-down">{rule.stopBelow}</span>. {{ founder: 'Your own marks.', breakeven: 'Break-even from your cost per person and price.', model: 'Suggested from the model; set your own or add your costs in the brief before publishing.' }[rule.source]}{' '}
-              Other group sizes are scaled.
-            </div>
+            <p className="rounded-md border border-tv-border px-3 py-2 text-[12px] text-tv-ink-2" data-testid="marks">
+              Your marks: <span className="font-semibold text-tv-up">Go</span> if <span className="num font-semibold text-tv-ink">{rule.goAt}</span> or more of {rule.people} are {counting} on day {rule.days},{' '}
+              <span className="font-semibold text-tv-down">Stop</span> if fewer than <span className="num font-semibold text-tv-ink">{rule.stopBelow}</span>.
+              {marks && (
+                <span className="text-tv-ink-3">
+                  {' '}
+                  For {nTried} people: Go at {marks.go} or more, Stop below {marks.stop}.
+                </span>
+              )}
+            </p>
           )}
 
-          <div className="grid grid-cols-2 gap-3">
-            <Labeled id="cohort" label="Cohort tested">
-              <Input id="cohort" value={f.cohort} onChange={upd('cohort')} placeholder="First-time owners, Brooklyn" className={cls} />
+          <div className="grid gap-3">
+            <Labeled id="exposed" label="How many people did you try it with?">
+              <Input id="exposed" type="number" inputMode="numeric" value={f.exposed} onChange={upd('exposed')} className={`${cls} num w-32`} />
             </Labeled>
-            <Labeled id="offer" label="Offer">
-              <Input id="offer" value={f.offer} onChange={upd('offer')} placeholder="7-day concierge trial" className={cls} />
-            </Labeled>
-            <Labeled id="price" label="Price">
-              <Input id="price" value={f.price} onChange={upd('price')} placeholder="$12/mo" className={cls} />
-            </Labeled>
-            <Labeled id="windowDays" label="Observation window (days)">
-              <Input id="windowDays" type="number" value={f.windowDays} onChange={upd('windowDays')} className={`${cls} num`} />
-            </Labeled>
-            <Labeled id="exposed" label="People exposed">
-              <Input id="exposed" type="number" value={f.exposed} onChange={upd('exposed')} placeholder={String(rule?.people ?? 40)} className={`${cls} num`} />
-            </Labeled>
-            <Labeled id="converted" label="Became active / paying">
-              <Input id="converted" type="number" value={f.converted} onChange={upd('converted')} placeholder="9" className={`${cls} num`} />
-            </Labeled>
+            <div className="grid gap-1">
+              <Label htmlFor="converted" className="flex flex-wrap items-center gap-1 text-[12px] font-medium text-tv-ink-2">
+                How many were {counting} on day
+                <Input id="windowDays" aria-label="Day of the test" type="number" inputMode="numeric" value={f.windowDays} onChange={upd('windowDays')} className={`${cls} num h-7 w-14 px-1.5`} />?
+              </Label>
+              <Input id="converted" aria-label={`How many were ${counting}`} type="number" inputMode="numeric" value={f.converted} onChange={upd('converted')} className={`${cls} num w-32`} />
+            </div>
+            <div className="grid gap-1">
+              <span className="text-[12px] font-medium text-tv-ink-2">What is this count?</span>
+              <Segmented
+                label="What is this count?"
+                value={counted}
+                onChange={(c) => {
+                  setEarly(undefined)
+                  setCounted(c)
+                }}
+                options={[
+                  { value: 'did', label: 'They used it or paid', title: 'They used it again, paid, booked or left a deposit. Graded and scored.' },
+                  { value: 'said', label: 'They only said they would', title: 'A yes in a survey, interview or sign-up form, with no use or payment yet. Kept, not scored.' },
+                  { value: 'guess', label: 'A rough guess', title: 'A guess or a partial count. Kept, not scored.' },
+                ]}
+              />
+              {counted === 'said' && (
+                <p className="text-[11px] text-[#8A5300]" data-testid="stated-note">
+                  Kept, but not graded or scored. People who say they will use or pay for something often don't, so a yes is weaker evidence than a booking, a deposit or a second use. Next time, ask for one of those.
+                </p>
+              )}
+              {counted === 'guess' && <p className="text-[11px] text-tv-ink-3">Kept for your notes, but not graded or scored.</p>}
+            </div>
           </div>
-          <div className="grid gap-1">
-            <span className="text-[11px] font-medium text-tv-ink-2">What did you count?</span>
-            <Segmented
-              label="What did you count?"
-              value={counted}
-              onChange={(c) => {
-                setEarly(undefined)
-                setCounted(c)
-              }}
-              options={[
-                { value: 'did', label: 'People who used it or paid', title: 'They used it again, paid, booked or left a deposit.' },
-                { value: 'said', label: 'People who said they would', title: 'A yes in a survey, interview or sign-up form, with no use or payment yet.' },
-              ]}
-            />
-            {counted === 'said' && (
-              <p className="text-[11px] text-[#8A5300]" data-testid="stated-note">
-                Saved as an estimate, so it isn't scored. People who say they will use or pay for something often don't, so a yes is weaker evidence than a booking, a deposit or a second use. Next time, ask for one of those.
-              </p>
-            )}
-          </div>
-          <div className="grid gap-1">
-            <span className="text-[11px] font-medium text-tv-ink-2">How you got these numbers</span>
-            <Segmented
-              label="How you got these numbers"
-              value={q}
-              onChange={(v) => {
-                setEarly(undefined)
-                setQuality(v)
-              }}
-              options={[
-                { value: 'measured', label: 'Measured', title: counted === 'said' ? 'A count of people who only said they would is never scored.' : 'Counted from a real test. Scored in the ledger.', disabled: counted === 'said' },
-                { value: 'estimated', label: 'Estimated', title: 'A guess or a partial count. Kept, but not scored.' },
-              ]}
-            />
-          </div>
+
+          <details className="rounded-md border border-tv-border px-3 py-2 text-[12px]" data-testid="change-details">
+            <summary className="flex min-h-6 cursor-pointer items-center font-medium text-tv-ink-2">Change details (who, offer, price)</summary>
+            <p className="mt-1 text-[11px] text-tv-ink-3">Filled in from your idea. They label the result and don't change the grade.</p>
+            <div className="mt-2 grid gap-3 sm:grid-cols-2">
+              <Labeled id="cohort" label="Who you tried it with">
+                <Input id="cohort" value={f.cohort} onChange={upd('cohort')} maxLength={200} className={cls} />
+              </Labeled>
+              <Labeled id="price" label="Price">
+                <Input id="price" value={f.price} onChange={upd('price')} maxLength={60} className={cls} />
+              </Labeled>
+              <div className="sm:col-span-2">
+                <Labeled id="offer" label="What you offered">
+                  <Input id="offer" value={f.offer} onChange={upd('offer')} maxLength={200} className={cls} />
+                </Labeled>
+              </div>
+            </div>
+          </details>
           <details className="rounded-md border border-tv-border px-3 py-2 text-[12px]">
             <summary className="flex min-h-6 cursor-pointer items-center font-medium text-tv-ink-2">Price survey (optional)</summary>
             <p className="mt-1.5 text-[11px] text-tv-ink-3">
@@ -237,18 +278,56 @@ export function OutcomeDialog({ open, onOpenChange, wb }: { open: boolean; onOpe
               </p>
             )}
           </details>
+
           {early && (
             <p role="alert" className="rounded-md border border-[#E0B060] bg-[#FFF6E5] px-3 py-2 text-[12px] text-[#8A5300]">
-              {early.days === 0 ? 'You published this prediction today' : `Only ${early.days} day${early.days === 1 ? '' : 's'} since you published this prediction`}, so a day-{early.window} result can't have come from a test that started after it. Check the observation window. If the test started before you published, click Save anyway: it is graded and scored, and marked as logged on day {early.days}.
+              {early.days === 0 ? 'You started this test today' : `You started this test ${early.days} day${early.days === 1 ? '' : 's'} ago`}, so a day-{early.window} count can't be in yet. Check the day. If the test really started earlier, click Save anyway: it is graded, and marked as logged on day {early.days}.
             </p>
           )}
           {err && <p className="text-[12px] text-tv-down">{err}</p>}
-          {note && !err && !early && <p className="text-[12px] text-tv-up">{note}</p>}
+          {note && !err && <p className="text-[12px] text-tv-up">{note}</p>}
 
-          <OutcomeStrip outcomes={past} />
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" size="sm" className="border-tv-border shadow-none" onClick={() => onOpenChange(false)}>
+              Close
+            </Button>
+            <Button size="sm" className="bg-tv-blue hover:bg-tv-blue-hover" onClick={submit} disabled={!result}>
+              {early ? 'Save anyway' : 'Save result'}
+            </Button>
+          </div>
+
+          {saved && !err && !early && (
+            <section role="status" aria-label="Your result" className="rounded-md border border-tv-border bg-tv-panel px-3 py-2.5" data-testid="result-card">
+              {saved.grade && <div className={cn('text-[22px] font-semibold leading-tight', GRADE_CLS[saved.grade])}>{GRADE_WORD[saved.grade]}</div>}
+              <p className="mt-0.5 text-[12px] text-tv-ink-2">{saved.text}</p>
+              {saved.grade && <p className="mt-1 text-[11px] text-tv-ink-3">Record what you decided in the list below.</p>}
+            </section>
+          )}
+
+          {corr && (
+            <section aria-label="Update the prediction" className="rounded-md border border-tv-blue/40 px-3 py-2 text-[12px] text-tv-ink-2">
+              <p>
+                {`${corr.tests} real test${corr.tests === 1 ? '' : 's'} of ${name}: real results came out at about ${corr.factor.toFixed(2)}× the model's prediction.`}
+                {otherInputs > 0 && ` ${otherInputs} of them ${otherInputs === 1 ? 'was' : 'were'} run at other inputs, such as an earlier price.`}
+              </p>
+              <p className="mt-1 text-[11px] text-tv-ink-3">A few tests move the model only part of the way, and never more than 4 times up or down.</p>
+              <Button
+                variant="outline"
+                size="sm"
+                className="mt-2 h-7 border-tv-border text-[12px] text-tv-blue shadow-none"
+                onClick={() => {
+                  wb.applyCorrection()
+                  onOpenChange(false)
+                }}
+              >
+                Re-run with this correction
+              </Button>
+            </section>
+          )}
+
           {past.length > 0 && (
             <div>
-              <div className="mb-1 text-[11px] font-semibold text-tv-ink">Results logged for this run</div>
+              <div className="mb-1 text-[12px] font-semibold text-tv-ink">Results for this run</div>
               <ul className="grid gap-1 text-[11px]">
                 {past.map((o) => (
                   <li key={o.loggedAt} className={cn('flex flex-wrap items-center gap-x-2 gap-y-1 rounded-sm border border-tv-border px-2 py-1', o.quality === 'estimated' && 'opacity-60')}>
@@ -257,13 +336,13 @@ export function OutcomeDialog({ open, onOpenChange, wb }: { open: boolean; onOpe
                     </span>
                     <span className="text-tv-ink-3">day {o.windowDays}</span>
                     {o.daysSincePublish !== undefined && (
-                      <span className="text-[#8A5300]" title={`Logged ${o.daysSincePublish} day${o.daysSincePublish === 1 ? '' : 's'} after publishing, before the ${o.windowDays}-day window had passed.`}>
+                      <span className="text-[#8A5300]" title={`Logged ${o.daysSincePublish} day${o.daysSincePublish === 1 ? '' : 's'} after the test started, before day ${o.windowDays}.`}>
                         logged on day {o.daysSincePublish}
                       </span>
                     )}
-                    <span className="num text-tv-ink-2">vs {pct(o.predicted)} predicted</span>
+                    <span className="num text-tv-ink-2">predicted {pct(o.predicted)}</span>
                     {o.checkIn && <span className="font-medium text-tv-blue" title={rule ? checkInReading(rule, o.converted, o.exposed, o.windowDays).sentence : undefined} data-testid="check-in">{rule && checkInReading(rule, o.converted, o.exposed, o.windowDays).call === 'go' ? 'check-in: can stop, Go' : 'check-in: keep going'}</span>}
-                    {o.grade && !o.checkIn && o.quality !== 'estimated' && <span className={cn('font-semibold', GRADE_CLS[o.grade])}>{o.grade}</span>}
+                    {o.grade && !o.checkIn && o.quality !== 'estimated' && <span className={cn('font-semibold', GRADE_CLS[o.grade])}>{GRADE_WORD[o.grade]}</span>}
                     {o.grade && !o.checkIn && o.quality !== 'estimated' && active?.passRule && gradeCertainty(active.passRule, o.converted, o.exposed).close && (
                       <span className="text-[#8A5300]" title={closeText(gradeCertainty(active.passRule, o.converted, o.exposed)).trim()}>
                         too close to call
@@ -275,7 +354,7 @@ export function OutcomeDialog({ open, onOpenChange, wb }: { open: boolean; onOpe
                       </span>
                     )}
                     {o.priceSurvey && <span className="num text-tv-ink-3" title="Price survey range">{surveyMoney(o.priceSurvey.lower, o.priceSurvey.currency)}–{surveyMoney(o.priceSurvey.upper, o.priceSurvey.currency)}</span>}
-                    <span className="text-tv-ink-3">{o.checkIn ? 'not scored' : o.quality === 'estimated' ? (o.stated ? 'said they would, not scored' : 'estimated') : o.covered ? 'inside band' : 'outside band'}</span>
+                    {(o.checkIn || o.quality === 'estimated') && <span className="text-tv-ink-3">{o.checkIn ? 'not scored' : o.stated ? 'said they would, not scored' : 'estimated'}</span>}
                     {/* Two clicks: the first arms the button, so a stray click can't delete a real result. */}
                     <button
                       type="button"
@@ -299,86 +378,68 @@ export function OutcomeDialog({ open, onOpenChange, wb }: { open: boolean; onOpe
                 ))}
               </ul>
               <p className="mt-1 text-[11px] text-tv-ink-3">
-                Record what you decided after each result. Over time this shows whether following the grade led to better results. It never changes the score.
+                Record what you decided after each result. Over time this shows whether following the grade led to better results. It never changes the grade.
+                {decisions.recorded > 0 && ` Decisions recorded for ${decisions.recorded} graded result${decisions.recorded === 1 ? '' : 's'}; ${decisions.followed} followed the grade.`}
               </p>
             </div>
           )}
 
-          {/* Before any measured test the ledger is all dashes, so it starts closed until there's a score. */}
-          <details open={stats.n > 0 || undefined} className="group rounded-md border border-tv-border bg-tv-panel p-3">
-            <summary className="mb-2 flex min-h-6 cursor-pointer list-none items-center gap-1 text-[11px] font-semibold text-tv-ink group-[:not([open])]:mb-0 [&::-webkit-details-marker]:hidden">
+          <details className="group rounded-md border border-tv-border bg-tv-panel p-3" data-testid="more">
+            <summary className="flex min-h-6 cursor-pointer list-none items-center gap-1 text-[12px] font-semibold text-tv-ink [&::-webkit-details-marker]:hidden">
               <ChevronRight className="size-3.5 shrink-0 transition-transform group-open:rotate-90" />
               <span>
-                Calibration ledger · {stats.n} measured test{stats.n === 1 ? '' : 's'} across {s.savedRuns.length} saved run{s.savedRuns.length === 1 ? '' : 's'}
-                {stats.estimated > 0 && <span className="font-normal text-tv-ink-3"> · {stats.estimated} estimated, not scored</span>}
+                More: how close the predictions have been, backup
+                <span className="font-normal text-tv-ink-3">
+                  {' '}
+                  · {stats.n} real test{stats.n === 1 ? '' : 's'} across {s.savedRuns.length} saved run{s.savedRuns.length === 1 ? '' : 's'}
+                  {stats.estimated > 0 && ` · ${stats.estimated} estimated, not scored`}
+                </span>
               </span>
             </summary>
-            <dl className="num grid grid-cols-5 gap-2 text-[11px]">
-              {[
-                ['Brier', stats.n ? stats.meanBrier.toFixed(3) : '—'],
-                ['Log loss', stats.n ? stats.meanLogLoss.toFixed(3) : '—'],
-                ['In band', stats.n ? pct(stats.coverage, 0) : '—'],
-                ['Drift', stats.n ? `${stats.drift >= 0 ? '+' : ''}${(stats.drift * 100).toFixed(1)}` : '—'],
-                ['No result', s.savedRuns.length ? pct(stats.abstentionRate, 0) : '—'],
-              ].map(([k, v]) => (
-                <div key={k}>
-                  <dt className="font-sans text-tv-ink-3">{k}</dt>
-                  <dd className="font-semibold text-tv-ink">{v}</dd>
-                </div>
-              ))}
-            </dl>
-            <p className="mt-2 text-[11px] text-tv-ink-3">
-              {corr
-                ? `${corr.tests} measured test${corr.tests === 1 ? '' : 's'} of ${s.brief.ideaName || 'this idea'}: real results run at about ${corr.factor.toFixed(2)}× the model. Each test is compared with the prediction at its own price and inputs, and a few tests move the model only part of the way (limited to 0.25–4×).`
-                : `No measured tests of ${s.brief.ideaName || 'this idea'} yet. After the first one, the model can be corrected toward what real people did.`}
-              {corr && otherInputs > 0 && ` ${otherInputs} of them ${otherInputs === 1 ? 'was' : 'were'} run at other inputs, such as an earlier price.`}
-            </p>
-            {decisions.recorded > 0 && (
-              <p className="mt-1 text-[11px] text-tv-ink-3">
-                Decisions recorded for {decisions.recorded} graded result{decisions.recorded === 1 ? '' : 's'}; {decisions.followed} followed the grade.
-              </p>
-            )}
-            {corr && (
-              <Button
-                variant="outline"
-                size="sm"
-                className="mt-2 h-7 border-tv-border text-[12px] text-tv-blue shadow-none"
-                onClick={() => {
-                  wb.applyCorrection()
-                  onOpenChange(false)
-                }}
-              >
-                Re-run with this correction
-              </Button>
-            )}
+            <div className="mt-2 grid gap-3">
+              <OutcomeStrip outcomes={past} />
+              <div>
+                <dl className="num grid grid-cols-2 gap-2 text-[11px] sm:grid-cols-5">
+                  {[
+                    ['Brier score', stats.n ? stats.meanBrier.toFixed(3) : '—'],
+                    ['Log loss', stats.n ? stats.meanLogLoss.toFixed(3) : '—'],
+                    ['Inside the range', stats.n ? pct(stats.coverage, 0) : '—'],
+                    ['Off by (pts)', stats.n ? `${stats.drift >= 0 ? '+' : ''}${(stats.drift * 100).toFixed(1)}` : '—'],
+                    ['Runs with no result', s.savedRuns.length ? pct(stats.abstentionRate, 0) : '—'],
+                  ].map(([k, v]) => (
+                    <div key={k}>
+                      <dt className="font-sans text-tv-ink-3">{k}</dt>
+                      <dd className="font-semibold text-tv-ink">{v}</dd>
+                    </div>
+                  ))}
+                </dl>
+                <p className="mt-2 text-[11px] text-tv-ink-3">
+                  {stats.n
+                    ? 'Brier score and log loss: lower means the predictions were closer to what happened. Off by: real minus predicted, on average; above 0 means real results beat the model.'
+                    : `No real tests of ${name} yet. After the first one, the model can be corrected toward what real people did.`}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button variant="outline" size="sm" className="h-7 border-tv-border bg-white text-[12px] shadow-none" onClick={() => download(backupFileName(), wb.exportBackup(), 'application/json')}>
+                  <Download /> Back up runs
+                </Button>
+                <Button variant="outline" size="sm" className="h-7 border-tv-border bg-white text-[12px] shadow-none" disabled={!stats.n && !stats.estimated} onClick={() => download(`cruciblefish-outcomes-${stamp}.csv`, ledgerCsv(s.savedRuns), 'text/csv')}>
+                  <Download /> Results as CSV
+                </Button>
+                <Button variant="outline" size="sm" className="h-7 border-tv-border bg-white text-[12px] shadow-none" onClick={() => fileRef.current?.click()}>
+                  <Upload /> Restore
+                </Button>
+                <input ref={fileRef} type="file" accept="application/json,.json" className="hidden" onChange={(e) => void onImport(e.target.files?.[0])} aria-label="Restore backup file" />
+              </div>
+            </div>
           </details>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <Button variant="outline" size="sm" className="h-7 border-tv-border text-[12px] shadow-none" onClick={() => download(backupFileName(), wb.exportBackup(), 'application/json')}>
-              <Download /> Back up runs
-            </Button>
-            <Button variant="outline" size="sm" className="h-7 border-tv-border text-[12px] shadow-none" disabled={!stats.n && !stats.estimated} onClick={() => download(`cruciblefish-outcomes-${stamp}.csv`, ledgerCsv(s.savedRuns), 'text/csv')}>
-              <Download /> Outcomes CSV
-            </Button>
-            <Button variant="outline" size="sm" className="h-7 border-tv-border text-[12px] shadow-none" onClick={() => fileRef.current?.click()}>
-              <Upload /> Restore
-            </Button>
-            <input ref={fileRef} type="file" accept="application/json,.json" className="hidden" onChange={(e) => void onImport(e.target.files?.[0])} aria-label="Restore backup file" />
-            <div className="ml-auto flex gap-2">
-              <Button variant="outline" size="sm" className="border-tv-border shadow-none" onClick={() => onOpenChange(false)}>
-                Close
-              </Button>
-              <Button size="sm" className="bg-tv-blue hover:bg-tv-blue-hover" onClick={submit} disabled={!result}>
-                {early ? 'Save anyway' : 'Save and score'}
-              </Button>
-            </div>
-          </div>
           {wb.unbacked > 0 ? (
             <p className="text-[11px] font-medium text-[#8A5300]">
-              {wb.unbacked} logged result{wb.unbacked === 1 ? ' is' : 's are'} only in this browser. Clearing browser data would delete {wb.unbacked === 1 ? 'it' : 'them'}. Click Back up runs to keep a copy.
+              {wb.unbacked} logged result{wb.unbacked === 1 ? ' is' : 's are'} only in this browser. Clearing browser data would delete {wb.unbacked === 1 ? 'it' : 'them'}. Open More and click Back up runs to keep a copy.
             </p>
           ) : (
-            <p className="text-[11px] text-tv-ink-3">Runs live in this browser only. Back them up before clearing browser data or switching device.</p>
+            <p className="text-[11px] text-tv-ink-3">Runs live in this browser only. Back them up (under More) before clearing browser data or switching device.</p>
           )}
         </div>
       </DialogContent>
@@ -430,7 +491,7 @@ function DecisionRow({ o, onChange }: { o: OutcomeRecord; onChange: (d: OutcomeD
 function Labeled({ id, label, children }: { id: string; label: string; children: React.ReactNode }) {
   return (
     <div className="grid gap-1">
-      <Label htmlFor={id} className="text-[11px] font-medium text-tv-ink-2">
+      <Label htmlFor={id} className="text-[12px] font-medium text-tv-ink-2">
         {label}
       </Label>
       {children}

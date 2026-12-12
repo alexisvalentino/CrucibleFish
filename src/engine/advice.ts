@@ -437,9 +437,9 @@ export function plan(brief: Brief, r: EnsembleResult): Plan {
       ? `Fix ${priority.label} before the first person starts: ${lower(priority.fix)}`
       : 'Keep the offer the same for everyone so the result is easy to read.',
     offerStep(audience, price),
-    `On day ${CHECK_IN_DAY} you may log a check-in with Log outcome (window ${CHECK_IN_DAY} days). If it is already over 95 in 100 that the real rate is at or above the go mark, you can stop early and treat it as Go; otherwise keep going. A low count on day 7 never ends the test, because some people haven't started yet.`,
+    `On day ${CHECK_IN_DAY} you may log a check-in with Log result (day ${CHECK_IN_DAY}). If it is already over 95 in 100 that the real rate is at or above the go mark, you can stop early and treat it as Go; otherwise keep going. A low count on day 7 never ends the test, because some people haven't started yet.`,
     `On day ${DAYS}, count how many are ${counted}. Count what people did (used it again, paid, booked or left a deposit), not what they said they would do.`,
-    `Enter the numbers with Log outcome (people exposed ${people}, window ${DAYS} days) to see how close this prediction was.`,
+    `Click Log result and enter the 2 numbers (${people} people, how many on day ${DAYS}) to see the grade.`,
   ]
   const times = ['half a day', '1 to 3 days', 'before day 1', `days 1 to ${DAYS}`, `day ${CHECK_IN_DAY}`, `day ${DAYS}`, `day ${DAYS}`]
   const action = r.verdict.action
