@@ -478,9 +478,9 @@ All variables are server-side only.
 
 | Variable | Used for | Default |
 | --- | --- | --- |
-| `OPENAI_API_KEY` | AI-Assisted runs, Run Guide answers, market evidence, website auto-fill, AI audit | — |
+| `OPENAI_API_KEY` | AI-Assisted runs, Run Guide answers, market evidence, website auto-fill, AI audit, AI write-up | — |
 | `OPENAI_MODEL` | Fast model: Run Guide answers and website auto-fill | `gpt-4.1-mini` |
-| `OPENAI_STRONG_MODEL` | Strong model: the AI review, market evidence and the AI audit. Reasoning models (gpt-5 and later, o-series) run at low reasoning effort with 4,000 extra output tokens for their reasoning. | `gpt-6-luna` |
+| `OPENAI_STRONG_MODEL` | Strong model: the AI review, market evidence, the AI audit and the AI write-up. Reasoning models (gpt-5 and later, o-series) run at low reasoning effort with 4,000 extra output tokens for their reasoning. | `gpt-6-luna` |
 | `FIRECRAWL_API_KEY` | Market evidence and website auto-fill | — |
 | `CRUCIBLE_API_TOKEN` | Requiring a bearer token on POST routes | Not set |
 
@@ -492,7 +492,7 @@ All variables are server-side only.
 | `/api/autofill` | POST | `{ url }` | `{ url, fields, market, readAt, injectionWarning }` |
 | `/api/guide` | POST | `{ question, history, asked, context }` | `{ answer, inScope, refs, unmatched, used, cap }` |
 | `/api/audit` | POST | `{ context }` | `{ summary, blindSpots: [{ area, risk, why }], checkFirst, suggestions: [{ action, why, kind, refs, unmatched }], take, dropped, unmatched }` |
-| `/api/summary` | POST | `{ idea, region?, happened, evidence, next, trust }` (the rule-based summary's lines) | `{ headline, happened, next, caveat, unmatched }` |
+| `/api/summary` | POST | `{ idea, region?, users?, offer?, happened, evidence, next, trust, checks? }` (the rule-based summary's lines, plus the first-users and offer text for wording only) | `{ headline, happened, next, caveat, unmatched }` |
 
 Errors return `{ error }` with status 400, 401, 405, 413, 429, 502 or 504.
 
