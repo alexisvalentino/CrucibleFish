@@ -407,7 +407,7 @@ export function ReportView({
                     <tr key={o.loggedAt} className={cn('border-t border-tv-border', !isMeasured(o) && 'text-tv-ink-3')}>
                       <td className="py-1">
                         {o.converted}/{o.exposed} · day {o.windowDays}
-                        {!isMeasured(o) && ' · estimated'}
+                        {o.progress ? ' · daily count' : o.checkIn ? ' · day-7 check-in' : !isMeasured(o) ? (o.stated ? ' · said they would' : ' · estimated') : ''}
                         {o.daysSincePublish !== undefined && ` · logged on day ${o.daysSincePublish}`}
                         {o.priceSurvey && ` · price survey ${surveyMoney(o.priceSurvey.lower, o.priceSurvey.currency)}–${surveyMoney(o.priceSurvey.upper, o.priceSurvey.currency)} (${o.priceSurvey.responses} people)`}
                         {o.decision && (

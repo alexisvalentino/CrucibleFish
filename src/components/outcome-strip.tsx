@@ -7,7 +7,9 @@ import { cn, pct } from '@/lib/utils'
  * 80% interval from the sample size; the tick is what the run predicted. Estimated results are faded,
  * as in the list below. Display only: nothing here is scored or changes the model.
  */
-export function OutcomeStrip({ outcomes }: { outcomes: OutcomeRecord[] }) {
+export function OutcomeStrip({ outcomes: all }: { outcomes: OutcomeRecord[] }) {
+  // Daily counts are drawn day by day in the test chart, not here.
+  const outcomes = all.filter((o) => !o.progress)
   if (outcomes.length < 2) return null
   const rows = outcomes.map((o) => {
     const [lo, hi] = wilson(o.converted, o.exposed)

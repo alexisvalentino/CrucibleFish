@@ -162,19 +162,21 @@ await step('Log outcome: empty converted is refused; estimates are not graded', 
     await dlg.getByRole('button', { name: 'Start test', exact: true }).click()
     await dlg.getByRole('button', { name: 'Log a result now' }).click()
   }
-  await dlg.getByLabel('How many people did you try it with?').fill('40')
+  // The last day is the result; earlier days are daily counts.
+  await dlg.getByLabel('1. Which day of the test is this count for?').fill('14')
+  await dlg.getByLabel('2. How many people have you offered it to so far?').fill('40')
   await dlg.getByRole('button', { name: 'Save result' }).click()
-  await dlg.getByText(/Fill in both numbers/).waitFor({ timeout: 3000 })
+  await dlg.getByText(/Answer questions 1 to 3/).waitFor({ timeout: 3000 })
   await dlg.locator('#converted').fill('3')
-  await dlg.getByRole('radio', { name: 'A rough guess' }).click()
+  await dlg.getByRole('radio', { name: "It's a rough guess" }).click()
   await dlg.getByRole('button', { name: 'Save result' }).click()
   await dlg.getByText(/saved as an estimate/).waitFor({ timeout: 3000 })
   const row = await dlg.locator('li').filter({ hasText: '3/40' }).innerText()
   assert(!/\b(GO|FIX|STOP)\b/.test(row), `estimate row graded: ${row}`)
   // A second result draws the results-over-time strip, one column per test.
-  await dlg.getByLabel('How many people did you try it with?').fill('50')
+  await dlg.getByLabel('2. How many people have you offered it to so far?').fill('50')
   await dlg.locator('#converted').fill('6')
-  await dlg.getByRole('radio', { name: 'A rough guess' }).click()
+  await dlg.getByRole('radio', { name: "It's a rough guess" }).click()
   // The results-over-time strip sits under More.
   await dlg.getByTestId('more').evaluate((d) => (d.open = true))
   await dlg.getByRole('button', { name: 'Save result' }).click()

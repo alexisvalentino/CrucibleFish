@@ -495,7 +495,9 @@ export function useWorkbench() {
       if (!rec) return
       const rule = rec.passRule ?? passRuleFor(rec.brief, rec.result)
       const graded: OutcomeRecord = { ...outcome, grade: gradeOutcome(rule, outcome.converted, outcome.exposed) }
-      await runStore.save({ ...rec, passRule: rule, outcomes: [...outcomesOf(rec), graded], outcome: undefined })
+      // One daily count per day: a new count for the same day replaces the earlier one.
+      const kept = outcomesOf(rec).filter((o) => !(graded.progress && o.progress && o.windowDays === graded.windowDays))
+      await runStore.save({ ...rec, passRule: rule, outcomes: [...kept, graded], outcome: undefined })
       await refreshRuns()
     },
     [save],

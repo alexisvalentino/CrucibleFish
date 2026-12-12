@@ -196,6 +196,19 @@ describe('early check-in', () => {
     expect(parseBackup(backupOf(runs))[0].outcomes![0].checkIn).toBe(true)
   })
 
+  it('keeps daily counts out of the ledger, the correction and decisions, and labels them in the CSV and backup', () => {
+    const d3 = outcome(2, 40, 0.05, { windowDays: 3, progress: true })
+    const d5 = outcome(3, 40, 0.07, { windowDays: 5, progress: true })
+    const runs = [saved('run_1', [d3, d5, outcome(6, 40, 0.1)])]
+    expect(ledgerOf(runs).n).toBe(1)
+    expect(experimentTests(runs, brief).matching).toHaveLength(1)
+    expect(correctionFactor(runs, brief)?.tests).toBe(1)
+    const rows = ledgerCsv(runs).split('\n')
+    expect(rows[0].endsWith(',stated,kind')).toBe(true)
+    expect(rows.slice(1).map((l) => l.split(',').at(-1))).toEqual(['daily', 'daily', 'result'])
+    expect(parseBackup(backupOf(runs))[0].outcomes!.map((o) => o.progress)).toEqual([true, true, undefined])
+  })
+
   it('adds the day-7 step to the plan', () => {
     const p = plan(brief, r)
     const i = p.test.steps.findIndex((s) => s.startsWith('On day 7'))
@@ -298,11 +311,11 @@ describe('outcomes and ledger', () => {
     expect(daysBetween('not a date', '2026-12-01T10:00:00Z')).toBe(0)
     const runs = [saved('run_1', [outcome(5, 40, 0.1, { daysSincePublish: 3 }), outcome(6, 40, 0.1), outcome(9, 40, 0.1, { quality: 'estimated', stated: true })])]
     const rows = ledgerCsv(runs).split('\n')
-    expect(rows[0].endsWith(',loggedOnDay,stated')).toBe(true)
-    expect(rows[1].endsWith(',3,')).toBe(true)
-    expect(rows[2].endsWith(',,')).toBe(true)
+    expect(rows[0].endsWith(',loggedOnDay,stated,kind')).toBe(true)
+    expect(rows[1].endsWith(',3,,result')).toBe(true)
+    expect(rows[2].endsWith(',,,result')).toBe(true)
     // A count of people who only said they would is marked, and survives a backup.
-    expect(rows[3].endsWith(',,yes')).toBe(true)
+    expect(rows[3].endsWith(',,yes,result')).toBe(true)
     const back = parseBackup(backupOf(runs))[0].outcomes!
     expect(back.map((o) => o.daysSincePublish)).toEqual([3, undefined, undefined])
     expect(back.map((o) => o.stated)).toEqual([undefined, undefined, true])

@@ -29,7 +29,7 @@ export const covered = (observed: number, p10: number, p90: number) => observed 
 export const outcomesOf = (r: SavedRun): OutcomeRecord[] => r.outcomes ?? (r.outcome ? [r.outcome] : [])
 
 /** Measured outcomes are scored. Estimated ones are kept for the founder's notes but never enter the ledger. */
-export const isMeasured = (o: OutcomeRecord) => (o.quality ?? 'measured') === 'measured' && !o.checkIn
+export const isMeasured = (o: OutcomeRecord) => (o.quality ?? 'measured') === 'measured' && !o.checkIn && !o.progress
 
 /**
  * Grade a real result against the frozen pass rule, scaled to the number of people actually exposed.
@@ -378,8 +378,11 @@ const CSV_COLUMNS = [
   'runId', 'experimentId', 'idea', 'publishedAt', 'action', 'loggedAt', 'quality', 'cohort', 'offer', 'price',
   'exposed', 'converted', 'windowDays', 'observed', 'predicted', 'inBand', 'brier', 'logLoss', 'grade',
   'priceSurveyLow', 'priceSurveyHigh', 'priceSurveyResponses', 'decision', 'decisionNote', 'decidedAt',
-  'loggedOnDay', 'stated',
+  'loggedOnDay', 'stated', 'kind',
 ] as const
+
+/** What a logged count is: the graded result, the day-7 check-in or a daily count. */
+export const countKind = (o: OutcomeRecord) => (o.progress ? 'daily' : o.checkIn ? 'check-in' : 'result')
 
 /** One row per logged outcome, for a spreadsheet. */
 export function ledgerCsv(runs: SavedRun[]): string {
@@ -388,7 +391,7 @@ export function ledgerCsv(runs: SavedRun[]): string {
       r.id, r.brief.experimentId ?? '', r.brief.ideaName, r.createdAt, r.result.verdict.action, o.loggedAt, o.quality ?? 'measured', o.cohort, o.offer, o.price,
       o.exposed, o.converted, o.windowDays, (o.converted / o.exposed).toFixed(4), o.predicted.toFixed(4), o.covered, o.brier.toFixed(4), o.logLoss.toFixed(4), o.grade ?? '',
       o.priceSurvey?.lower ?? '', o.priceSurvey?.upper ?? '', o.priceSurvey?.responses ?? '', o.decision?.choice ?? '', o.decision?.note ?? '', o.decision?.decidedAt ?? '',
-      o.daysSincePublish ?? '', o.stated ? 'yes' : '',
+      o.daysSincePublish ?? '', o.stated ? 'yes' : '', countKind(o),
     ]),
   )
   return [CSV_COLUMNS.join(','), ...rows.map((r) => r.map(csvCell).join(','))].join('\n')

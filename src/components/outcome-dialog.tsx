@@ -7,6 +7,7 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Segmented } from '@/components/segmented'
 import { OutcomeStrip } from '@/components/outcome-strip'
+import { TestProgress } from '@/components/test-progress'
 import { CHECK_IN_DAY, passRuleFor } from '@/engine/advice'
 import { DEFAULT_MARKET, currencyOf, isFree, money, priceText, surveyMoney } from '@/engine/market'
 import { MIN_PRICE_ANSWERS, parsePriceAnswers, priceSurvey } from '@/engine/price-survey'
@@ -52,11 +53,12 @@ export function OutcomeDialog({ open, onOpenChange, wb }: { open: boolean; onOpe
   const market = s.brief.market ?? DEFAULT_MARKET
   const cur = currencyOf(market)
   const counting = isFree(market) ? 'still using it' : 'still using it or paying'
+  const end = rule?.days ?? 14
+  // Day of the test today, counted from Start test. Day 0 is the day it started.
+  const today = active ? daysBetween(active.createdAt, new Date().toISOString()) : 0
   const [f, setF] = useState(() => {
-    // The day of the test: the last day, or the check-in day when that is where the test is now.
-    const end = rule?.days ?? 14
-    const since = active ? daysBetween(active.createdAt, new Date().toISOString()) : 0
-    const day = rule?.checkIns?.includes(CHECK_IN_DAY) && since >= CHECK_IN_DAY && since < end ? CHECK_IN_DAY : end
+    // The count is for today, up to the last day. On or after the last day it is the result.
+    const day = Math.min(Math.max(1, today), end)
     return {
       // Who, what and the price come from the idea; they only label the result and can be changed.
       cohort: s.brief.targetUsers.trim().slice(0, 200),
@@ -73,6 +75,9 @@ export function OutcomeDialog({ open, onOpenChange, wb }: { open: boolean; onOpe
   const surveyCount = survey.trim() ? parsePriceAnswers(survey) : undefined
   const [counted, setCounted] = useState<Counted>('did')
   const q = counted === 'did' ? 'measured' : 'estimated'
+  /** What this count will be saved as, from its day: the result, the day-7 check-in or a daily count. */
+  const dayN = Number(f.windowDays)
+  const kind: 'result' | 'check-in' | 'daily' = !Number.isInteger(dayN) || dayN >= end ? 'result' : isCheckInWindow(rule, dayN) ? 'check-in' : 'daily'
   /** Set when the day of the count is later than the days since the test started; the next save confirms it. */
   const [early, setEarly] = useState<{ days: number; window: number }>()
   const [err, setErr] = useState<string>()
@@ -100,10 +105,10 @@ export function OutcomeDialog({ open, onOpenChange, wb }: { open: boolean; onOpe
     const k = Number(f.converted)
     const w = Number(f.windowDays)
     // Number('') is 0, so an empty box would silently save as "0 converted".
-    if (!f.exposed.trim() || !f.converted.trim() || !f.windowDays.trim()) return setErr('Fill in both numbers and the day.')
-    if (!Number.isInteger(n) || n < 1) return setErr('The number of people must be a whole number of at least 1.')
-    if (!Number.isInteger(k) || k < 0 || k > n) return setErr(`The second number must be a whole number from 0 to ${n}, the people you tried it with.`)
-    if (!Number.isInteger(w) || w < 1 || w > 30) return setErr('The day must be from 1 to 30, the length of the simulation.')
+    if (!f.exposed.trim() || !f.converted.trim() || !f.windowDays.trim()) return setErr('Answer questions 1 to 3: the day, how many people and how many of them.')
+    if (!Number.isInteger(n) || n < 1) return setErr('Question 2: the number of people must be a whole number of at least 1.')
+    if (!Number.isInteger(k) || k < 0 || k > n) return setErr(`Question 3: the count must be a whole number from 0 to ${n}, the people you offered it to.`)
+    if (!Number.isInteger(w) || w < 1 || w > 30) return setErr('Question 1: the day must be from 1 to 30.')
     // A day-14 count can't exist before day 14 of the test, unless the test started before it was
     // saved. Warn once and record the gap if the founder saves anyway.
     const now = new Date().toISOString()
@@ -120,11 +125,14 @@ export function OutcomeDialog({ open, onOpenChange, wb }: { open: boolean; onOpe
     const predicted = pt.p50
     // A measured count on one of the rule's check-in days is an early look: read, never graded or scored.
     const checkIn = q === 'measured' && isCheckInWindow(rule, w)
+    // Any other day before the last is a daily count: drawn on the chart, never graded or scored.
+    const progress = q === 'measured' && !checkIn && !!rule && w < rule.days
     await wb.logOutcome({
       loggedAt: now,
       quality: q,
       ...(counted === 'said' ? { stated: true } : {}),
       ...(checkIn ? { checkIn: true } : {}),
+      ...(progress ? { progress: true } : {}),
       cohort: (f.cohort.trim() || s.brief.targetUsers.trim()).slice(0, 200),
       offer: (f.offer.trim() || s.brief.coreOffer.trim()).slice(0, 200),
       price: f.price.trim().slice(0, 60),
@@ -149,6 +157,10 @@ export function OutcomeDialog({ open, onOpenChange, wb }: { open: boolean; onOpe
     const dropped = surveyDropped ? ' Price survey not saved: it needs at least 5 answers.' : ''
     if (!rule) return setSaved({ text: `Saved.${dropped}` })
     if (checkIn) return setSaved({ text: `Saved. ${checkInReading(rule, k, n, w).sentence}${dropped}` })
+    if (progress) {
+      const exp = Math.round((result.series[Math.min(w, result.series.length - 1)].reached ?? result.series[w]).p50 * n)
+      return setSaved({ text: `Saved. Day ${w}: ${k} of ${n}. The model expected about ${exp} by day ${w}. This is a daily count, not a result: it isn't graded or scored. Your result is the count on day ${rule.days}.${dropped}` })
+    }
     if (q !== 'measured')
       return setSaved({ text: `Saved. ${k} of ${n} saved as an estimate, so it isn't graded or scored.${counted === 'said' ? ' It counts people who said they would, not people who did.' : ''}${dropped}` })
     const grade = gradeOutcome(rule, k, n)
@@ -178,16 +190,16 @@ export function OutcomeDialog({ open, onOpenChange, wb }: { open: boolean; onOpe
         <div className="h-0.5 bg-tv-blue" />
         <div className="grid gap-4 p-5">
           <div>
-            <DialogTitle className="text-[15px] font-semibold text-tv-ink">Log a result</DialogTitle>
+            <DialogTitle className="text-[15px] font-semibold text-tv-ink">{kind === 'result' ? 'Log your result' : `Log your day-${f.windowDays} count`}</DialogTitle>
             <DialogDescription className="mt-1 text-[12px] text-tv-ink-3">
-              Enter what happened in your real test. It is checked against the marks saved when you started.
+              {active ? `Your test started on ${new Date(active.createdAt).toLocaleDateString()}, so today is day ${today}. ` : ''}You can log a count on any day. The count on day {end} is your result.
             </DialogDescription>
           </div>
 
           {rule && (
             <p className="rounded-md border border-tv-border px-3 py-2 text-[12px] text-tv-ink-2" data-testid="marks">
-              Your marks: <span className="font-semibold text-tv-up">Go</span> if <span className="num font-semibold text-tv-ink">{rule.goAt}</span> or more of {rule.people} are {counting} on day {rule.days},{' '}
-              <span className="font-semibold text-tv-down">Stop</span> if fewer than <span className="num font-semibold text-tv-ink">{rule.stopBelow}</span>.
+              Your marks for day {rule.days}: <span className="font-semibold text-tv-up">Go</span> at <span className="num font-semibold text-tv-ink">{rule.goAt}</span> or more of {rule.people},{' '}
+              <span className="font-semibold text-tv-down">Stop</span> below <span className="num font-semibold text-tv-ink">{rule.stopBelow}</span>.
               {marks && (
                 <span className="text-tv-ink-3">
                   {' '}
@@ -198,29 +210,48 @@ export function OutcomeDialog({ open, onOpenChange, wb }: { open: boolean; onOpe
           )}
 
           <div className="grid gap-3">
-            <Labeled id="exposed" label="How many people did you try it with?">
-              <Input id="exposed" type="number" inputMode="numeric" value={f.exposed} onChange={upd('exposed')} className={`${cls} num w-32`} />
-            </Labeled>
             <div className="grid gap-1">
-              <Label htmlFor="converted" className="flex flex-wrap items-center gap-1 text-[12px] font-medium text-tv-ink-2">
-                How many were {counting} on day
-                <Input id="windowDays" aria-label="Day of the test" type="number" inputMode="numeric" value={f.windowDays} onChange={upd('windowDays')} className={`${cls} num h-7 w-14 px-1.5`} />?
+              <Label htmlFor="windowDays" className="text-[12px] font-medium text-tv-ink-2">
+                1. Which day of the test is this count for?
               </Label>
-              <Input id="converted" aria-label={`How many were ${counting}`} type="number" inputMode="numeric" value={f.converted} onChange={upd('converted')} className={`${cls} num w-32`} />
+              <div className="flex items-center gap-2">
+                <Input id="windowDays" type="number" inputMode="numeric" min={1} max={30} value={f.windowDays} onChange={upd('windowDays')} className={`${cls} num w-20`} />
+                <span className="text-[11px] text-tv-ink-3" data-testid="count-kind">
+                  {kind === 'result'
+                    ? `Day ${end}: your result. It gets the grade.`
+                    : kind === 'check-in'
+                      ? `Day ${CHECK_IN_DAY}: your check-in. It can tell you to stop early if it is already a clear Go. Not graded.`
+                      : 'A daily count. It shows how the test is going on the chart. Not graded.'}
+                </span>
+              </div>
             </div>
             <div className="grid gap-1">
-              <span className="text-[12px] font-medium text-tv-ink-2">What is this count?</span>
+              <Label htmlFor="exposed" className="text-[12px] font-medium text-tv-ink-2">
+                2. How many people have you offered it to so far?
+              </Label>
+              <Input id="exposed" type="number" inputMode="numeric" value={f.exposed} onChange={upd('exposed')} className={`${cls} num w-32`} />
+              <span className="text-[11px] text-tv-ink-3">Everyone you offered it to, including people who never replied. Filled in from your plan.</span>
+            </div>
+            <div className="grid gap-1">
+              <Label htmlFor="converted" className="text-[12px] font-medium text-tv-ink-2">
+                3. How many of them are {counting} on day {f.windowDays || '…'}?
+              </Label>
+              <Input id="converted" type="number" inputMode="numeric" value={f.converted} onChange={upd('converted')} className={`${cls} num w-32`} />
+              <span className="text-[11px] text-tv-ink-3">Count people who used it again, paid, booked or left a deposit.</span>
+            </div>
+            <div className="grid gap-1">
+              <span className="text-[12px] font-medium text-tv-ink-2">4. How do you know?</span>
               <Segmented
-                label="What is this count?"
+                label="How do you know?"
                 value={counted}
                 onChange={(c) => {
                   setEarly(undefined)
                   setCounted(c)
                 }}
                 options={[
-                  { value: 'did', label: 'They used it or paid', title: 'They used it again, paid, booked or left a deposit. Graded and scored.' },
-                  { value: 'said', label: 'They only said they would', title: 'A yes in a survey, interview or sign-up form, with no use or payment yet. Kept, not scored.' },
-                  { value: 'guess', label: 'A rough guess', title: 'A guess or a partial count. Kept, not scored.' },
+                  { value: 'did', label: 'I counted what they did', title: 'They used it again, paid, booked or left a deposit. Graded and scored.' },
+                  { value: 'said', label: 'They said they would', title: 'A yes in a survey, interview or sign-up form, with no use or payment yet. Kept, not scored.' },
+                  { value: 'guess', label: "It's a rough guess", title: 'A guess or a partial count. Kept, not scored.' },
                 ]}
               />
               {counted === 'said' && (
@@ -231,7 +262,6 @@ export function OutcomeDialog({ open, onOpenChange, wb }: { open: boolean; onOpe
               {counted === 'guess' && <p className="text-[11px] text-tv-ink-3">Kept for your notes, but not graded or scored.</p>}
             </div>
           </div>
-
           <details className="rounded-md border border-tv-border px-3 py-2 text-[12px]" data-testid="change-details">
             <summary className="flex min-h-6 cursor-pointer items-center font-medium text-tv-ink-2">Change details (who, offer, price)</summary>
             <p className="mt-1 text-[11px] text-tv-ink-3">Filled in from your idea. They label the result and don't change the grade.</p>
@@ -292,7 +322,7 @@ export function OutcomeDialog({ open, onOpenChange, wb }: { open: boolean; onOpe
               Close
             </Button>
             <Button size="sm" className="bg-tv-blue hover:bg-tv-blue-hover" onClick={submit} disabled={!result}>
-              {early ? 'Save anyway' : 'Save result'}
+              {early ? 'Save anyway' : kind === 'result' ? 'Save result' : 'Save count'}
             </Button>
           </div>
 
@@ -325,9 +355,11 @@ export function OutcomeDialog({ open, onOpenChange, wb }: { open: boolean; onOpe
             </section>
           )}
 
+          {result && rule && past.length > 0 && <TestProgress result={result} rule={rule} outcomes={past} />}
+
           {past.length > 0 && (
             <div>
-              <div className="mb-1 text-[12px] font-semibold text-tv-ink">Results for this run</div>
+              <div className="mb-1 text-[12px] font-semibold text-tv-ink">Counts logged for this test</div>
               <ul className="grid gap-1 text-[11px]">
                 {past.map((o) => (
                   <li key={o.loggedAt} className={cn('flex flex-wrap items-center gap-x-2 gap-y-1 rounded-sm border border-tv-border px-2 py-1', o.quality === 'estimated' && 'opacity-60')}>
@@ -335,6 +367,7 @@ export function OutcomeDialog({ open, onOpenChange, wb }: { open: boolean; onOpe
                       {o.converted}/{o.exposed}
                     </span>
                     <span className="text-tv-ink-3">day {o.windowDays}</span>
+                    {o.progress && <span className="text-tv-ink-3" data-testid="daily">daily count, not graded</span>}
                     {o.daysSincePublish !== undefined && (
                       <span className="text-[#8A5300]" title={`Logged ${o.daysSincePublish} day${o.daysSincePublish === 1 ? '' : 's'} after the test started, before day ${o.windowDays}.`}>
                         logged on day {o.daysSincePublish}
@@ -342,13 +375,13 @@ export function OutcomeDialog({ open, onOpenChange, wb }: { open: boolean; onOpe
                     )}
                     <span className="num text-tv-ink-2">predicted {pct(o.predicted)}</span>
                     {o.checkIn && <span className="font-medium text-tv-blue" title={rule ? checkInReading(rule, o.converted, o.exposed, o.windowDays).sentence : undefined} data-testid="check-in">{rule && checkInReading(rule, o.converted, o.exposed, o.windowDays).call === 'go' ? 'check-in: can stop, Go' : 'check-in: keep going'}</span>}
-                    {o.grade && !o.checkIn && o.quality !== 'estimated' && <span className={cn('font-semibold', GRADE_CLS[o.grade])}>{GRADE_WORD[o.grade]}</span>}
-                    {o.grade && !o.checkIn && o.quality !== 'estimated' && active?.passRule && gradeCertainty(active.passRule, o.converted, o.exposed).close && (
+                    {o.grade && !o.checkIn && !o.progress && o.quality !== 'estimated' && <span className={cn('font-semibold', GRADE_CLS[o.grade])}>{GRADE_WORD[o.grade]}</span>}
+                    {o.grade && !o.checkIn && !o.progress && o.quality !== 'estimated' && active?.passRule && gradeCertainty(active.passRule, o.converted, o.exposed).close && (
                       <span className="text-[#8A5300]" title={closeText(gradeCertainty(active.passRule, o.converted, o.exposed)).trim()}>
                         too close to call
                       </span>
                     )}
-                    {o.grade && !o.checkIn && o.quality !== 'estimated' && active?.passRule && (
+                    {o.grade && !o.checkIn && !o.progress && o.quality !== 'estimated' && active?.passRule && (
                       <span className="text-tv-ink-3" title={markChanceSentence(active.passRule, o.converted, o.exposed)} data-testid="go-chance">
                         go mark: {chanceText(markChances(active.passRule, o.converted, o.exposed).aboveGo)}
                       </span>
@@ -373,7 +406,7 @@ export function OutcomeDialog({ open, onOpenChange, wb }: { open: boolean; onOpe
                       <Trash2 className="size-3" />
                       {armed === o.loggedAt && 'Remove?'}
                     </button>
-                    {o.quality !== 'estimated' && !o.checkIn && <DecisionRow o={o} onChange={(d) => void wb.setDecision(active!.id, o.loggedAt, d)} />}
+                    {o.quality !== 'estimated' && !o.checkIn && !o.progress && <DecisionRow o={o} onChange={(d) => void wb.setDecision(active!.id, o.loggedAt, d)} />}
                   </li>
                 ))}
               </ul>

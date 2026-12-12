@@ -113,7 +113,11 @@ export function runSummary(brief: Brief, r: EnsembleResult, opts: { outcomes?: O
     }
   }
 
-  const evidence = outcomes.map((o) => resultLine(o, opts.passRule))
+  // Daily counts are progress, not results: one line for the latest instead of one per day.
+  const daily = outcomes.filter((o) => o.progress)
+  const evidence = outcomes.filter((o) => !o.progress).map((o) => resultLine(o, opts.passRule))
+  const latest = [...daily].sort((a, b) => a.windowDays - b.windowDays).at(-1)
+  if (latest) evidence.push(`\ logged during the test, not scored. The latest, day \: \ of \ people (\, the model expected \ by then).`)
   const fit = modelVsReality(outcomes)
   if (fit) evidence.push(fit)
 

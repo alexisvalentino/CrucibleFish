@@ -265,6 +265,12 @@ export interface OutcomeRecord {
   stated?: boolean
   /** An early look on one of the rule's check-in days. Never graded or scored, so the same people aren't counted twice when the full result comes in. */
   checkIn?: boolean
+  /**
+   * A daily count during the test, on a day before the last one that is not a check-in day. Drawn
+   * against the prediction day by day; never graded, scored or used for the correction, because looking
+   * every day and acting on it would let luck decide. One per day: a new count for the day replaces it.
+   */
+  progress?: boolean
   /** Grade against the run's frozen pass rule. */
   grade?: 'GO' | 'FIX' | 'STOP'
   cohort: string

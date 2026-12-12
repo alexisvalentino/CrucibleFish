@@ -297,7 +297,7 @@ await card.evaluate((el) => { el.closest('[role="dialog"]').style.maxHeight = 'n
 const tall = Math.ceil((await dlg.boundingBox()).height) + 80
 await page.setViewportSize({ width: 1440, height: Math.max(1000, tall) })
 await page.waitForTimeout(400)
-check('log-outcome', await dlg.innerText(), [/Log a result/, /9\/120/, /Fix/, /Your decision/, /Decisions recorded for 1 graded result; 1 followed the grade/])
+check('log-outcome', await dlg.innerText(), [/Log your result/, /9\/120/, /Fix/, /Your decision/, /Decisions recorded for 1 graded result; 1 followed the grade/])
 const db = await dlg.boundingBox()
 console.log(`log-outcome dialog ${Math.round(db.width)}×${Math.round(db.height)} at y ${Math.round(db.y)}, window ${Math.max(1000, tall)}`)
 await shot(page, 'log-outcome', { clip: { x: db.x, y: Math.max(0, db.y), width: db.width, height: db.height } })

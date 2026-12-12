@@ -130,8 +130,8 @@ const logResult = async ({ cohort, exposed, converted, windowDays = 14, estimate
   await dlg.locator('#windowDays').fill(String(windowDays))
   await dlg.locator('#exposed').fill(String(exposed))
   await dlg.locator('#converted').fill(String(converted))
-  if (estimated) await radio('What is this count?', 'A rough guess')
-  await dlg.getByRole('button', { name: 'Save result' }).click()
+  if (estimated) await radio('How do you know?', "It's a rough guess")
+  await dlg.getByRole('button', { name: /^Save (result|count)$/ }).click()
   if (saveAnyway) await dlg.getByRole('button', { name: 'Save anyway' }).click()
   const note = await dlg.getByText(/^Saved\./).innerText({ timeout: 5000 })
   if (!keepOpen) await closeDialog()
@@ -202,13 +202,14 @@ await step('Form refuses bad numbers', async () => {
   await dlg.getByText('Change details (who, offer, price)').click()
   assert((await dlg.locator('#cohort').inputValue()) === IDEA.targetUsers, 'cohort not filled in from the idea')
   assert((await dlg.locator('#exposed').inputValue()) === '40', 'people not filled in from the plan')
-  assert((await dlg.locator('#windowDays').inputValue()) === '14', 'day not filled in from the plan')
+  // Started today, so the form opens on day 1 of the test.
+  assert((await dlg.locator('#windowDays').inputValue()) === '1', 'day not taken from the start date')
   await dlg.locator('#cohort').fill(`${TAG} bad input`)
   await dlg.locator('#offer').fill('x')
   const tries = [
-    [{ windowDays: '31', exposed: '40', converted: '5' }, /The day must be from 1 to 30/],
-    [{ windowDays: '14', exposed: '40', converted: '41' }, /The second number must be a whole number from 0 to/],
-    [{ windowDays: '14', exposed: '40', converted: '' }, /Fill in both numbers/],
+    [{ windowDays: '31', exposed: '40', converted: '5' }, /Question 1: the day must be from 1 to 30/],
+    [{ windowDays: '14', exposed: '40', converted: '41' }, /Question 3: the count must be a whole number from 0 to 40/],
+    [{ windowDays: '14', exposed: '40', converted: '' }, /Answer questions 1 to 3/],
   ]
   for (const [v, msg] of tries) {
     for (const [k, x] of Object.entries(v)) await dlg.locator(`#${k}`).fill(x)
@@ -240,7 +241,7 @@ await step('Day 3: a day-14 result is held back until confirmed, and marked if s
   await dlg.getByRole('button', { name: 'Save result' }).waitFor({ timeout: 3000 })
   assert(!(await dlg.getByRole('alert').count()), 'warning stayed after an edit')
   // An estimate isn't scored, so it saves without the warning.
-  await radio('What is this count?', 'A rough guess')
+  await radio('How do you know?', "It's a rough guess")
   await dlg.getByRole('button', { name: 'Save result' }).click()
   await dlg.getByText(/^Saved\. 8 of 40 saved as an estimate/).waitFor({ timeout: 3000 })
   // A measured result saved anyway is graded and keeps the day it was logged on.
@@ -256,7 +257,7 @@ await step('Day 3: a day-14 result is held back until confirmed, and marked if s
   assert(est && est.daysSincePublish === undefined, `estimate marked early: ${JSON.stringify(est)}`)
   await dlg.getByText('logged on day 3', { exact: true }).waitFor({ timeout: 3000 })
   // People who only said they would: saved as an estimate, Measured can't be picked, never scored.
-  await radio('What is this count?', 'They only said they would')
+  await radio('How do you know?', 'They said they would')
   await dlg.getByTestId('stated-note').waitFor({ timeout: 3000 })
   await dlg.locator('#exposed').fill('40')
   await dlg.locator('#converted').fill('20')
@@ -268,7 +269,7 @@ await step('Day 3: a day-14 result is held back until confirmed, and marked if s
   assert(stated?.quality === 'estimated', `stated count saved as measured: ${JSON.stringify(stated)}`)
   await dlg.getByText('said they would, not scored', { exact: true }).waitFor({ timeout: 3000 })
   // The next result starts as a real count again.
-  assert((await dlg.getByRole('radiogroup', { name: 'What is this count?' }).getByRole('radio', { name: 'They used it or paid' }).getAttribute('aria-checked')) === 'true', 'count type not reset')
+  assert((await dlg.getByRole('radiogroup', { name: 'How do you know?' }).getByRole('radio', { name: 'I counted what they did' }).getAttribute('aria-checked')) === 'true', 'count type not reset')
   // Remove all three so the later steps start from a clean run.
   for (let i = 0; i < 3; i++) {
     await dlg.getByRole('button', { name: /^Remove result logged / }).first().click()
@@ -293,7 +294,7 @@ await step('Day 7: check-ins on the frozen day are read, not graded, and a low o
   await dlg.locator('#windowDays').fill('7')
   await dlg.locator('#exposed').fill('40')
   await dlg.locator('#converted').fill('7')
-  await dlg.getByRole('button', { name: 'Save result' }).click()
+  await dlg.getByRole('button', { name: 'Save count' }).click()
   const mid = await dlg.getByText(/^Saved\. Day-7 check-in: not clear yet/).innerText({ timeout: 3000 })
   await dlg.getByText('check-in: keep going', { exact: true }).waitFor({ timeout: 3000 })
   const os = (await runs())[0].outcomes
@@ -311,6 +312,52 @@ await step('Day 7: check-ins on the frozen day are read, not graded, and a low o
   assert(countedAsTest === 1, 'a check-in was counted as a measured test')
   assert(!(await runs())[0].outcomes?.length, 'check-ins not removed')
   return `${high.split('. ')[1]}; ${mid.replace(/^Saved\. /, '').split(' (')[0]}`
+})
+await step('Daily counts: the day comes from the start date, each day is drawn on the chart, none is graded', async () => {
+  const [pub] = await runs()
+  await daysAfter(pub, 4)
+  await page.getByRole('button', { name: 'Log result', exact: true }).click()
+  const dlg = page.getByRole('dialog')
+  // Day 4 of the test: the form opens on day 4, as a daily count.
+  assert((await dlg.locator('#windowDays').inputValue()) === '4', 'day not taken from the start date')
+  await dlg.getByText(/today is day 4\./).waitFor({ timeout: 3000 })
+  assert(/A daily count/.test(await dlg.getByTestId('count-kind').innerText()), 'day 4 not shown as a daily count')
+  const save = async (day, k) => {
+    await dlg.locator('#windowDays').fill(String(day))
+    await dlg.locator('#converted').fill(String(k))
+    await dlg.getByRole('button', { name: 'Save count' }).click()
+    return dlg.getByText(/^Saved\. Day \d+: /).innerText({ timeout: 3000 })
+  }
+  const d2 = await save(2, 1)
+  assert(/^Saved\. Day 2: 1 of 40\. The model expected about \d+ by day 2\. This is a daily count, not a result/.test(d2), d2)
+  await save(3, 2)
+  await save(4, 4)
+  // A second count for day 4 replaces the first.
+  await save(4, 3)
+  const os = (await runs())[0].outcomes
+  assert(os.length === 3 && os.every((o) => o.progress && !o.checkIn && o.quality === 'measured'), `daily counts saved wrong: ${JSON.stringify(os.map((o) => [o.windowDays, o.converted, o.progress]))}`)
+  assert(os.find((o) => o.windowDays === 4).converted === 3, 'second day-4 count did not replace the first')
+  const chart = dlg.getByRole('figure', { name: 'How the test is going' })
+  await chart.waitFor({ timeout: 3000 })
+  assert((await chart.locator('circle').count()) === 3, 'chart does not show one dot per day')
+  assert(/Day 4: 3 of 40; the model expected about \d+ by then/.test(await chart.innerText()), 'chart caption wrong')
+  assert((await dlg.getByTestId('daily').count()) === 3, 'daily counts not labelled in the list')
+  assert(!(await dlg.getByRole('combobox', { name: 'Your decision' }).count()), 'a daily count was offered a decision')
+  // Under More, the prediction scores still count no real tests.
+  assert((await dlg.getByText(/No real tests of PawsMatch yet/).count()) === 1, 'a daily count was counted as a real test')
+  const shot = await dlg.boundingBox()
+  await page.screenshot({ path: `.shots/day14/daily-counts.png`, clip: shot })
+  // The report lists them as one line, not as results.
+  await closeDialog()
+  for (let i = 0; i < 3; i++) {
+    await page.getByRole('button', { name: 'Log result', exact: true }).click()
+    await dlg.getByRole('button', { name: /^Remove result logged / }).first().click()
+    await dlg.getByRole('button', { name: /^Confirm removing result logged / }).click()
+    await page.waitForTimeout(200)
+    await closeDialog()
+  }
+  assert(!(await runs())[0].outcomes?.length, 'daily counts not removed')
+  return `day 4 from the start date; days 2, 3, 4 saved, day 4 replaced (3 of 40); 3 dots; not graded`
 })
 await step('Day-14 test 1 on day 14: 12 of 40 still using it → GO, clear, no warning', async () => {
   await daysAfter((await runs())[0], 14)

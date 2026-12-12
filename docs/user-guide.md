@@ -257,11 +257,14 @@ Any number that isn't in the run is flagged in red. The Run Guide's AI answers a
    <br /><sub>Start your test: 40 people for 14 days, with the marks saved when you click Start test</sub>
    </td></tr></table>
 2. Run the test from the plan. [First real test](<first-real-test.md>) is a printable checklist and tracking sheet for it.
-3. **Log result** (the same button, once the test has started) asks two numbers: how many people you tried it with (filled in from the plan) and how many were still using it or paying on day 14. Then say **What is this count?**:
-   - **They used it or paid** (used it again, paid, booked or left a deposit) is graded and scored.
-   - **They only said they would** (a yes in a survey, interview or sign-up form) is kept but never scored, because people who say they will use or pay often don't. The dialog suggests asking for a booking, a deposit or a second use next time.
-   - **A rough guess** is kept for your notes, not scored.
-
+3. **Log result** (the same button, once the test has started) asks four questions, in order:
+   1. **Which day of the test is this count for?** Filled in with today's day, counted from Start test. You can log on any day. The last day (14) is your result and gets the grade. Day 7 is the check-in. Any other day is a **daily count**: it is drawn on **How the test is going** against what the model expected by that day, and is never graded or scored, because acting on a daily look would let luck decide. Logging the same day again replaces that day's count.
+   2. **How many people have you offered it to so far?** Everyone you offered it to, including people who never replied. Filled in from the plan.
+   3. **How many of them are still using it or paying on that day?** People who used it again, paid, booked or left a deposit.
+   4. **How do you know?**
+      - **I counted what they did** is graded and scored.
+      - **They said they would** (a yes in a survey, interview or sign-up form) is kept but never scored, because people who say they will use or pay often don't. The dialog suggests asking for a booking, a deposit or a second use next time.
+      - **It's a rough guess** is kept for your notes, not scored.
    Who you tried it with, the offer and the price are filled in from your idea; change them under **Change details**. They label the result and don't change the grade. If you tried it with more or fewer people than planned, the dialog shows the marks for your number. An optional **price survey** takes four prices per person (too cheap to trust, a bargain, expensive but worth considering, too expensive); with 5 or more answers it shows the acceptable range people stated.
 
    After **Save result**, the grade shows large, **Go**, **Fix** or **Stop**, with one sentence on where the count sits against your marks. When the result is within luck of a mark (its 80% interval crosses it), it says **too close to call**, with roughly how many people a test would need to settle it. It also says how likely it is that the real rate clears the go mark, from that count alone: for example, 5 of 40 against a go mark of 6 is a Fix, yet about 35 in 100 that the real rate is at or above the go mark. It uses only the count, not the model, so the model's guess cannot make a result look surer than it is. The chance of being below the stop mark is added when it is 10 in 100 or more. Log as many tests per run as you like.

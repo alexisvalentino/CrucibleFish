@@ -114,6 +114,7 @@ const Outcome = z.object({
   quality: z.enum(['measured', 'estimated']).optional(),
   stated: z.boolean().optional(),
   checkIn: z.boolean().optional(),
+  progress: z.boolean().optional(),
   grade: z.enum(['GO', 'FIX', 'STOP']).optional(),
   cohort: z.string().max(200),
   offer: z.string().max(200),
