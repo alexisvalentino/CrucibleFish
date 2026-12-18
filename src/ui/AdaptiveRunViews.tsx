@@ -6,7 +6,7 @@ import { ChartCard } from './Chart'
 import type { ChartResult } from '../charts/spec'
 import type { RunRecord } from '../core/types'
 
-type View = 'overview' | 'summary' | 'customers' | 'validation' | 'charts' | 'plan' | 'log'
+type View = 'overview' | 'summary' | 'customers' | 'validation' | 'charts' | 'plan' | 'audit' | 'chat'
 type ChartSpec = { type: string; title?: string; options?: Record<string, unknown> }
 const percent = (v: number | null) => v === null ? '—' : `${(v * 100).toFixed(1)}%`
 

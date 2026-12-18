@@ -129,6 +129,7 @@ export async function startAppServer(opts: AppServerOptions): Promise<AppServer>
         const run = service.get(seg[2])
         if (!run) return send(res, 404, { error: 'no such run' })
         if (seg.length === 3 && req.method === 'GET') return send(res, 200, run)
+        if (seg[3] === 'completion' && req.method === 'GET') return send(res, 200, service.runCompletion(seg[2]))
         if (seg[3] === 'synthetic-comparisons') {
           try {
             if (seg[4] === 'template' && req.method === 'GET') return send(res, 200, comparisonTemplate(run))

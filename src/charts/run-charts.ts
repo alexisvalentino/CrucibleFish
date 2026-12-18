@@ -71,7 +71,7 @@ export function stateFunnel(r: RunRecord): ChartResult {
   ]
   const option = baseOption({
     tooltip: { trigger: 'item', confine: true },
-    series: [{ type: 'funnel', left: '12%', width: '76%', top: 20, bottom: 10, sort: 'none', gap: 3, label: { show: true, position: 'inside', formatter: '{b}: {c}', color: '#fff' }, itemStyle: { borderWidth: 0 }, data: rows.map(([name, value], i) => ({ name, value, itemStyle: { color: ['#0f2a5c', '#1d4ed8', '#2563eb', '#60a5fa', '#93c5fd'][i] } })) }],
+    series: [{ type: 'funnel', left: '12%', width: '76%', top: 20, bottom: 10, sort: 'none', gap: 3, label: { show: true, position: 'inside', formatter: '{b}: {c}', color: '#fff' }, itemStyle: { borderWidth: 0 }, data: rows.map(([name, value], i) => ({ name, value, itemStyle: { color: [C.navy, C.blue, C.blueSoft, C.teal, C.gray][i] } })) }],
   })
   return result('state_funnel', { option, source: ['result.profiles[].initial', 'result.profiles[].log'], caveat: CAVEAT.sim + ` Counts customers in one simulated run of ${n}. A free product shows 0 who paid.`, columns: ['stage', 'customers'], rows })
 }
@@ -148,7 +148,7 @@ export function traitRadar(r: RunRecord): ChartResult {
   const option = baseOption({
     tooltip: { trigger: 'item', confine: true },
     radar: { indicator: keys.map((k) => ({ name: label[k], max: 100 })), radius: '62%', axisName: { color: C.muted } },
-    series: [{ type: 'radar', data: rows.map((x, i) => ({ name: x.sg, value: x.v, lineStyle: { color: ['#2563eb', '#d4a73a', '#a855f7', '#16a34a'][i] }, itemStyle: { color: ['#2563eb', '#d4a73a', '#a855f7', '#16a34a'][i] }, areaStyle: { opacity: 0.08 } })) }],
+      series: [{ type: 'radar', data: rows.map((x, i) => ({ name: x.sg, value: x.v, lineStyle: { color: [C.blue, C.amber, '#7c3aed', C.green][i] }, itemStyle: { color: [C.blue, C.amber, '#7c3aed', C.green][i] }, areaStyle: { opacity: 0.08 } })) }],
   })
   return result('trait_radar', { option, source: ['result.profiles[].need/priceSensitivity/trustNeed/connectedness/engagement'], caveat: CAVEAT.sim + ' Traits are generated from the idea\'s answers, not measured from real people.', columns: ['group', ...keys.map((k) => label[k])], rows: rows.map((x) => [x.sg, ...x.v]) })
 }

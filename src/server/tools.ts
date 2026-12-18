@@ -79,7 +79,7 @@ export function registerTools(server: McpServer, svc: RunService, ui: UiState, g
 
   server.registerTool('say', {
     title: 'Show the chat in the window',
-    description: 'Posts messages to the app window so the user can follow the chat there: before a run exists on a page of its own, afterwards in that run\u0027s Questions and audit tab. Call it once per turn with the user\u0027s latest message(s) and your reply, in order. Continue copying ALL turns, including plain-language followups, until the actual Harness chat ends. Set startNew=true only on the first call of an actual new Harness chat, never for a rerun or a new topic in the same chat. The agent must send startNew: the app cannot detect Harness new chats or globally intercept messages. After create_run, omitted runId continues the session active run; an explicit runId changes the route for subsequent turns. It is a copy of the Harness chat, not a second channel: the user still types in the Harness.',
+    description: 'Posts messages to the app window so the user can follow the chat there: before a run exists on a page of its own, afterwards in that run\u0027s Harness chat tab. Call it once per turn with the user\u0027s latest message(s) and your reply, in order. Continue copying ALL turns, including plain-language followups, until the actual Harness chat ends. Set startNew=true only on the first call of an actual new Harness chat, never for a rerun or a new topic in the same chat. The agent must send startNew: the app cannot detect Harness new chats or globally intercept messages. After create_run, omitted runId continues the session active run; an explicit runId changes the route for subsequent turns. It is a copy of the Harness chat, not a second channel: the user still types in the Harness.',
     inputSchema: { messages: z.array(z.object({ role: z.enum(['user', 'agent']), text: z.string().min(1).max(6000) })).min(1).max(12), startNew: z.boolean().optional(), runId: z.string().optional().describe('Explicitly selects the run for this and subsequent exchanges in this session. Omit to continue the active run, or for intake before create_run attaches it. startNew clears the previous route unless a runId is supplied.'), focus: z.boolean().optional().describe('Default true: bring the Conversation view to the front. Pass false after a run exists so the window stays on the run.') },
   }, async ({ messages, startNew, runId, focus }) => {
     const effectiveRunId = runId || (startNew ? undefined : conversation.activeRunId)
@@ -189,7 +189,13 @@ export function registerTools(server: McpServer, svc: RunService, ui: UiState, g
     title: 'Save the action plan',
     description: 'Save one concise, run-specific action plan. Include customer, offer, experiment, execution and decision. Add relevant marketing, sales, pricing, risks, followup, interpretation and limitations sections as needed. Use distinct actionable summaries and stored fact IDs. Unavailable sections need a reason.',
     inputSchema: { runId: z.string(), sections: z.array(z.object({ key: z.string(), title: z.string(), summary: z.string(), steps: z.array(z.string()), basis: z.array(z.string()), status: z.enum(['ready','unavailable']), unavailableReason: z.string().optional() })).min(5).max(12) },
-  }, async ({ runId, sections }) => { try { return json(svc.setFounderPlan(runId, sections)) } catch (e) { return text((e as Error).message, true) } })
+  }, async ({ runId, sections }) => { try { const saved = svc.setFounderPlan(runId, sections); ui.show(runId); return json(saved) } catch (e) { return text((e as Error).message, true) } })
+
+  server.registerTool('resolve_special_request', {
+    title: 'Resolve the run-specific request',
+    description: 'Record whether the final special request was fulfilled, partially fulfilled, or unsupported. Explain what was actually done. This is required before run_completion can report ready when a special request exists.',
+    inputSchema: { runId: z.string(), status: z.enum(['fulfilled', 'partial', 'unsupported']), note: z.string().min(3).max(2000) },
+  }, async ({ runId, status, note }) => { try { const saved = svc.resolveSpecialRequest(runId, status, note); ui.show(runId); return json(saved) } catch (e) { return text((e as Error).message, true) } })
 
   server.registerTool('set_founder_plan', {
     title: 'Save a legacy action plan',
@@ -198,7 +204,7 @@ export function registerTools(server: McpServer, svc: RunService, ui: UiState, g
   }, async ({ runId, sections }) => { try { return json(svc.setFounderPlan(runId, sections)) } catch (e) { return text((e as Error).message, true) } })
 
   server.registerTool('run_completion', {
-    title: 'Check run completion', description: 'Report completion gaps, the automatically available Run summary and action plan, and explicit unavailable declarations. These report surfaces are separate from Questions and audit. Advisory only; never blocks chat exit.', inputSchema: { runId: z.string() },
+    title: 'Check run completion', description: 'Report completion gaps, the automatically available Run summary and action plan, and explicit unavailable declarations. These report surfaces are separate from Audit and Harness chat. The desktop workspace remains in preparation view until the run is ready.', inputSchema: { runId: z.string() },
   }, async ({ runId }) => { try { return json(svc.runCompletion(runId)) } catch (e) { return text((e as Error).message, true) } })
 
   server.registerTool('set_audit', {

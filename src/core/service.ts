@@ -18,7 +18,7 @@ import { GEOGRAPHY_SCOPES } from '../engine/types'
 import { buildQuant, type RefCase } from '../quant/quant'
 import { validatePersonaSet, validateThreads, telemetry as telemetryOf, crowdVsRules } from './personas'
 import type { Audit, ChatTurn, CodedAnswer, Mode, Persona, RunRecord, RunSummary, Thread } from './types'
-import { validateFounderPlan, founderCompletion } from './founder-plan'
+import { validateFounderPlan, founderCompletion, type SpecialRequestResolutionStatus } from './founder-plan'
 import { StudyPlanZ, approveStudy, compareStudies, prepareStudy, repeatStudy, runStudy, studyReport } from './adaptive-study'
 import { runSyntheticComparison } from './synthetic-comparison'
 import { assertStudyGeography, reviewStudyGeography } from './study-geography'
@@ -505,6 +505,15 @@ export class RunService {
     const serialized = JSON.stringify(sections)
     if (serialized.length > 120000) throw new Error('founder plan exceeds 120000 characters')
     r.founderPlan = { writtenAt: new Date().toISOString(), writer: 'Harness', sections }
+    return this.save(r)
+  }
+
+  resolveSpecialRequest(id: string, status: SpecialRequestResolutionStatus, note: string) {
+    const r = this.must(id)
+    if (!r.brief.specialRequests?.trim()) throw new Error('This run has no special request to resolve')
+    const clean = note.trim()
+    if (clean.length < 3 || clean.length > 2000) throw new Error('Resolution note must be 3 to 2000 characters')
+    r.specialRequestResolution = { status, note: clean, updatedAt: new Date().toISOString() }
     return this.save(r)
   }
 

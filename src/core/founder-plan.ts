@@ -16,6 +16,7 @@ export const FounderPlanZ = z.array(FounderPlanSectionZ).min(5).max(12)
 const REQUIRED_ACTION_KEYS: readonly FounderPlanKey[] = ['customer', 'offer', 'experiment', 'execution', 'decision']
 export type FounderPlanSection = z.infer<typeof FounderPlanSectionZ>
 export interface FounderPlan { writtenAt: string; writer: 'Harness'; sections: FounderPlanSection[] }
+export type SpecialRequestResolutionStatus = 'fulfilled' | 'partial' | 'unsupported'
 
 export function validateFounderPlan(input: unknown, r: RunRecord): FounderPlanSection[] {
   const sections = FounderPlanZ.parse(input)
@@ -41,13 +42,18 @@ export function validateFounderPlan(input: unknown, r: RunRecord): FounderPlanSe
 }
 
 export function founderCompletion(r: RunRecord) {
+  const missingRequest = r.brief.specialRequests?.trim() && !r.specialRequestResolution
+    ? ['special request resolution'] : []
   if (r.adaptiveStudy) {
     const study = r.adaptiveStudy
     const missing: string[] = []
     if (study.status !== 'complete') missing.push('completed customer behavior study')
     if (study.status === 'complete' && study.journeys.length !== study.profiles.length) missing.push('complete journey coverage')
+    if (!r.audit) missing.push('audit')
     if (!r.founderPlan) missing.push('action plan')
+    missing.push(...missingRequest)
     return { ready: missing.length === 0, missing, explicitlyUnavailable: [], reportSummaryAvailable: study.status === 'complete',
+      specialRequest: r.brief.specialRequests ? { request: r.brief.specialRequests, resolution: r.specialRequestResolution ?? null } : null,
       note: 'The action plan is advice based on the run. Study results are simulated and require real-world validation.' }
   }
   const missing: string[] = []
@@ -59,7 +65,10 @@ export function founderCompletion(r: RunRecord) {
   if (!r.personas.length) missing.push('authored customers')
   if (!r.audit) missing.push('audit')
   if (!r.founderPlan) missing.push('action plan')
+  missing.push(...missingRequest)
   const explicitUnavailable = new Set((r.founderPlan?.sections ?? []).filter(s => s.status === 'unavailable').map(s => s.key))
   const covered = missing.filter(x => !((x === 'authored customers' && explicitUnavailable.has('customer')) || (x === 'historical baseline' && explicitUnavailable.has('limitations'))))
-  return { ready: covered.length === 0, missing: covered, explicitlyUnavailable: missing.filter(x => !covered.includes(x)), reportSummaryAvailable, note: 'Readiness is advisory; this tool never blocks chat exit. The Run summary and action plan are separate print/PDF-friendly report surfaces and are not added to Questions and audit. No numeric hallucination guarantee is implied—facts and limitations must be disclosed.' }
+  return { ready: covered.length === 0, missing: covered, explicitlyUnavailable: missing.filter(x => !covered.includes(x)), reportSummaryAvailable,
+    specialRequest: r.brief.specialRequests ? { request: r.brief.specialRequests, resolution: r.specialRequestResolution ?? null } : null,
+    note: 'The workspace is shown only after the saved run is complete. The Run summary and action plan are separate print/PDF-friendly report surfaces and are not added to the Audit or Harness chat tabs. No numeric hallucination guarantee is implied—facts and limitations must be disclosed.' }
 }

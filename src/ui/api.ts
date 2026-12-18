@@ -7,6 +7,7 @@ import type { AdaptiveStudy, compareStudies, studyReport } from '../core/adaptiv
 import type { SyntheticComparison, SyntheticComparisonInput } from '../core/synthetic-comparison'
 
 export interface StudyView { study: AdaptiveStudy; report: ReturnType<typeof studyReport>; comparison: null | { parentId: string; metrics: ReturnType<typeof compareStudies> } }
+export interface Completion { ready: boolean; missing: string[]; explicitlyUnavailable: string[]; reportSummaryAvailable: boolean; note: string; specialRequest: { request: string; resolution: { status: 'fulfilled' | 'partial' | 'unsupported'; note: string; updatedAt: string } | null } | null }
 
 interface Conn { apiUrl: string; token: string; mcpUrl: string }
 let conn: Promise<Conn> | null = null
@@ -48,6 +49,7 @@ export const api = {
   conversation: (id: string, after = 0) => req<ChatLog>(`/runs/${id}/conversation?after=${after}`),
   runs: () => req<RunSummary[]>('/runs'),
   run: (id: string) => req<RunRecord>(`/runs/${id}`),
+  completion: (id: string) => req<Completion>(`/runs/${id}/completion`),
   remove: (id: string) => req<{ deleted: boolean }>(`/runs/${id}/delete`, { method: 'POST' }),
   charts: (id: string) => req<ChartInfo[]>(`/runs/${id}/charts`),
   chart: (id: string, spec: unknown) => req<ChartResult>(`/runs/${id}/chart`, { method: 'POST', body: JSON.stringify(spec) }),

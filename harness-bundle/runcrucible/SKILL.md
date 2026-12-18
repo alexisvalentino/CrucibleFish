@@ -20,7 +20,7 @@ All shell commands run with `workdir` = `C:\Users\alexi\vscode\simulatecrucible`
 | `node scripts\ensure-running.mjs` | Starts the app if needed. Run first for operational commands, not help. |
 | `node scripts\sc.mjs <tool> <file.json>` | Calls an app tool. Write the JSON to `data\tmp\args.json` with the write tool first, so quoting never touches it. |
 | `node scripts\sc.mjs tools` | Lists the tools. |
-| `node scripts\sc.mjs say - [--new] [--run <runId>]` | Posts chat text to the window: the intake page before a run exists, the run's Questions and audit tab after. Plain text on stdin, blocks headed `## user` and `## agent`. |
+`node scripts\sc.mjs say - [--new] [--run <runId>]` | Posts chat text to the window: the intake page before a run exists, the run's Harness chat tab after. Plain text on stdin, blocks headed `## user` and `## agent`. |
 
 ## Read the subcommand
 
@@ -49,7 +49,7 @@ Help examples: `/runcrucible ask Which customer paths need human help?`; `/runcr
 
 ## Mirror the chat into the window
 
-The window shows a copy of this chat: before a run exists on an "Intake in progress" page, afterwards inside the run, under **Questions and audit**. Continue copying EVERY user-facing exchange after the run finishes, including plain-language questions, answers, clarifications, proposed changes, approvals, chart requests, report reviews, and change outcomes. Slash commands are not required. Post the user's actual message and your full user-facing reply before delivering the reply. Split replies over 6000 characters into ordered agent messages rather than summarizing or truncating. Do not copy hidden reasoning, tool credentials, or unrelated attachments verbatim. Copying is agent-driven, not an automatic Harness hook.
+The window shows a copy of this chat: before a run exists on an "Intake in progress" page, afterwards inside the run, under **Harness chat**. Continue copying EVERY user-facing exchange after the run finishes, including plain-language questions, answers, clarifications, proposed changes, approvals, chart requests, report reviews, and change outcomes. Slash commands are not required. Post the user's actual message and your full user-facing reply before delivering the reply. Split replies over 6000 characters into ordered agent messages rather than summarizing or truncating. Do not copy hidden reasoning, tool credentials, or unrelated attachments verbatim. Copying is agent-driven, not an automatic Harness hook.
 
 ```
 node scripts\sc.mjs say - [--new] [--run <runId>]
@@ -202,7 +202,7 @@ Include customer, offer, experiment, execution and decision sections. Add market
 
 Give the actor, action, evidence to collect and decision it informs. Tailor the sales motion and outreach to the actual buyer. Record unknown costs, price and thresholds as decisions to make before the test. Cite confirmed research when available. Label proposed choices and simulated outcomes clearly. Do not invent results or sample sizes.
 
-On a changed run, read the new facts and revise the affected actions. Call `run_completion` after saving the plan, audit and customer study. Readiness is advisory. A saved plan does not mean the real-world test has happened.
+On a changed run, read the new facts and revise the affected actions. Call `run_completion` after saving the plan, audit and customer study. If `specialRequests` exists, call `resolve_special_request` with `fulfilled`, `partial` or `unsupported` and explain what was actually done before calling `run_completion`. The app keeps the run in preparation view until readiness is complete; a saved plan does not mean the real-world test has happened.
 
 ### Default result structure (required)
 

@@ -70,3 +70,16 @@ it('persists the final run-specific special request without treating it as a mod
   expect(new RunService(dir, REF).get(r.id)?.brief.specialRequests).toBe(request)
   expect(r.answers).not.toHaveProperty('specialRequests')
 })
+
+it('requires and records an explicit resolution for a special request', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sc-'))
+  try {
+    const service = new RunService(dir, REF)
+    const r = service.create({ ...CIC, ...QUICK, brief: { ...CIC.brief, specialRequests: 'Show results by neighborhood.' } })
+    expect(service.runCompletion(r.id).ready).toBe(false)
+    expect(service.runCompletion(r.id).missing).toContain('special request resolution')
+    expect(() => service.resolveSpecialRequest(r.id, 'fulfilled', '  ')).toThrow()
+    service.resolveSpecialRequest(r.id, 'partial', 'Neighborhood breakdown was included; observed demand was unavailable.')
+    expect(service.runCompletion(r.id).specialRequest?.resolution).toMatchObject({ status: 'partial' })
+  } finally { fs.rmSync(dir, { recursive: true, force: true }) }
+})

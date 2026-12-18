@@ -6,12 +6,12 @@ import { PopulationPanel } from './PopulationPanel'
 import { RunSampleGuide } from './RunSampleGuide'
 import { reviewStudyGeography } from '../core/study-geography'
 
-export type WorkspaceTab = 'overview' | 'summary' | 'customers' | 'traction' | 'experiments' | 'validation' | 'charts' | 'plan' | 'log'
+export type WorkspaceTab = 'overview' | 'summary' | 'customers' | 'traction' | 'experiments' | 'validation' | 'charts' | 'plan' | 'audit' | 'chat'
 const percent = (v: number | null) => v === null ? '—' : `${(v * 100).toFixed(1)}%`
 const destinations: Record<SourceKind, WorkspaceTab> = { rules: 'charts', journeys: 'traction', written: 'customers', historical: 'validation', experiment: 'experiments', real: 'validation' }
 const icons: Record<SourceKind, React.ReactNode> = {
-  rules: <><path d="M3 18h18M5 14l4-5 4 3 6-8"/><circle cx="19" cy="4" r="2"/></>,
-  journeys: <><circle cx="4" cy="12" r="2"/><circle cx="19" cy="5" r="2"/><circle cx="19" cy="19" r="2"/><path d="M6 12c6 0 6-7 11-7M6 12c6 0 6 7 11 7"/></>,
+  rules: <><circle cx="12" cy="12" r="8"/><path d="M12 4v4M12 16v4M4 12h4M16 12h4M8.5 8.5l2.2 2.2M13.3 13.3l2.2 2.2"/><circle cx="12" cy="12" r="2" fill="currentColor"/></>,
+  journeys: <><path d="M5 5h.01M19 19h.01"/><path d="M5 5c7 0 2 7 7 7s0 7 7 7"/><circle cx="5" cy="5" r="2.5"/><circle cx="19" cy="19" r="2.5"/></>,
   written: <><path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h5"/></>,
   historical: <><path d="M4 19h16M6 16V9h3v7M11 16V5h3v11M16 16v-5h3v5"/></>,
   experiment: <><path d="M5 20l5-8V4m-3 3 3-3 3 3M10 12l8 8m-4-1 4 1-1-4"/></>,
@@ -31,7 +31,8 @@ const introductions: Record<Exclude<WorkspaceTab, 'overview' | 'summary'>, { tit
   validation: { title: 'Validation', text: 'Review historical model performance, internal study checks and any confirmed user-supplied evidence as separate checks.', sources: ['historical', 'journeys', 'real'] },
   charts: { title: 'Chart library', text: 'Browse every available chart in one place. The source label tells you which data the chart uses.', sources: ['journeys', 'rules', 'written', 'historical'] },
   plan: { title: 'Action plan', text: 'Use the recommendations to design a real-world test. Plans and suggested actions are advice.', sources: [] },
-  log: { title: 'Questions and audit', text: 'Review saved answers, their citations, the audit and the conversation behind this run.', sources: [] },
+  audit: { title: 'Audit', text: 'Review the saved findings, risks and advised next steps for this run.', sources: [] },
+  chat: { title: 'Harness chat', text: 'Read the conversation mirrored from the Harness and the run questions answered from stored facts.', sources: [] },
 }
 
 export function BehaviorComparison({ run, compact = false }: { run: RunRecord; compact?: boolean }) {

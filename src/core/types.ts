@@ -175,6 +175,8 @@ export interface RunRecord {
   audit?: Audit
   /** Optional persisted Harness founder plan for legacy-run compatibility. */
   founderPlan?: import('./founder-plan').FounderPlan
+  /** Explicit disposition for the final run-specific request, when one was supplied. */
+  specialRequestResolution?: { status: 'fulfilled' | 'partial' | 'unsupported'; note: string; updatedAt: string }
   chat: ChatTurn[]
   /** Pinned chart specs, see charts/spec.ts. */
   pinned: unknown[]

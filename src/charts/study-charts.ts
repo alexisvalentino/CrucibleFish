@@ -1,13 +1,13 @@
 import { studyReport, type AdaptiveStudy } from '../core/adaptive-study'
 import type { RunRecord } from '../core/types'
 import type { ChartResult, ChartSpec, ChartType } from './spec'
-import { baseOption, C, catAxis, pct, result, xValueAxis } from './common'
+import { baseOption, C, SERIES_COLOR, catAxis, pct, result, xValueAxis } from './common'
 
 export const STUDY_CHARTS = ['study_metrics', 'study_paths', 'study_locations', 'study_segments', 'study_channels', 'study_timing', 'study_topics'] as const
 export type StudyChartType = typeof STUDY_CHARTS[number]
 export const isStudyChart = (type: string): type is StudyChartType => (STUDY_CHARTS as readonly string[]).includes(type)
 const caveat = 'Synthetic journeys use the study assumptions. Counts and shares describe the simulation and do not measure real customers.'
-const colors = ['#454545', '#777777', '#999999', '#606060', '#aaaaaa', '#333333']
+const colors = SERIES_COLOR
 
 export function studyChartReason(r: RunRecord, type: StudyChartType): string | undefined {
   const s = r.adaptiveStudy

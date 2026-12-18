@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { api, type ChartInfo, type ChatMessage, type Customers } from './api'
+import { api, type ChartInfo, type ChatMessage, type Customers, type Completion } from './api'
 import { AdaptiveCustomerList, AdaptiveStudyView } from './AdaptiveStudyView'
 import { AdaptiveRunView } from './AdaptiveRunViews'
 import { PopulationPanel } from './PopulationPanel'
@@ -13,7 +13,7 @@ import type { ChartResult } from '../charts/spec'
 import { ARCHETYPE_LABEL, MODE_LABEL, type Persona, type RunRecord, type RunSummary } from '../core/types'
 
 type Tab = WorkspaceTab
-const TABS: Array<[Tab, string]> = [['overview', 'Overview'], ['summary', 'Run summary'], ['customers', 'Customers'], ['traction', 'Customer behavior'], ['experiments', 'Experiments'], ['validation', 'Validation'], ['charts', 'Charts'], ['plan', 'Plan'], ['log', 'Questions and audit']]
+const TABS: Array<[Tab, string]> = [['overview', 'Overview'], ['summary', 'Run summary'], ['customers', 'Customers'], ['traction', 'Customer behavior'], ['experiments', 'Experiments'], ['validation', 'Validation'], ['charts', 'Charts'], ['plan', 'Plan'], ['audit', 'Audit'], ['chat', 'Harness chat']]
 
 
 // evidenceScenarioRun persists linkage in notes, not in a dedicated RunRecord field.
@@ -51,6 +51,7 @@ export function App() {
   const [runs, setRuns] = useState<RunSummary[]>([])
   const [runId, setRunId] = useState<string | null>(null)
   const [run, setRun] = useState<RunRecord | null>(null)
+  const [completion, setCompletion] = useState<Completion | null>(null)
   const [tab, setTab] = useState<Tab>(() => (TABS.find(([k]) => k === location.hash.slice(1))?.[0] ?? 'overview'))
   const [connected, setConnected] = useState<boolean | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -91,6 +92,7 @@ export function App() {
   // Clear run-scoped state for sidebar and agent-driven navigation alike.
   useEffect(() => {
     setRun(null)
+    setCompletion(null)
     if (agentChartRun.current !== runId) setAgentChart(null)
     agentChartRun.current = null
     setError(null)
@@ -105,6 +107,13 @@ export function App() {
     api.run(runId).then((r) => live && setRun(r)).catch((e) => live && setError((e as Error).message))
     return () => { live = false }
   }, [runId, runs])
+
+  useEffect(() => {
+    if (!runId) { setCompletion(null); return }
+    let live = true
+    api.completion(runId).then((value) => live && setCompletion(value)).catch(() => live && setCompletion(null))
+    return () => { live = false }
+  }, [runId, runs, run?.updatedAt])
 
   const linkage = run ? evidenceLink(run) : null
 
@@ -154,9 +163,10 @@ export function App() {
               <p className="meta muted">{MODE_LABEL[run.mode]} · {run.brief.region || 'no region'} · {new Date(run.createdAt).toLocaleString()}{run.parent ? ` · what-if of an earlier run (${run.parent.changes.slice(0, 80)})` : ''}</p>
               {run.operationalContext?.status === 'live' && <p className="meta muted">Live product · reported by user</p>}
               {run.archived && <button className="ghost" onClick={() => { setRunId(run.archived!.currentRunId); setTab('traction') }}>Return to current run</button>}
-              <nav className="tabs" aria-label="Run views">{TABS.map(([k, l]) => <button key={k} className={`tab ${tab === k ? 'on' : ''}`} aria-current={tab === k ? 'page' : undefined} onClick={() => setTab(k)}>{l}</button>)}</nav>
+              {completion?.ready && <nav className="tabs" aria-label="Run views">{TABS.map(([k, l]) => <button key={k} className={`tab ${tab === k ? 'on' : ''}`} aria-current={tab === k ? 'page' : undefined} onClick={() => setTab(k)}>{l}</button>)}</nav>}
             </div>
-            <div className="content" key={run.id}>
+              <div className="content" key={run.id}>
+              {!completion ? <section className="run-preparation"><p className="workspace-kicker">Run preparation</p><h2>Checking run readiness…</h2><p className="run-preparation-lede">The workspace opens after the saved study, audit, action plan and run-specific requests have been checked.</p></section> : !completion.ready ? <RunPreparation run={run} completion={completion} /> : <>
               {linkage && <section className="card" aria-labelledby="evidence-scenario-title" style={{ marginBottom: 18 }}>
                 <h3 id="evidence-scenario-title">Evidence-informed scenario</h3>
                 <p>Parent run: <button className="tab" onClick={() => setRunId(linkage.parentId)}>{linkage.parentId}</button></p>
@@ -179,9 +189,8 @@ export function App() {
               </>}
               {tab === 'charts' && <Charts run={run} agentChart={agentChart} onStudy={() => setTab('traction')} />}
               {tab === 'plan' && <ActionPlanView run={run} onSummary={() => setTab('summary')} />}
-              {tab === 'log' && <>
-                {run.adaptiveStudy?.status === 'complete' && <AdaptiveRunView run={run} tab="log" navigate={setTab} agentChart={agentChart} />}
-                <section className="source-section"><h3>Saved audit and answers</h3><Log run={run} onChart={openChart} /></section>
+              {tab === 'audit' && <AuditView run={run} />}
+              {tab === 'chat' && <HarnessChatView run={run} onChart={openChart} />}
               </>}
             </div>
           </>
@@ -191,7 +200,28 @@ export function App() {
   )
 }
 
-/** Chat bubbles. Used for the intake page and for the run's Questions and audit tab. */
+function RunPreparation({ run, completion }: { run: RunRecord; completion: Completion }) {
+  const studyStatus = run.adaptiveStudy?.status
+  const steps = [
+    { label: 'Run created', done: true },
+    { label: 'Customer study completed', done: !run.adaptiveStudy || studyStatus === 'complete' },
+    { label: 'Audit saved', done: Boolean(run.audit) },
+    { label: 'Action plan saved', done: Boolean(run.founderPlan) },
+    ...(completion.specialRequest ? [{ label: 'Special request resolved', done: Boolean(completion.specialRequest.resolution) }] : []),
+  ]
+  return <section className="run-preparation" aria-labelledby="run-preparation-title">
+    <p className="workspace-kicker">Run preparation</p>
+    <h2 id="run-preparation-title">Finish this run before exploring it</h2>
+    <p className="run-preparation-lede">The finished workspace will appear after the study, audit, action plan and any run-specific request have been reviewed.</p>
+    <div className="run-checklist">{steps.map(step => <div className={step.done ? 'done' : ''} key={step.label}><span aria-hidden="true">{step.done ? '✓' : '○'}</span><strong>{step.label}</strong><small>{step.done ? 'Complete' : 'Waiting for the Harness'}</small></div>)}</div>
+    {completion.specialRequest && <section className="run-request"><h3>Run-specific request</h3><p>{completion.specialRequest.request}</p>{completion.specialRequest.resolution ? <p className="muted">{completion.specialRequest.resolution.status}: {completion.specialRequest.resolution.note}</p> : <p className="muted">The Harness must record whether this was fulfilled, partially fulfilled, or unsupported.</p>}</section>}
+    {completion.missing.length > 0 && <p className="run-preparation-missing"><strong>Still needed:</strong> {completion.missing.join(' · ')}</p>}
+    <p className="caveat">{completion.note}</p>
+    <p className="muted">This run is saved. Continue in the Harness chat; the app will reveal the workspace when completion is recorded.</p>
+  </section>
+}
+
+/** Chat bubbles. Used for the intake page and for the run's Harness chat tab. */
 function Thread({ msgs }: { msgs: ChatMessage[] }) {
   const end = useRef<HTMLDivElement>(null)
   const top = msgs.length ? msgs[msgs.length - 1].n : 0
@@ -223,14 +253,14 @@ function useThread(load: () => Promise<ChatMessage[]>, deps: unknown[], onCount?
   return msgs
 }
 
-/** The intake questions, before a run exists. When the run is created they move into that run's Questions and audit tab. */
+/** The intake questions, before a run exists. When the run is created they move into that run's Harness chat tab. */
 function IntakeView({ onCount }: { onCount: (n: number) => void }) {
   const msgs = useThread(async () => (await api.intake(0)).messages, [], onCount)
   return (
     <>
       <div className="top">
         <h2>Intake</h2>
-        <p className="meta muted">The questions so far, copied from the Harness chat. Type your answers in the Harness chat, not here. When the run is created this conversation moves into the run, under Questions and audit.</p>
+        <p className="meta muted">The questions so far, copied from the Harness chat. Type your answers in the Harness chat, not here. When the run is created this conversation moves into the run's Harness chat tab.</p>
       </div>
       <div className="content">
         {msgs.length === 0 && <div className="empty"><h2>Nothing yet</h2><p>Type <code>/runcrucible start</code> in the Harness chat. The questions and your answers will appear here as you go.</p></div>}
@@ -492,10 +522,10 @@ function chartForCitation(id: string): string | null {
   return null
 }
 
-function Log({ run, onChart }: { run: RunRecord; onChart: (type: string) => void }) {
+function AuditView({ run }: { run: RunRecord }) {
   return (
     <div className="chat">
-      <p className="reading-guide">Start with the audit headline and risks. Findings cite stored run facts; next steps are agent advice, not observed outcomes. The ongoing Harness conversation remains fully visible below.</p>
+      <p className="reading-guide">Findings cite stored run facts. Next steps are advice, not observed outcomes.</p>
       {run.audit ? (
         <section className="card">
           <h3>{run.audit.headline}</h3>
@@ -507,6 +537,13 @@ function Log({ run, onChart }: { run: RunRecord; onChart: (type: string) => void
           {run.audit.nextSteps.length > 0 && <><p className="sec" style={{ margin: '14px 0 4px' }}>Next steps (advice)</p><ul className="plain">{run.audit.nextSteps.map((s, i) => <li key={i}><strong>{s.action}</strong>. {s.why} <details className="disclosure"><summary>Advice basis</summary><p>{s.basis}</p></details></li>)}</ul></>}
         </section>
       ) : <p className="muted">No audit yet. Ask the agent to audit this run.</p>}
+    </div>
+  )
+}
+
+function HarnessChatView({ run, onChart }: { run: RunRecord; onChart: (type: string) => void }) {
+  return <div className="chat">
+      <p className="reading-guide">This is a mirrored copy of the Harness conversation. Continue typing in the Harness, not here.</p>
       <div className="sec">Questions answered from this run</div>
       {run.chat.length === 0 && <p className="muted">Nothing asked yet. Ask in the Harness chat; accepted answers are logged here with the facts they cite.</p>}
       {run.chat.map((t, i) => (
@@ -520,5 +557,4 @@ function Log({ run, onChart }: { run: RunRecord; onChart: (type: string) => void
       ))}
       <RunConversation runId={run.id} />
     </div>
-  )
 }

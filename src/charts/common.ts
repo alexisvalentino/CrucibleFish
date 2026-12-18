@@ -8,6 +8,7 @@ export const C = {
   blue: '#2563eb',
   blueSoft: '#60a5fa',
   blueFaint: '#dbeafe',
+  teal: '#14b8a6',
   navy: '#1e3a8a',
   amber: '#b45309',
   red: '#b42318',
@@ -22,6 +23,7 @@ export const STATE_COLOR: Record<string, string> = {
 }
 
 export const ARCH_COLOR = ['#2563eb', '#0f766e', '#b45309', '#7c3aed', '#db2777']
+export const SERIES_COLOR = ['#2563eb', '#0f766e', '#b45309', '#7c3aed', '#db2777', '#15803d']
 
 export const pct = (x: number, d = 1) => Number((x * 100).toFixed(d))
 

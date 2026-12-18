@@ -2,7 +2,7 @@
 // the real conversation; this is only what the agent posts with the `say` tool. Kept in data/conversation.json.
 //
 // Messages posted before a run exists (the intake questions) have no runId. When create_run makes the run, they are
-// attached to it, so the whole conversation then lives in that run's Questions and audit tab.
+// attached to it, so the whole conversation then lives in that run's Harness chat tab.
 import fs from 'node:fs'
 import path from 'node:path'
 

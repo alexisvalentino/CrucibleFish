@@ -47,7 +47,7 @@ export function personaSankey(r: RunRecord, spec: ChartSpec): ChartResult {
     add(name(1, a), name(14, b))
     add(name(14, b), name(30, c))
   }
-  const nodes = [1, 14, 30].flatMap((d) => ['A', 'I'].map((a) => ({ name: name(d, a), itemStyle: { color: a === 'A' ? C.blue : '#94a3b8' } })))
+  const nodes = [1, 14, 30].flatMap((d) => ['A', 'I'].map((a) => ({ name: name(d, a), itemStyle: { color: a === 'A' ? C.blue : C.gray } })))
   const option = baseOption({
     tooltip: { trigger: 'item', confine: true },
     legend: { show: false },
@@ -76,7 +76,7 @@ export function archetypeSunburst(r: RunRecord): ChartResult {
   need(r)
   const data = ARCHETYPES.map((a, i) => {
     const g = r.personas.filter((p) => p.archetype === a)
-    return { name: ARCHETYPE_LABEL[a], itemStyle: { color: ARCH_COLOR[i] }, children: [{ name: 'Stayed', value: g.filter(stayed).length, itemStyle: { color: ARCH_COLOR[i], opacity: 0.8 } }, { name: 'Left', value: g.filter((p) => !stayed(p)).length, itemStyle: { color: '#cbd5e1' } }] }
+    return { name: ARCHETYPE_LABEL[a], itemStyle: { color: ARCH_COLOR[i] }, children: [{ name: 'Stayed', value: g.filter(stayed).length, itemStyle: { color: ARCH_COLOR[i], opacity: 0.8 } }, { name: 'Left', value: g.filter((p) => !stayed(p)).length, itemStyle: { color: C.gray } }] }
   }).filter((d) => d.children.some((c) => c.value > 0))
   const option = baseOption({ tooltip: { trigger: 'item', confine: true }, legend: { show: false }, series: [{ type: 'sunburst', radius: ['12%', '88%'], data, label: { color: '#0f172a', fontSize: 11 }, itemStyle: { borderColor: '#fff', borderWidth: 2 } }] })
   return result('archetype_sunburst', { option, source: ['personas[].archetype', 'personas[].finalLifecycleStatus'], caveat: CAVEAT.written, columns: ['archetype', 'stayed', 'left'], rows: data.map((d) => [d.name, d.children[0].value, d.children[1].value]) })
@@ -121,7 +121,7 @@ export function ageStrip(r: RunRecord, spec: ChartSpec): ChartResult {
     xAxis: catAxis(rows.map((x) => `${x.label} (${x.n})`)), yAxis: valueAxis('customers'),
     series: [
       { name: 'Stayed', type: 'bar', stack: 'a', data: rows.map((x) => x.s), itemStyle: { color: C.blue } },
-      { name: 'Left', type: 'bar', stack: 'a', data: rows.map((x) => x.n - x.s), itemStyle: { color: '#cbd5e1' } },
+      { name: 'Left', type: 'bar', stack: 'a', data: rows.map((x) => x.n - x.s), itemStyle: { color: C.gray } },
     ],
   })
   return result('age_strip', { option, source: ['personas[].age', 'personas[].finalLifecycleStatus'], caveat: CAVEAT.written + ' Age bands are small; do not read a trend into one band.', columns: ['age band', 'customers', 'stayed', 'left'], rows: rows.map((x) => [x.label, x.n, x.s, x.n - x.s]) })
@@ -141,7 +141,7 @@ export function cityBars(r: RunRecord, spec: ChartSpec): ChartResult {
     xAxis: xValueAxis('customers'), yAxis: catAxis(rows.map(([k]) => k)),
     series: [
       { name: 'Stayed', type: 'bar', stack: 'c', data: rows.map(([, v]) => v.s), itemStyle: { color: C.blue } },
-      { name: 'Left', type: 'bar', stack: 'c', data: rows.map(([, v]) => v.n - v.s), itemStyle: { color: '#cbd5e1' } },
+      { name: 'Left', type: 'bar', stack: 'c', data: rows.map(([, v]) => v.n - v.s), itemStyle: { color: C.gray } },
     ],
   })
   return result('city_bars', { option, source: ['personas[].locationCity', 'personas[].finalLifecycleStatus'], caveat: CAVEAT.written + ' The places are what the model chose to write, shaped by the brief; they are not a sample of the real market.', columns: ['place', 'customers', 'stayed', 'left'], rows: [...rows].reverse().map(([k, v]) => [k, v.n, v.s, v.n - v.s]) })
