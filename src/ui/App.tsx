@@ -120,7 +120,7 @@ export function App() {
   return (
     <div className="shell">
       <aside className="side">
-        <div className="brand"><h1><img src="./favicon.svg" width="24" height="24" alt="" />SimulateCrucible</h1><p className="muted">Instrument panel. The agent drives it from the Harness chat.</p></div>
+        <div className="brand"><h1><img src="./favicon.svg" width="24" height="24" alt="" />Crucible Fish</h1><p className="muted">Research platform. The agent drives it from the Harness chat.</p></div>
         <div className="runs">
           {(intakeCount > 0 || showChat) && <button className={`run-item chat-item ${showChat ? 'on' : ''}`} onClick={() => setShowChat(true)}><span className="t">Intake in progress</span><span className="s"><span>{intakeCount} messages, not run yet</span></span></button>}
           {runs.length === 0 && <div className="runs-empty"><strong>No saved runs</strong><span>Start an idea in the Harness to create a run.</span></div>}
@@ -151,7 +151,7 @@ export function App() {
         {showChat ? <IntakeView onCount={setIntakeCount} /> : !run ? (
           <div className="content">
             <div className="empty workspace-empty">
-              <p className="eyebrow">SIMULATECRUCIBLE WORKSPACE</p>
+              <p className="eyebrow">CRUCIBLE FISH PLATFORM</p>
               <h2>{connected === false ? 'Not connected' : 'Your workbench is empty'}</h2>
               {connected === false ? <p>{error}</p> : <><p>Start a new idea in the Harness to create your first run.</p><div className="empty-actions"><code>/runcrucible start</code></div></>}
             </div>
@@ -525,25 +525,30 @@ function chartForCitation(id: string): string | null {
 function AuditView({ run }: { run: RunRecord }) {
   return (
     <div className="chat">
-      <p className="reading-guide">Findings cite stored run facts. Next steps are advice, not observed outcomes.</p>
+      <p className="reading-guide"><strong>What is an audit?</strong> A structured review of this saved run. It separates supported findings from advice, names the stored facts behind each finding, and calls out risks and unknowns. It does not create another score or run another simulation.</p>
       {run.audit ? (
         <section className="card">
-          <h3>{run.audit.headline}</h3>
+          <p className="workspace-kicker">Conclusion</p><h3>{run.audit.headline}</h3>
           <p className="muted">Written by the agent, {new Date(run.audit.writtenAt).toLocaleString()}. Each item names the stored fact it comes from; items without one were dropped.</p>
-          <details className="disclosure"><summary>Findings and technical basis</summary>
+          <p className="sec">Findings and evidence</p>
+          <details className="disclosure" open><summary>Technical basis</summary>
           {run.audit.findings.length > 0 && <ul className="plain">{run.audit.findings.map((f, i) => <li key={i}><strong>{f.severity}:</strong> {f.text} <span className="muted">[{f.basis}]</span></li>)}</ul>}
+          {!run.audit.findings.length && <p className="muted">No fact-linked findings were saved.</p>}
           </details>
-          {run.audit.risks.length > 0 && <><p className="sec" style={{ margin: '14px 0 4px' }}>Risks</p><ul className="plain">{run.audit.risks.map((t, i) => <li key={i}>{t}</li>)}</ul></>}
-          {run.audit.nextSteps.length > 0 && <><p className="sec" style={{ margin: '14px 0 4px' }}>Next steps (advice)</p><ul className="plain">{run.audit.nextSteps.map((s, i) => <li key={i}><strong>{s.action}</strong>. {s.why} <details className="disclosure"><summary>Advice basis</summary><p>{s.basis}</p></details></li>)}</ul></>}
+          <p className="sec">Risks and unknowns</p>
+          {run.audit.risks.length > 0 ? <ul className="plain">{run.audit.risks.map((t, i) => <li key={i}>{t}</li>)}</ul> : <p className="muted">No additional risks were recorded.</p>}
+          <p className="sec">Recommended next steps</p>
+          {run.audit.nextSteps.length > 0 ? <ul className="plain">{run.audit.nextSteps.map((s, i) => <li key={i}><strong>{s.action}</strong>. {s.why} <details className="disclosure"><summary>Advice basis</summary><p>{s.basis}</p></details></li>)}</ul> : <p className="muted">No next steps were recorded.</p>}
         </section>
       ) : <p className="muted">No audit yet. Ask the agent to audit this run.</p>}
+      <section className="card audit-limits"><h3>How to use this audit</h3><p>Audit findings describe the saved simulation, study, historical checks, or confirmed evidence they cite. Advice is not observed customer behavior. Validate important decisions with real customers.</p></section>
     </div>
   )
 }
 
 function HarnessChatView({ run, onChart }: { run: RunRecord; onChart: (type: string) => void }) {
   return <div className="chat">
-      <p className="reading-guide">This is a mirrored copy of the Harness conversation. Continue typing in the Harness, not here.</p>
+      <p className="reading-guide">Complete mirrored Harness conversation for this run. This includes the /runcrucible start intake, approvals, questions, answers, changes, chart requests, and follow-up discussion. Continue typing in the Harness, not here.</p>
       <div className="sec">Questions answered from this run</div>
       {run.chat.length === 0 && <p className="muted">Nothing asked yet. Ask in the Harness chat; accepted answers are logged here with the facts they cite.</p>}
       {run.chat.map((t, i) => (

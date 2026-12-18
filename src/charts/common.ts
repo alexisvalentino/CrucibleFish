@@ -5,31 +5,31 @@ import { CHART_INFO } from './spec'
 export type Opt = Record<string, unknown>
 
 export const C = {
-  blue: '#2563eb',
-  blueSoft: '#60a5fa',
-  blueFaint: '#dbeafe',
-  teal: '#14b8a6',
-  navy: '#1e3a8a',
-  amber: '#b45309',
-  red: '#b42318',
-  green: '#15803d',
-  gray: '#94a3b8',
+  blue: '#1f77b4',
+  blueSoft: '#6baed6',
+  blueFaint: '#c6dbef',
+  teal: '#17becf',
+  navy: '#0b3d5c',
+  amber: '#ff7f0e',
+  red: '#d62728',
+  green: '#2ca02c',
+  gray: '#7f7f7f',
   ink: '#1f2937',
   muted: '#536174',
 }
 
 export const STATE_COLOR: Record<string, string> = {
-  unaware: '#cbd5e1', heard: '#93c5fd', trying: '#60a5fa', using: '#14b8a6', paying: '#0f766e', stopped: '#f59e0b', left: '#ef4444',
+  unaware: '#c7c7c7', heard: '#9ecae1', trying: '#6baed6', using: '#17becf', paying: '#2ca02c', stopped: '#ff7f0e', left: '#d62728',
 }
 
-export const ARCH_COLOR = ['#2563eb', '#0f766e', '#b45309', '#7c3aed', '#db2777']
-export const SERIES_COLOR = ['#2563eb', '#0f766e', '#b45309', '#7c3aed', '#db2777', '#15803d']
+export const ARCH_COLOR = ['#1f77b4', '#2ca02c', '#ff7f0e', '#9467bd', '#e377c2']
+export const SERIES_COLOR = ['#1f77b4', '#ff7f0e', '#2ca02c', '#d62728', '#9467bd', '#8c564b', '#e377c2', '#7f7f7f', '#bcbd22', '#17becf']
 
 export const pct = (x: number, d = 1) => Number((x * 100).toFixed(d))
 
 export const baseOption = (extra: Opt = {}): Opt => ({
   animation: false,
-  color: ['#2563eb', '#0f766e', '#b45309', '#7c3aed', '#db2777', '#15803d'],
+  color: SERIES_COLOR,
   textStyle: { fontFamily: 'Inter, Segoe UI, system-ui, sans-serif', color: C.ink },
   grid: { left: 52, right: 24, top: 60, bottom: 44, containLabel: true },
   tooltip: { trigger: 'axis', confine: true },

@@ -86,7 +86,7 @@ inherit written customers or report evidence.
 ## Continuous conversation copy
 
 No command is required to keep talking after a run. The skill posts each user
-message and full reply to Questions and audit, including changes and evidence
+message and full reply to Harness chat, including changes and evidence
 reviews. The current mirror session remembers its run across app restarts.
 New Harness chats must be marked by the agent as new sessions; there is no
 automatic Harness transcript hook or New Chat detector. Missing posts cannot be

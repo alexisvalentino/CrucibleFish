@@ -90,9 +90,9 @@ export function registerTools(server: McpServer, svc: RunService, ui: UiState, g
     return json({ posted: added.length, session: conversation.session })
   })
 
-  server.registerTool('how_to_use', { title: 'How to use SimulateCrucible', description: 'Read this first. Returns the workflow, the rules for coding answers, and what the app will and will not do.', inputSchema: {} }, async () =>
+  server.registerTool('how_to_use', { title: 'How to use Crucible Fish', description: 'Read this first. Returns the workflow, the rules for coding answers, and what the app will and will not do.', inputSchema: {} }, async () =>
     text([
-      'SimulateCrucible models customer behavior for an idea using a study plan, synthetic profiles and computed journeys. The app also retains separate historical idea-check and rules-model data.',
+      'Crucible Fish models customer behavior for an idea using a study plan, synthetic profiles and computed journeys. The app also retains separate historical idea-check and rules-model data.',
       'Workflow:',
       '1. Extract facts from the idea first. Use study_intake to ask about the launch place and scope early when missing, then ask specialRequests last. Record declined answers and disclose defaults. A special request is a run-specific customization request for views, outcomes, research or comparisons; it is not evidence and never permits invented data.',
       '2. Create a typed adaptive study plan for the target, geography, channels, surface, journey and metrics. Use specialRequests to tailor the plan when supported: for example, add a hyperlocal location breakdown, a requested customer outcome, a research topic, or a comparison. Copy the brief place and scope into the plan. Review location relationships and weights. Use research_search, research_read or research_indicator for focused sources. Use study_preset for the Ask Jojo support journey and adapt it to the saved brief. Propose explicit assumptions for unknowns and explain any request that cannot be represented.',
@@ -100,7 +100,7 @@ export function registerTools(server: McpServer, svc: RunService, ui: UiState, g
       '3. The adaptive study supplies the primary customer profiles and computed journeys. The legacy persona_plan/add_personas workflow is available when the user requests separate written stories. Legacy stories are independent of the adaptive study and rules simulation.',
       '4. set_audit with a short audit. Every finding must name the run field it comes from (basis).',
       '5. show_chart to put charts on the user\'s screen. list_charts shows what is ready.',
-      '5a. For a synthetic A/B comparison, read synthetic_comparison_template, review the population and changed transition with the user, then call synthetic_comparison_run. Results are saved on the same run and depend on assumed weights.',
+      '5a. For a synthetic A/B comparison, read synthetic_comparison_template, review the population, geography/locations and changed transition with the user, then call synthetic_comparison_run. Results are saved on the same run and depend on assumed weights.',
       '6. Open Run summary to review the modeled outcomes, denominators, locations and limitations. Study charts read the same saved journeys. The summary can be printed or saved as a PDF.',
       '7. Call run_completion and resolve its gaps before declaring the run complete. Then leave the app on the Run summary or the chart that best answers the main risk.',
       '8. For questions: ask_run, then answer_run with the answer and the fact ids you used. Numbers in the answer must appear in those facts. Advice (next steps, plans) is allowed and must be labelled. Outside-world claims need separate sourced research rather than being invented from a run.',

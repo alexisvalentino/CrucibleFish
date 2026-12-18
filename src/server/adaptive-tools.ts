@@ -22,7 +22,7 @@ export function registerAdaptiveTools(server: McpServer, service: RunService, ui
     return comparisonTemplate(run)
   }))
   server.registerTool('synthetic_comparison_run', {
-    description: 'After the user reviews the assumptions, append a paired synthetic comparison to the same run. One transition weight changes in B. Results depend on assumptions and cannot establish real customer behavior.',
+    description: 'After the user reviews the assumptions, append a paired synthetic comparison to the same run. One transition weight changes in B. The reviewed plan may also select a country, region, city or specific locations (for example Manila and Cebu City); allocate the requested profile population across those saved locations and report the exact geography. Results depend on assumptions and cannot establish real customer behavior. Never change the baseline run silently.',
     inputSchema: { runId: z.string(), comparison: SyntheticComparisonInputZ },
   }, async ({ runId, comparison }) => result(() => {
     const out = service.saveSyntheticComparison(runId, comparison); ui.show(runId); return out

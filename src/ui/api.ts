@@ -20,7 +20,7 @@ function connection(): Promise<Conn> {
     const q = new URLSearchParams(location.search)
     const apiUrl = q.get('api')
     const token = q.get('token')
-    if (!apiUrl || !token) throw new Error('Not connected: open this in the SimulateCrucible app, or add ?api=...&token=... for development.')
+    if (!apiUrl || !token) throw new Error('Not connected: open this in the Crucible Fish app, or add ?api=...&token=... for development.')
     return { apiUrl, token, mcpUrl: apiUrl.replace(/\/api$/, '/mcp') }
   })()
   return conn

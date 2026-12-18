@@ -114,6 +114,8 @@ Complete the audit and founder plan using saved facts, then call `run_completion
 
 For a what-if, create a linked run, revise its study assumptions, and review and approve the new draft. Preserve the original. If the user declines study approval, leave the draft and explain its status. A failed tool call needs a specific explanation and a recovery attempt where possible.
 
+For a request to test a synthetic experiment in specific places (for example, "try Manila and Cebu"), read `synthetic_comparison_template`, copy its plan, set `plan.geography.scope` and `plan.geography.locations` to the requested country/region/cities, show the revised population allocation and assumptions, then call `synthetic_comparison_run` only after review. This appends a comparison to the same run; it does not overwrite the baseline study. The saved comparison must state its exact locations and remain labeled synthetic.
+
 After this, the conversation is open. Use the sections below for follow-up requests.
 ## status
 
@@ -125,7 +127,7 @@ After this, the conversation is open. Use the sections below for follow-up reque
 2. `ask_run` with the question. Read the `intent`.
 3. `outside`: say it is not in the run and log it with `answer_run` kind `refused`. If the user asked for something on the web (a competitor, a price, a rule), look it up with `web_fetch`, give the source link, label it as a sourced note, and do not put it in the run's numbers. If it should change an input, use `change`.
 4. Otherwise draft an answer using only the returned facts. Quote numbers exactly and cite the fact ids. Advice must say it is advice ("I recommend") and tie each point to facts.
-5. `answer_run`. If rejected, read `problems`, fix, resend. Only accepted answers are logged in the app's Questions and audit tab.
+5. `answer_run`. If rejected, read `problems`, fix, resend. Only accepted answers are logged in the app's Harness chat tab.
 6. Reply with the same answer and its ids. Post the exchange with `say - --run <runId>`.
 
 ## change

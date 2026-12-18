@@ -91,7 +91,7 @@ export async function startAppServer(opts: AppServerOptions): Promise<AppServer>
 
       if (url.pathname === '/mcp') {
         // Stateless: one fresh server and transport per request. Tools hold no per-connection state.
-        const mcp = new McpServer({ name: 'simulatecrucible', version: '0.1.0' })
+        const mcp = new McpServer({ name: 'crucible-fish', version: '0.1.0' })
         registerTools(mcp, service, ui, getValidation, conversation)
         registerTractionTools(mcp, traction)
         const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true })

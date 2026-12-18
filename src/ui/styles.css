@@ -289,6 +289,7 @@ tbody tr:last-child td { border-bottom: 0; }
 .action-details { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 4px; }
 .action-details summary { color: var(--muted); font-size: 13px; }
 .action-details h5 { font-size: 14px; margin: 10px 0 4px; }
+.audit-limits { margin-top: 14px; }
 .run-preparation { max-width: 760px; margin: 6vh auto; }
 .run-preparation h2 { margin: 4px 0 8px; font-size: 30px; letter-spacing: -.04em; }
 .run-preparation-lede { max-width: 65ch; color: var(--muted); font-size: 16px; }

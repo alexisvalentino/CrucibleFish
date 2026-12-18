@@ -1,6 +1,6 @@
 // Electron main process. Starts the local server (MCP + UI API), then opens the window.
 // The window gets the port and token through the preload script, never through the page URL.
-import { app, BrowserWindow, shell, ipcMain } from 'electron'
+import { app, BrowserWindow, shell, ipcMain, Menu } from 'electron'
 import fs from 'node:fs'
 import path from 'node:path'
 import { startAppServer, type AppServer } from '../src/server/app-server'
@@ -22,9 +22,10 @@ function writeConnection(s: AppServer) {
 }
 
 async function createWindow() {
+  Menu.setApplicationMenu(null)
   win = new BrowserWindow({
-    icon: path.join(ROOT, 'dist-ui', 'icon.png'),
-    width: 1440, height: 920, minWidth: 980, minHeight: 640, backgroundColor: '#ffffff', title: 'SimulateCrucible', show: false,
+    icon: path.join(ROOT, 'dist-ui', 'favicon.svg'),
+    width: 1440, height: 920, minWidth: 980, minHeight: 640, backgroundColor: '#ffffff', title: 'Crucible Fish', autoHideMenuBar: true, show: false,
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true },
   })
   win.once('ready-to-show', () => win?.show())

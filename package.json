@@ -1,8 +1,8 @@
 {
-  "name": "simulatecrucible",
+  "name": "cruciblefish",
   "version": "0.1.0",
   "private": true,
-  "description": "Desktop instrument panel for idea and customer simulations, driven from the DeepSeek Harness chat over MCP.",
+  "description": "Crucible Fish research platform for idea and customer simulations, driven from the DeepSeek Harness chat over MCP.",
   "license": "MIT",
   "type": "module",
   "main": "dist-electron/main.cjs",

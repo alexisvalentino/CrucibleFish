@@ -32,6 +32,16 @@ describe('paired synthetic comparisons', () => {
     expect(spec.plan.geography.locations[0].name).toBe('Metro Manila')
   })
 
+  it('supports reviewed city-level geography without changing the baseline', () => {
+    const spec = comparisonTemplate(jojo)
+    const citySpec = { ...spec, plan: { ...spec.plan, geography: { ...spec.plan.geography, scope: 'city' as const, locations: [{ name: 'Manila', weight: 1 }, { name: 'Cebu City', weight: 1 }] } } }
+    const result = runSyntheticComparison(jojo, citySpec)
+    expect(result.profiles).toBe(400)
+    expect(result.spec.plan.geography.scope).toBe('city')
+    expect(result.spec.plan.geography.locations.map(x => x.name)).toEqual(['Manila', 'Cebu City'])
+    expect(result.spec.plan.geography.locations.reduce((sum, x) => sum + x.weight, 0)).toBe(2)
+  })
+
   it('rejects mismatched ideas and non-competing transitions', () => {
     const spec = comparisonTemplate(jojo)
     expect(() => runSyntheticComparison(legacy, spec)).toThrow(/match/)

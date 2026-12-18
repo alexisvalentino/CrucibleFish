@@ -31,8 +31,8 @@ const introductions: Record<Exclude<WorkspaceTab, 'overview' | 'summary'>, { tit
   validation: { title: 'Validation', text: 'Review historical model performance, internal study checks and any confirmed user-supplied evidence as separate checks.', sources: ['historical', 'journeys', 'real'] },
   charts: { title: 'Chart library', text: 'Browse every available chart in one place. The source label tells you which data the chart uses.', sources: ['journeys', 'rules', 'written', 'historical'] },
   plan: { title: 'Action plan', text: 'Use the recommendations to design a real-world test. Plans and suggested actions are advice.', sources: [] },
-  audit: { title: 'Audit', text: 'Review the saved findings, risks and advised next steps for this run.', sources: [] },
-  chat: { title: 'Harness chat', text: 'Read the conversation mirrored from the Harness and the run questions answered from stored facts.', sources: [] },
+  audit: { title: 'Audit', text: 'Review what the run supports, what remains uncertain, and which next decisions follow from the saved evidence.', sources: [] },
+  chat: { title: 'Harness chat', text: 'Read the complete conversation mirrored from /runcrucible start through the end of this run.', sources: [] },
 }
 
 export function BehaviorComparison({ run, compact = false }: { run: RunRecord; compact?: boolean }) {

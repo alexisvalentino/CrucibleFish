@@ -36,12 +36,20 @@ export function SyntheticExperimentsView({ run, onChanged }: { run: RunRecord; o
   const [editing, setEditing] = useState(false)
   const [planText, setPlanText] = useState('')
   const [notice, setNotice] = useState('')
+  const [geographyText, setGeographyText] = useState('')
   useEffect(() => {
-    let live = true; setSpec(null); setError(''); setNotice(''); setEditing(false)
-    api.comparisonTemplate(run.id).then(s => { if (live) setSpec(s) }).catch(e => { if (live) setError((e as Error).message) })
+    let live = true; setSpec(null); setError(''); setNotice(''); setEditing(false); setGeographyText('')
+    api.comparisonTemplate(run.id).then(s => { if (live) { setSpec(s); setGeographyText(s.plan.geography.locations.map(l => l.name).join(', ')) } }).catch(e => { if (live) setError((e as Error).message) })
     return () => { live = false }
   }, [run.id])
   const change = (patch: Partial<SyntheticComparisonInput>) => setSpec(s => s ? { ...s, ...patch } : s)
+  const updateGeography = (scope: SyntheticComparisonInput['plan']['geography']['scope'], placesText: string) => {
+    if (!spec) return
+    const names = placesText.split(',').map(x => x.trim()).filter(Boolean)
+    const current = spec.plan.geography
+    const locations = names.length ? names.map(name => ({ name, weight: 1 })) : current.locations
+    change({ plan: { ...spec.plan, geography: { ...current, scope, locations, ...(names.length === 1 ? { place: names[0] } : {}) } } })
+  }
   const node = spec?.plan.nodes.find(n => n.id === spec.nodeId)
   const branches = spec?.plan.nodes.filter(n => n.edges.length > 1) ?? []
   const savePlan = () => {
@@ -70,7 +78,7 @@ export function SyntheticExperimentsView({ run, onChanged }: { run: RunRecord; o
     {error && <p role="alert" className="card error-note">{error}</p>}
     {notice && <p role="status" className="card study-note">{notice}</p>}
     {spec ? <section className="card study-note"><h3>Comparison setup</h3>
-      <p className="caveat">{spec.plan.target} · {spec.plan.geography.locations.map(l => l.name).join(', ')} · {spec.plan.profileSize} profiles</p>
+      <p className="caveat">{spec.plan.target} · {spec.plan.geography.scope} · {spec.plan.geography.locations.map(l => l.name).join(', ')} · {spec.plan.profileSize} profiles</p>
       <div className="experiment-form">
         <label>Comparison name<input value={spec.label} maxLength={120} onChange={e => change({ label: e.target.value })} /></label>
         <label>Variant B name<input value={spec.variantLabel} maxLength={120} onChange={e => change({ variantLabel: e.target.value })} /></label>
@@ -80,7 +88,12 @@ export function SyntheticExperimentsView({ run, onChanged }: { run: RunRecord; o
         <label>Relative weight multiplier<input type="number" min="0.1" max="5" step="0.1" value={spec.multiplier} onChange={e => change({ multiplier: Number(e.target.value) })} /></label>
         <label>Primary outcome<select value={spec.primaryMetric} onChange={e => change({ primaryMetric: e.target.value })}>{spec.plan.metrics.map(m => <option key={m.id} value={m.id}>{m.label}</option>)}</select></label>
         <label>Random seed<input type="number" min="0" max="4294967295" step="1" value={spec.seed} onChange={e => change({ seed: Number(e.target.value) })} /></label>
+        <label>Geography scope<select value={spec.plan.geography.scope} onChange={e => updateGeography(e.target.value as SyntheticComparisonInput['plan']['geography']['scope'], spec.plan.geography.locations.map(l => l.name).join(', '))}>
+          {['global', 'country', 'region', 'city', 'town', 'district', 'community', 'hyperlocal', 'unspecified'].map(scope => <option key={scope} value={scope}>{scope[0].toUpperCase() + scope.slice(1)}</option>)}
+        </select></label>
+        <label>Locations or cities<input value={geographyText} placeholder="Manila, Cebu City" onChange={e => setGeographyText(e.target.value)} onBlur={() => updateGeography(spec.plan.geography.scope, geographyText)} /></label>
       </div>
+      <p className="caveat">Use comma-separated locations. Profiles are allocated evenly unless you open the study-plan editor and set explicit weights. This changes only this comparison, not the saved baseline.</p>
       <p className="caveat">The multiplier changes a relative weight. Other eligible paths keep their weights. Review the assumptions before running.</p>
       <details className="disclosure"><summary>Population and journey assumptions</summary><p>{spec.plan.populationBasis.note}</p>
         <button className="ghost" onClick={() => { setPlanText(JSON.stringify(spec.plan, null, 2)); setEditing(!editing) }}>{editing ? 'Hide editor' : 'Edit study plan'}</button>
