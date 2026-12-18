@@ -1,0 +1,8 @@
+node_modules
+dist-ui
+dist-electron
+data/runs
+data/secrets
+data/connection.json
+*.log
+.env
