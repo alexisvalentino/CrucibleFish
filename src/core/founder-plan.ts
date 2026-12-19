@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import type { RunRecord } from './types'
 import { buildFacts } from './facts'
+import { studyReport } from './adaptive-study'
 
 export const FOUNDER_PLAN_KEYS = ['interpretation','customer','offer','marketing','sales','pricing','risks','experiment','execution','decision','followup','limitations'] as const
 export type FounderPlanKey = typeof FOUNDER_PLAN_KEYS[number]
@@ -44,6 +45,31 @@ export function validateFounderPlan(input: unknown, r: RunRecord): FounderPlanSe
 export function founderCompletion(r: RunRecord) {
   const missingRequest = r.brief.specialRequests?.trim() && !r.specialRequestResolution
     ? ['special request resolution'] : []
+  if (r.reviewDepth === 'deep') {
+    const missing: string[] = []
+    const study = r.adaptiveStudy
+    if (study?.status !== 'complete' || !study.approval) missing.push('approved and completed customer study')
+    else {
+      for (const check of studyReport(study).checks) if (!check.passed) missing.push(check.label)
+      if (!study.repeatability?.matchesPrimary) missing.push('reproducible study (study_repeat)')
+    }
+    const outcomes = new Set(study?.plan.metrics.map(m => `study.metric.${m.id}`))
+    if (!r.audit?.headline.trim()) missing.push('audit')
+    if (!r.audit?.findings.some(f => f.text.trim() && f.basis.split(/[,;\s]+/).some(id => outcomes.has(id)))) missing.push('journey finding')
+    if (!r.audit?.risks.some(risk => risk.trim())) missing.push('risk or evidence gap')
+    if (!r.audit?.nextSteps.some(s => s.action.trim() && s.why.trim() && s.basis.trim())) missing.push('next test and rationale')
+    if (!r.founderPlan) missing.push('action plan')
+    else {
+      const ready = r.founderPlan.sections.filter(s => s.status === 'ready' && s.summary.trim())
+      if (!['experiment', 'execution', 'decision'].every(key => ready.some(s => s.key === key))) missing.push('experiment, execution and decision')
+      if (!ready.some(s => s.basis.some(id => outcomes.has(id)))) missing.push('journey-based action plan')
+      try { validateFounderPlan(r.founderPlan.sections, r) } catch { missing.push('valid, distinct plan sections with current citations') }
+    }
+    missing.push(...missingRequest)
+    return { ready: !missing.length, missing, explicitlyUnavailable: [], reportSummaryAvailable: !missing.length,
+      specialRequest: r.brief.specialRequests ? { request: r.brief.specialRequests, resolution: r.specialRequestResolution ?? null } : null,
+      note: 'Deep review checks study consistency and cited recommendations. It does not verify market demand.' }
+  }
   if (r.adaptiveStudy) {
     const study = r.adaptiveStudy
     const missing: string[] = []

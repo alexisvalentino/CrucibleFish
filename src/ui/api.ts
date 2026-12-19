@@ -12,7 +12,7 @@ export interface Completion { ready: boolean; missing: string[]; explicitlyUnava
 interface Conn { apiUrl: string; token: string; mcpUrl: string }
 let conn: Promise<Conn> | null = null
 
-declare global { interface Window { simulatecrucible?: { connection(): Promise<Conn> } } }
+declare global { interface Window { simulatecrucible?: { connection(): Promise<Conn>; saveSummaryPdf(title: string): Promise<boolean> } } }
 
 function connection(): Promise<Conn> {
   conn ??= (async () => {
@@ -46,8 +46,12 @@ export const api = {
   connection,
   ui: () => req<UiSnapshot>('/ui'),
   intake: (after = 0) => req<ChatLog>(`/conversation?after=${after}`),
+  discardIntake: (session: number, lastNumber: number) => req<{ removed: number }>('/conversation/discard', { method: 'POST', body: JSON.stringify({ session, lastNumber }) }),
   conversation: (id: string, after = 0) => req<ChatLog>(`/runs/${id}/conversation?after=${after}`),
-  runs: () => req<RunSummary[]>('/runs'),
+  runs: () => req<RunSummary[]>('/runs?history=all'),
+  updateHistory: (id: string, patch: Partial<Pick<RunSummary, 'title' | 'favorite' | 'inArchive'>>) =>
+    req<{ saved: boolean }>(`/runs/${id}/history`, { method: 'POST', body: JSON.stringify(patch) }),
+  duplicate: (id: string) => req<{ runId: string }>(`/runs/${id}/duplicate`, { method: 'POST' }),
   run: (id: string) => req<RunRecord>(`/runs/${id}`),
   completion: (id: string) => req<Completion>(`/runs/${id}/completion`),
   remove: (id: string) => req<{ deleted: boolean }>(`/runs/${id}/delete`, { method: 'POST' }),

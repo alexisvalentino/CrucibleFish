@@ -3,6 +3,7 @@ import { api, type StudyView } from './api'
 import { AdaptiveCustomerList } from './AdaptiveStudyView'
 import { ActionPlanView } from './ActionPlanView'
 import { ChartCard } from './Chart'
+import { SavePdf } from './SavePdf'
 import type { ChartResult } from '../charts/spec'
 import type { RunRecord } from '../core/types'
 
@@ -129,7 +130,7 @@ export function AdaptiveRunView({ run, tab, navigate, agentChart }: { run: RunRe
     <p className="study-footnote">Shares use the eligible group for each outcome. All paths and rates reflect the study assumptions.</p>
   </div>
   if (tab === 'summary') return <div className="study-workspace">
-    <div className="section-heading"><div><p className="study-eyebrow">Decision brief</p><h2>{run.brief.ideaName} run summary</h2></div><button className="primary print-hide" onClick={() => window.print()}>Export / print PDF</button></div>
+    <div className="section-heading"><div><p className="study-eyebrow">Decision brief</p><h2>{run.brief.ideaName} run summary</h2></div><SavePdf title={run.title}/></div>
     <MetricCards view={view} /><ChartGrid run={run} specs={[{ type: 'study_metrics' }, { type: 'study_locations' }]} />
     <section className="card study-note"><h3>Interpretation</h3><p>{view.study.plan.populationBasis.note}</p><p>Review the outcome denominators and validate the support journey with observed customer records.</p>
       <button className="ghost" onClick={() => navigate('plan')}>Open validation plan →</button></section>

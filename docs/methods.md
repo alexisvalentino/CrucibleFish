@@ -7,7 +7,15 @@ For the motivation, quant analogy, and responsible uses of synthetic buyers, see
 
 The workbench plays out a fictional population under explicit rules, repeats that exercise with seeded randomness, and suggests what to test with real people. Separately, an answer-only statistical model compares coded answers with historical launches. Neither the fictional crowd nor a familiar successful example validates an idea.
 
-This document describes source inspected for this documentation task, not a newly executed experiment. See [validation and lineage](validation-and-lineage.md) for inherited results and their limitations.
+See [validation and lineage](validation-and-lineage.md) for inherited results and their limitations.
+
+## Adaptive journeys and paired comparisons
+
+The [journey engine](../src/core/adaptive-study.ts) allocates profiles to locations by largest remainder, then samples attributes and channels using a seeded generator. At a journey step, it filters ineligible edges and multiplies each remaining weight by its applicable modifiers. The chance of taking a path is its adjusted weight divided by the sum of eligible weights. These are assumptions, not learned probabilities.
+
+For each outcome, the share is `eligible journeys containing the event / eligible journeys`. No eligible journeys means unavailable, not zero. In Ask Jojo, 90 of 120 support requests reached a useful outcome, not 90 of 400 support requests. A handoff can also lead to a useful outcome.
+
+The [paired comparison](../src/core/synthetic-comparison.ts) reports `100 × (share B − share A)` percentage points. Its interval uses the 2.5th and 97.5th percentiles of usable paired-profile resamples from 300 draws. This is variation inside the model, not a real A/B test or a measure of causal impact.
 
 ```mermaid
 flowchart TD
@@ -96,7 +104,7 @@ The model does **not** use simulated active share, description text, switching e
 
 [quant.ts](../src/quant/quant.ts) computes a weighted coded-answer mismatch, while [relevance.ts](../src/quant/relevance.ts) uses literal category groups and token overlap for job/problem and identity fields. Direct matches require complete identity metadata, matching recognized category, job overlap and compatible buyer; adjacent/structural labels weaken the comparison. This is a deterministic relevance heuristic, **not learned embeddings or an ML semantic search model**. An outcome-source URL being present is not independent verification.
 
-and derives summaries from their written actions. Those summaries measure the supplied fiction, not observed customers. Scripted MetroFix personas and reactions are templates, not interviews or evidence. Agreement between fiction and the rules is a consistency check, not external corroboration.
+[Personas](../src/core/personas.ts) validates written stories and summarizes their actions. These summaries describe fiction, not observed customers. Agreement with the rules is a consistency check, not independent corroboration.
 
 [facts.ts](../src/core/facts.ts) builds facts with IDs and stored-field provenance, retrieves by keywords and checks cited IDs and numeric strings. `checkAnswer` requires valid citations, checks non-exempt numbers against cited text, and requires advice labeling. Whole integers 0–10 and customer identifiers are exempt; percent signs are stripped for matching. **It does not check semantic entailment, units, denominator correctness, negation or whether the source itself is true.** A checked answer can still misinterpret a cited fact.
 

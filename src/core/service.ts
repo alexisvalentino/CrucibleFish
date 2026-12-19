@@ -42,6 +42,7 @@ export const PricingZ = z.object({
 
 /** What the agent sends to start a run. Every answer carries the sentence that justifies it. */
 export const CreateRunZ = z.object({
+  reviewDepth: z.enum(['standard', 'deep']).optional().describe('Use deep for a full Harness study and evidence review. This does not select a model or change simulation rates.'),
   study: z.object({ seed: z.number().int().min(0).max(0xffffffff), plan: StudyPlanZ }).optional(),
   title: z.string().min(2).max(120),
   mode: z.enum(['new_startup', 'new_product', 'existing_initiative', 'change']),
@@ -115,15 +116,16 @@ export class RunService {
   private file = (id: string) => path.join(this.dir, `${id}.json`)
   private static valid = (id: string) => /^[a-zA-Z0-9-]{6,64}$/.test(id)
 
-  list(): RunSummary[] {
+  list(includeArchive = false): RunSummary[] {
     return fs
       .readdirSync(this.dir)
       .filter((f) => f.endsWith('.json'))
       .map((f): RunSummary | null => {
         try {
           const r = JSON.parse(fs.readFileSync(path.join(this.dir, f), 'utf8')) as RunRecord
-          if (r.archived) return null
+          if (r.archived || (r.inArchive && !includeArchive)) return null
           return { id: r.id, title: r.title, mode: r.mode, createdAt: r.createdAt, action: r.result.verdict.action, p50: r.result.final.p50, verdict: r.quant.idea.verdict, personas: r.personas.length,
+            favorite: r.favorite, inArchive: r.inArchive, duplicateOf: r.duplicateOf,
             ...(r.adaptiveStudy ? { studyProfiles: r.adaptiveStudy.profiles.length, studyStatus: r.adaptiveStudy.status } : {}) }
         } catch {
           return null
@@ -202,6 +204,7 @@ export class RunService {
     })
     const now = new Date().toISOString()
     const rec: RunRecord = {
+      reviewDepth: p.reviewDepth,
       populationConfig: config.priors, id: randomUUID(), title: p.title, mode: p.mode as Mode, createdAt: now, updatedAt: now, brief, input: input, coding,
       answers: checkAnswers(market), settings: p.settings, result, quant, ...(parent ? { parent } : {}), personas: [], threads: [], chat: [], pinned: [], notes: [],
     }
@@ -328,7 +331,7 @@ export class RunService {
     checkStudySources(study.plan, base.adaptiveStudy?.plan)
     const now = new Date().toISOString()
     const child: RunRecord = {
-      id: randomUUID(), title, mode: base.mode, createdAt: now, updatedAt: now,
+      id: randomUUID(), title, mode: base.mode, createdAt: now, updatedAt: now, reviewDepth: base.reviewDepth,
       brief: structuredClone(base.brief), input: structuredClone(base.input), coding: structuredClone(base.coding),
       answers: structuredClone(base.answers), settings: structuredClone(base.settings),
       result: structuredClone(base.result), quant: structuredClone(base.quant), populationConfig: structuredClone(base.populationConfig),
@@ -380,6 +383,23 @@ export class RunService {
     const r = this.must(id)
     r.pinned.push(spec)
     return this.save(r)
+  }
+
+  updateHistory(id: string, input: unknown) {
+    const patch = z.object({ title: z.string().trim().min(1).max(120).optional(), favorite: z.boolean().optional(), inArchive: z.boolean().optional() }).strict().parse(input)
+    const run = this.must(id)
+    // Preserve the original model input and its evidence hashes across renames.
+    this.save({ ...run, ...patch, title: patch.title ?? run.title })
+  }
+
+  duplicate(id: string) {
+    const source = this.must(id)
+    const copy = { ...source, id: randomUUID(), duplicateOf: id, title: `${source.title.slice(0, 113)} (copy)`, createdAt: new Date().toISOString(), chat: [] }
+    delete copy.favorite
+    delete copy.inArchive
+    delete copy.archived
+    delete copy.scenarioDrafts
+    return this.save(copy).id
   }
 
   delete(id: string) {

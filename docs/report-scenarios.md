@@ -1,7 +1,6 @@
 # Second run from a customer report
 
-The existing five tabs remain: Overview, Customers, Validation, Charts, Questions
-and audit. An approved evidence-informed scenario becomes the selected run; its
+An approved evidence-informed scenario becomes the selected run; its
 parent prediction and sources remain saved. No destructive replacement occurs.
 
 The Harness reads the uploaded report and reuses saved intake. It reviews document
@@ -45,11 +44,16 @@ from survey enthusiasm, missing denominators or synthetic post-run customer stor
 
 | Tab | Evidence-informed scenario |
 |---|---|
-| Overview | Two separate results: Simulation and Idea check, then What to test next; source/parent banner |
+| Overview | Main finding and modeled results with a link to the parent |
+| Summary | Child report and PDF export |
+| Behavior | Journey outcomes and assumptions if a study was completed for this child |
+| Experiments | Comparisons and field tests saved on this child |
 | Customers | Child engine profiles when no authored personas exist; no old fictional stories relabeled as real respondents |
 | Validation | Historical classifier performance and its limits, not an accuracy upgrade from the upload |
 | Charts | Child results; charts requiring missing written-customer data stay unavailable |
-| Questions and audit | Scenario explanation and continuing copied exchanges; original document evidence remains linked through parent |
+| Plan | Proposed next test for the scenario |
+| Audit | Findings, risks and next steps for the child |
+| Chat | Copied exchanges for the selected run; original document evidence stays on the parent |
 
 ```mermaid
 flowchart TD
@@ -61,7 +65,7 @@ flowchart TD
   D -->|No| F[Approve extracted evidence and source mappings]
   F --> G[Prepare and approve scenario]
   G --> H[Run child using saved intake]
-  H --> I[Select child across the same five tabs]
+  H --> I[Complete the child review and open its workspace]
   A --> J[Original prediction preserved]
 ```
 

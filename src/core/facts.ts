@@ -25,6 +25,17 @@ export function buildFacts(r: RunRecord): Fact[] {
     add('study.population', 'customers', `Adaptive study: ${study.profiles.length} synthetic profiles for ${study.plan.target}, ${study.plan.geography.scope} scope, ${study.plan.window.label}. Basis: ${study.plan.populationBasis.mode}. ${study.plan.populationBasis.note} Status: ${study.status}.`, 'adaptiveStudy.plan')
     if (report.results) {
       for (const m of report.results.metrics) add(`study.metric.${m.id}`, 'customer behavior', `${m.label}: ${m.count} of ${m.denominator} eligible synthetic journeys${m.share === null ? ', share unavailable' : ` (${pct(m.share, 1)})`}. This is a scenario result using assumed weights.`, 'adaptiveStudy.journeys')
+      for (const m of study.repeatability?.metrics ?? []) {
+        if (m.p10 !== null && m.p90 !== null) add(`study.repeat.${m.id}`, 'customer behavior',
+          `${m.id}: p10–p90 across ${m.runs} eligible simulations: ${pct(m.p10, 1)}–${pct(m.p90, 1)}. Assumptions held fixed.`, 'adaptiveStudy.repeatability')
+      }
+      const handoff = study.plan.metrics.find(m => m.id === 'handoffShare')
+      const resolved = study.plan.metrics.find(m => m.id === 'resolvedShare')
+      if (handoff && resolved && handoff.denominator === resolved.denominator) {
+        const handed = study.journeys.filter(j => j.events.includes(handoff.event) && (handoff.denominator === 'all' || j.events.includes(handoff.denominator)))
+        const both = handed.filter(j => j.events.includes(resolved.event)).length
+        add('study.overlap.handoffResolution', 'customer behavior', `${both} of ${handed.length} eligible synthetic handoffs also had a useful outcome. The events can overlap.`, 'adaptiveStudy.journeys')
+      }
       report.results.topics.slice(0, 10).forEach((t, i) => add(`study.topic.${i}`, 'customer behavior', `${t.count} synthetic journeys captured topic "${t.label}".`, 'adaptiveStudy.journeys'))
       report.results.hypotheses.slice(0, 10).forEach((h, i) => add(`study.hypothesis.${i}`, 'customer behavior', `Synthetic hypothesis, not a measured motive: ${h.label} (${h.count} journeys).`, 'adaptiveStudy.journeys'))
     }
@@ -66,6 +77,7 @@ export function buildFacts(r: RunRecord): Fact[] {
     res.changes.swings?.forEach((s, i) => add(`swing.${i}`, 'levers', `If the answer for "${s.input}" were "${s.to}" instead of "${s.from}", day-30 active would be ${pct(s.p50, 1)} and the action ${s.action}.`, 'result.changes.swings'))
   }
   const q = r.quant
+  if (q.validationScope) add('quant.scope', 'validation', `${q.validationScope.requested}: ${q.validationScope.eligible} of ${q.validationScope.total} reference launches in scope. ${q.validationScope.note}`, 'quant.validationScope')
   if (q.evidence) {
     add('evidence.coverage', 'evidence', `${q.evidence.coverageNote} ${q.evidence.broadBaselineWarning}`, 'quant.evidence')
     Object.entries(q.evidence.groups).forEach(([type, g]) => add(`evidence.${type}`, 'evidence', `${type}: ${g.count} candidates, ${g.positive} positive outcomes; not a success probability.`, `quant.evidence.groups.${type}`))

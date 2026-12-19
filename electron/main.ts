@@ -1,6 +1,8 @@
 // Electron main process. Starts the local server (MCP + UI API), then opens the window.
 // The window gets the port and token through the preload script, never through the page URL.
-import { app, BrowserWindow, shell, ipcMain, Menu } from 'electron'
+import { app, BrowserWindow, shell, ipcMain, Menu, dialog } from 'electron'
+import { saveReport } from './save-report'
+import { initializeDemos } from './demo-runs'
 import fs from 'node:fs'
 import path from 'node:path'
 import { startAppServer, type AppServer } from '../src/server/app-server'
@@ -10,6 +12,10 @@ const ROOT = app.isPackaged ? process.resourcesPath : path.resolve(__dirname, '.
 const DATA = process.env.SIMULATECRUCIBLE_DATA ?? (app.isPackaged ? path.join(app.getPath('userData'), 'data') : path.join(ROOT, 'data'))
 const REFERENCE = path.join(ROOT, 'data', 'reference', 'cases.json')
 const PORT = Number(process.env.SIMULATECRUCIBLE_PORT ?? 47321)
+const APP_ID = 'CrucibleFish.Desktop'
+const ICON = path.join(ROOT, 'dist-ui', process.platform === 'win32' ? 'icon.ico' : 'icon.png')
+app.setName('Crucible Fish')
+if (process.platform === 'win32') app.setAppUserModelId(APP_ID)
 
 let server: AppServer | null = null
 let win: BrowserWindow | null = null
@@ -24,10 +30,16 @@ function writeConnection(s: AppServer) {
 async function createWindow() {
   Menu.setApplicationMenu(null)
   win = new BrowserWindow({
-    icon: path.join(ROOT, 'dist-ui', 'favicon.svg'),
+    icon: ICON,
     width: 1440, height: 920, minWidth: 980, minHeight: 640, backgroundColor: '#ffffff', title: 'Crucible Fish', autoHideMenuBar: true, show: false,
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true },
   })
+  if (process.platform === 'win32') {
+    win.setAppDetails({
+      appId: APP_ID, appIconPath: ICON, relaunchDisplayName: app.getName(),
+      relaunchCommand: app.isPackaged ? `"${process.execPath}"` : `"${process.execPath}" "${ROOT}"`,
+    })
+  }
   win.once('ready-to-show', () => win?.show())
   // Links in the UI open in the system browser, never inside the app window.
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:\/\//.test(url)) void shell.openExternal(url); return { action: 'deny' } })
@@ -42,8 +54,20 @@ if (!single) app.quit()
 else {
   app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus() } })
   app.whenReady().then(async () => {
+    initializeDemos(DATA)
     server = await startAppServer({ dataDir: DATA, referenceFile: REFERENCE, port: PORT })
     writeConnection(server)
+    ipcMain.handle('save-summary-pdf', async (event, title: string) => {
+      const owner = win
+      if (!owner || event.sender !== owner.webContents || event.senderFrame !== owner.webContents.mainFrame) throw new Error('Invalid report window')
+      return saveReport(title, () => owner.webContents.printToPDF({ pageSize: 'A4', preferCSSPageSize: true, printBackground: true }), async name => {
+        const choice = await dialog.showSaveDialog(owner, {
+          title: 'Save summary as PDF', defaultPath: path.join(app.getPath('documents'), name),
+          filters: [{ name: 'PDF document', extensions: ['pdf'] }],
+        })
+        return choice.canceled ? undefined : choice.filePath
+      }, fs.promises.writeFile)
+    })
     ipcMain.handle('connection', () => ({ apiUrl: `${server!.url}/api`, token: server!.token, mcpUrl: `${server!.url}/mcp` }))
     await createWindow()
     if (process.env.SIMULATECRUCIBLE_SHOT) {

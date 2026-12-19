@@ -1,8 +1,10 @@
 node_modules
 dist-ui
 dist-electron
-data/runs
-data/secrets
-data/connection.json
+/data/*
+!/data/reference/
+!/data/demos/
+/data/demos/*
+!/data/demos/ask-jojo.json
 *.log
 .env

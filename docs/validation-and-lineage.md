@@ -1,23 +1,16 @@
-# Validation, provenance and V5 lineage
+# Validation, provenance and V6 lineage
 
 ## Evidence boundary
 
-**V5** is the user's name for this workbench. The prior research study describes V1–V4; this page does not independently verify four repository histories. This task **read** current implementation and prior documents; it **did not independently rerun** old experiments or current tests. No fresh benchmark or improvement is claimed. The source project was read only and preserved. See [methods](methods.md) for the computational details.
+V6 is a product milestone, not a new accuracy benchmark. Historical results below are inherited, not independent prospective validation. See [methods](methods.md) for current calculations.
 
 ## 1. Source register
 
-Prior root: **`C:\Users\alexi\vscode\experimentalcrucible`**. Documents read:
-
-- [Research study](file:///C:/Users/alexi/vscode/experimentalcrucible/docs/research-study.md): `C:\Users\alexi\vscode\experimentalcrucible\docs\research-study.md` — author's V1–V4 account and lessons.
-- [Experiments](file:///C:/Users/alexi/vscode/experimentalcrucible/docs/experiments.md): `C:\Users\alexi\vscode\experimentalcrucible\docs\experiments.md` — reported experiments, particularly §§6–7.
-- [How it works](file:///C:/Users/alexi/vscode/experimentalcrucible/docs/how-it-works.md): `C:\Users\alexi\vscode\experimentalcrucible\docs\how-it-works.md` — prior explanation and limitations.
-- [Coding protocol](file:///C:/Users/alexi/vscode/experimentalcrucible/backtest/CODING.md): `C:\Users\alexi\vscode\experimentalcrucible\backtest\CODING.md` — coding, outcomes, evaluation and admitted selection leakage.
-
-`file:///` links are machine-local and may be blocked by viewers. Use printed paths locally; collaborators must substitute their checkout root. Current-source links are repository-relative.
+The [research archive](research-archive.md) identifies the earlier research study, experiment reports, methods and coding protocol. Those documents belong to a separate project.
 
 ```mermaid
 flowchart LR
-  A[Prior author's V1–V4 account] --> B[V5 workbench lineage]
+  A[Prior author's V1–V4 account] --> B[V6 desktop workbench]
   C[Prior coding and reported experiments] --> D[Inherited model and caveats]
   D --> B
   B --> E[Current run outputs]
@@ -36,12 +29,10 @@ The research study reports AI-written customers, daily-agent exploration, eviden
 | V2 | Day-by-day rules/AI/hybrid exploration and branching | Separate mechanisms and their evidence; the prior study says its AI decision mode was not exercised against a real provider |
 | V3 | Quoted web evidence, personas and survey-style questions | Source-grounded personas still do not substitute for real behavioral validation; reported small backtest was at chance |
 | V4 | Seeded rules, bounded AI proposals and real-test plans; later a 158-launch idea check | Repeatability and inspectability are useful even when simulation prediction is weak |
-| V5, this project | Local Electron output, Harness orchestration, separate signals, reviewed evidence, relevance labels and frozen replay | Preserve baselines; disclose gaps; evaluate before claiming improvement |
+| V5 direction | Local Electron output, Harness orchestration, separate signals, reviewed evidence, relevance labels and frozen replay | Preserve baselines; disclose gaps; evaluate before claiming improvement |
+| V6 | Adaptive journeys, deep review, linked experiments and PDF summaries | Check what each outcome counts and keep modeled and observed behavior separate |
 
-This is a summary of the **prior author's account**, not an independent code-history
-audit. The older study explicitly says “There is no V5” because its own later
-changes remained V4. Here V5 names the separate `simulatecrucible` workbench at
-the user's request; it does not retroactively rename the earlier repository.
+V1–V4 summarize the prior author's account. The earlier repository continued under V4; V5 describes the desktop workbench direction, not a separate release of that project.
 
 Current evidence is specific: [simulate.ts](../src/engine/simulate.ts) contains daily finite-state rules, [reference.ts](../src/engine/reference.ts) defines answer-only features, [calibrate.ts](../src/quant/calibrate.ts) fits ridge logistic regression and [service.ts](../src/core/service.ts) stores runs and accepts Harness-supplied prose. Ancestry is not predictive validation.
 
@@ -101,5 +92,3 @@ No genuine replay performance is asserted here. Future evaluation should freeze 
 3. State whether a source was read, a value stored, or an experiment executed. A historical report is not a rerun.
 4. Keep supplied-text quote matching, user confirmation and numeric-string answer checking separate from truth and semantic entailment.
 5. Use explicit identity-based cohort and payer-event denominators, not endpoint stock ratios. Corrected helpers remain representative-seed modeled metrics, not actual retention or session repeat use; see [telemetry limitations](methods.md#5-telemetry-helpers-are-not-persisted-behavioral-validation).
-
-**Verification for this documentation:** source/document inspection only. No simulation, test suite, calibration, build or browser verification was run. No source-project changes were made.

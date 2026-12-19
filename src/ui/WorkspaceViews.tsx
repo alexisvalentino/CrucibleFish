@@ -11,7 +11,7 @@ const percent = (v: number | null) => v === null ? '—' : `${(v * 100).toFixed(
 const destinations: Record<SourceKind, WorkspaceTab> = { rules: 'charts', journeys: 'traction', written: 'customers', historical: 'validation', experiment: 'experiments', real: 'validation' }
 const icons: Record<SourceKind, React.ReactNode> = {
   rules: <><circle cx="12" cy="12" r="8"/><path d="M12 4v4M12 16v4M4 12h4M16 12h4M8.5 8.5l2.2 2.2M13.3 13.3l2.2 2.2"/><circle cx="12" cy="12" r="2" fill="currentColor"/></>,
-  journeys: <><path d="M5 5h.01M19 19h.01"/><path d="M5 5c7 0 2 7 7 7s0 7 7 7"/><circle cx="5" cy="5" r="2.5"/><circle cx="19" cy="19" r="2.5"/></>,
+  journeys: <><circle cx="5" cy="5" r="2.5"/><path d="M7.5 5H16a3.5 3.5 0 0 1 0 7H8a3.5 3.5 0 0 0 0 7h12m-3.5-3.5L20 19l-3.5 3.5"/></>,
   written: <><path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h5"/></>,
   historical: <><path d="M4 19h16M6 16V9h3v7M11 16V5h3v11M16 16v-5h3v5"/></>,
   experiment: <><path d="M5 20l5-8V4m-3 3 3-3 3 3M10 12l8 8m-4-1 4 1-1-4"/></>,
@@ -24,7 +24,9 @@ export function SourceBadge({ kind }: { kind: SourceKind }) {
   return <span className={`source-badge source-${kind}`}>{SOURCES[kind].label}</span>
 }
 
-const introductions: Record<Exclude<WorkspaceTab, 'overview' | 'summary'>, { title: string; text: string; sources: SourceKind[] }> = {
+const introductions: Record<WorkspaceTab, { title: string; text: string; sources: SourceKind[] }> = {
+  overview: { title: 'Overview', text: 'Review the main finding and compare the two simulations.', sources: [] },
+  summary: { title: 'Run summary', text: 'Review the findings and next test, or save a PDF to share.', sources: [] },
   customers: { title: 'Customer library', text: 'Inspect individual synthetic profiles and written stories. Each collection has its own purpose and population.', sources: ['journeys', 'rules', 'written'] },
   traction: { title: 'Customer behavior', text: 'Review the idea-specific population, journey assumptions, outcome definitions and simulated paths.', sources: ['journeys'] },
   experiments: { title: 'Experiments', text: 'Compare two modeled variants using paired synthetic profiles. A real A/B test requires actual participants and recorded outcomes.', sources: ['experiment'] },
@@ -32,7 +34,7 @@ const introductions: Record<Exclude<WorkspaceTab, 'overview' | 'summary'>, { tit
   charts: { title: 'Chart library', text: 'Browse every available chart in one place. The source label tells you which data the chart uses.', sources: ['journeys', 'rules', 'written', 'historical'] },
   plan: { title: 'Action plan', text: 'Use the recommendations to design a real-world test. Plans and suggested actions are advice.', sources: [] },
   audit: { title: 'Audit', text: 'Review what the run supports, what remains uncertain, and which next decisions follow from the saved evidence.', sources: [] },
-  chat: { title: 'Harness chat', text: 'Read the complete conversation mirrored from /runcrucible start through the end of this run.', sources: [] },
+  chat: { title: 'Harness Chat', text: 'Read the discussion copied from Harness, starting with intake. Continue typing in Harness.', sources: [] },
 }
 
 export function BehaviorComparison({ run, compact = false }: { run: RunRecord; compact?: boolean }) {
@@ -65,9 +67,10 @@ export function BehaviorComparison({ run, compact = false }: { run: RunRecord; c
     </section></div>
   </section>
 }
-export function WorkspaceIntro({ tab }: { tab: Exclude<WorkspaceTab, 'overview' | 'summary'> }) {
+export function WorkspaceIntro({ tab, children }: { tab: WorkspaceTab; children?: React.ReactNode }) {
   const intro = introductions[tab]
-  return <header className="view-intro"><div><p className="workspace-kicker">Run workspace</p><h2>{intro.title}</h2><p>{intro.text}</p></div>
+  return <header className="view-intro print-hide"><div><h2>{intro.title}</h2><p>{intro.text}</p></div>
+    {children}
     {intro.sources.length > 0 && <div className="source-tags">{intro.sources.map(s => <SourceBadge key={s} kind={s}/>)}</div>}
   </header>
 }
@@ -88,13 +91,19 @@ export function WorkspaceOverview({ run, navigate, summary = false, children, on
     { kind: 'real', value: `${evidenceCount} confirmed items`, detail: 'User-supplied observations, survey intent and qualitative feedback are reviewed separately.', action: 'Review evidence' },
   ]
   return <div className="workspace-overview">
-    <section className="workspace-hero">
-      <div className="workspace-hero-copy"><p className="workspace-kicker">{summary ? 'Decision brief' : 'Run workspace'}</p>
-        <h2>{summary ? `${run.title} summary` : 'Understand this run'}</h2>
-        <p>{summary ? 'Customer composition, modeled behavior and supporting evidence for this run.' : 'Explore the saved models, customer stories and evidence for this run.'}</p>
-        <div className="hero-meta"><span>{run.brief.region || 'Region unspecified'}</span>{run.adaptiveStudy && <span>{run.adaptiveStudy.plan.geography.scope} study scope</span>}<span>{run.settings.days}-day rules window</span><span>{run.adaptiveStudy?.status === 'complete' ? 'Journey study complete' : 'Journey study pending'}</span></div>
+    {!summary && <section className="card overview-finding">
+      <h2>{run.audit?.headline || 'Run overview'}</h2>
+      <div className="hero-meta">
+        <span>{run.brief.region || 'Region unspecified'}{run.adaptiveStudy && ` (${run.adaptiveStudy.plan.geography.scope} scope)`}</span>
+        <span>{run.settings.days}-day rules window</span>
+        <span>{run.adaptiveStudy?.status === 'complete' ? 'Journey study complete' : 'Journey study pending'}</span>
       </div>
-    </section>
+      <div className="finding-actions print-hide">
+        <button className="primary" onClick={() => navigate('summary')}>Run summary</button>
+        <button className="ghost" onClick={() => navigate('plan')}>View action plan</button>
+        <button className="ghost" onClick={() => navigate('audit')}>Read audit</button>
+      </div>
+    </section>}
     <RunSampleGuide run={run}/>
     {summary && geographyReview && geographyReview.status !== 'aligned' && <section className="workspace-note">
       <strong>{geographyReview.status === 'mismatch' ? 'Geography mismatch' : 'Geography details to confirm'}</strong>{[...geographyReview.issues, ...geographyReview.notes].map(note => <p key={note}>{note}</p>)}
@@ -107,7 +116,6 @@ export function WorkspaceOverview({ run, navigate, summary = false, children, on
     {summary && !run.adaptiveStudy && <BehaviorComparison run={run}/>}
     {children}
     <div className="workspace-section-title"><div><p className="workspace-kicker">Source guide</p><h2>What each result means</h2></div>
-      {summary && <button className="primary print-hide" onClick={() => window.print()}>Export / print PDF</button>}
     </div>
     <div className="source-list">{cards.map(c => <section className={`source-card source-${c.kind}`} key={c.kind}>
       <div><div className="source-card-head"><SourceIcon kind={c.kind}/><SourceBadge kind={c.kind}/></div><h3>{c.value}</h3></div>

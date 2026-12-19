@@ -54,7 +54,7 @@ benchmark, not a retention-validation loop.
 |---|---|---|---|
 | Rule-driven agents | Seeded profiles with hand-set traits, transition rules and contact networks | Inspecting model behavior, sensitivity and controlled what-ifs | Actual consumer probabilities or population demographics |
 | AI-written personas | Harness-authored fictional identities, objections and checkpoint stories | Generating interview questions and possible failure narratives | Independent respondents, willingness to pay or observed retention |
-| Scripted fixtures | The MetroFix Home Services example and generated test data | Demonstrations, repeatability, edge cases and software regression tests | Market demand or independent validation of the model |
+| Scripted fixtures | The Ask Jojo demos and generated test data | Demonstrations, repeatability, edge cases and software regression tests | Market demand or independent validation of the model |
 
 Artificial datasets can also test whether a calculation recovers a known synthetic
 answer. That checks mechanics under a constructed data-generating process; it does
@@ -81,15 +81,15 @@ training set is not implemented here and would need separate validation.
 These are methodological benefits, not measured claims that using this workbench
 increases startup success or saves a particular amount of money.
 
-## Worked example: MetroFix Home Services
+## Worked example: Ask Jojo
 
-Suppose Metro Manila households hesitate because booking a home-service provider requires trust and a reliable appointment.
+Suppose appliance owners hesitate to try Ask Jojo because they are unsure how to reach a human agent.
 That is a **hypothesis**, not a measured objection merely because a fictional
 persona mentions it.
 
 | Step | Workbench action | What we can conclude |
 |---|---|---|
-| Baseline | Save the free-to-owner support scenario with its trust assumptions | A reproducible model state exists |
+| Baseline | Save the appliance support scenario with its trust assumptions | A reproducible model state exists |
 | Stress test | Compare an approved lower-trust-friction assumption, keeping other inputs and seeds fixed | The model's response to that assumption can be inspected |
 | Alternative explanation | Consider that fewer users return because their problem was solved | Low daily activity need not imply a failed support experience |
 | Real test | Observe consented support episodes: resolution, booking completion, escalation and privacy-related abandonment | Actual behavior for that defined sample can be recorded |
@@ -157,12 +157,12 @@ idea check is separate, modest, category-dependent and subject to optimism.
 
 ## What is inherited, implemented and still a direction
 
-The earlier research in `C:\Users\alexi\vscode\experimentalcrucible` describes
+The earlier research in `experimentalcrucible` describes
 experiments with AI-written customers, AI-driven decisions, evidence-grounded
 personas and finally seeded rules. The lesson was not that AI-written fiction is
 worthless: it is that fiction must not impersonate measured buyer decisions.
 
-V5 uses the Harness for language work and the local engine for numeric results.
+V6 uses the Harness for language work and the local engine for numeric results.
 The engine has support for bounded adjustment what-ifs in its types, but the
 current Harness `create_run` contract does not expose a general AI rate-adjustment
 workflow. Do not copy the earlier project's AI-review claims as though all of them
@@ -179,13 +179,13 @@ were active here.
 ## Sources and further reading
 
 - [Methods](methods.md): actual formulas, models, uncertainty and implementation links.
-- [Validation and lineage](validation-and-lineage.md): V1–V5 account, inherited metrics and caveats.
-- Prior research study: `C:\Users\alexi\vscode\experimentalcrucible\docs\research-study.md`, especially the question, inspirations, four versions and theories.
-- Prior experiments: `C:\Users\alexi\vscode\experimentalcrucible\docs\experiments.md`, especially input sensitivity, AI bias and backtesting.
-- Prior methods roadmap: `C:\Users\alexi\vscode\experimentalcrucible\docs\roadmap\science-and-methods.md`, especially evaluation before complexity and experiment design.
-- Prior real-test guide: `C:\Users\alexi\vscode\experimentalcrucible\docs\first-real-test.md`, for counted behavior and precommitted definitions.
+- [Validation and lineage](validation-and-lineage.md): V1–V6 account, inherited metrics and caveats.
+- Prior research study: `experimentalcrucible\docs\research-study.md`, especially the question, inspirations, four versions and theories.
+- Prior experiments: `experimentalcrucible\docs\experiments.md`, especially input sensitivity, AI bias and backtesting.
+- Prior methods roadmap: `experimentalcrucible\docs\roadmap\science-and-methods.md`, especially evaluation before complexity and experiment design.
+- Prior real-test guide: `experimentalcrucible\docs\first-real-test.md`, for counted behavior and precommitted definitions.
 
 The prior study names [MiroFish](https://github.com/666ghj/MiroFish) as inspiration
 for individual simulated profiles and exploration. This is attribution to that
 study, not a fresh evaluation, integration, endorsement or accuracy comparison.
-Local paths refer to this machine; substitute your checkout root elsewhere.
+The prior documents are listed in the [research archive](research-archive.md).

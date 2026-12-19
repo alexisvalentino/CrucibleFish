@@ -11,6 +11,7 @@ import { registerTools } from './tools'
 import { UiState } from './ui-state'
 import { updateAskJojoRun } from '../../electron/ask-jojo-update'
 import { buildFacts } from '../core/facts'
+import { askJojoActionPlan } from '../../electron/ask-jojo-action-plan'
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'adaptive-study-'))
 const ref = path.resolve('data/reference/cases.json')
@@ -43,6 +44,22 @@ beforeAll(async () => {
 afterAll(async () => { await client?.close(); await server?.close(); fs.rmSync(dir, { recursive: true, force: true }) })
 
 describe('adaptive Harness workflow', () => {
+  it('holds a deep review until its audit and plan address the completed journeys', async () => {
+    const created = await call('create_run', { ...brief, reviewDepth: 'deep', study: { seed: 42, plan: askJojoStudyPlan() } })
+    const runId = created.data.runId
+    expect(service.get(runId)?.reviewDepth).toBe('deep')
+    await call('study_approve', { runId })
+    await call('study_run', { runId })
+    const sections = askJojoActionPlan(service.get(runId)!)
+    const audit = { runId, headline: 'Test repair handoffs', risks: ['Missing service records'],
+      nextSteps: [{ action: 'Check repair status', why: 'Confirm resolution', basis: 'study.metric.resolvedShare' }] }
+    await call('set_audit', { ...audit, findings: [] })
+    await call('set_action_plan', { runId, sections: sections.map(s => ({ ...s, basis: ['sim.p50'] })) })
+    expect((await call('run_completion', { runId })).data.missing).toEqual(expect.arrayContaining(['journey finding', 'journey-based action plan']))
+    await call('set_audit', { ...audit, findings: [{ severity: 'watch', text: 'Useful outcomes are synthetic', basis: 'study.metric.resolvedShare' }] })
+    await call('set_action_plan', { runId, sections })
+    expect((await call('run_completion', { runId })).data.ready).toBe(true)
+  })
   it('creates, reviews, approves, runs and reloads a linked study through MCP', async () => {
     const tools = (await client.listTools()).tools.map(t => t.name)
     for (const name of ['study_intake', 'study_preset', 'study_prepare', 'study_review', 'study_approve', 'study_run', 'study_repeat', 'study_fork', 'study_compare', 'research_search', 'research_read', 'research_indicator', 'synthetic_comparison_template', 'synthetic_comparison_run', 'synthetic_comparison_list']) expect(tools).toContain(name)

@@ -30,6 +30,10 @@ export class UiState {
     this.s = { ...this.s, rev: this.s.rev + 1, view: 'chat' }
   }
 
+  endIntake() {
+    if (this.s.view === 'chat') this.s = { ...this.s, rev: this.s.rev + 1, view: 'run', runId: null, chart: null }
+  }
+
   get(): UiSnapshot {
     return this.s
   }

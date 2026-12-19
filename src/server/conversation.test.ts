@@ -14,6 +14,29 @@ afterEach(() => { for (const d of dirs.splice(0)) fs.rmSync(d, { recursive: true
 const message = [{ role: 'user' as const, text: 'follow up' }]
 
 describe('session routing', () => {
+  it('discards only the reviewed intake and never reopens an older session', () => {
+    const dir = temp()
+    const c = new Conversation(dir)
+    c.add(message, { runId: 'saved' })
+    c.add(message, { startNew: true })
+    const [first] = c.add(message, { startNew: true })
+    const [last] = c.add(message)
+    expect(c.discardIntake(first.session, first.n)).toBe(0)
+    expect(c.discardIntake(last.session, last.n)).toBe(2)
+    const restored = new Conversation(dir)
+    expect(restored.intake().messages).toEqual([])
+    expect(restored.forRun('saved').messages).toHaveLength(1)
+    expect(restored.add(message)[0].n).toBeGreaterThan(last.n)
+    expect(restored.attach('next')).toBe(1)
+    expect(restored.discardIntake(last.session, last.n)).toBe(0)
+  })
+  it('deleting a run does not revive unrelated intake messages', () => {
+    const c = new Conversation()
+    c.add(message)
+    c.add(message, { startNew: true, runId: 'removed' })
+    c.removeRun('removed')
+    expect(c.intake().messages).toEqual([])
+  })
   it('continues routing after attach and recovers from the legacy message array', () => {
     const dir = temp()
     const c = new Conversation(dir)

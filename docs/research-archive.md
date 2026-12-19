@@ -49,13 +49,7 @@ These principles are the bridge between the old work and V6:
 
 ## What the earlier archive contains
 
-The source archive is kept outside this repository at:
-
-```text
-C:\Users\alexi\vscode\experimentalcrucible
-```
-
-Key documents to read there:
+The earlier `experimentalcrucible` project is a separate checkout. These paths are relative to that project, not included in this repository:
 
 | Topic | Archive document |
 |---|---|

@@ -16,6 +16,26 @@ async function request(route: string, body?: unknown) {
 beforeAll(async () => { app = await startAppServer({ dataDir: dir, referenceFile: path.resolve('data/reference/cases.json'), token }) }, 60000)
 afterAll(async () => { await app?.close(); fs.rmSync(dir, { recursive: true, force: true }) })
 
+it('organizes runs and duplicates a snapshot without losing the source or copying chat', async () => {
+  const original = app.service.create({ title: 'Original', mode: 'new_product', answers: {}, settings: { profiles: 10, days: 7, seeds: 2 },
+    brief: { ideaName: 'Example', targetUsers: 'Customers', coreOffer: 'Customer support' } })
+  const path = `/runs/${original.id}/history`
+  expect((await request(path, { title: '   ' })).status).toBe(400)
+  expect((await request(path, { title: 'New name', favorite: true })).status).toBe(200)
+  expect(app.service.list().find(r => r.id === original.id)).toMatchObject({ title: 'New name', favorite: true })
+  app.service.logChat(original.id, { kind: 'refused', question: 'Example', answer: 'Unknown', citations: [] })
+  const before = app.service.get(original.id)
+  const copy = await request(`/runs/${original.id}/duplicate`, {})
+  expect(copy.status).toBe(200)
+  expect(app.service.get(copy.body.runId)).toMatchObject({ duplicateOf: original.id, chat: [], result: before!.result })
+  expect(app.service.get(original.id)).toEqual(before)
+  await request(path, { inArchive: true })
+  expect(app.service.list().some(r => r.id === original.id)).toBe(false)
+  expect((await request('/runs?history=all')).body.find((r: { id: string }) => r.id === original.id).inArchive).toBe(true)
+  await request(path, { inArchive: false })
+  expect(app.service.get(original.id)?.result).toEqual(before?.result)
+})
+
 it('supports the desktop review, approval and linked comparison flow', async () => {
   const run = app.service.create({ title: 'Ask Jojo', mode: 'new_product', brief: {
     ideaName: 'Ask Jojo', targetUsers: 'Homeowners', coreOffer: 'Guidance for home-care questions.',

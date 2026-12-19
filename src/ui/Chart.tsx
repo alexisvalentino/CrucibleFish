@@ -18,6 +18,9 @@ export function ChartCard({ chart, height = 340, compact = false }: { chart: Cha
   const el = useRef<HTMLDivElement>(null)
   const inst = useRef<ReturnType<typeof echarts.init> | null>(null)
   const [showTable, setShowTable] = useState(false)
+  const dialog = useRef<HTMLDialogElement>(null)
+  const [expanded, setExpanded] = useState(false)
+  useEffect(() => { if (expanded) dialog.current?.showModal() }, [expanded])
 
   useEffect(() => {
     if (!el.current) return
@@ -49,7 +52,7 @@ export function ChartCard({ chart, height = 340, compact = false }: { chart: Cha
   }
 
   return (
-    <section className={`card chart ${compact ? 'compact' : ''}`}>
+    <section className={`card chart ${compact ? 'compact' : ''}`} aria-label={chart.title}>
       <header>
         <div>
           <h3>{chart.title}</h3>
@@ -60,24 +63,32 @@ export function ChartCard({ chart, height = 340, compact = false }: { chart: Cha
           {!compact && (
             <>
               <button className="ghost" onClick={() => setShowTable((s) => !s)}>{showTable ? 'Chart' : 'Table'}</button>
-              <button className="ghost" onClick={savePng}>PNG</button>
-              <button className="ghost" onClick={saveCsv}>CSV</button>
+              {!showTable && <button className="ghost" onClick={() => setExpanded(true)}>Expand</button>}
+              {!showTable && <button className="ghost" title="Download chart image" onClick={savePng}>PNG</button>}
+              <button className="ghost" title="Download all rows" onClick={saveCsv}>CSV</button>
             </>
           )}
         </div>
       </header>
-      <div ref={el} className="chart-body" style={{ height, display: showTable ? 'none' : 'block' }} role="img" aria-label={`${chart.title}. ${chart.question}`} />
+      {expanded && <dialog className="chart-dialog" ref={dialog} aria-label={chart.title} onClose={() => setExpanded(false)}>
+        <button className="ghost" onClick={() => dialog.current?.close()}>Close</button>
+        <ChartCard chart={chart} compact height={Math.max(420, height, window.innerHeight * .65)} />
+      </dialog>}
+      <div className="plot-scroll" hidden={showTable}><div ref={el} className="chart-body" style={{
+        height: chart.type.startsWith('study_') && chart.type !== 'study_paths' ? Math.max(height, chart.table.rows.length * 26 + 80) : height,
+        minWidth: chart.type === 'study_paths' ? 960 : ['trait_radar', 'churn_heatmap', 'archetype_retention', 'case_map'].includes(chart.type) ? 620 : undefined,
+      }} role="img" aria-label={`${chart.title}. ${chart.question}`} /></div>
       {showTable && (
         <div className="table-wrap" style={{ maxHeight: height }}>
           <table>
             <thead><tr>{chart.table.columns.map((c) => <th key={c}>{c}</th>)}</tr></thead>
-            <tbody>{chart.table.rows.slice(0, 300).map((r, i) => <tr key={i}>{r.map((v, j) => <td key={j}>{String(v)}</td>)}</tr>)}</tbody>
+            <tbody>{chart.table.rows.map((r, i) => <tr key={i}>{r.map((v, j) => <td key={j}>{String(v)}</td>)}</tr>)}</tbody>
           </table>
         </div>
       )}
       <footer>
         <p className="caveat">{chart.caveat}</p>
-        {!compact && <p className="source">Read from: {chart.source.join(', ')}</p>}
+        {!compact && <details className="source"><summary>Data sources</summary>{chart.source.join(', ')}</details>}
       </footer>
     </section>
   )

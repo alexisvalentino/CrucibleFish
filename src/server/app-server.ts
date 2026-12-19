@@ -122,12 +122,28 @@ export async function startAppServer(opts: AppServerOptions): Promise<AppServer>
           if (seg.length === 4 && seg[3] === 'approve' && req.method === 'POST') return send(res, 200, traction.approve(Number(seg[2])))
         } catch (e) { return send(res, 400, { error: (e as Error).message }) }
       }
-      if (seg[1] === 'conversation') return send(res, 200, conversation.intake(Number(url.searchParams.get('after') ?? 0) || 0))
-      if (seg[1] === 'runs' && seg.length === 2) return send(res, 200, service.list())
+      if (url.pathname === '/api/conversation/discard' && req.method === 'POST') {
+        const { session, lastNumber } = await readBody(req) as { session: number; lastNumber: number }
+        const removed = conversation.discardIntake(session, lastNumber)
+        if (!removed) return send(res, 409, { error: 'Intake changed. Review the latest messages before discarding.' })
+        ui.endIntake()
+        return send(res, 200, { removed })
+      }
+      if (seg[1] === 'conversation' && seg.length === 2 && req.method === 'GET') return send(res, 200, conversation.intake(Number(url.searchParams.get('after') ?? 0) || 0))
+      if (seg[1] === 'runs' && seg.length === 2) return send(res, 200, service.list(url.searchParams.get('history') === 'all'))
       if (seg[1] === 'validation') return send(res, 200, getValidation())
       if (seg[1] === 'runs' && seg[2]) {
         const run = service.get(seg[2])
         if (!run) return send(res, 404, { error: 'no such run' })
+        if (seg.length === 4 && req.method === 'POST' && seg[3] === 'history') {
+          try {
+            service.updateHistory(seg[2], await readBody(req))
+            return send(res, 200, { saved: true })
+          } catch (e) { return send(res, 400, { error: (e as Error).message }) }
+        }
+        if (seg.length === 4 && req.method === 'POST' && seg[3] === 'duplicate') {
+          return send(res, 200, { runId: service.duplicate(seg[2]) })
+        }
         if (seg.length === 3 && req.method === 'GET') return send(res, 200, run)
         if (seg[3] === 'completion' && req.method === 'GET') return send(res, 200, service.runCompletion(seg[2]))
         if (seg[3] === 'synthetic-comparisons') {

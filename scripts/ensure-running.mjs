@@ -44,7 +44,7 @@ delete env.ELECTRON_RUN_AS_NODE
 const electron = createRequire(import.meta.url)('electron')
 const child = spawn(electron, ['.'], { cwd: ROOT, env, detached: true, stdio: 'ignore', windowsHide: false })
 child.unref()
-say('starting SimulateCrucible...')
+say('Starting Crucible Fish...')
 
 for (let i = 0; i < 40; i++) {
   await new Promise((r) => setTimeout(r, 500))

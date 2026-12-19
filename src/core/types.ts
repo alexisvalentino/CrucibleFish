@@ -141,7 +141,14 @@ export interface ChatTurn {
   citations: string[]
 }
 
-export interface RunRecord {
+export interface HistoryFields {
+  favorite?: boolean
+  inArchive?: boolean
+  duplicateOf?: string
+}
+
+export interface RunRecord extends HistoryFields {
+  reviewDepth?: 'standard' | 'deep'
   adaptiveStudy?: import('./adaptive-study').AdaptiveStudy
   syntheticComparisons?: import('./synthetic-comparison').SyntheticComparison[]
   operationalContext?: { status: 'live'; basis: 'user_reported'; recordedAt: string }
@@ -183,7 +190,7 @@ export interface RunRecord {
   notes: string[]
 }
 
-export interface RunSummary {
+export interface RunSummary extends HistoryFields {
   id: string
   title: string
   mode: Mode

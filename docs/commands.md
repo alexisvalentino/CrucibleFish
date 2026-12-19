@@ -1,4 +1,4 @@
-# SimulateCrucible command guide
+# Crucible Fish command guide
 
 Type these in the **Harness chat**, not PowerShell. The project copy of the
 skill is `harness-bundle/runcrucible/SKILL.md`. Run `npm run sync:harness` to
@@ -30,19 +30,40 @@ Harness slash registration is outside this repository. If a slash command is not
 routed, type **use the runcrucible skill and show help**. Start a new chat after
 skill updates if your Harness only loads skills at conversation startup.
 
+## Desktop workspace
+
+**New simulation** shows the command to copy into Harness. It does not start a simulation by itself. **Intake in progress → Discard intake** removes the current pending copy after confirmation, not the actual Harness conversation or saved runs.
+
+| View | Use it to |
+|---|---|
+| Overview | Read the main finding and compare rules with journeys. |
+| Summary | Read the plain-language report. Choose **Save as PDF** in Electron and pick a destination. Expand the breakdown first to include the appendix. Length varies by run. |
+| Customers | Inspect synthetic profiles, technical rules profiles and optional fictional stories. |
+| Behavior | Review journey paths, groups, locations, assumptions and repeatability. |
+| Experiments | Compare paired scenarios or inspect separately recorded field tests. |
+| Validation | Check internal consistency, historical performance and confirmed evidence. |
+| Charts | Choose a chart, expand it, inspect its table or export PNG/CSV. |
+| Plan | Review the proposed pilot and decision criteria. |
+| Audit | Inspect findings, cited facts, risks and advice. |
+| Chat | Read mirrored Harness exchanges and saved answers, including citations. |
+
+Search saved runs by title. The **•••** menu lets you rename, pin, archive, restore, open the summary or permanently delete a run. **Duplicate results** copies a snapshot without chat; **Create variant** starts a linked draft from a completed study. Continue the draft in Harness. Archive rather than delete if you might need the original later.
+
 ## Typical session
 
-1. Enter `/runcrucible start` and describe the idea. Answer targeted questions.
+The updated skill requests a deep review by default. Ask for a quick review for standard mode. Deep review asks the selected Harness model to spend about ten minutes on substantive checks when useful and available; it cannot force a model, runtime or token budget. The app checks the completed study, repeatability, journey citations, risks and decision plan. These checks do not prove the quality or truth of the interpretation. Older runs keep their existing completion rules.
+
+1. Enter `/runcrucible start` and describe the idea. Answer targeted questions and give any final special request, such as a city breakdown.
 2. Review the proposed population and journey. Approve the study to calculate
    synthetic paths, or request changes. Ask questions, view charts, or create
-   linked variants in Customer behavior.
+   linked variants in **Behavior** after Harness finishes the [audit and plan](plan.md).
 3. Enter `/runcrucible realworld` when your report is ready.
 4. Upload a PDF/Markdown file or paste Markdown **here in the Harness**.
 5. Review source quotes, sample sizes, dates, definitions, and missing values.
 6. Approve the extraction to store it as evidence.
 7. Review and approve source-linked input/population mappings to create and select
-   an evidence-informed linked scenario without repeated intake. All five tabs
-   follow it; the parent keeps its original prediction and evidence. A report
+   an evidence-informed linked scenario without repeated intake. The parent
+   keeps its original prediction and evidence. A report
    supporting no defensible change is not forced into a meaningless rerun.
 8. Read the comparison and cited explanation here in the Harness.
 
@@ -74,7 +95,8 @@ simulation prediction. Decisions are descriptive, not significance or power test
 
 ## Chart types
 
-Use `/runcrucible charts` for the live list and readiness. Common examples:
+Use `/runcrucible charts` for the live list and readiness. Journey charts include
+`study_metrics`, `study_paths`, `study_locations`, `study_segments`, `study_channels`, `study_timing` and `study_topics`. Other examples:
 `fan`, `states_area`, `net_flow`, `state_funnel`, `driver_bars`, `rate_tornado`,
 `segment_bars`, `lever_bars`, `trait_radar`, `wom_network`, `dot_grid`,
 `persona_sankey`, `archetype_retention`, `archetype_sunburst`, `churn_reasons`,
@@ -102,10 +124,14 @@ subcommands. A file is uploaded through the Harness after the realworld prompt.
 
 ## Developer/terminal commands
 
-Run in `C:\Users\alexi\vscode\simulatecrucible`:
+Run these from your checkout root. Use Node.js 24 LTS and `npm ci` first.
 
 | Command | Purpose |
 |---|---|
+| `npm start` | Build and launch the desktop app |
+| `npm run sync:harness` | Install the skill for this checkout; reopen Harness chat afterward |
+| `npm run mcp` | Start the standalone server without the desktop window |
+| `npm run dev` | Start the Vite renderer only, not the desktop or MCP server |
 | `npm run build` | Typecheck and rebuild after code changes |
 | `npm run electron` | Open the built desktop app; close/reopen to load new code |
 | `node scripts\ensure-running.mjs` | Start if closed; does not reload an already running build |
@@ -117,3 +143,5 @@ Run in `C:\Users\alexi\vscode\simulatecrucible`:
 
 `realworld_prepare`, `realworld_confirm`, and `realworld_summary` are backend
 tools, not additional chat commands. Help is skill-driven and needs no server.
+
+The desktop and standalone server use `127.0.0.1:47321` by default. Run one at a time. Set `SIMULATECRUCIBLE_PORT` to change the port and `SIMULATECRUCIBLE_DATA` to choose another data directory. The desktop writes `connection.json` for the command-line bridge. Keep it, `secrets/`, `runs/` and `conversation.json` private. Close the app before backing up the entire data directory. Only the bundled demos and reference data belong in Git.

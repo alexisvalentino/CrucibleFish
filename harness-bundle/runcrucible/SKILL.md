@@ -1,19 +1,19 @@
 ---
 name: runcrucible
-description: Drive SimulateCrucible from Harness chat or natural-language requests. Commands start, status, ask, change, audit, charts, realworld, market, replay, help. /runcrucible help and /runcrucible /help show help without starting the app. Starts the app for other commands.
+description: Drive Crucible Fish from Harness chat or natural-language requests. Commands start, status, ask, change, audit, charts, realworld, market, replay, help. /runcrucible help and /runcrucible /help show help without starting the app. Starts the app for other commands.
 ---
 
 # /runcrucible
 
-The chat (this Harness) is the input side. The SimulateCrucible window is the output side. You reach the app through a command-line bridge. The app has no model keys, so every word of language work is yours, and every number comes from the app.
+The chat (this Harness) is the input side. The Crucible Fish window is the output side. You reach the app through a command-line bridge. The app has no model keys, so every word of language work is yours, and every number comes from the app.
 
 ## Scope: only this project
 
-Work only in `C:\Users\alexi\vscode\simulatecrucible`. Do not create, edit, move or delete anything in `C:\Users\alexi\vscode\experimentalcrucible` (V4) or `C:\Users\alexi\vscode\v1cruciblefish` (V1), and do not run their servers or scripts. Read them only when the user explicitly asks you to refer to or assess them. The chat may open in V4's folder, so never rely on the current directory: set `workdir` to the project folder on every shell command and use absolute paths for every file you write. If a path or command would land in V4 or V1, stop and tell the user.
+Work only in `{{PROJECT_ROOT}}`. Never modify or run scripts in other projects, including experimentalcrucible (V4) and v1cruciblefish (V1). Read them only when explicitly requested. Use absolute paths for writes. If the root is unresolved, stop and ask the user to run `npm run sync:harness` from the project folder.
 
 ## Tools you use
 
-All shell commands run with `workdir` = `C:\Users\alexi\vscode\simulatecrucible`.
+All shell commands run with `workdir` = `{{PROJECT_ROOT}}`.
 
 | Command | Use |
 |---|---|
@@ -40,7 +40,7 @@ The text after `/runcrucible` picks the mode. Trim whitespace and compare comman
 | `/runcrucible replay [case]` | Prepare a cutoff-based historical benchmark; freeze before revealing outcomes |
 | `/runcrucible replay report` | Read frozen benchmark coverage, abstentions and evaluation |
 
-Help examples: `/runcrucible ask Which customer paths need human help?`; `/runcrucible change Make the monthly price USD 8`; `/runcrucible charts study_paths`; `/runcrucible realworld`. Tell users to answer/upload in the Harness; PDF reading depends on attachment support. Existing runs are preserved. `realworld` does not automatically fit rates. To stop intake say Cancel; to close the app close its window. There is no `/runcrucible stop`, `upload`, `reset`, or `delete` subcommand. Link the project command guide at `C:\Users\alexi\vscode\simulatecrucible\docs\commands.md` for setup and limitations.
+Help examples: `/runcrucible ask Which customer paths need human help?`; `/runcrucible change Make the monthly price USD 8`; `/runcrucible charts study_paths`; `/runcrucible realworld`. Tell users to answer/upload in the Harness; PDF reading depends on attachment support. Existing runs are preserved. `realworld` does not automatically fit rates. To stop intake say Cancel; to close the app close its window. There is no `/runcrucible stop`, `upload`, `reset`, or `delete` subcommand. Link the project command guide at `{{COMMAND_GUIDE}}` for setup and limitations.
 
 ## Step 0, operational commands only: start the app
 
@@ -72,6 +72,19 @@ your complete user-facing reply or next question, with choices if applicable
 - If a post fails, say so once and carry on. Never block the work on it.
 
 ## start
+
+### Deep review is the default
+
+For `/runcrucible start` pass top-level `reviewDepth: "deep"` to `create_run`. If the user explicitly requests a quick review, pass `"standard"`. Use the full available reasoning and research budget for deep runs. Aim for at least ten minutes of useful investigation when the host budget and open questions allow. Never wait to fill time, repeat work for length, invent research, or claim a duration you cannot measure. Do not switch providers or incur extra paid calls without authorization. Pause for required approvals. If interrupted, report the saved run ID, remaining checks and next step; resume rather than recreate.
+
+Before finishing a deep run:
+
+1. Define the decision, current alternative, eligible customer and outcome. Identify the assumption most likely to reverse the decision. If research is requested, look for both supporting and contrary evidence, check dates and location, cite what you actually read and disclose missing coverage.
+2. Inspect `study_review`, including checks, repeatability, paths and relevant location or segment breakdowns. Compare the primary sample to repeated seeds, not a pooled population. Check whether outcomes overlap and whether small denominators could mislead. Inspect saved comparisons separately. Ask before running a new comparison.
+3. Challenge your interpretation: give a competing explanation and an observation that would distinguish it. Explain disagreements between rules, journey results and historical ranking. Never equate activity with resolution or a simulated rate with a target.
+4. Write `set_audit` for a nontechnical reader. The headline, first risks and first next step feed the Summary PDF: lead with a decision, a concrete reason and a limitation. Include a finding with an exact `study.metric.<id>` from the reviewed plan, a material risk and a next step with rationale. Inspect dropped counts and correct rejected citations. Use `study.repeat.<id>` only for available repeat ranges and `quant.scope` for historical coverage.
+5. Save `set_action_plan` with distinct steps and a journey metric citation. Make experiment, execution and decision ready: name an owner, comparison, collection method, time window, safety guardrail and conditions to expand, revise or stop. Mark proposed thresholds as proposals, not measured facts. Address every special request explicitly.
+6. Reconcile all counts and claims with the saved report and fact IDs. Resolve special requests, then call `run_completion`. Repair each gap and recheck. Only present final results when ready. Keep the first answer concise; put the detailed support in Audit and Plan.
 
 Extract the idea, target users, offer, launch place, geographic scope, current workaround, price, channel and desired action. Call `study_intake` with facts already supplied. Record geography and geographyScope separately when clear. Ask about missing place and scope early. Accept global or unknown when appropriate, and record declined answers. Ask only missing questions that change the model. Before preparing the study, ask the final optional `specialRequests` question: what the user especially wants to see, compare, research or measure for this run. Examples include a hyperlocal outcome, a specific customer segment, a research topic or a requested comparison. Save the answer in `brief.specialRequests`, including "none" only if the user explicitly says so; do not treat it as evidence or as permission to invent unsupported data.
 
@@ -110,7 +123,7 @@ After `create_run`, use `study_review` to show the target, population mix, journ
 
 ### Finish the run
 
-Complete the audit and founder plan using saved facts, then call `run_completion`. The adaptive study is the primary customer view. The old `persona_plan` and `add_personas` workflow remains available for separately requested written stories. Show relevant charts and mirror the conversation with `say`. Explain the adaptive metrics, what is assumed, evidence limits and the most useful real-world check. The existing rules simulation and historical idea check are separate signals with their own limitations. Never describe synthetic shares as observed demand or a probability of success.
+Complete the audit and action plan using saved facts, then call `run_completion`. The adaptive study is the primary customer view. The old `persona_plan` and `add_personas` workflow remains available for separately requested written stories. Show relevant charts and mirror the conversation with `say`. Explain the adaptive metrics, what is assumed, evidence limits and the most useful real-world check. The existing rules simulation and historical idea check are separate signals with their own limitations. Never describe synthetic shares as observed demand or a probability of success.
 
 For a what-if, create a linked run, revise its study assumptions, and review and approve the new draft. Preserve the original. If the user declines study approval, leave the draft and explain its status. A failed tool call needs a specific explanation and a recovery attempt where possible.
 
@@ -161,7 +174,7 @@ After `realworld_confirm`, use `evidence_scenario_prepare` with confirmed eviden
 
 Population initialization is OPTIONAL: only observed jointly measured status/activity-days/feature-count cells can map to existing priors. Use population.cells [{status,activity,features,count,sourceItemIds,measuredFields:"joint status × activity days × feature count",verified:true}], with count>=5, actual matched observed metric status/activity/features and count. Never construct joint cells from separate marginals, narrative archetypes or intentions; never fabricate counts. Real archetypes without usable counts stay source evidence, not invented engine cohorts. This initializes states/engagement; the four engine segments still remain synthetic. If no safe mapping exists, explain before rerun rather than claiming real-population replacement.
 
-`evidence_scenario_run` uses runId, draftId and explicit approval (inspect its live schema). It reuses original inputs, applies only reviewed mappings/priors, selects the child, preserves parent and does not copy fictional personas. All five tabs follow the new selection. Show two primary results as usual and disclose unchanged assumptions and unsupported archetypes. Real data does NOT imply automatic rate calibration or higher accuracy. A report supporting no defensible change should remain evidence rather than justify a meaningless duplicate run.
+`evidence_scenario_run` uses runId, draftId and explicit approval (inspect its live schema). It reuses original inputs, applies only reviewed mappings/priors, selects the child, preserves parent and does not copy fictional personas. The workspace follows the new selection after completion checks pass. Show two primary results as usual and disclose unchanged assumptions and unsupported archetypes. Real data does NOT imply automatic rate calibration or higher accuracy. A report supporting no defensible change should remain evidence rather than justify a meaningless duplicate run.
 
 This is a Harness conversation workflow, not an OS file picker. Never create a new simulation merely because this command was entered.
 
@@ -208,7 +221,7 @@ On a changed run, read the new facts and revise the affected actions. Call `run_
 
 ### Default result structure (required)
 
-Keep replies direct: **1. Simulation** (modeled behavior, horizon, range, constraint), **2. Idea check** (separate historical classifier verdict and comparable-launch limits). Explain disagreement as different targets, not a contradiction to average away. The UI's **Plan (optional)** tab is the only place for derived founder guidance; it is not a third verdict. Add **Real-world evidence** only when available, distinct from both. Never create a combined success score. Fictional customer narratives are optional exploration, not a third validation verdict. The Harness must complete the Plan during the run/audit with concise, fact-linked sections: meaning, offer/value gap, customer/job/trigger, acquisition/channel message, sales motion appropriate to buyer type, pricing/business-model caveat, top risks, smallest experiment, pass/stop condition, and limits. Mark web/market research absent unless actually sourced. Every section is either populated from stored facts or explicitly marked unavailable; do not end the completed run claiming the Plan is done while sections are missing. Label all advice as derived advice, cite stored facts, and never present it as an LLM-discovered market truth.
+Keep replies direct: **1. Simulation** (modeled behavior, horizon, range, constraint), **2. Idea check** (separate historical classifier verdict and comparable-launch limits). Explain disagreement as different targets, not a contradiction to average away. The **Plan** tab contains the proposed test and decision criteria; it is not a third verdict. Add **Real-world evidence** only when available, distinct from both. Never create a combined success score. Fictional customer narratives are optional exploration, not a third validation verdict. The Harness must complete the Plan during the run/audit with concise, fact-linked sections: meaning, offer/value gap, customer/job/trigger, acquisition/channel message, sales motion appropriate to buyer type, pricing/business-model caveat, top risks, smallest experiment, pass/stop condition, and limits. Mark web/market research absent unless actually sourced. Each included section is either populated from stored facts or explicitly marked unavailable; do not end the completed run claiming the Plan is done while sections are missing. Label all advice as derived advice, cite stored facts, and never present it as an LLM-discovered market truth.
 
 For "plan a real test", resolve the run and review a metric, population, eligibility, success definition, horizon, minimum sample, direction and decision thresholds before `experiment_plan`. Use supported metrics support_resolution, booking_completion, human_escalation, unsafe_answer, active_share. Lower-is-better uses stopBelowRate as the go ceiling and goAtRate as the stop ceiling (the names are historical); show the actual inequalities, not ambiguous names. Approve before collecting outcomes. `experiment_observe` requires matching definitions, paired counts, observedAt and a quoted source/extracted text, with explicit approval. `experiment_summary` retrieves persisted records. These are descriptive thresholds, not statistical significance or power. Never fabricate Ask Jojo outcomes or auto-train on them. Support resolution has no simulated prediction in the current state engine. An active_share comparison is eligible only when the actual population/definition match using-or-paying across all modeled profiles at an available day.
 

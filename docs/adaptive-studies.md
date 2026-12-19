@@ -5,8 +5,8 @@ questions. It proposes a study plan for the idea. The user reviews the plan and
 population before the app computes journeys. The normal `create_run` accepts
 `study: { seed, plan }`. `study_prepare` can attach or revise a draft later.
 Use `study_review` to inspect profiles and journeys in pages of 20, followed by
-`study_approve` and `study_run` after the user approves. The desktop **Customer
-behavior** tab supports review, draft editing and approval in one action.
+`study_approve` and `study_run` after the user approves. Review drafts in Harness.
+The desktop shows preparation until the [completion checks](plan.md) pass.
 
 Plans define geography and relative location weights, typed profile fields,
 discovery channels, optional profile rules, an interaction surface, a time
@@ -16,8 +16,10 @@ weights. A profile rule can set a field when another field, location or channel
 matches. Journey edges can adjust their relative weights using those same
 conditions. Nodes may delay by a number of days. Paths beyond the window stop
 without counting the future event. Model repeated events as distinct nodes in
-time order. A study permits up to three breakdown fields, with bands for numeric
-fields.
+time order. A study permits up to ten segment fields, with bands for numeric fields.
+The study accepts 100–500 profiles and defaults to 100 if `profileSize` is omitted.
+The Ask Jojo demos explicitly use 400. The separate daily rules engine defaults to
+400 profiles per seed, 12 seeds and 30 days. Never add the two populations together.
 
 Each profile receives one seeded path, including people who ignore the offer.
 Metrics count an event among the specified denominator, and report both counts.
@@ -26,26 +28,33 @@ study is frozen. Create a linked run to explore different assumptions.
 The older rules simulation and historical idea check remain separately visible.
 Written customer stories are available as a separate, optional workflow.
 
+## Synthetic experiments
+
+In **Experiments**, choose a branching step, a transition, its relative weight multiplier and an outcome. Both A and B share the same synthetic profiles and step-level random draws. Only B changes that transition. Keep the location list unchanged to retain its weights, or enter distinct comma-separated places for equal weights. Review the plan before saving.
+
+For example, entering Manila and Cebu City with 400 profiles allocates 200 to each city **in both variants**. The reported difference compares A against B across that population, not Manila against Cebu City. For city-specific outcomes, request a location breakdown in Harness. Names alone do not supply local behavior data.
+
+The desktop saves a comparison locally on the same run. In chat, Harness uses `synthetic_comparison_template` and `synthetic_comparison_run` after review. Neither route changes the baseline. See [methods](methods.md) for the calculation.
+
 ## Evidence and limitations
 
 Use `assumptions` when inputs are illustrative. `source_informed` requires
 source URLs, access dates, the claim each source supports and its limitations.
 `user_supplied` identifies user-provided context. Harness must actually access
-sources before citing them. The app does not fetch or verify sources. If web
+sources before citing them. For app-read citations the app checks the URL, date and quote against a retrieval receipt, not the truth of the claim. If web
 tools are unavailable, ask for material or label assumptions. Location weights
 and edge weights do not become measured probabilities through citation. A study
 is a scenario probe and cannot establish market demand or real behavior.
 
-## Ask Jojo run
+## Ask Jojo demos
 
-`npm run seed` updates the existing Ask Jojo run in place. The saved brief,
-inputs, rules results, written customers and audit remain intact. The previous
-customer behavior revision is archived and linked from the current run. The
-update requires an existing Ask Jojo run and can be repeated safely.
+The desktop and standalone server copy two bundled examples into a new empty workspace once. Existing runs are not overwritten. The `.demos-initialized` marker prevents deleted demos from returning. Private conversations, saved Q&A and live-product status are excluded. No seed command is needed.
+
+**Maintenance only:** `npm run seed -- <runId>` can modify an existing original Ask Jojo study and plan in place. It is not a demo installer. Back up your data before using it.
 
 The support study uses the saved Philippine target and models repair status,
 repair requests, warranty, human handoff, repeat support and potential product
-inquiries. The live status was reported by the user. Segment shares, channel
+inquiries. Segment shares, channel
 weights, timing and transition rates are assumptions. No measured customer
 outcomes were supplied. The study makes no live submissions or customer contacts.
 

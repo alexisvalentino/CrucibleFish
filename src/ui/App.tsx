@@ -12,8 +12,12 @@ import { chartSource, SOURCES, type SourceKind } from './workspace-sources'
 import type { ChartResult } from '../charts/spec'
 import { ARCHETYPE_LABEL, MODE_LABEL, type Persona, type RunRecord, type RunSummary } from '../core/types'
 
+import { NewSimulation, RunHistory } from './RunHistory'
+import { RunNavigation, RunStatus, views } from './Workbench'
+import { DecisionReport } from './DecisionReport'
+import { SavePdf } from './SavePdf'
+
 type Tab = WorkspaceTab
-const TABS: Array<[Tab, string]> = [['overview', 'Overview'], ['summary', 'Run summary'], ['customers', 'Customers'], ['traction', 'Customer behavior'], ['experiments', 'Experiments'], ['validation', 'Validation'], ['charts', 'Charts'], ['plan', 'Plan'], ['audit', 'Audit'], ['chat', 'Harness chat']]
 
 
 // evidenceScenarioRun persists linkage in notes, not in a dedicated RunRecord field.
@@ -49,10 +53,13 @@ function Live({ runId, spec, height, compact }: { runId: string; spec: { type: s
 
 export function App() {
   const [runs, setRuns] = useState<RunSummary[]>([])
+  const [completion, setCompletion] = useState<Completion | null>(null)
+  const [failed, setFailed] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+  const retry = () => setAttempt(n => n + 1)
   const [runId, setRunId] = useState<string | null>(null)
   const [run, setRun] = useState<RunRecord | null>(null)
-  const [completion, setCompletion] = useState<Completion | null>(null)
-  const [tab, setTab] = useState<Tab>(() => (TABS.find(([k]) => k === location.hash.slice(1))?.[0] ?? 'overview'))
+  const [tab, setTab] = useState<Tab>(() => Object.hasOwn(views, location.hash.slice(1)) ? location.hash.slice(1) as Tab : 'overview')
   const [connected, setConnected] = useState<boolean | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [agentChart, setAgentChart] = useState<{ type: string; title?: string; options?: Record<string, unknown> } | null>(null)
@@ -62,7 +69,7 @@ export function App() {
   const [intakeCount, setIntakeCount] = useState(0)
 
   const loadRuns = useCallback(async () => { setRuns(await api.runs()) }, [])
-  const refreshRun = useCallback(async () => { if (runId) setRun(await api.run(runId)) }, [runId])
+  const refreshRun = useCallback(async () => { await loadRuns() }, [loadRuns])
   const selectFork = useCallback(async (id: string) => { await loadRuns(); setRunId(id); setTab('traction') }, [loadRuns])
   const openChart = (type: string) => { agentChartRun.current = runId; setAgentChart({ type }); setTab('charts') }
 
@@ -76,8 +83,8 @@ export function App() {
         setConnected(true)
         api.intake(0).then((c) => { if (!stop) setIntakeCount(c.messages.length) }).catch(() => {})
         if (s.rev !== rev.current.ui) {
-          rev.current.ui = s.rev
           await loadRuns()
+          rev.current.ui = s.rev
           setShowChat(s.view === 'chat')
           if (s.runId && s.view !== 'chat') { setRunId(s.runId); setShowChat(false) }
           if (s.chartRev !== rev.current.chart) { rev.current.chart = s.chartRev; if (s.chart) { agentChartRun.current = s.runId; setAgentChart(s.chart); setTab('charts') } }
@@ -99,74 +106,65 @@ export function App() {
   }, [runId])
 
   // First load: open the newest run.
-  useEffect(() => { if (!runId && runs.length) setRunId(runs[0].id) }, [runs, runId])
+  useEffect(() => { if (!runId) setRunId(runs.find(r => !r.inArchive)?.id ?? null) }, [runs, runId])
 
   useEffect(() => {
+    setFailed(false)
     if (!runId) { setRun(null); return }
     let live = true
-    api.run(runId).then((r) => live && setRun(r)).catch((e) => live && setError((e as Error).message))
+    Promise.all([api.run(runId), api.completion(runId)]).then(([record, status]) => {
+      if (live) { setRun(record); setCompletion(status) }
+    }).catch(() => { if (live) { setCompletion(null); setFailed(true) } })
     return () => { live = false }
-  }, [runId, runs])
-
-  useEffect(() => {
-    if (!runId) { setCompletion(null); return }
-    let live = true
-    api.completion(runId).then((value) => live && setCompletion(value)).catch(() => live && setCompletion(null))
-    return () => { live = false }
-  }, [runId, runs, run?.updatedAt])
+  }, [runId, runs, attempt])
 
   const linkage = run ? evidenceLink(run) : null
 
   return (
     <div className="shell">
       <aside className="side">
-        <div className="brand"><h1><img src="./favicon.svg" width="24" height="24" alt="" />Crucible Fish</h1><p className="muted">Research platform. The agent drives it from the Harness chat.</p></div>
-        <div className="runs">
-          {(intakeCount > 0 || showChat) && <button className={`run-item chat-item ${showChat ? 'on' : ''}`} onClick={() => setShowChat(true)}><span className="t">Intake in progress</span><span className="s"><span>{intakeCount} messages, not run yet</span></span></button>}
-          {runs.length === 0 && <div className="runs-empty"><strong>No saved runs</strong><span>Start an idea in the Harness to create a run.</span></div>}
-          {runs.map((r) => (
-            <div key={r.id} className={`run-item ${r.id === runId && !showChat ? 'on' : ''}`}>
-              <button className="run-select" onClick={() => { setRunId(r.id); setAgentChart(null); setShowChat(false) }}>
-                <span className="t">{r.title}</span>
-                <span className="s"><span>{r.studyStatus === 'complete' ? 'Rules + journeys' : 'Rules baseline'}</span><span>{r.personas} stories</span></span>
-              </button>
-              <button className="run-delete" aria-label={`Delete ${r.title}`} title="Delete this run and its stored data" onClick={async (e) => {
-                e.stopPropagation()
-                if (!window.confirm(`Delete “${r.title}”? This permanently removes its simulation, personas, evidence, experiments and copied run conversation.`)) return
-                try {
-                  const out = await api.remove(r.id)
-                  if (!out.deleted) throw new Error('Run was not deleted')
-                  const next = runs.filter((x) => x.id !== r.id)
-                  setRuns(next)
-                  if (runId === r.id) { setRunId(next[0]?.id ?? null); setShowChat(false) }
-                } catch (e) { setError((e as Error).message) }
-              }}>×</button>
-            </div>
-          ))}
-        </div>
-        <div className="conn"><span className={`dot ${connected === false ? 'off' : ''}`} />{connected === false ? 'Server not reachable' : connected ? 'Agent connection ready' : 'Connecting…'}</div>
+        <div className="brand"><h1><img src="./favicon.svg" width="34" height="34" alt="" />Crucible Fish</h1></div>
+        <NewSimulation/>
+        {!showChat && run && completion?.ready && <RunNavigation tab={tab} navigate={setTab}/>}
+        <RunHistory runs={runs} selected={showChat ? null : runId} refresh={loadRuns}
+          open={(id, summary) => {
+            if (summary) setTab('summary')
+            else if (id !== runId) setTab('overview')
+            setRunId(id); setAgentChart(null); setShowChat(false)
+          }}
+          removed={id => {
+            setRuns(items => items.filter(r => r.id !== id))
+            if (id === runId) setRunId(null)
+          }}>
+          {(intakeCount > 0 || showChat) && <button className={showChat ? 'run-item chat-item on' : 'run-item chat-item'} onClick={() => setShowChat(true)}>Intake in progress · {intakeCount} messages</button>}
+        </RunHistory>
+        <div className="conn"><span className={`dot ${connected ? 'ready' : ''}`} />{connected === false ? 'Server not reachable' : connected ? 'Local server connected' : 'Connecting…'}</div>
       </aside>
 
       <main className="main">
-        {showChat ? <IntakeView onCount={setIntakeCount} /> : !run ? (
+        {showChat ? <IntakeView onCount={setIntakeCount} onClose={() => setShowChat(false)} /> : (runId && (!run || run.id !== runId || !completion)) || connected === null ? (
+          <div className="content"><RunStatus failed={failed} retry={retry}/></div>
+        ) : !run || !completion ? (
           <div className="content">
             <div className="empty workspace-empty">
-              <p className="eyebrow">CRUCIBLE FISH PLATFORM</p>
-              <h2>{connected === false ? 'Not connected' : 'Your workbench is empty'}</h2>
-              {connected === false ? <p>{error}</p> : <><p>Start a new idea in the Harness to create your first run.</p><div className="empty-actions"><code>/runcrucible start</code></div></>}
+              <img src="./favicon.svg" width="48" height="48" alt=""/>
+              <h2>{connected === false ? 'Not connected' : runs.length ? 'Open an archived run or start a simulation' : 'Start your first simulation'}</h2>
+              {connected === false ? <p>{error}</p> : <><p>Paste this command into Harness, then describe your idea and who it’s for. Your saved runs will appear here.</p><div className="empty-actions"><code>/runcrucible start</code></div></>}
             </div>
           </div>
         ) : (
           <>
             <div className="top">
-              <h2>{run.title}</h2>
-              <p className="meta muted">{MODE_LABEL[run.mode]} · {run.brief.region || 'no region'} · {new Date(run.createdAt).toLocaleString()}{run.parent ? ` · what-if of an earlier run (${run.parent.changes.slice(0, 80)})` : ''}</p>
-              {run.operationalContext?.status === 'live' && <p className="meta muted">Live product · reported by user</p>}
+              <div className="run-title"><h2>{run.title}</h2>{completion.ready && <span>{views[tab][0]}</span>}
+                {run.operationalContext?.status === 'live' && <small>Live product · user reported</small>}
+              </div>
+              <p className="meta muted">{MODE_LABEL[run.mode]} · {run.brief.region || 'Region unspecified'} · {new Date(run.createdAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}{run.parent ? ` · what-if of an earlier run (${run.parent.changes.slice(0, 80)})` : ''}</p>
+              {run.duplicateOf && <p className="meta muted">Copied results · not a new simulation</p>}
+              {run.inArchive && <p className="meta muted">Archived run</p>}
               {run.archived && <button className="ghost" onClick={() => { setRunId(run.archived!.currentRunId); setTab('traction') }}>Return to current run</button>}
-              {completion?.ready && <nav className="tabs" aria-label="Run views">{TABS.map(([k, l]) => <button key={k} className={`tab ${tab === k ? 'on' : ''}`} aria-current={tab === k ? 'page' : undefined} onClick={() => setTab(k)}>{l}</button>)}</nav>}
             </div>
-              <div className="content" key={run.id}>
-              {!completion ? <section className="run-preparation"><p className="workspace-kicker">Run preparation</p><h2>Checking run readiness…</h2><p className="run-preparation-lede">The workspace opens after the saved study, audit, action plan and run-specific requests have been checked.</p></section> : !completion.ready ? <RunPreparation run={run} completion={completion} /> : <>
+            <div className="content" key={`${run.id}:${tab}`}>
+              {!completion.ready ? <RunPreparation run={run} completion={completion} /> : <>
               {linkage && <section className="card" aria-labelledby="evidence-scenario-title" style={{ marginBottom: 18 }}>
                 <h3 id="evidence-scenario-title">Evidence-informed scenario</h3>
                 <p>Parent run: <button className="tab" onClick={() => setRunId(linkage.parentId)}>{linkage.parentId}</button></p>
@@ -174,13 +172,24 @@ export function App() {
                 <p className="caveat">No learned traits or calibration. Engine segments remain synthetic; these are simulated outcomes, not measured customer behavior.</p>
                 <p className="caveat">Real-world evidence {linkage.evidenceId} remains linked on the parent run, not duplicated here. User-supplied extraction, not independently verified.</p>
               </section>}
-              {tab !== 'overview' && tab !== 'summary' && tab !== 'plan' && <WorkspaceIntro tab={tab} />}
-              {(tab === 'overview' || tab === 'summary') && <>
-          <WorkspaceOverview run={run} navigate={setTab} summary={tab === 'summary'} onChanged={refreshRun}>{tab === 'overview' && <Overview run={run}/>}</WorkspaceOverview>
-                {tab === 'summary' && <RunInputs run={run} />}
-              </>}
+              <WorkspaceIntro tab={tab}>
+                {tab === 'summary' && <div className="report-actions"><button className="ghost" onClick={() => setTab('plan')}>View action plan</button><SavePdf title={run.title}/></div>}
+              </WorkspaceIntro>
+              {tab === 'overview' && <WorkspaceOverview run={run} navigate={setTab}><Overview run={run}/></WorkspaceOverview>}
+              {tab === 'summary' && <div className="report-page">
+                <DecisionReport run={run}/>
+                <details className="card report-appendix"><summary>Full breakdown, assumptions and sources · expand to include in the PDF</summary>
+                  <WorkspaceOverview run={run} navigate={setTab} summary onChanged={refreshRun}/><RunInputs run={run}/>
+                </details>
+              </div>}
               {tab === 'customers' && <CustomerHub run={run} onStudy={() => setTab('traction')} />}
-        {tab === 'traction' && <><BehaviorComparison run={run} />{run.adaptiveStudy && <PopulationPanel study={run.adaptiveStudy} runId={run.id} onChanged={refreshRun}/>}<div className="source-section"><SourceBadge kind="journeys"/><AdaptiveStudyView runId={run.id} ideaName={run.brief.ideaName} revision={run.updatedAt} onChanged={refreshRun} onFork={selectFork} /></div></>}
+              {tab === 'traction' && <>
+                <BehaviorComparison run={run} />
+                {run.adaptiveStudy && <details className="card"><summary>Population, locations, repeatability and sources</summary>
+                  <PopulationPanel study={run.adaptiveStudy} runId={run.id} onChanged={refreshRun}/>
+                </details>}
+                <div className="source-section"><SourceBadge kind="journeys"/><AdaptiveStudyView runId={run.id} ideaName={run.brief.ideaName} revision={run.updatedAt} onChanged={refreshRun} onFork={selectFork} /></div>
+              </>}
               {tab === 'experiments' && <><SyntheticExperimentsView key={run.id} run={run} onChanged={refreshRun} /><FieldTests run={run} /></>}
               {tab === 'validation' && <>
                 {run.adaptiveStudy?.status === 'complete' ? <AdaptiveRunView run={run} tab="validation" navigate={setTab} agentChart={agentChart} /> : <section className="card source-section"><SourceBadge kind="journeys"/><h3>Study checks</h3><p>No completed journey study is available.</p><button className="ghost" onClick={() => setTab('traction')}>Review study setup</button></section>}
@@ -254,12 +263,27 @@ function useThread(load: () => Promise<ChatMessage[]>, deps: unknown[], onCount?
 }
 
 /** The intake questions, before a run exists. When the run is created they move into that run's Harness chat tab. */
-function IntakeView({ onCount }: { onCount: (n: number) => void }) {
+function IntakeView({ onCount, onClose }: { onCount: (n: number) => void; onClose: () => void }) {
   const msgs = useThread(async () => (await api.intake(0)).messages, [], onCount)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  async function discard() {
+    const last = msgs.at(-1)
+    if (!last || !window.confirm(`Discard ${msgs.length} pending intake messages from this app? Saved runs and the original Harness chat will not be deleted.`)) return
+    setBusy(true); setError('')
+    try {
+      await api.discardIntake(last.session, last.n)
+      onCount(0); onClose()
+    } catch (e) { setError((e as Error).message); setBusy(false) }
+  }
   return (
     <>
       <div className="top">
-        <h2>Intake</h2>
+        <div className="run-title"><h2>Intake</h2>
+          <button className="ghost" disabled={busy} onClick={onClose}>Back</button>
+          {!!msgs.length && <button className="ghost" style={{ color: 'var(--red)' }} disabled={busy} onClick={discard}>Discard intake</button>}
+        </div>
+        {error && <p role="alert" className="error-note">{error}</p>}
         <p className="meta muted">The questions so far, copied from the Harness chat. Type your answers in the Harness chat, not here. When the run is created this conversation moves into the run's Harness chat tab.</p>
       </div>
       <div className="content">
@@ -290,11 +314,9 @@ function Overview({ run }: { run: RunRecord }) {
   return <section className="workspace-comparison"><div className="workspace-section-title"><div><p className="workspace-kicker">Results at a glance</p><h2>Simulation views</h2></div></div>
     <div className="paired-views">
       <div className="paired-view"><div className="source-card-head"><SourceIcon kind="rules"/><SourceBadge kind="rules"/></div>
-        <p className="pair-description">Active means using or paying at each calendar day across the rules population.</p>
         <Live runId={run.id} spec={{ type: 'fan' }} height={250} />
       </div>
       <div className="paired-view"><div className="source-card-head"><SourceIcon kind="journeys"/><SourceBadge kind="journeys"/></div>
-        <p className="pair-description">Each outcome uses the eligible group and window defined in the journey study.</p>
         {run.adaptiveStudy?.status === 'complete' ? <Live runId={run.id} spec={{ type: 'study_metrics' }} height={250} /> : <div className="unavailable-view"><strong>Journey study {run.adaptiveStudy ? run.adaptiveStudy.status : 'not prepared'}</strong><p>Review the population and journey assumptions in Customer behavior.</p></div>}
       </div>
     </div>
@@ -346,9 +368,9 @@ function RuleProfiles({ run }: { run: RunRecord }) {
 }
 
 function CustomerHub({ run, onStudy }: { run: RunRecord; onStudy: () => void }) {
-  return <><RunSampleGuide run={run}/><div className="paired-views customer-pairs">
+  return <><RunSampleGuide run={run}/><div className="customer-pairs">
     <div className="customer-collection">{run.adaptiveStudy ? <><div className="source-card-head"><SourceIcon kind="journeys"/><SourceBadge kind="journeys"/></div><AdaptiveCustomerList study={run.adaptiveStudy} /></> : <section className="card"><div className="source-card-head"><SourceIcon kind="journeys"/><SourceBadge kind="journeys"/></div><h3>No journey study saved</h3><p>Prepare a study to inspect idea-specific profiles and paths.</p><button className="ghost" onClick={onStudy}>Review study setup</button></section>}</div>
-    <RuleProfiles run={run} />
+    <details className="card"><summary>Rules profiles · technical details</summary><RuleProfiles run={run} /></details>
   </div><section className="source-section"><div className="source-card-head"><SourceIcon kind="written"/><SourceBadge kind="written"/></div><h2>Written customer stories</h2>
     {run.personas.length ? <Customers run={run} /> : <p className="card">No written stories are saved for this run.</p>}
   </section></>
@@ -492,7 +514,6 @@ function Charts({ run, agentChart, onStudy }: { run: RunRecord; agentChart: Work
             {choices.map(c => <option key={c.type} value={c.type} disabled={!c.ready}>{c.title}{!c.ready ? ' · unavailable' : ''}</option>)}
           </select>
         </label>
-        {choices.find(c => c.type === chosen.type)?.question && <p className="chart-question">{choices.find(c => c.type === chosen.type)?.question}</p>}
         {available ? <Live runId={run.id} spec={chosen} height={chosen.type === 'study_locations' ? Math.max(280, 70 + (run.adaptiveStudy?.plan.geography.locations.length ?? 0) * 23) : 280} /> : <div className="unavailable-view"><strong>Chart unavailable</strong><p>{choices.find(c => c.type === chosen.type)?.reason ?? 'No completed study or data is saved for this source.'}</p>{kind === 'journeys' && <button className="ghost" onClick={onStudy}>Review study setup</button>}</div>}
         {grouped && run.adaptiveStudy && <div className="chart-controls"><label>Outcome<select value={String(chosen.options?.metric ?? '')} onChange={e => select(kind, { ...chosen, options: { ...chosen.options, metric: e.target.value || undefined } })}><option value="">Default outcome</option>{run.adaptiveStudy.plan.metrics.map(m => <option key={m.id} value={m.id}>{m.label}</option>)}</select></label>
           {chosen.type === 'study_segments' && <label>Group<select value={String(chosen.options?.field ?? '')} onChange={e => select(kind, { ...chosen, options: { ...chosen.options, field: e.target.value || undefined } })}><option value="">Default group</option>{run.adaptiveStudy.plan.segments.map(s => <option key={s.field} value={s.field}>{s.label}</option>)}</select></label>}</div>}
@@ -525,7 +546,6 @@ function chartForCitation(id: string): string | null {
 function AuditView({ run }: { run: RunRecord }) {
   return (
     <div className="chat">
-      <p className="reading-guide"><strong>What is an audit?</strong> A structured review of this saved run. It separates supported findings from advice, names the stored facts behind each finding, and calls out risks and unknowns. It does not create another score or run another simulation.</p>
       {run.audit ? (
         <section className="card">
           <p className="workspace-kicker">Conclusion</p><h3>{run.audit.headline}</h3>
@@ -541,15 +561,14 @@ function AuditView({ run }: { run: RunRecord }) {
           {run.audit.nextSteps.length > 0 ? <ul className="plain">{run.audit.nextSteps.map((s, i) => <li key={i}><strong>{s.action}</strong>. {s.why} <details className="disclosure"><summary>Advice basis</summary><p>{s.basis}</p></details></li>)}</ul> : <p className="muted">No next steps were recorded.</p>}
         </section>
       ) : <p className="muted">No audit yet. Ask the agent to audit this run.</p>}
-      <section className="card audit-limits"><h3>How to use this audit</h3><p>Audit findings describe the saved simulation, study, historical checks, or confirmed evidence they cite. Advice is not observed customer behavior. Validate important decisions with real customers.</p></section>
+      <section className="card"><h3>How to use this audit</h3><p>The audit reviews the saved run, not a new simulation or score. Findings cite stored facts. Next steps are advice, not observed behavior. Validate important decisions with real customers.</p></section>
     </div>
   )
 }
 
 function HarnessChatView({ run, onChart }: { run: RunRecord; onChart: (type: string) => void }) {
-  return <div className="chat">
-      <p className="reading-guide">Complete mirrored Harness conversation for this run. This includes the /runcrucible start intake, approvals, questions, answers, changes, chart requests, and follow-up discussion. Continue typing in the Harness, not here.</p>
-      <div className="sec">Questions answered from this run</div>
+  return <div className="chat card">
+      <h3>Questions answered from this run</h3>
       {run.chat.length === 0 && <p className="muted">Nothing asked yet. Ask in the Harness chat; accepted answers are logged here with the facts they cite.</p>}
       {run.chat.map((t, i) => (
         <section key={i} className="turn">
