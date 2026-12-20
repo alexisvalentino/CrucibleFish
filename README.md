@@ -19,11 +19,11 @@ Run `npm run sync:harness` in a second terminal at the repository root. This ins
 
 ```mermaid
 flowchart TD
-  A[Describe the idea and any special requests] --> B[Save the brief and propose a study]
+  A[Adaptive intake, optional website & special requests] --> B[Save the brief and propose a study]
   B --> C[Rules simulation and historical idea check]
   B --> D{Approve the study in Harness?}
   D -->|Revise| B
-  D -->|Approve| E[Simulate customer journeys]
+  D -->|Approve| E[Simulate journeys & write 100 customer stories]
   C --> F[Review findings and risks]
   E --> F
   F --> G[Save the audit and plan and address requests]

@@ -19,7 +19,7 @@ For Ask Jojo, a handoff and a useful answer can happen in the same journey. A re
 
 ## When the workspace opens
 
-For an adaptive run, `run_completion` checks study completion, journey coverage, audit, plan and any required request resolution. Deep review also checks study approval, internal consistency, reproducibility, a journey-linked finding, a risk, a next test with rationale, and a valid plan citing a journey metric with experiment, execution and decision ready.
+For an adaptive run, `run_completion` checks study completion, journey coverage, audit, plan and any required request resolution, and also reports `writtenCustomers` (`{ count, complete }`) so full runs verify all 100 written customer stories are populated before ending (written stories remain labeled `WRITTEN` and separate from validation scores, and are not auto-generated on evidence-linked reruns unless requested). Deep review also checks study approval, internal consistency, reproducibility, a journey-linked finding, a risk, a next test with rationale, and a valid plan citing a journey metric with experiment, execution and decision ready.
 
 Older rules-only runs follow separate checks. Missing authored customers or historical comparisons can be disclosed through unavailable customer or limitations sections respectively. If the desktop shows **Run preparation**, continue in Harness and ask it to resolve the listed gaps. The desktop cannot force a Harness session to continue.
 

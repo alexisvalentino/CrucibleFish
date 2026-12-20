@@ -1,9 +1,21 @@
 # Adaptive customer studies
 
-Harness extracts known facts and uses `study_intake` to identify useful missing
-questions. It proposes a study plan for the idea. The user reviews the plan and
-population before the app computes journeys. The normal `create_run` accepts
-`study: { seed, plan }`. `study_prepare` can attach or revise a draft later.
+Harness extracts known facts and uses `study_intake` to run an adaptive hybrid
+intake — covering business mode (`new_startup`, `new_product`,
+`existing_initiative`, or `change`), optional public `websiteUrl` (read once as
+untrusted data to prefill empty fields only), target users and launch
+geography/scope, V4 structured market and idea-check inputs (`currentWorkaround`,
+`buyer`, `frequency`, `pricing` and model details, `currency`, `currentSpend`,
+`channel`, `switching`, `trustKinds`, kind-specific `supply`, `pain`,
+`unitEconomics`, `competition`, `regulation`/`regulated`, `subsidy`), plus
+idea-specific contextual follow-ups guided by `adaptiveHints` (tailoring
+wording, local examples, and 1–2 extra probes to the exact idea, website, and
+market rather than reciting a fixed script), and a final optional
+`specialRequests` — then automatically builds a tailored study plan and checks
+public demographic data.
+The user reviews the plan and population before the app computes journeys. The
+normal `create_run` accepts `study: { seed, plan }`. `study_prepare` can attach
+or revise a draft later.
 Use `study_review` to inspect profiles and journeys in pages of 20, followed by
 `study_approve` and `study_run` after the user approves. Review drafts in Harness.
 The desktop shows preparation until the [completion checks](plan.md) pass.
@@ -26,7 +38,9 @@ Metrics count an event among the specified denominator, and report both counts.
 The app computes group breakdowns and retains the plan and seed. An approved
 study is frozen. Create a linked run to explore different assumptions.
 The older rules simulation and historical idea check remain separately visible.
-Written customer stories are available as a separate, optional workflow.
+Full runs also populate all 100 written customer stories (`persona_plan` /
+`add_personas`) so the Written Customers tab and its charts are complete before
+finishing (clearly labeled `WRITTEN` and kept separate from validation signals).
 
 ## Synthetic experiments
 

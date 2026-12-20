@@ -7,7 +7,7 @@ install it into the current user's Harness skills directory, then start a new ch
 | Command | Purpose | Example |
 |---|---|---|
 | `/runcrucible help` | Show every command without launching anything | `/runcrucible /help` is equivalent |
-| `/runcrucible start` | Adaptive intake, reviewed customer study, simulation, audit and charts | `/runcrucible start` |
+| `/runcrucible start` | Hybrid adaptive intake (with optional public website prefill), reviewed customer study, 100 written customer stories, simulation, audit, action plan and charts | `/runcrucible start` |
 | `/runcrucible status` | List saved runs and current selection | `/runcrucible status` |
 | `/runcrucible ask <question>` | Answer from stored facts | `/runcrucible ask What drives churn?` |
 | `/runcrucible change <change>` | Create a linked what-if with changed inputs | `/runcrucible change Set the subscription to USD 8 per month` |
@@ -38,7 +38,7 @@ skill updates if your Harness only loads skills at conversation startup.
 |---|---|
 | Overview | Read the main finding and compare rules with journeys. |
 | Summary | Read the plain-language report. Choose **Save as PDF** in Electron and pick a destination. Expand the breakdown first to include the appendix. Length varies by run. |
-| Customers | Inspect synthetic profiles, technical rules profiles and optional fictional stories. |
+| Customers | Inspect synthetic study profiles, technical rules profiles and 100 written customer stories (labeled `WRITTEN`). |
 | Behavior | Review journey paths, groups, locations, assumptions and repeatability. |
 | Experiments | Compare paired scenarios or inspect separately recorded field tests. |
 | Validation | Check internal consistency, historical performance and confirmed evidence. |
@@ -51,12 +51,13 @@ Search saved runs by title. The **•••** menu lets you rename, pin, archive
 
 ## Typical session
 
-The updated skill requests a deep review by default. Ask for a quick review for standard mode. Deep review asks the selected Harness model to spend about ten minutes on substantive checks when useful and available; it cannot force a model, runtime or token budget. The app checks the completed study, repeatability, journey citations, risks and decision plan. These checks do not prove the quality or truth of the interpretation. Older runs keep their existing completion rules.
+The updated skill requests a deep review by default. Ask for a quick review for standard mode. Deep review asks the selected Harness model to spend about ten minutes on substantive checks when useful and available; it cannot force a model, runtime or token budget. The app checks the completed study, repeatability, journey citations, risks and decision plan, and reports `writtenCustomers` completion progress so full runs finish all 100 written customer stories before ending (except evidence-linked `realworld`/`market_rerun` children or when explicitly skipped). These checks do not prove the quality or truth of the interpretation. Older runs keep their existing completion rules.
 
-1. Enter `/runcrucible start` and describe the idea. Answer targeted questions and give any final special request, such as a city breakdown.
+1. Enter `/runcrucible start` and describe the idea (plus an optional public `websiteUrl` to prefill explicitly stated facts). Answer the hybrid structured inputs plus idea-specific contextual follow-ups, and give any final special request, such as a city or neighborhood breakdown.
 2. Review the proposed population and journey. Approve the study to calculate
-   synthetic paths, or request changes. Ask questions, view charts, or create
-   linked variants in **Behavior** after Harness finishes the [audit and plan](plan.md).
+   synthetic paths, or request changes. Harness then completes the 100 written
+   customer stories, [audit and plan](plan.md), and completion checks. Ask
+   questions, view charts, or create linked variants in **Behavior** once ready.
 3. Enter `/runcrucible realworld` when your report is ready.
 4. Upload a PDF/Markdown file or paste Markdown **here in the Harness**.
 5. Review source quotes, sample sizes, dates, definitions, and missing values.
