@@ -1,6 +1,6 @@
 # <img src="public/favicon.svg" width="24" height="24" alt="" /> Crucible Fish
 
-**A desktop workbench for testing ideas with synthetic customers.** Describe a product, service or change in Harness. Review the assumptions, explore modeled customer journeys and decide what to test with real people.
+**A desktop workbench for testing ideas with synthetic customers.** Stress-test a product, service, or startup idea in Harness with modeled customer journeys and historical launch benchmarks before spending months building or burning budget. Surface key risks and get a concrete next test with real people.
 
 ## Try the demos
 
