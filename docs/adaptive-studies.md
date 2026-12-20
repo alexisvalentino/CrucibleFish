@@ -62,7 +62,11 @@ is a scenario probe and cannot establish market demand or real behavior.
 
 ## Ask Jojo demos
 
-The desktop and standalone server copy two bundled examples into a new empty workspace once. Existing runs are not overwritten. The `.demos-initialized` marker prevents deleted demos from returning. Private conversations, saved Q&A and live-product status are excluded. No seed command is needed.
+The desktop and standalone server copy two bundled deep-review examples into a new empty workspace once:
+- **Ask Jojo - Nationwide Run (Demo)** (`demo-ask-jojo-nationwide`): 400 synthetic Philippine households across 18 regions, 100 written customer stories, deep audit, 12-section action plan, and a synthetic comparison.
+- **Ask Jojo - Affluent Metro Manila & Cavite (Demo)** (`demo-ask-jojo-metro-manila-cavite`): 400 synthetic existing clients across 10 affluent Metro Manila high-rise condo hubs and exclusive Metro Manila/Cavite gated villages with $0 end-customer pricing, 100 written customer stories, deep audit, and 12-section action plan.
+
+Existing runs are not overwritten. The `.demos-initialized` marker prevents deleted demos from returning. Private conversations, saved Q&A and live-product status are excluded. No seed command is needed.
 
 **Maintenance only:** `npm run seed -- <runId>` can modify an existing original Ask Jojo study and plan in place. It is not a demo installer. Back up your data before using it.
 

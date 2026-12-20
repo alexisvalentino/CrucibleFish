@@ -11,7 +11,25 @@ npm ci
 npm start
 ```
 
-The first launch in an empty workspace adds **Ask Jojo (Demo)** and **Ask Jojo - Deep review (Demo)**. Both use the same 400 synthetic journeys. Compare their audits and plans without connecting Harness. Deleting a demo removes your local copy; restarting won't restore it.
+The first launch in an empty workspace adds two complete deep-review demos:
+- **Ask Jojo - Nationwide Run (Demo):** 400 synthetic journeys across 18 Philippine regions plus 100 written customer stories, deep audit, 12-section action plan, and a paired synthetic comparison.
+- **Ask Jojo - Affluent Metro Manila & Cavite (Demo):** 400 synthetic journeys focused on 10 affluent high-rise condo hubs and gated villages in Metro Manila and Cavite, funded free for existing clients, plus 100 written customer stories, deep audit, and action plan.
+
+Compare their geographic scope, journeys, audits, and plans without connecting Harness. Deleting a demo removes your local copy; restarting won't restore it.
+
+## Desktop workbench
+
+**Overview — decision-led finding, sample guide, and side-by-side simulation views**
+
+![Crucible Fish Overview](docs/screenshots/overview.png)
+
+**Behavior — rules simulation alongside idea-specific customer journeys and outcome denominators**
+
+![Crucible Fish Behavior](docs/screenshots/behavior.png)
+
+**Customers — inspect all 400 synthetic journey profiles alongside 100 written customer stories**
+
+![Crucible Fish Customers](docs/screenshots/customers.png)
 
 ## Start your own study
 
