@@ -4,10 +4,26 @@ Type these in the **Harness chat**, not PowerShell. The project copy of the
 skill is `harness-bundle/runcrucible/SKILL.md`. Run `npm run sync:harness` to
 install it into the current user's Harness skills directory, then start a new chat.
 
+## Prompt it like ChatGPT (no slash command required)
+
+You do **not** have to start with `/runcrucible start`. You can simply throw all
+your thoughts, rough notes, a public website URL, or a target cohort size into
+Harness chat in one go—just like prompting ChatGPT:
+
+- *"Hi, I have an idea I want to simulate: a Metro Manila home-cleaning service where cleaners wear cameras to collect AI robotics training data..."*
+- *"Analyze https://example.com and simulate onboarding 25,000 users across the Philippines over 100 days."*
+
+Crucible Fish immediately extracts everything you already shared, reads any
+public website link once to prefill empty fields, and walks through only the
+remaining hybrid questions (2–3 per turn; reply `skip` or `NA` on any question
+you want to leave out) before confirming your brief and study draft.
+
+## Slash commands
+
 | Command | Purpose | Example |
 |---|---|---|
 | `/runcrucible help` | Show every command without launching anything | `/runcrucible /help` is equivalent |
-| `/runcrucible start` | Hybrid adaptive intake (with optional public website prefill), reviewed customer study, 100 written customer stories, simulation, audit, action plan and charts | `/runcrucible start` |
+| `/runcrucible start` | Optional explicit trigger for adaptive intake, reviewed customer study, 100 written stories, simulation, audit, action plan and charts (or just prompt naturally in plain language) | `/runcrucible start` |
 | `/runcrucible status` | List saved runs and current selection | `/runcrucible status` |
 | `/runcrucible ask <question>` | Answer from stored facts | `/runcrucible ask What drives churn?` |
 | `/runcrucible change <change>` | Create a linked what-if with changed inputs | `/runcrucible change Set the subscription to USD 8 per month` |

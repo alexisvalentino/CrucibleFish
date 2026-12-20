@@ -31,13 +31,20 @@ Deleting any demo removes your local copy; restarting won't restore it.
 
 ![Crucible Fish Customers](docs/screenshots/customers.png)
 
-## Start your own study
+## Start your own study (prompt it like ChatGPT)
 
-Run `npm run sync:harness` in a second terminal at the repository root. This installs or replaces your user's RunCrucible skill. Open a **new Harness chat** and either enter `/runcrucible start` or just talk naturally (for example, *"Hi, I have an idea I want to simulate..."* with a rough brain-dump or website link). Crucible Fish extracts everything you already shared, walks through the remaining hybrid questions (2–3 per turn; skip any with `NA`), confirms the brief and study plan, and runs end to end. Default cohort size is **400** synthetic profiles (or scale up to **50,000** when you specify a larger target like 25,000), while written customer stories stay fixed at **100** by default. The desktop **New simulation** button provides the command; you type in Harness.
+Run `npm run sync:harness` in a second terminal at the repository root once. This installs or replaces your user's RunCrucible skill. Then open a **new Harness chat** — **you don't need to memorize slash commands**:
+
+- **Throw in your thoughts in one go (recommended):** Just type or paste a rough brain-dump, product URL, audience, or target cohort size directly into Harness—just like prompting ChatGPT:
+  - *"Hi, I run a cleaning agency in Metro Manila and want to test equipping our cleaners with head-mounted cameras to collect robotics training data for U.S. AI labs."*
+  - *"Analyze https://example.com and simulate onboarding 25,000 students and professionals across the Philippines over 100 days."*
+- **Or start with `/runcrucible start` (or just say `"hi"`):** Crucible Fish opens conversationally (*"What's on your mind?"*) and guides you step by step.
+
+Either way, Crucible Fish extracts everything you already shared (plus stated facts from any public website link), never re-asks what you already answered, and follows up cleanly with the remaining hybrid questions (2–3 per turn—say `skip` or `NA` on any you want to leave out). It then confirms your brief and proposed study before running end to end. Default cohort size is **400** synthetic profiles (scaling up to **50,000** when you specify a larger target like 25,000), while written customer stories stay fixed at **100** by default. The desktop **New simulation** button provides a quick starter command; you type in Harness.
 
 ```mermaid
 flowchart TD
-  A[Adaptive intake, optional website & special requests] --> B[Save the brief and propose a study]
+  A[Prompt like ChatGPT: one-go brain-dump, URL, or /runcrucible start] --> B[Extract facts, ask only missing questions & propose a study]
   B --> C[Rules simulation and historical idea check]
   B --> D{Approve the study in Harness?}
   D -->|Revise| B

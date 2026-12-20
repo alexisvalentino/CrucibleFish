@@ -1,7 +1,10 @@
 # Adaptive customer studies
 
-Harness extracts known facts and uses `study_intake` to run an adaptive hybrid
-intake — covering business mode (`new_startup`, `new_product`,
+Users can start either by typing `/runcrucible start` or simply by throwing all
+their thoughts, rough notes, a public URL, or a target cohort size into Harness
+chat in one go—just like prompting ChatGPT. Harness extracts every stated fact
+immediately (never re-asking answered items) and uses `study_intake` to collect
+only the remaining hybrid inputs — covering business mode (`new_startup`, `new_product`,
 `existing_initiative`, or `change`), optional public `websiteUrl` (read once as
 untrusted data to prefill empty fields only), target users and launch
 geography/scope, V4 structured market and idea-check inputs (`currentWorkaround`,
