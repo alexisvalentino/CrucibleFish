@@ -38,7 +38,7 @@ export const StudyPlanZ = z.object({
   target: z.string().trim().min(1).max(400),
   geography: z.object({ scope: z.enum(GEOGRAPHY_SCOPES), place: name.optional(), locations: z.array(z.object({ name, weight }).strict()).min(1).max(100) }).strict(),
   populationBasis: z.object({ mode: z.enum(['assumptions', 'source_informed', 'user_supplied']), note: name, sources: z.array(source).max(30).default([]), assumptions: z.array(name).max(20).optional() }).strict(),
-  profileSize: z.number().int().min(100).max(500).default(100),
+  profileSize: z.number().int().min(100).max(50000).default(100),
   fields: z.array(StudyFieldZ).min(1).max(20),
   profileRules: z.array(z.object({ when: condition, field: key, value: scalar }).strict()).max(30).default([]),
   populationMixes: z.array(populationMix).max(100).optional(),
@@ -261,19 +261,36 @@ export function repeatStudy(study: AdaptiveStudy, repetitions = 12): AdaptiveStu
   if (study.status !== 'complete') throw new Error('Complete the study before checking repeatability')
   if (!Number.isInteger(repetitions) || repetitions < 2 || repetitions > 30) throw new Error('Use 2 to 30 repetitions')
   const seeds = Array.from({ length: repetitions }, (_, i) => (study.seed + Math.imul(i, 0x9e3779b9)) >>> 0)
-  const runs = seeds.map(seed => runStudy(approveStudy(prepareStudy(study.plan, seed))))
-  const matchesPrimary = JSON.stringify(runs[0].profiles) === JSON.stringify(study.profiles) &&
-    JSON.stringify(runs[0].journeys) === JSON.stringify(study.journeys)
+  const perMetric: number[][] = study.plan.metrics.map(() => [])
+  let matchesPrimary = false
+  for (let i = 0; i < seeds.length; i++) {
+    const run = runStudy(approveStudy(prepareStudy(study.plan, seeds[i])))
+    if (i === 0) {
+      matchesPrimary = JSON.stringify(run.profiles) === JSON.stringify(study.profiles) &&
+        JSON.stringify(run.journeys) === JSON.stringify(study.journeys)
+    }
+    const counts = study.plan.metrics.map(() => ({ hit: 0, eligible: 0 }))
+    for (const j of run.journeys) {
+      const ev = new Set(j.events)
+      for (let mIdx = 0; mIdx < study.plan.metrics.length; mIdx++) {
+        const m = study.plan.metrics[mIdx]
+        if (m.denominator === 'all' || ev.has(m.denominator)) {
+          counts[mIdx].eligible++
+          if (ev.has(m.event)) counts[mIdx].hit++
+        }
+      }
+    }
+    for (let mIdx = 0; mIdx < study.plan.metrics.length; mIdx++) {
+      if (counts[mIdx].eligible > 0) perMetric[mIdx].push(counts[mIdx].hit / counts[mIdx].eligible)
+    }
+  }
   const percentile = (values: number[], q: number) => {
     if (!values.length) return null
     const index = (values.length - 1) * q, low = Math.floor(index)
     return values[low] + (values[Math.ceil(index)] - values[low]) * (index - low)
   }
-  const metrics = study.plan.metrics.map(m => {
-    const values = runs.flatMap(run => {
-      const eligible = run.journeys.filter(j => m.denominator === 'all' || j.events.includes(m.denominator))
-      return eligible.length ? [eligible.filter(j => j.events.includes(m.event)).length / eligible.length] : []
-    }).sort((a, b) => a - b)
+  const metrics = study.plan.metrics.map((m, mIdx) => {
+    const values = perMetric[mIdx].sort((a, b) => a - b)
     const mean = values.length ? values.reduce((a, b) => a + b, 0) / values.length : null
     const variance = mean !== null && values.length > 1 ? values.reduce((sum, v) => sum + (v - mean) ** 2, 0) / (values.length - 1) : null
     return { id: m.id, runs: values.length, mean, p10: percentile(values, .1), p90: percentile(values, .9),
@@ -288,23 +305,50 @@ export function studyReport(study: AdaptiveStudy) {
     for (const value of values) tally.set(value, (tally.get(value) ?? 0) + 1)
     return [...tally].map(([label, count]) => ({ label, count })).sort((a, b) => b.count - a.count || a.label.localeCompare(b.label))
   }
-  const summarize = (ids: Set<number>) => {
-    const journeys = study.journeys.filter(j => ids.has(j.profileId))
-    return study.plan.metrics.map(m => {
-      const eligible = journeys.filter(j => m.denominator === 'all' || j.events.includes(m.denominator))
-      const count = eligible.filter(j => j.events.includes(m.event)).length
-      return { id: m.id, label: m.label, count, denominator: eligible.length, share: eligible.length ? count / eligible.length : null }
-    })
+  const journeyEvents = new Map<number, Set<string>>()
+  for (const j of study.journeys) journeyEvents.set(j.profileId, new Set(j.events))
+  const summarizeProfiles = (profiles: readonly StudyProfile[]) => {
+    const totals = study.plan.metrics.map(() => ({ hit: 0, eligible: 0 }))
+    for (const p of profiles) {
+      const ev = journeyEvents.get(p.id)
+      if (!ev) continue
+      for (let i = 0; i < study.plan.metrics.length; i++) {
+        const m = study.plan.metrics[i]
+        if (m.denominator === 'all' || ev.has(m.denominator)) {
+          totals[i].eligible++
+          if (ev.has(m.event)) totals[i].hit++
+        }
+      }
+    }
+    return study.plan.metrics.map((m, i) => ({
+      id: m.id, label: m.label, count: totals[i].hit, denominator: totals[i].eligible,
+      share: totals[i].eligible ? totals[i].hit / totals[i].eligible : null,
+    }))
   }
-  const groups = (field: 'location' | 'channel') => counts(study.profiles.map(p => p[field])).map(g => ({ ...g, metrics: study.status === 'complete' ? summarize(new Set(study.profiles.filter(p => p[field] === g.label).map(p => p.id))) : [] }))
+  const groupBy = (labelFor: (p: StudyProfile) => string) => {
+    const buckets = new Map<string, StudyProfile[]>()
+    for (const p of study.profiles) {
+      const key = labelFor(p)
+      const list = buckets.get(key)
+      if (list) list.push(p)
+      else buckets.set(key, [p])
+    }
+    return [...buckets.entries()]
+      .sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]))
+      .map(([label, list]) => ({ label, count: list.length, profiles: list }))
+  }
+  const locationBuckets = groupBy(p => p.location)
+  const channelBuckets = groupBy(p => p.channel)
+  const byLocation = locationBuckets.map(({ label, count, profiles }) => ({ label, count, metrics: study.status === 'complete' ? summarizeProfiles(profiles) : [] }))
+  const byChannel = channelBuckets.map(({ label, count, profiles }) => ({ label, count, metrics: study.status === 'complete' ? summarizeProfiles(profiles) : [] }))
   const bySegment = study.plan.segments.map(s => {
     const labelFor = (p: StudyProfile) => s.bands?.find(b => Number(p.attributes[s.field]) <= b.max)?.label ?? String(p.attributes[s.field])
-    return { field: s.field, label: s.label, groups: counts(study.profiles.map(labelFor)).map(g => ({ ...g, metrics: study.status === 'complete' ? summarize(new Set(study.profiles.filter(p => labelFor(p) === g.label).map(p => p.id))) : [] })) }
+    return { field: s.field, label: s.label, groups: groupBy(labelFor).map(({ label, count, profiles }) => ({ label, count, metrics: study.status === 'complete' ? summarizeProfiles(profiles) : [] })) }
   })
   const memberField = study.plan.populationContext?.memberCountField
-  const populationLocations = groups('location').map(({ label, count }) => {
+  const populationLocations = locationBuckets.map(({ label, count, profiles }) => {
     if (!memberField) return { label, count, members: null, averageMembers: null }
-    const members = study.profiles.filter(p => p.location === label).reduce((sum, p) => sum + Number(p.attributes[memberField] ?? 0), 0)
+    const members = profiles.reduce((sum, p) => sum + Number(p.attributes[memberField] ?? 0), 0)
     return { label, count, members, averageMembers: count ? members / count : null }
   })
   const populationFields = study.plan.fields.map(f => {
@@ -314,40 +358,44 @@ export function studyReport(study: AdaptiveStudy) {
       mean: numbers.length ? numbers.reduce((a, b) => a + b, 0) / numbers.length : null }
   })
   const cohorts = (study.plan.populationContext?.cohorts ?? []).map(c => {
-    const ids = new Set(study.profiles.filter(p => c.conditions.every(test => matches(test, p))).map(p => p.id))
-    return { id: c.id, label: c.label, count: ids.size, share: study.profiles.length ? ids.size / study.profiles.length : null,
-      metrics: study.status === 'complete' ? summarize(ids) : [] }
+    const matched = study.profiles.filter(p => c.conditions.every(test => matches(test, p)))
+    return { id: c.id, label: c.label, count: matched.length, share: study.profiles.length ? matched.length / study.profiles.length : null,
+      metrics: study.status === 'complete' ? summarizeProfiles(matched) : [] }
   })
   const propertyField = study.plan.populationContext?.breakdowns?.property
-  const properties = propertyField ? counts(study.profiles.map(p => String(p.attributes[propertyField]))).map(({ label, count }) => {
-    const members = memberField ? study.profiles.filter(p => String(p.attributes[propertyField]) === label)
-      .reduce((sum, p) => sum + Number(p.attributes[memberField] ?? 0), 0) : null
+  const properties = propertyField ? groupBy(p => String(p.attributes[propertyField])).map(({ label, count, profiles }) => {
+    const members = memberField ? profiles.reduce((sum, p) => sum + Number(p.attributes[memberField] ?? 0), 0) : null
     return { label, count, members, averageMembers: members !== null && count ? members / count : null }
   }) : []
   const members = memberField ? study.profiles.reduce((sum, p) => sum + Number(p.attributes[memberField] ?? 0), 0) : null
   const profileIds = new Set(study.profiles.map(p => p.id))
   const journeyIds = new Set(study.journeys.map(j => j.profileId))
+  const nodeIds = new Set(study.plan.nodes.map(n => n.id))
   const checks = [
     { label: 'Sample matches the configured size', passed: study.profiles.length === study.plan.profileSize && profileIds.size === study.profiles.length },
     { label: 'Location counts cover the sample', passed: populationLocations.reduce((n, g) => n + g.count, 0) === study.profiles.length },
     { label: 'Every profile has all configured attributes', passed: study.profiles.every(p => study.plan.fields.every(f => Object.hasOwn(p.attributes, f.key))) },
     ...(study.status === 'complete' ? [
       { label: 'One journey is recorded per profile', passed: study.journeys.length === profileIds.size && journeyIds.size === profileIds.size && [...journeyIds].every(id => profileIds.has(id)) },
-      { label: 'Journey events belong to the study', passed: study.journeys.every(j => j.events.every(id => study.plan.nodes.some(n => n.id === id))) },
+      { label: 'Journey events belong to the study', passed: study.journeys.every(j => j.events.every(id => nodeIds.has(id))) },
     ] : []),
   ]
+  const eventCounts = new Map<string, number>()
+  if (study.status === 'complete') {
+    for (const ev of journeyEvents.values()) for (const id of ev) eventCounts.set(id, (eventCounts.get(id) ?? 0) + 1)
+  }
   return {
     repeatability: study.repeatability ?? null,
     checks,
-    population: { size: study.profiles.length, locations: populationLocations, channels: groups('channel').map(({ label, count }) => ({ label, count })),
+    population: { size: study.profiles.length, locations: populationLocations, channels: channelBuckets.map(({ label, count }) => ({ label, count })),
       fields: populationFields, cohorts, properties, members, averageMembers: members !== null && study.profiles.length ? members / study.profiles.length : null },
     results: study.status !== 'complete' ? null : {
-      metrics: summarize(new Set(study.profiles.map(p => p.id))),
-      events: study.plan.nodes.map(n => ({ id: n.id, label: n.label, count: study.journeys.filter(j => j.events.includes(n.id)).length })),
+      metrics: summarizeProfiles(study.profiles),
+      events: study.plan.nodes.map(n => ({ id: n.id, label: n.label, count: eventCounts.get(n.id) ?? 0 })),
       topics: counts(study.journeys.flatMap(j => j.topic ? [j.topic] : [])),
       hypotheses: counts(study.journeys.flatMap(j => j.hypotheses)),
       windowEnded: study.journeys.filter(j => j.windowEnded).length,
-      byLocation: groups('location'), byChannel: groups('channel'), bySegment,
+      byLocation, byChannel, bySegment,
     },
   }
 }

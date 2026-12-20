@@ -114,4 +114,14 @@ describe('adaptive studies', () => {
     expect(comparison[1]).toMatchObject({ sameDefinition: false, changePoints: null })
     expect(() => compareStudies(a, prepareStudy(businessPlan(), 12))).toThrow(/complete/i)
   })
+
+  it('supports population-scale studies up to 25,000 profiles with fast reporting and repeatability', () => {
+    const plan = { ...businessPlan(), profileSize: 25000 }
+    const done = repeatStudy(runStudy(approveStudy(prepareStudy(plan, 2027))), 3)
+    const report = studyReport(done)
+    expect(report.population.size).toBe(25000)
+    expect(report.checks.every(c => c.passed)).toBe(true)
+    expect(done.repeatability?.matchesPrimary).toBe(true)
+    expect(done.repeatability?.metrics[0].runs).toBe(3)
+  })
 })
