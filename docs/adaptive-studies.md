@@ -29,9 +29,11 @@ matches. Journey edges can adjust their relative weights using those same
 conditions. Nodes may delay by a number of days. Paths beyond the window stop
 without counting the future event. Model repeated events as distinct nodes in
 time order. A study permits up to ten segment fields, with bands for numeric fields.
-The study accepts 100–500 profiles and defaults to 100 if `profileSize` is omitted.
-The bundled RIKONA demo explicitly uses 400. The separate daily rules engine defaults to
-400 profiles per seed, 12 seeds and 30 days. Never add the two populations together.
+The study accepts 100–50,000 profiles (defaulting to **400** in Harness runs
+unless the user requests a specific cohort size, such as 25,000, while written
+customer stories stay fixed at **100** by default). The bundled RIKONA demo
+uses 400. The separate daily rules engine defaults to 400 profiles per seed,
+12 seeds and 30 days. Never add the two populations together.
 
 Each profile receives one seeded path, including people who ignore the offer.
 Metrics count an event among the specified denominator, and report both counts.
@@ -60,13 +62,15 @@ tools are unavailable, ask for material or label assumptions. Location weights
 and edge weights do not become measured probabilities through citation. A study
 is a scenario probe and cannot establish market demand or real behavior.
 
-## Bundled demo (RIKONA)
+## Bundled demos (RIKONA & 100XVC Expedition 2027)
 
-The desktop and standalone server copy **RIKONA (Demo)** (`demo-rikona`) into a new empty workspace once: 400 synthetic Metro Manila households across 6 urban districts evaluating free camera-equipped home cleanings (with anonymized robotics-training video licensed to U.S. AI labs), 12-seed repeatability, 100 written customer & worker stories with 6 community threads, deep audit, and a 12-section action plan.
+The desktop and standalone server copy two bundled deep-review examples into a new empty workspace once so anyone can inspect complete runs immediately without connecting Harness:
+- **RIKONA (Demo)** (`demo-rikona`): 400 synthetic Metro Manila households across 6 urban districts evaluating free camera-equipped home cleanings (with anonymized robotics-training video licensed to U.S. AI labs), 12-seed repeatability, 100 written customer & worker stories with 6 community threads, deep audit, and a 12-section action plan.
+- **100XVC - Expedition 2027 (100X OS) (Demo)** (`demo-100x-os`): 25,000 synthetic Philippine problem solvers across 10 regions over a 100-day cohort cycle (deterministically hydrated on first launch from its saved plan and seed), 12-seed repeatability, 100 written customer & institutional-partner stories with 6 community threads, deep audit, and a 12-section action plan.
 
 Existing runs are not overwritten. The `.demos-initialized` marker prevents deleted demos from returning. Private conversations, saved Q&A and live-product status are excluded. No seed command is needed.
 
-The RIKONA study models reach, consent-page opens, explicit indoor-camera consent vs privacy refusal, condo/HOA permit cancellations, completed filmed cleans, post-clean privacy opt-outs, and 30-day repeat bookings. District shares, privacy-stance weights, timing, and transition rates are illustrative assumptions. No measured customer outcomes or U.S. lab contracts were supplied. The study makes no live submissions or customer contacts.
+Both demos illustrate how the adaptive study models product-specific funnels (consent vs privacy refusal in RIKONA; Entry Card, Day-30 retention, 100-day completion, and Revalida distinction in 100X OS). All weights, timing, and transition rates are illustrative assumptions; no measured customer outcomes were supplied, and no live submissions or customer contacts are made.
 
 Install the updated skill with `npm run sync:harness` and start a new Harness
 chat. Rebuild and reopen the desktop app to load the new code. Slash routing

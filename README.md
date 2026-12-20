@@ -2,7 +2,7 @@
 
 **A desktop workbench for testing ideas with synthetic customers.** Describe a product, service or change in Harness. Review the assumptions, explore modeled customer journeys and decide what to test with real people.
 
-## Try the demo
+## Try the demos
 
 Use **Node.js 24 LTS** and npm. From the repository root:
 
@@ -11,7 +11,11 @@ npm ci
 npm start
 ```
 
-A bundled demo run (**RIKONA (Demo)**) is intentionally included so anyone reviewing or testing this repository can explore a full end-to-end deep review immediately on first launch—without setting up Harness or any API keys first. It models a Metro Manila robotics-data cleaning startup launched from an existing cleaning agency (400 synthetic households across 6 Metro Manila districts, 12-seed repeatability, 100 written customer & worker stories with 6 community threads, deep audit, and a 12-section action plan). Deleting the demo removes your local copy; restarting won't restore it.
+Bundled demo runs are intentionally included so anyone reviewing or checking out this repository can inspect complete end-to-end deep reviews right away—without setting up Harness or API keys first—and still start their own idea anytime:
+- **RIKONA (Demo):** Metro Manila robotics-data cleaning startup launched from an existing cleaning agency (**400** synthetic households across 6 Metro Manila districts, 12-seed repeatability, 100 written customer & worker stories with 6 community threads, deep audit, and a 12-section action plan).
+- **100XVC - Expedition 2027 (100X OS) (Demo):** Population-scale Philippine learning and credentialing cohort (**25,000** synthetic problem solvers across 10 Philippine regions over a 100-day cycle, 12-seed repeatability, 100 written customer & institutional-partner stories with 6 community threads, deep audit, and a 12-section action plan).
+
+Deleting any demo removes your local copy; restarting won't restore it.
 
 ## Desktop workbench
 
@@ -29,7 +33,7 @@ A bundled demo run (**RIKONA (Demo)**) is intentionally included so anyone revie
 
 ## Start your own study
 
-Run `npm run sync:harness` in a second terminal at the repository root. This installs or replaces your user's RunCrucible skill. Open a **new Harness chat** and enter `/runcrucible start`. The desktop **New simulation** button provides the command; you type in Harness.
+Run `npm run sync:harness` in a second terminal at the repository root. This installs or replaces your user's RunCrucible skill. Open a **new Harness chat** and either enter `/runcrucible start` or just talk naturally (for example, *"Hi, I have an idea I want to simulate..."* with a rough brain-dump or website link). Crucible Fish extracts everything you already shared, walks through the remaining hybrid questions (2–3 per turn; skip any with `NA`), confirms the brief and study plan, and runs end to end. Default cohort size is **400** synthetic profiles (or scale up to **50,000** when you specify a larger target like 25,000), while written customer stories stay fixed at **100** by default. The desktop **New simulation** button provides the command; you type in Harness.
 
 ```mermaid
 flowchart TD

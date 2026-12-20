@@ -6,5 +6,6 @@ dist-electron
 !/data/demos/
 /data/demos/*
 !/data/demos/rikona.json
+!/data/demos/100x-os.json
 *.log
 .env
