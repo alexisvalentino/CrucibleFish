@@ -23,6 +23,40 @@ repository: V4 was changed in place. This repository uses **V6** as the product
 milestone for the adaptive desktop platform, while preserving that historical
 distinction.
 
+## Theories tested (V1 → V4 → V6)
+
+Each version tested a distinct bet about where useful signal comes from. Most failed in their original form, and those failures directly shaped V6:
+
+1. **Theory 1 — AI-written customers (V1):** Bet that an LLM writing 100 customer stories (Day 1 / 14 / 30) would reveal market reaction. **Result:** Auditing 7 very different V1 runs (appliance firm, cleaning marketplace, pet app, etc.) showed **6 of 7** landed in **42%–49% Day-14 active** with 36–56/100 paying regardless of the idea—reproducing model priors instead of reading the brief. **Carried forward:** keep AI-written stories strictly out of adoption math; label them `WRITTEN` for interview questions and failure hypotheses only.
+2. **Theory 2 — AI deciding each customer's day (V2):** Bet that per-step LLM decisions inside a daily engine would combine structure with nuance. **Result:** Required `customers × days` LLM calls, proved too slow/expensive to run against a real provider, and memory/reflection never changed decisions. **Carried forward:** keep all simulation math deterministic and local; drop per-step LLM calls.
+3. **Theory 3 — Evidence-grounded personas and surveys (V3):** Bet that quoted web evidence + AI surveys would predict launches. **Result:** Hard evidence gates blocked live runs; a 10-launch backtest returned "Not enough signal" on all 10 and tied the 5/10 "always fail" baseline because abstaining was scored as a fail. **Carried forward:** freeze predictions before outcomes, report abstention/coverage separately, and never silently convert missing data into a negative prediction.
+4. **Theory 4 — Deterministic rules + bounded AI + offline 158-launch calibration (V4):** Bet that a fast local rule engine gives repeatable sensitivity checks while a separate statistical model calibrated on real launches ranks structural inputs. **Result:** Validated across 7 empirical experiments below—rules alone stayed at chance (AUC 0.48), while the answer-only ridge logistic model beat the base rate (AUC 0.67, Brier 0.232 vs 0.250). **Carried forward:** forms the quantitative backbone of V6, paired with adaptive per-idea DAG journeys and Harness MCP orchestration.
+5. **Theory 5 (unbuilt roadmap note) — Neuroforecasting / predicted brain responses:** Investigated as a pitch-level signal (e.g., TRIBE v2), but not built because pitch polish cannot see price, unit economics, or habit—risking the same trap as Theory 1.
+
+## Empirical experiments & test results (from `experimentalcrucible`)
+
+Seven experiments plus a hidden-data accuracy test drove the transition from early V4 to V6:
+
+| Experiment | What was tested | Key measurement | What changed because of it |
+|---|---|---|---|
+| **Exp 1: Does the idea even matter?** | Ran a pet-care app, an absurd "$400/mo fax repair for teenagers," and two capitalization renames | Fax idea scored **25%** vs pet app **26%**; renaming moved P50 by **5 pts** (name was in the RNG seed) | Fixed shared seeds, wired structured **Market inputs** to drive math (fax dropped to **4% TRIM**, 14-pt gap), made text/ontology non-causal, and compared conversions among reached profiles |
+| **Exp 2: AI review calibration (5 rounds)** | Tested 6 ideas (strong → unsafe) on bounded AI transition nudges | Round 1 inflated every idea **+16 to +26 pts** and ranked weak MealMoji #1; by Round 5 (max 3 edits/segment + `ALREADY_COUNTED` guard + concrete-mitigation rule), effects ordered cleanly (**ShiftPal +6–7**, **TutorLoop +4**, **FixFinder +2**, **KidRide 0**, **PetRock −4**, **MealMoji −5 to −7**) | Bounded AI changes, prevented double-counting market inputs, and kept the baseline rules result primary |
+| **Exp 3: 34-launch SEA backtest** | Frozen pre-launch coding on 34 real SEA apps (17 scaled, 17 failed) | **8/18** directional calls right (**44%**), **AUC 0.42** (chance = 0.50); 30 free consumer apps collapsed into 9 identical outputs (Tokopedia = JD.ID) | Stopped treating rules verdicts as success predictions; added missing structural inputs (competition, unit economics, regulation, subsidy) |
+| **Exp 4: Real difference vs noise** | Seed-by-seed paired comparisons across identical RNG seeds | Small 1–2 pt gaps often flipped direction across seeds | Added explicit paired-seed noise labels (*Consistent*, *Seeds disagree*, *No real change* < 1 pt) |
+| **Exp 5: In-app result logging (retired)** | Browser loop to publish, freeze, log founder results, and auto-recalibrate | No real founder outcomes were logged; removed Dec 13, 2026 | Moved calibration offline (Exp 6–7) and later added V6's explicit `experiment_plan` / `experiment_observe` and `/runcrucible realworld` evidence protocols |
+| **Hidden-data accuracy test** | Uploaded Day-14 synthetic Stripe/usage exports and hid Days 15–30 | Ranked strong/middling/weak versions right **100%** of the time, but Day-30 forecast missed by **8.6 pts** vs **4.7 pts** naive baseline (built-in rates pulled trajectories back) | Treated customer data as directional ranking rather than point forecasting; fixed row-order determinism bugs |
+| **Exp 6: 158-launch calibration** | Blind-coded 158 launches (82 scaled, 76 failed), 5-fold CV × 20 repeats | Simulation alone stayed at chance (**AUC 0.48**, 90% CI 0.41–0.56); simulation + inputs hit **AUC 0.66** but **Brier 0.250** (tied always-50% baseline) | Proved the rules simulation should not feed the statistical classifier |
+| **Exp 7: Answer-only ML Idea Check** | Dropped simulation output; fitted L2-regularized ridge logistic regression on 11 ordered market answers | Held-out **AUC 0.67** (90% CI 0.60–0.74), **Brier 0.232** beating **0.250** baseline; held-out scaling: Promising **39/61 (64%)**, Toss-up **27/46 (59%)**, Weak **16/51 (31%)**; weak on B2B SaaS (**AUC 0.25**, 20 cases) | Shipped as the separate `FITTED` Idea Check—explicitly disclosed as optimistic because model variants were compared on the same 158 cases |
+
+## Efficiency & architecture evolution (V1 → V4 → V6)
+
+| Dimension | V1–V3 (early prototypes) | V4 (`experimentalcrucible`) | V6 (`Crucible Fish` — current) |
+|---|---|---|---|
+| **Simulation runtime & scale** | Minutes per run; V2 per-step LLM (`customers × days`) was too slow/costly to run live | Browser rules engine ran 100–400 profiles in milliseconds | Local seeded rules + O(N) adaptive DAG engine runs **400 to 50,000 profiles** (25,000 profiles × 12 seeds in **< 1 second**) |
+| **API keys & token cost** | Required direct provider keys and heavy per-customer LLM calls | Required OpenAI / Firecrawl server keys (e.g., 48 calls for 6-idea calibration) | **$0 extra API keys inside the app** — rides on Harness over MCP for language, web/PDF research, and synthesis |
+| **Intake & workflow** | Fixed rigid forms or blocking web-evidence gates | Structured V4 market + idea-check questionnaire | **ChatGPT-style one-go prompting** + hybrid V4 structured intake + `websiteUrl` prefill + idea-specific `adaptiveHints` |
+| **Grounding & honesty** | Unchecked narrative prose; V1 drifted to 42–49% active regardless of idea | Source provenance tags + 158-case held-out caveats + SmokeCircle regulated-goods warning | Automated **fact-ID citation enforcement** (drops uncited audit/plan items, rejects ungrounded Q&A numbers), exact-quote retrieval receipts, `run_completion` gates, and compact deterministic bundled demos (~381 KB hydrating 25,000 profiles) |
+
 ## Research principles
 
 These principles are the bridge between the old work and V6:
