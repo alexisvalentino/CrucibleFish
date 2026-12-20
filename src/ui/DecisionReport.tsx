@@ -19,6 +19,7 @@ export function DecisionReport({ run }: { run: RunRecord }) {
       <p className="conclusion">{audit?.headline || 'No review saved.'}</p>
       <h3>Who this is for</h3><p>{study?.plan.target || brief.targetUsers}</p>
       <h3>The offer</h3><p>{brief.coreOffer}</p>
+      {brief.websiteUrl?.trim() && <p><strong>Website:</strong> {brief.websiteUrl.trim()}</p>}
       {brief.currentWorkaround && <p><strong>Current alternative:</strong> {brief.currentWorkaround}</p>}
       <h3>What could get in the way</h3>
       {audit?.risks.length ? <ul>{audit.risks.slice(0, 3).map((risk, i) => <li key={i}>{risk}</li>)}</ul> : <p>No risks recorded in the audit.</p>}

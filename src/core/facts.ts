@@ -48,6 +48,7 @@ export function buildFacts(r: RunRecord): Fact[] {
   }
   const res = r.result
   add('run.title', 'run', `This run is "${r.title}", mode ${r.mode}, created ${r.createdAt.slice(0, 10)}.`, 'title')
+  if (r.brief.websiteUrl?.trim()) add('brief.websiteUrl', 'run', `Supplied product website: ${r.brief.websiteUrl.trim()}`, 'brief.websiteUrl')
   if (r.brief.specialRequests?.trim()) add('brief.specialRequests', 'run customization', `The user requested this run-specific customization: ${r.brief.specialRequests.trim()}`, 'brief.specialRequests')
   if (r.adaptiveStudy) {
     const study = r.adaptiveStudy

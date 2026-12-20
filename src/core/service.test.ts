@@ -83,3 +83,18 @@ it('requires and records an explicit resolution for a special request', () => {
     expect(service.runCompletion(r.id).specialRequest?.resolution).toMatchObject({ status: 'partial' })
   } finally { fs.rmSync(dir, { recursive: true, force: true }) }
 })
+
+it('persists a valid public websiteUrl and rejects local, IP, or non-http URLs without affecting older runs', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sc-'))
+  try {
+    const service = new RunService(dir, REF)
+    const saved = service.create({ ...CIC, ...QUICK, brief: { ...CIC.brief, websiteUrl: 'https://trustmop.example.com' } })
+    expect(saved.brief.websiteUrl).toBe('https://trustmop.example.com')
+    expect(new RunService(dir, REF).get(saved.id)?.brief.websiteUrl).toBe('https://trustmop.example.com')
+    const empty = service.create({ ...CIC, ...QUICK, brief: { ...CIC.brief, websiteUrl: '' } })
+    expect(empty.brief.websiteUrl).toBe('')
+    for (const bad of ['javascript:alert(1)', 'http://localhost:4740', 'http://127.0.0.1/test', 'https://user:pass@example.com']) {
+      expect(() => service.create({ ...CIC, ...QUICK, brief: { ...CIC.brief, websiteUrl: bad } })).toThrow(/public/i)
+    }
+  } finally { fs.rmSync(dir, { recursive: true, force: true }) }
+})

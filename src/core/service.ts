@@ -40,6 +40,22 @@ export const PricingZ = z.object({
   revenuePerUser: z.number().min(0).max(1e9).optional(),
 })
 
+const IPV4 = /^\d{1,3}(\.\d{1,3}){3}$/
+function isPublicWebUrl(raw: string): boolean {
+  if (!raw) return true
+  try {
+    const u = new URL(raw)
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return false
+    if (u.username || u.password) return false
+    const host = u.hostname.toLowerCase().replace(/\.+$/, '')
+    if (!host.includes('.') || host.startsWith('[') || host.includes(':') || IPV4.test(host)) return false
+    if (host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || host.endsWith('.internal')) return false
+    return true
+  } catch {
+    return false
+  }
+}
+
 /** What the agent sends to start a run. Every answer carries the sentence that justifies it. */
 export const CreateRunZ = z.object({
   reviewDepth: z.enum(['standard', 'deep']).optional().describe('Use deep for a full Harness study and evidence review. This does not select a model or change simulation rates.'),
@@ -63,6 +79,7 @@ export const CreateRunZ = z.object({
     targetUsers: z.string().min(2).max(400),
     coreOffer: z.string().min(10).max(1500),
     currentWorkaround: z.string().max(600).default(''),
+    websiteUrl: z.string().trim().max(300).refine(isPublicWebUrl, 'Use a public http:// or https:// website address, or leave empty.').optional(),
     region: z.string().max(120).default(''),
     geographyScope: z.enum(GEOGRAPHY_SCOPES).optional(),
     /** Optional final intake request for run-specific views, research or outcomes. It does not change model rates by itself. */

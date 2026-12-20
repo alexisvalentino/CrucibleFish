@@ -3,9 +3,11 @@ import { intakeQuestions } from './adaptive-intake'
 import { assertStudyGeography, reviewStudyGeography } from './study-geography'
 
 describe('geographic intake and study review', () => {
-  it('asks about place and scope early and respects answers or declines', () => {
+  it('asks about mode, website, place and scope early and respects answers or declines', () => {
     const input = { idea: 'Home repair booking', kind: 'service', facts: {} }
-    expect(intakeQuestions(input).questions.map(q => q.id).slice(0, 3)).toEqual(['target', 'geography', 'geographyScope'])
+    expect(intakeQuestions(input).questions.map(q => q.id)).toEqual(['mode', 'websiteUrl', 'target', 'geography'])
+    const afterContext = intakeQuestions({ ...input, facts: { mode: 'new_startup', websiteUrl: 'none' } })
+    expect(afterContext.questions.map(q => q.id).slice(0, 3)).toEqual(['target', 'geography', 'offer'])
     const city = intakeQuestions({ ...input, facts: { geography: 'Quezon City' } })
     expect(city.questions.some(q => q.id === 'geographyScope')).toBe(false)
     const ambiguous = intakeQuestions({ ...input, facts: { geography: 'Cebu' } })
