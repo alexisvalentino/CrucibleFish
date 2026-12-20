@@ -5,6 +5,6 @@ dist-electron
 !/data/reference/
 !/data/demos/
 /data/demos/*
-!/data/demos/ask-jojo.json
+!/data/demos/rikona.json
 *.log
 .env
