@@ -36,7 +36,7 @@ export function registerAdaptiveTools(server: McpServer, service: RunService, ui
     return run.syntheticComparisons ?? []
   }))
   server.registerTool('study_intake', {
-    description: 'Suggest missing, relevant questions. Extract the launch place and geographic scope when clear. Ask about missing geography early, accept global or unknown answers, and ask the optional specialRequests customization question last. Special requests can tailor the study or research for this run but are not evidence and do not authorize invented data.',
+    description: 'Suggest missing hybrid end-to-end input questions plus idea-specific adaptiveHints: business mode, optional websiteUrl, brief, launch geography/scope (disambiguating scope only when unclear), V4 market inputs (workaround, buyer, frequency, pricing & model details, currentSpend), detail (channel, switching, trustKinds, kind-specific supply), V4 idea-check inputs (pain, unitEconomics, competition, regulation/regulated, subsidy), and final specialRequests. Treat returned questions as a coverage checklist—adapt wording and examples to the specific idea, website, and launch place, and ask 1–2 contextual follow-ups for decision-critical nuances beyond the template. Let the simulation handle journey design and public geography research automatically.',
     inputSchema: IntakeZ.shape,
   }, async args => result(() => intakeQuestions(args)))
 

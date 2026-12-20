@@ -68,12 +68,14 @@ describe('adaptive Harness workflow', () => {
     const completeIntake = await call('study_intake', {
       idea: 'Ask Jojo home care', kind: 'service',
       facts: {
-        target: 'Owners', geography: 'Metro Manila', geographyScope: 'city', offer: 'Support', workaround: 'Hotline',
-        surface: 'Chat', channel: 'Warm referrals', success: 'Resolution', payer: 'Company', pricing: 'Free', frequency: 'Rarely',
-        research: 'Yes', availability: 'Business hours', specialRequests: '',
+        mode: 'new_product', websiteUrl: 'none', target: 'Owners', geography: 'Metro Manila', geographyScope: 'city',
+        offer: 'Support', availability: 'Business hours', workaround: 'Hotline',
+        buyer: 'consumer', frequency: 'Rarely', pricing: 'Free', channel: 'Warm referrals',
+        switching: 'easy', trustKinds: 'data', pain: 'medium', unitEconomics: 'unknown',
+        competition: 'weak', regulation: 'some', subsidy: 'no', specialRequests: '',
       },
     })
-    expect(completeIntake.data.questions.map((q: { id: string }) => q.id)).toContain('specialRequests')
+    expect(completeIntake.data.questions.map((q: { id: string }) => q.id)).toEqual(['specialRequests'])
     const preset = await call('study_preset', { preset: 'ask_jojo' })
     expect(preset.data.ideaName).toBe('Ask Jojo')
     const created = await call('create_run', { ...brief, study: { seed: 19, plan: preset.data } })

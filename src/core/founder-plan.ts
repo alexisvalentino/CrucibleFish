@@ -67,6 +67,7 @@ export function founderCompletion(r: RunRecord) {
     }
     missing.push(...missingRequest)
     return { ready: !missing.length, missing, explicitlyUnavailable: [], reportSummaryAvailable: !missing.length,
+      writtenCustomers: { count: r.personas.length, complete: r.personas.length >= 100 },
       specialRequest: r.brief.specialRequests ? { request: r.brief.specialRequests, resolution: r.specialRequestResolution ?? null } : null,
       note: 'Deep review checks study consistency and cited recommendations. It does not verify market demand.' }
   }
@@ -79,6 +80,7 @@ export function founderCompletion(r: RunRecord) {
     if (!r.founderPlan) missing.push('action plan')
     missing.push(...missingRequest)
     return { ready: missing.length === 0, missing, explicitlyUnavailable: [], reportSummaryAvailable: study.status === 'complete',
+      writtenCustomers: { count: r.personas.length, complete: r.personas.length >= 100 },
       specialRequest: r.brief.specialRequests ? { request: r.brief.specialRequests, resolution: r.specialRequestResolution ?? null } : null,
       note: 'The action plan is advice based on the run. Study results are simulated and require real-world validation.' }
   }
