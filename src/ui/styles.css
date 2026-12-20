@@ -1,4 +1,8 @@
 :root {
+  --font-display: "Chakra Petch", "Share Tech Mono", ui-monospace, monospace;
+  --font-sans: "Space Grotesk", "Chakra Petch", system-ui, sans-serif;
+  --font-terminal: "Share Tech Mono", "JetBrains Mono", ui-monospace, monospace;
+  --font-mono: "JetBrains Mono", "Share Tech Mono", ui-monospace, monospace;
   --ink: #14213d;
   --navy: #123a82;
   --muted: #536174;
@@ -17,11 +21,16 @@ html, body, #root { height: 100%; margin: 0; }
 body {
   background: var(--surface);
   color: var(--ink);
-  font: 14px/1.5 Inter, "Segoe UI", system-ui, sans-serif;
+  font: 14px/1.55 var(--font-sans);
 }
 h1, h2, h3, h4, p { margin: 0; }
-h1, h2, h3, h4 { line-height: 1.25; }
+h1, h2, h3, h4 {
+  font-family: var(--font-display);
+  line-height: 1.25;
+  letter-spacing: .01em;
+}
 h2, h3, h4 { color: var(--ink); }
+code, pre, kbd, samp { font-family: var(--font-mono); }
 button, input, select, textarea { font: inherit; }
 button { cursor: pointer; color: inherit; }
 button:disabled { cursor: not-allowed; opacity: .55; }
@@ -336,7 +345,7 @@ tbody tr:last-child td { border-bottom: 0; }
 .comparison-highlight span, .comparison-bar small { color: var(--muted); font-size: 12px; }
 .comparison-bar > div:first-child { display: flex; justify-content: space-between; gap: 6px; }
 .comparison-bar .metric-track { height: 7px; }
-.plan-json, .study-editor textarea { font-family: monospace; font-size: 12px; }
+.plan-json, .study-editor textarea { font-family: var(--font-mono); font-size: 12px; }
 .plan-json { overflow: auto; max-height: 300px; padding: 10px; border: 1px solid var(--line); }
 .study-editor { display: grid; gap: 8px; margin: 10px 0; }
 .disclosure, details { margin-top: 10px; }

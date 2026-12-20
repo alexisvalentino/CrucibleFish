@@ -17,6 +17,29 @@
   --soft: #f6f8fc;
 }
 body { -webkit-font-smoothing: antialiased; accent-color: var(--primary); }
+/* Futuristic digital/hacker typography hierarchy: Chakra Petch display + Share Tech Mono terminal accents + JetBrains Mono data + Space Grotesk readable body. */
+.brand h1 { font-family: var(--font-display); text-transform: uppercase; letter-spacing: .06em; font-weight: 700; }
+.top h2, .workspace-hero h2, .study-hero h2, .workspace-section-title h2, .section-heading h2, .view-intro h2, .action-plan-intro h2, .run-preparation h2, .overview-finding h2, .sample-guide h2, .decision-report h2, .decision-report h3 {
+  font-family: var(--font-display);
+  letter-spacing: .01em;
+}
+.tab, .new-simulation, .primary, .ghost, .run-item .t, .history-head h2, .gallery-tile strong, .chart-choice-list button span, .action-plan-recommendation, .decision-report .conclusion {
+  font-family: var(--font-display);
+  letter-spacing: .015em;
+}
+.kpi .v, .study-metric strong, .population-stats strong, .sample-primary strong, .comparison-highlight strong {
+  font-family: var(--font-display);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: .015em;
+}
+.verdict, .badge, .scope-pill, .source-badge, .workspace-kicker, .study-eyebrow, .hero-kicker, .eyebrow, .run-title small, .run-date, .run-item .s, .conn, .metric-top, .hero-meta, .hero-tags, .harness-command, .harness-command code, .empty code, .msg .who, .turn .k, .action-phase-title span, .history-head span, .history-group h3, th {
+  font-family: var(--font-terminal);
+  letter-spacing: .025em;
+}
+.table-scroll td:not(:first-child), .table-wrap td:not(:first-child), .outcome-list strong, .population-bars strong, .plan-json, .study-editor textarea {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
 ::selection { background: #cee1ff; color: #102953; }
 button, input, select, summary, textarea { transition: background-color .15s, border-color .15s, color .15s; }
 :is(button, input, select, textarea, summary, a):focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }

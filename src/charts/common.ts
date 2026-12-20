@@ -30,15 +30,15 @@ export const pct = (x: number, d = 1) => Number((x * 100).toFixed(d))
 export const baseOption = (extra: Opt = {}): Opt => ({
   animation: false,
   color: SERIES_COLOR,
-  textStyle: { fontFamily: 'Inter, Segoe UI, system-ui, sans-serif', color: C.ink },
+  textStyle: { fontFamily: '"Space Grotesk", "Chakra Petch", "JetBrains Mono", monospace', color: C.ink },
   grid: { left: 52, right: 24, top: 60, bottom: 44, containLabel: true },
   tooltip: { trigger: 'axis', confine: true },
-  legend: { top: 4, textStyle: { color: C.muted }, itemWidth: 14, itemHeight: 8 },
+  legend: { top: 4, textStyle: { color: C.muted, fontFamily: '"Share Tech Mono", "JetBrains Mono", monospace' }, itemWidth: 14, itemHeight: 8 },
   ...extra,
 })
 
 export const valueAxis = (name?: string, suffix = ''): Opt => ({
-  type: 'value', name, nameTextStyle: { color: C.muted }, axisLabel: { color: C.muted, formatter: `{value}${suffix}` },
+  type: 'value', name, nameTextStyle: { color: C.muted, fontFamily: '"Chakra Petch", "Share Tech Mono", monospace' }, axisLabel: { color: C.muted, fontFamily: '"JetBrains Mono", "Share Tech Mono", monospace', formatter: `{value}${suffix}` },
   splitLine: { lineStyle: { color: '#eef2f7' } },
 })
 
@@ -46,7 +46,7 @@ export const valueAxis = (name?: string, suffix = ''): Opt => ({
 export const xValueAxis = (name?: string, suffix = ''): Opt => ({ ...valueAxis(name, suffix), nameLocation: 'middle', nameGap: 30 })
 
 export const catAxis = (data: Array<string | number>, extra: Opt = {}): Opt => ({
-  type: 'category', data, axisLabel: { color: C.muted, ...(extra.axisLabel as Opt | undefined) }, axisLine: { lineStyle: { color: C.gray } }, ...extra,
+  type: 'category', data, axisLabel: { color: C.muted, fontFamily: '"Space Grotesk", "Share Tech Mono", monospace', ...(extra.axisLabel as Opt | undefined) }, axisLine: { lineStyle: { color: C.gray } }, ...extra,
 })
 
 /** JSON turns -0 into 0, so a chart would change in transit. Replace -0 everywhere; leave everything else (including any function) untouched. */
