@@ -8,7 +8,7 @@
 
 Start in **Summary**. The first part uses the audit headline, up to three risks and the first recommended action and its rationale. The second part shows journey counts, eligible groups, rules activity, the historical rating and evidence limits. Open **Audit** for additional findings and their cited basis. Open **Plan** for the proposed pilot, execution steps and decision criteria.
 
-For Ask Jojo, a handoff and a useful answer can happen in the same journey. A reasonable pilot would compare verified status updates and repeat contacts with the usual hotline. Agree on a deadline, minimum sample and safeguards before observing real tickets. Do not use a simulated rate as the pass mark.
+For RIKONA, a consented household can still cancel over condo camera rules or opt out after the first filmed clean. A reasonable pilot would test 50–80 real consented Metro Manila bookings alongside a signed U.S. robotics-lab pilot spec, comparing completion, privacy opt-outs, and unit cost against regular paid cleaning. Agree on a deadline, minimum sample, and safety guardrails before observing real bookings. Do not use a simulated rate as the pass mark.
 
 ## What Harness saves
 

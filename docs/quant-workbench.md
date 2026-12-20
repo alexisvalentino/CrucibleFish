@@ -54,7 +54,7 @@ benchmark, not a retention-validation loop.
 |---|---|---|---|
 | Rule-driven agents | Seeded profiles with hand-set traits, transition rules and contact networks | Inspecting model behavior, sensitivity and controlled what-ifs | Actual consumer probabilities or population demographics |
 | AI-written personas | Harness-authored fictional identities, objections and checkpoint stories | Generating interview questions and possible failure narratives | Independent respondents, willingness to pay or observed retention |
-| Scripted fixtures | The Ask Jojo demos and generated test data | Demonstrations, repeatability, edge cases and software regression tests | Market demand or independent validation of the model |
+| Scripted fixtures | The bundled RIKONA demo and generated test data | Demonstrations, repeatability, edge cases and software regression tests | Market demand or independent validation of the model |
 
 Artificial datasets can also test whether a calculation recovers a known synthetic
 answer. That checks mechanics under a constructed data-generating process; it does
@@ -81,18 +81,18 @@ training set is not implemented here and would need separate validation.
 These are methodological benefits, not measured claims that using this workbench
 increases startup success or saves a particular amount of money.
 
-## Worked example: Ask Jojo
+## Worked example: RIKONA
 
-Suppose appliance owners hesitate to try Ask Jojo because they are unsure how to reach a human agent.
+Suppose Metro Manila condo residents hesitate to book RIKONA because they worry head-mounted camera footage will expose personal screens or family faces before U.S. AI labs receive it.
 That is a **hypothesis**, not a measured objection merely because a fictional
 persona mentions it.
 
 | Step | Workbench action | What we can conclude |
 |---|---|---|
-| Baseline | Save the appliance support scenario with its trust assumptions | A reproducible model state exists |
+| Baseline | Save the Metro Manila filmed-cleaning scenario with its privacy and subsidy assumptions | A reproducible model state exists |
 | Stress test | Compare an approved lower-trust-friction assumption, keeping other inputs and seeds fixed | The model's response to that assumption can be inspected |
-| Alternative explanation | Consider that fewer users return because their problem was solved | Low daily activity need not imply a failed support experience |
-| Real test | Observe consented support episodes: resolution, booking completion, escalation and privacy-related abandonment | Actual behavior for that defined sample can be recorded |
+| Alternative explanation | Consider that bookings cancel at condo lobbies over building camera bans rather than consumer fear of AI | Low completed cleans need not imply household privacy refusal alone |
+| Real test | Observe consented pilot cleanings: consent rate, condo vs house completion, PII-redaction QA pass rate, and U.S. buyer acceptance | Actual behavior for that defined sample can be recorded |
 | Review | Compare only compatible definitions, dates and denominators; retain gaps | Evidence may support revising assumptions, not a universal causal claim |
 
 The engine does not directly simulate a real address-collection interface or

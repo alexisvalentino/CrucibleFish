@@ -2,7 +2,7 @@
 
 **A desktop workbench for testing ideas with synthetic customers.** Describe a product, service or change in Harness. Review the assumptions, explore modeled customer journeys and decide what to test with real people.
 
-## Try the demos
+## Try the demo
 
 Use **Node.js 24 LTS** and npm. From the repository root:
 
@@ -11,11 +11,7 @@ npm ci
 npm start
 ```
 
-The first launch in an empty workspace adds two complete deep-review demos:
-- **Ask Jojo - Nationwide Run (Demo):** 400 synthetic journeys across 18 Philippine regions plus 100 written customer stories, deep audit, 12-section action plan, and a paired synthetic comparison.
-- **Ask Jojo - Affluent Metro Manila & Cavite (Demo):** 400 synthetic journeys focused on 10 affluent high-rise condo hubs and gated villages in Metro Manila and Cavite, funded free for existing clients, plus 100 written customer stories, deep audit, and action plan.
-
-Compare their geographic scope, journeys, audits, and plans without connecting Harness. Deleting a demo removes your local copy; restarting won't restore it.
+A bundled demo run (**RIKONA (Demo)**) is intentionally included so anyone reviewing or testing this repository can explore a full end-to-end deep review immediately on first launch—without setting up Harness or any API keys first. It models a Metro Manila robotics-data cleaning startup launched from an existing cleaning agency (400 synthetic households across 6 Metro Manila districts, 12-seed repeatability, 100 written customer & worker stories with 6 community threads, deep audit, and a 12-section action plan). Deleting the demo removes your local copy; restarting won't restore it.
 
 ## Desktop workbench
 
@@ -23,11 +19,11 @@ Compare their geographic scope, journeys, audits, and plans without connecting H
 
 ![Crucible Fish Overview](docs/screenshots/overview.png)
 
-**Behavior — rules simulation alongside idea-specific customer journeys and outcome denominators**
+**Behavior — rules simulation alongside RIKONA's consent, completion, and repeat journey denominators**
 
 ![Crucible Fish Behavior](docs/screenshots/behavior.png)
 
-**Customers — inspect all 400 synthetic journey profiles alongside 100 written customer stories**
+**Customers — inspect all 400 synthetic journey profiles alongside 100 written customer and worker stories**
 
 ![Crucible Fish Customers](docs/screenshots/customers.png)
 
@@ -53,7 +49,11 @@ flowchart TD
 
 **Simulation** shows what happens under assumptions. **Idea check** ranks coded inputs against past launches. Neither measures real demand or predicts your chance of success.
 
-For example, a support tool could have low daily use but still help when an appliance breaks down. Check useful answers per support request, then test that definition against actual tickets. This is the [quant research loop](docs/quant-workbench.md): keep a baseline, change one assumption and check the result against independent evidence.
+For example, a free camera-equipped home-cleaning offer could attract strong curiosity while still losing half of reviewers at the indoor-privacy consent screen and scoring weak on a subsidy-heavy historical baseline. Check consent and completion denominators separately, then test those assumptions against a real 30-day pilot and signed B2B buyer specs. This is the [quant research loop](docs/quant-workbench.md): keep a baseline, change one assumption and check the result against independent evidence.
+
+## Progress from V4 to V6
+
+This build (**V6 Crucible Fish**) carries forward the deterministic **V4** foundation—seeded rules simulation, structured market and pricing inputs, sensitivity/lever checks, 158-launch historical idea check, and real-test planning—and extends it with adaptive per-idea customer journey studies, local geography modeling, hybrid adaptive intake (with optional public website prefill), completion gates, and a local Electron workbench driven over Harness MCP. See the [V1–V6 research archive](docs/research-archive.md) for the full version lineage and what each iteration taught us.
 
 ## Explore further
 

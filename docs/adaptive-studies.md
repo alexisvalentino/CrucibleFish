@@ -30,7 +30,7 @@ conditions. Nodes may delay by a number of days. Paths beyond the window stop
 without counting the future event. Model repeated events as distinct nodes in
 time order. A study permits up to ten segment fields, with bands for numeric fields.
 The study accepts 100–500 profiles and defaults to 100 if `profileSize` is omitted.
-The Ask Jojo demos explicitly use 400. The separate daily rules engine defaults to
+The bundled RIKONA demo explicitly uses 400. The separate daily rules engine defaults to
 400 profiles per seed, 12 seeds and 30 days. Never add the two populations together.
 
 Each profile receives one seeded path, including people who ignore the offer.
@@ -60,21 +60,13 @@ tools are unavailable, ask for material or label assumptions. Location weights
 and edge weights do not become measured probabilities through citation. A study
 is a scenario probe and cannot establish market demand or real behavior.
 
-## Ask Jojo demos
+## Bundled demo (RIKONA)
 
-The desktop and standalone server copy two bundled deep-review examples into a new empty workspace once:
-- **Ask Jojo - Nationwide Run (Demo)** (`demo-ask-jojo-nationwide`): 400 synthetic Philippine households across 18 regions, 100 written customer stories, deep audit, 12-section action plan, and a synthetic comparison.
-- **Ask Jojo - Affluent Metro Manila & Cavite (Demo)** (`demo-ask-jojo-metro-manila-cavite`): 400 synthetic existing clients across 10 affluent Metro Manila high-rise condo hubs and exclusive Metro Manila/Cavite gated villages with $0 end-customer pricing, 100 written customer stories, deep audit, and 12-section action plan.
+The desktop and standalone server copy **RIKONA (Demo)** (`demo-rikona`) into a new empty workspace once: 400 synthetic Metro Manila households across 6 urban districts evaluating free camera-equipped home cleanings (with anonymized robotics-training video licensed to U.S. AI labs), 12-seed repeatability, 100 written customer & worker stories with 6 community threads, deep audit, and a 12-section action plan.
 
 Existing runs are not overwritten. The `.demos-initialized` marker prevents deleted demos from returning. Private conversations, saved Q&A and live-product status are excluded. No seed command is needed.
 
-**Maintenance only:** `npm run seed -- <runId>` can modify an existing original Ask Jojo study and plan in place. It is not a demo installer. Back up your data before using it.
-
-The support study uses the saved Philippine target and models repair status,
-repair requests, warranty, human handoff, repeat support and potential product
-inquiries. Segment shares, channel
-weights, timing and transition rates are assumptions. No measured customer
-outcomes were supplied. The study makes no live submissions or customer contacts.
+The RIKONA study models reach, consent-page opens, explicit indoor-camera consent vs privacy refusal, condo/HOA permit cancellations, completed filmed cleans, post-clean privacy opt-outs, and 30-day repeat bookings. District shares, privacy-stance weights, timing, and transition rates are illustrative assumptions. No measured customer outcomes or U.S. lab contracts were supplied. The study makes no live submissions or customer contacts.
 
 Install the updated skill with `npm run sync:harness` and start a new Harness
 chat. Rebuild and reopen the desktop app to load the new code. Slash routing

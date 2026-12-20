@@ -13,7 +13,7 @@ See [validation and lineage](validation-and-lineage.md) for inherited results an
 
 The [journey engine](../src/core/adaptive-study.ts) allocates profiles to locations by largest remainder, then samples attributes and channels using a seeded generator. At a journey step, it filters ineligible edges and multiplies each remaining weight by its applicable modifiers. The chance of taking a path is its adjusted weight divided by the sum of eligible weights. These are assumptions, not learned probabilities.
 
-For each outcome, the share is `eligible journeys containing the event / eligible journeys`. No eligible journeys means unavailable, not zero. In Ask Jojo, 90 of 120 support requests reached a useful outcome, not 90 of 400 support requests. A handoff can also lead to a useful outcome.
+For each outcome, the share is `eligible journeys containing the event / eligible journeys`. No eligible journeys means unavailable, not zero. In RIKONA, 54 of 74 consented bookings completed a filmed clean (73.0%), while 54 of 400 eligible households (13.5%) completed a filmed clean overall. Always check which denominator each metric uses.
 
 The [paired comparison](../src/core/synthetic-comparison.ts) reports `100 × (share B − share A)` percentage points. Its interval uses the 2.5th and 97.5th percentiles of usable paired-profile resamples from 300 draws. This is variation inside the model, not a real A/B test or a measure of causal impact.
 
