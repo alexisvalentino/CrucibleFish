@@ -9,13 +9,10 @@ export function initializeDemos(dataDir: string) {
   if (fs.existsSync(marker)) return
   fs.mkdirSync(runs, { recursive: true })
   if (!fs.readdirSync(runs).length) {
-    const { shared, original, deep } = snapshot
-    const base = { ...shared, chat: [], notes: [], pinned: [] }
-    const id = 'demo-ask-jojo'
+    const { nationwide, enclaves } = snapshot
     const demos = [
-      { ...base, ...original, id, title: 'Ask Jojo (Demo)' },
-      { ...base, ...deep, id: 'demo-ask-jojo-deep', title: 'Ask Jojo - Deep review (Demo)', reviewDepth: 'deep',
-        parent: { id, changes: 'Same simulated journeys, with a more detailed audit and action plan' } },
+      { ...nationwide, id: 'demo-ask-jojo-nationwide', title: 'Ask Jojo - Nationwide Run (Demo)', reviewDepth: 'deep', chat: [], notes: [], pinned: [] },
+      { ...enclaves, id: 'demo-ask-jojo-metro-manila-cavite', title: 'Ask Jojo - Affluent Metro Manila & Cavite (Demo)', reviewDepth: 'deep', chat: [], notes: [], pinned: [] },
     ]
     for (const demo of demos) {
       fs.writeFileSync(path.join(runs, `${demo.id}.json`), JSON.stringify(demo), { flag: 'wx' })
