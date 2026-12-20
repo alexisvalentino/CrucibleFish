@@ -58,9 +58,21 @@ flowchart TD
   I --> J[Try a scenario or collect real evidence]
 ```
 
-**Simulation** shows what happens under assumptions. **Idea check** ranks coded inputs against past launches. Neither measures real demand or predicts your chance of success.
+## How it works (a quant desk for testing ideas)
 
-For example, a free camera-equipped home-cleaning offer could attract strong curiosity while still losing half of reviewers at the indoor-privacy consent screen and scoring weak on a subsidy-heavy historical baseline. Check consent and completion denominators separately, then test those assumptions against a real 30-day pilot and signed B2B buyer specs. This is the [quant research loop](docs/quant-workbench.md): keep a baseline, change one assumption and check the result against independent evidence.
+Quantitative trading desks don't bet capital on gut feel or one magic prediction—they **backtest** against historical regimes, run **seeded Monte Carlo simulations** to stress-test assumptions, isolate which single lever moves the outcome most, and then validate against **out-of-sample live data**. Crucible Fish applies that same [quant research loop](docs/quant-workbench.md) to product and startup ideas before you build or spend:
+
+| Layer | Badge | Model / algorithm | What it answers (and its honest limit) |
+|---|---|---|---|
+| **Adaptive customer journeys** | `SIMULATED` | Seeded profile-level stochastic DAG (`mulberry32` RNG, largest-remainder location allocation, 400–50,000 profiles, 12-seed repeatability) | Maps exact funnel denominators (e.g., consent, completion, repeat) and repeatability noise under explicit assumptions. Not observed demand. |
+| **Daily rules engine** | `SIMULATED` | 30-day finite-state agent model (`unaware → heard → trying → using → paying → stopped/left`) with hand-set log-odds + sigmoid transitions, contact networks, tornado sensitivity & single-lever what-ifs | Shows which assumption (price, trust, switching, frequency, supply) moves adoption most. Hand-set rates scored at chance historically (AUC 0.48), so treat it as a sensitivity probe. |
+| **Historical idea check** | `FITTED` | **L2-regularized ridge logistic regression** trained on **158 coded launches** + bootstrap intervals, out-of-time tests, PCA map, and weighted analog matching | Ranks structural inputs against past launches (held-out **AUC 0.67**, Brier **0.232** vs **0.250** base rate). Tuned on the same cases—a comparative ranking, never a chance of success. |
+| **Written customer stories** | `WRITTEN` | 100 Harness-authored fictional profiles + community threads across 5 archetypes | Generates concrete interview questions and failure hypotheses. LLM stories drift toward ~42–49% active regardless of the idea, so read the objections, not the percentages. |
+
+**How we decide, cite sources, and stay honest:**
+- **Deterministic math, zero invented numbers:** Every plotted value, count, and denominator is computed locally by the app—Harness handles language, research, and synthesis, never making up chart data.
+- **Enforced Harness citations & source receipts:** Every Audit finding, Action Plan step, and Q&A reply must cite stored fact IDs (`study.metric.*`, `sim.*`, `quant.*`); items with missing citations or ungrounded numbers are automatically dropped or rejected by the app. Web/PDF research and real-world reports require exact quotes, retrieval receipts, and explicit user approval before creating a linked scenario.
+- **Separate signals, real-world test first:** Simulation, historical ML ranking, and real-world evidence are never averaged into one fake "success score." A run only clears `run_completion` once repeatability, cited risks, and a concrete real-world pilot with expand/revise/stop criteria are saved. See [Models and math](docs/methods.md) for full formulas.
 
 ## Progress from V4 to V6
 
