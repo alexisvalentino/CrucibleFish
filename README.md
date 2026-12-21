@@ -74,12 +74,31 @@ Quantitative trading desks don't bet capital on gut feel or one magic prediction
 - **Enforced Harness citations & source receipts:** Every Audit finding, Action Plan step, and Q&A reply must cite stored fact IDs (`study.metric.*`, `sim.*`, `quant.*`); items with missing citations or ungrounded numbers are automatically dropped or rejected by the app. Web/PDF research and real-world reports require exact quotes, retrieval receipts, and explicit user approval before creating a linked scenario.
 - **Separate signals, real-world test first:** Simulation, historical ML ranking, and real-world evidence are never averaged into one fake "success score." A run only clears `run_completion` once repeatability, cited risks, and a concrete real-world pilot with expand/revise/stop criteria are saved. See [Models and math](docs/methods.md) for full formulas.
 
+## How we decide — and the blunt truths
+
+Crucible Fish beats a 50/50 coin flip on held-out launches (**AUC `0.671`**, 90% CI `0.604–0.739`; **Brier `0.232`** vs `0.250`; historical scaling by band: *Weak* **31%** `[16/51]`, *Toss-up* **59%** `[27/46]`, *Promising* **64%** `[39/61]`). Rather than trusting one headline score, ideas pass through **four sequential quant gates**: **1) Outside-View Odds & Label Hinges** → **2) Inside-View Mechanics** (`PROTOTYPE / TEST FIRST / TRIM / WAIT / HOLD`) → **3) Assumption Fragility** (`±0.4` log-odds stress draws & `rateSwing`) → **4) Precommitted Real-World Test**.
+
+**The blunt truth:** No algorithm can predict a brand-new startup at 90%+ accuracy from a pitch alone—execution, messaging, and local demand aren't in pre-launch inputs. That is why every layer stays strictly separated and ends in a real human test. Read the full breakdown, formulas, and quant controls in **[Quant Simulation, Decision Gates & Blunt Truths](docs/quant-simulation-and-decisions.md)**.
+
+## Future roadmap
+
+Next milestones to push beyond static pre-launch benchmarks—combining new quant upgrades with the strongest lessons from V1–V4 (`experimentalcrucible`):
+
+- **Bayesian Funnel Updating, Power & Staged Tests** — Live Beta-Binomial posteriors from 30–50 real prospects, statistical power sizing, frozen sequential stopping, and 6-stage funnel diagnostics.
+- **Expected Value (EV) & Value-of-Information (VoI)** — Asymmetric payoff / Kelly-style test sizing and EVSI ranking of which single test buys the most certainty per dollar and day.
+- **Empirical Survival Calibration & Behavioral Rules** — Local PostHog/Mixpanel imports (Day 7/14/30), Kaplan–Meier / sBG / Cox hazard fitting, Bass diffusion checks, tenure-dependent habit decay, and complex contagion thresholds.
+- **Conjoint / MNL Utility Fitting & 400+ Prospective Cases** — Grounding agent sensitivities in real Discrete Choice data, expanding B2B/SEA benchmarks, a prospective forward ledger, and cross-founder hierarchical pooling.
+- **Gated Research Track ([Meta TRIBE v2](https://github.com/facebookresearch/tribev2))** — Strictly kept *out* of adoption math (non-commercial CC BY-NC 4.0; scores creatives, not unit economics); tracked only as an offline A/B creative pre-tester.
+
+See **[ROADMAP.md](ROADMAP.md)** for full specifications, the out-of-sample promotion gate, and the complete **V1–V4 Study Disposition Ledger** (everything picked, shipped in V6, deferred, or explicitly rejected).
+
 ## Progress from V4 to V6
 
 This build (**V6 Crucible Fish**) carries forward the deterministic **V4** foundation—seeded rules simulation, structured market and pricing inputs, sensitivity/lever checks, 158-launch historical idea check, and real-test planning—and extends it with adaptive per-idea customer journey studies, local geography modeling, hybrid adaptive intake (with optional public website prefill), completion gates, and a local Electron workbench driven over Harness MCP. See the [V1–V6 research archive](docs/research-archive.md) for the full version lineage and what each iteration taught us.
 
 ## Explore further
 
+- [Quant simulation, decision gates & blunt truths](docs/quant-simulation-and-decisions.md) · [Future quant roadmap](ROADMAP.md) · [Quant mindset](docs/quant-workbench.md)
 - [Workspace, commands and PDF export](docs/commands.md) · [Adaptive studies and experiments](docs/adaptive-studies.md) · [Audit and action plan](docs/plan.md)
 - [Models and math](docs/methods.md) · [Historical matching](docs/evidence-matching.md) · [Validation and limitations](docs/validation-and-lineage.md)
 - [Market research and replay](docs/market-and-replay.md) · [Real-world evidence](docs/realworld.md) · [Report-based scenarios](docs/report-scenarios.md)
